@@ -120,7 +120,6 @@ import com.taldro.app.vm.HomeEvent
 import com.taldro.app.vm.HomeUiState
 import com.taldro.app.vm.HomeViewModel
 import com.taldro.app.vm.PlaceCopy
-import com.taldro.app.vm.ReceiptCopy
 import com.taldro.app.vm.ScanViewModel
 import kotlin.math.roundToInt
 
@@ -1172,7 +1171,7 @@ internal fun noticeText(notice: SessionNotice?): String? =
         SessionNotice.Offline -> "No connection"
         // The import's own sentence, said on the screen it opened: see `SessionNotice.Imported`.
         is SessionNotice.Imported -> ImportCopy.summary(notice.inventoryName, notice.items, notice.tally)
-        SessionNotice.ReceiptRefused -> ReceiptCopy.FAILED
+        is SessionNotice.ReceiptRefused -> notice.why.text
         else -> null
     }
 

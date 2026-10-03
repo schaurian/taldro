@@ -1,6 +1,7 @@
 package com.taldro.app.auth
 
 import com.taldro.app.repo.PhotoTally
+import com.taldro.app.vm.ShareRefusal
 
 /** The one-line message the next screen shows once (spec 6.2, 6.8); the screen calls `Session.clearNotice()`. */
 sealed interface SessionNotice {
@@ -37,7 +38,10 @@ sealed interface SessionNotice {
 
     /**
      * A receipt shared to taldro that could not be read here (#377): no inventory this account can write to,
-     * a server that reads no receipts, or a document over the client's limits. Nothing was sent.
+     * a server that reads no receipts, or a document over the client's limits. Nothing was sent; [why] picks the
+     * sentence.
      */
-    data object ReceiptRefused : SessionNotice
+    data class ReceiptRefused(
+        val why: ShareRefusal,
+    ) : SessionNotice
 }

@@ -2,7 +2,9 @@
 # Batched must-run mutations for PR P1 -- receipt intake's contract (issue #377, plan
 # docs/superpowers/plans/2026-10-02-receipt-intake.md, tasks 7-8).
 #
-#   w0-build feat/receipt-contract 'bash scripts/mut-receipt-contract.sh; echo "EXIT=$?"'
+#   w0-build <ref> 'bash scripts/mut-receipt-contract.sh; echo "EXIT=$?"'
+#
+# Updated in P5 for the handlers P2 filled in (anchors `State(state)`, `m:`); MC3 retired.
 #
 # Each mutation is applied by exact anchor (an anchor that no longer matches fails the batch),
 # runs only its named test, records RED/GREEN with the assertion line, and is reverted.
@@ -11,13 +13,11 @@ cd "$(dirname "$0")/.."
 
 REC=api/src/ai/receipt.rs
 DOC=api/src/receipts/handlers.rs
-HAN=api/src/items/handlers.rs
 BAK=$(mktemp -d)
-restore() { cp "$BAK/receipt.rs" "$REC"; cp "$BAK/rhandlers.rs" "$DOC"; cp "$BAK/handlers.rs" "$HAN"; }
+restore() { cp "$BAK/receipt.rs" "$REC"; cp "$BAK/rhandlers.rs" "$DOC"; }
 trap 'restore; rm -rf "$BAK"' EXIT
 cp "$REC" "$BAK/receipt.rs"
 cp "$DOC" "$BAK/rhandlers.rs"
-cp "$HAN" "$BAK/handlers.rs"
 export SQLX_OFFLINE=false
 fail=0
 
@@ -59,29 +59,24 @@ mutate() { # mutate <label> <file> <old> <new> <test file> <test name>
 # MC1 -- only an editor reads a receipt.
 mutate "MC1 a viewer may read a receipt" "$REC" \
 'pub async fn read_receipt(
-    State(_state): State<AppState>,
-    _m: Member<Editor>,' \
+    State(state): State<AppState>,
+    m: Member<Editor>,' \
 'pub async fn read_receipt(
-    State(_state): State<AppState>,
-    _m: Member<crate::inventories::extract::Viewer>,' \
+    State(state): State<AppState>,
+    m: Member<crate::inventories::extract::Viewer>,' \
   receipt_contract a_viewer_cannot_read_a_receipt
 
 # MC2 -- only an editor opens a stored document.
 mutate "MC2 a viewer may open a document" "$DOC" \
 'pub async fn receipt_document(
-    State(_state): State<AppState>,
-    _m: Member<Editor>,' \
+    State(state): State<AppState>,
+    m: Member<Editor>,' \
 'pub async fn receipt_document(
-    State(_state): State<AppState>,
-    _m: Member<crate::inventories::extract::Viewer>,' \
+    State(state): State<AppState>,
+    m: Member<crate::inventories::extract::Viewer>,' \
   receipt_contract a_viewer_cannot_open_a_document
 
-# MC3 -- in the 501 window a purchase writes nothing.
-mutate "MC3 no purchase guard in update_item" "$HAN" \
-'    if !matches!(req.purchase, Patch::Absent) {
-        return Err(AppError::field("purchase", PURCHASE_NOT_YET));
-    }' \
-'' \
-  receipt_contract a_patch_with_a_purchase_changes_nothing_yet
+# MC3 (in the 501 window a purchase writes nothing) retired with that window: P2 (#541) removed the
+# guard it mutated, and purchases are now written for real (MA1 in scripts/mut-receipt-api.sh).
 
 exit $fail

@@ -411,6 +411,22 @@ Added 2026-10-02.
 | LP-8 | Settings: `Printers are set up in taldro on the web.` + **Open printer settings**, owners only (`PrintersRow`) | Printers page, owners | = (parity #9) | none | — |
 | LP-9 | Printer setup, pairing, media | `PrintersPage.tsx` | surface | none | `intentional: printers are set up on the web (spec *Clients*)` |
 
+## Receipt intake — `ReceiptScreen.kt` / `PurchaseSection.kt` / the share target ↔ `ui/web/src/routes/receipts/`, `ui/web/src/routes/items/PurchaseSection.tsx`
+
+#377. The wording is the web's `ui/web/src/routes/receipts/receiptCopy.ts` (`RECEIPT_WORDS`); Android's `ReceiptCopy`
+maps onto it id by id (`ReceiptCopyMappingTest`). Captures `RC01`–`RC05`, both clients, both schemes
+(`web-parity-shots/receipts.md`). Added 2026-10-03.
+
+| Row | Android | Web | Difference | Fix | Task |
+|---|---|---|---|---|---|
+| RC01 | The review: Shop, Date, Currency, Total, **Goes in**, **Keep the receipt**, a card per ticked line, **Save n** in the thumb bar (`ReceiptBody`) | `ReceiptPage` + `ReceiptReview`, **Save n** under the list | intentional: Android's primary sits in the thumb zone | none | 16, 20 |
+| RC02 | **Not added (n)** opens the lines not offered (food, deposit), each still drawn as an **Add …** checkbox with its price | `<details>` **Not added (n)**: a plain list, name · price, nothing to tick | open: Android draws the not-offered lines as rows to tick, the web as text (seen in the P5 captures) | to the adversary/parity pass | 16, 20 |
+| RC03 | *The lines don't add up to the total — check the prices.* above the lines | the same | = | none | 16, 20 |
+| RC04 | **Purchase** on the item: price, date, shop, *Warranty until … (from the receipt)*, **Receipt** / **Delete receipt** for editors | `PurchaseSection.tsx`, the same | = | none | 17, 22 |
+| RC05 | Share → taldro → **Read receipt (AI)**; with several writable inventories **Which inventory?**, the last used preselected | **Paste the text** box and **Choose a photo or PDF** on the receipt page; no share target | surface: a browser has no share target | none | `intentional: the web takes the file or the text on its own page` |
+| RC-6 | A refused share says why on Home: *Receipts aren't available on this server.*, *This server doesn't read this kind of receipt.*, *This file is too large to read.*, *This text is too long to read.*, *Only a photo, a PDF or text can be read as a receipt.*, *There is no inventory you can add to.* (`ShareRefusal`, P5) | no share target; the picker offers only what the server reads (`accept`) | intentional | none | P5 |
+| RC-7 | Photos are offered only where `receipt_inputs.photo` allows (`off` on staging and prod since the calibration) | the same (`accept`) | = | none | 15, 20 |
+
 ## Voice
 
 | Row | Android | Web | Difference | Fix | Task |

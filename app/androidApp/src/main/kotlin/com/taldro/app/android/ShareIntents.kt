@@ -53,7 +53,7 @@ object ShareIntents {
                 }
                 out.toByteArray()
             }
-        return SharedInput(bytes = bytes, text = null, overLimit = bytes == null)
+        return SharedInput(bytes = bytes, text = null, overLimit = false)
     }
 
     private const val CHUNK = 64 * 1024

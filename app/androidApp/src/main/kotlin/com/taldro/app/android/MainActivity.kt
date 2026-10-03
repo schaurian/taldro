@@ -25,6 +25,7 @@ import com.taldro.app.platform.SystemClock
 import com.taldro.app.platform.compressForUpload
 import com.taldro.app.scan.NfcTagIntents
 import com.taldro.app.ui.TaldroApp
+import com.taldro.app.vm.ShareRefusal
 import com.taldro.app.vm.SharedReceipt
 import com.taldro.app.vm.sharedReceipt
 import kotlinx.coroutines.Dispatchers
@@ -140,7 +141,7 @@ class MainActivity : ComponentActivity() {
             val input = ShareIntents.read(context, intent) ?: return@launch
             val shared =
                 if (input.overLimit) {
-                    SharedReceipt.Refused
+                    SharedReceipt.Refused(ShareRefusal.TOO_LARGE)
                 } else {
                     sharedReceipt(
                         input.bytes,

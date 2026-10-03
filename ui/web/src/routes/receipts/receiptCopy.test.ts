@@ -99,6 +99,12 @@ const TABLE: Record<string, string> = {
   'purchase.remove': 'Remove purchase details',
   'purchase.receiptFile': 'Receipt file',
   'purchase.saveDefault': 'Save default warranty',
+  'receipt.unavailable': "Receipts aren't available on this server.",
+  'receipt.kindUnavailable': "This server doesn't read this kind of receipt.",
+  'receipt.tooLarge': 'This file is too large to read.',
+  'receipt.tooLong': 'This text is too long to read.',
+  'receipt.wrongFile': 'Only a photo, a PDF or text can be read as a receipt.',
+  'receipt.noInventory': 'There is no inventory you can add to.',
 }
 
 describe('the receipt wording table', () => {

@@ -5,10 +5,12 @@ import com.taldro.app.api.generated.models.ReceiptInputs
 import com.taldro.app.api.generated.models.ReceiptPhotoMode
 import com.taldro.app.api.generated.models.ReceiptSource
 import com.taldro.app.api.generated.models.Role
+import com.taldro.app.auth.SessionNotice
 import com.taldro.app.fake.ReceiptBodies
 import com.taldro.app.fake.TestGraph
 import com.taldro.app.fake.planRefusalDetails
 import com.taldro.app.net.TaldroClient
+import com.taldro.app.ui.screens.noticeText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -297,10 +299,17 @@ class ReceiptViewModelTest {
     fun a_share_over_the_limits_is_refused_locally() =
         runTest(dispatcher) {
             val id: suspend (ByteArray, Int, Int) -> ByteArray = { b, _, _ -> b }
-            assertEquals(SharedReceipt.Refused, sharedReceipt(null, "x".repeat(ReceiptLimits.TEXT_MAX_CHARS + 1), id))
-            assertEquals(SharedReceipt.Refused, sharedReceipt("PK zip".encodeToByteArray(), null, id))
             assertEquals(
-                SharedReceipt.Refused,
+                SharedReceipt.Refused(ShareRefusal.TOO_LONG),
+                sharedReceipt(null, "x".repeat(ReceiptLimits.TEXT_MAX_CHARS + 1), id),
+            )
+            assertEquals(
+                SharedReceipt.Refused(ShareRefusal.WRONG_FILE),
+                sharedReceipt("PK zip".encodeToByteArray(), null, id),
+            )
+            assertEquals(SharedReceipt.Refused(ShareRefusal.UNREADABLE), sharedReceipt(null, "  ", id))
+            assertEquals(
+                SharedReceipt.Refused(ShareRefusal.TOO_LARGE),
                 sharedReceipt("%PDF-".encodeToByteArray() + ByteArray(ReceiptLimits.DOCUMENT_MAX_BYTES), null, id),
             )
             val text = assertIs<SharedReceipt.Ready>(sharedReceipt(null, "Bestellung 4711", id))
@@ -324,11 +333,33 @@ class ReceiptViewModelTest {
         assertEquals(ShareDecision.Pick(listOf(a, b), "b"), routeShare(text, true, inputs, listOf(a, b, v), "b"))
         assertEquals(ShareDecision.Pick(listOf(a, b), "a"), routeShare(text, true, inputs, listOf(a, b, v), "v"))
         assertEquals(ShareDecision.Open("a"), routeShare(text, true, inputs, listOf(a, v), "v"))
-        assertEquals(ShareDecision.Refuse, routeShare(text, true, inputs, listOf(v), "v"))
-        assertEquals(ShareDecision.Refuse, routeShare(text, false, inputs, listOf(a), "a"))
+        assertEquals(ShareDecision.Refuse(ShareRefusal.NO_INVENTORY), routeShare(text, true, inputs, listOf(v), "v"))
+        assertEquals(ShareDecision.Refuse(ShareRefusal.UNAVAILABLE), routeShare(text, false, inputs, listOf(a), "a"))
         val photo = SharedReceipt.Ready(ReceiptSource(kind = ReceiptSource.Kind.IMAGE, base64 = "AA=="))
-        assertEquals(ShareDecision.Refuse, routeShare(photo, true, inputs, listOf(a), "a"), "photo is off here")
-        assertEquals(ShareDecision.Refuse, routeShare(SharedReceipt.Refused, true, inputs, listOf(a), "a"))
+        assertEquals(
+            ShareDecision.Refuse(ShareRefusal.KIND_UNAVAILABLE),
+            routeShare(photo, true, inputs, listOf(a), "a"),
+            "photo is off here",
+        )
+        val tooLarge = SharedReceipt.Refused(ShareRefusal.TOO_LARGE)
+        assertEquals(ShareDecision.Refuse(ShareRefusal.TOO_LARGE), routeShare(tooLarge, true, inputs, listOf(a), "a"))
+        assertEquals(ShareDecision.Refuse(ShareRefusal.TOO_LARGE), routeShare(tooLarge, false, inputs, listOf(), "a"))
+    }
+
+    /**
+     * A refused share says why on Home, in the web table's sentence -- not the generic "No receipt read this time."
+     * Mutation: `noticeText` maps every `ReceiptRefused` to `ReceiptCopy.FAILED` -> red on the first line.
+     */
+    @Test
+    fun a_refused_share_says_why() {
+        val said = { why: ShareRefusal -> noticeText(SessionNotice.ReceiptRefused(why)) }
+        assertEquals("This file is too large to read.", said(ShareRefusal.TOO_LARGE))
+        assertEquals("This text is too long to read.", said(ShareRefusal.TOO_LONG))
+        assertEquals("Receipts aren't available on this server.", said(ShareRefusal.UNAVAILABLE))
+        assertEquals("This server doesn't read this kind of receipt.", said(ShareRefusal.KIND_UNAVAILABLE))
+        assertEquals("There is no inventory you can add to.", said(ShareRefusal.NO_INVENTORY))
+        assertEquals("Only a photo, a PDF or text can be read as a receipt.", said(ShareRefusal.WRONG_FILE))
+        assertEquals("No receipt read this time.", said(ShareRefusal.UNREADABLE))
     }
 
     private fun summary(
