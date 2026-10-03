@@ -8,13 +8,14 @@ import { useSession } from '@/auth/useSession'
 import { useToast } from '@/components/Toasts'
 import { PlanNotice } from '@/plan/PlanNotice'
 import { offersPlanLink } from '@/plan/copy'
+import { receiptImportMissed } from '@/routes/receipts/receiptCopy'
 
 import { ImportRefusal, readExport, zipManifest } from './importArchive'
 import type { ExportFile } from './importArchive'
 import * as copy from './importCopy'
 import { clearPending, readPending, writePending } from './pendingPhotos'
 import type { PendingPhotos } from './pendingPhotos'
-import { apiPhotoIo, emptyTally, planPhotos, runPhotoLoop } from './photoLoop'
+import { apiPhotoIo, emptyTally, planPhotos, planReceipts, runPhotoLoop } from './photoLoop'
 import type { LoopEnd, PhotoPlan } from './photoLoop'
 import { useImportInventory } from './useImportInventory'
 import type { ImportSummary } from './useImportInventory'
@@ -98,6 +99,8 @@ function Panel({ user }: { user: string }) {
       archive: r.archive,
       io: apiPhotoIo(),
       signal,
+      // Receipts (#377): each once, after the photographs, for the items the record names.
+      receipts: planReceipts(r.archive.manifest.items, r.record.ids),
       onProgress: (at, total) => {
         if (!signal.aborted) setPhase({ kind: 'uploading', at, total })
       },
@@ -117,7 +120,10 @@ function Panel({ user }: { user: string }) {
     if (end.kind === 'finished') {
       setPhase({
         kind: 'finished',
-        sentence: copy.summary(r.name, r.items, end.tally),
+        sentence:
+          end.receiptsMissed === undefined
+            ? copy.summary(r.name, r.items, end.tally)
+            : `${copy.summary(r.name, r.items, end.tally)} ${receiptImportMissed(end.receiptsMissed)}`,
         inventory: r.record.inventory,
         name: r.name,
       })
@@ -156,7 +162,13 @@ function Panel({ user }: { user: string }) {
       return
     }
     const plan = planPhotos(archive.manifest.items, made.ids)
-    if (plan.jobs.length === 0 && plan.trashed === 0 && plan.unmapped === 0) {
+    const receipts = planReceipts(archive.manifest.items, made.ids)
+    if (
+      plan.jobs.length === 0 &&
+      plan.trashed === 0 &&
+      plan.unmapped === 0 &&
+      receipts.length === 0
+    ) {
       // No photograph in the file: nothing to wait for, exactly as before photographs had a phase.
       toast(copy.summary(made.inventory.name, made.items, emptyTally(plan)))
       void navigate({ to: '/inv/$inv', params: { inv: made.inventory.id } })
@@ -169,7 +181,10 @@ function Panel({ user }: { user: string }) {
         inventory: archive.manifest.inventory.id,
         exportedAt: archive.manifest.exported_at,
       },
-      ids: Object.fromEntries(plan.jobs.map((j) => [j.archiveId, j.itemId])),
+      ids: Object.fromEntries<string>([
+        ...plan.jobs.map((j): [string, string] => [j.archiveId, j.itemId]),
+        ...receipts.flatMap((r) => r.items.map((i): [string, string] => [i.archiveId, i.itemId])),
+      ]),
     }
     // Before the first photograph: a tab closed during it still leaves the way back.
     writePending(record)

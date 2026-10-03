@@ -202,6 +202,31 @@ describe('SettingsPage', () => {
     })
   })
 
+  /**
+   * Receipts (#377, D7): the default warranty, owners only, sent with the name the API requires
+   * and nothing else -- the numbering it leaves out is kept by the server (`coalesce`).
+   * Mutation: send `Number(months) * 12` -> the body assertion fails.
+   */
+  it('sends the default warranty, and shows the stored one', async () => {
+    const bodies: unknown[] = []
+    server.use(
+      http.patch(`${base}/inventories/:inv`, async ({ request }) => {
+        bodies.push(await request.json())
+        return HttpResponse.json(inventory)
+      }),
+    )
+    await wrapAs('owner', <SettingsPage onDeleted={() => {}} />, vi.fn(), {
+      default_warranty_months: 24,
+    })
+    const select = screen.getByLabelText('Default warranty')
+    expect(select).toHaveValue('24')
+    await userEvent.selectOptions(select, '36')
+    await userEvent.click(screen.getByRole('button', { name: 'Save default warranty' }))
+    await vi.waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).toEqual({ name: 'Kitchen', default_warranty_months: 36 })
+    expect(screen.getByRole('option', { name: 'None' })).toBeTruthy()
+  })
+
   it('defaults the three to what the API defaults them to when the summary omits them', async () => {
     // The three are `required: false` in the document for fixture reasons and the API always
     // sends them, so a missing one is a gap: it falls back to the API's own default -- `auto`, 0

@@ -1,4 +1,15 @@
-import { Anchor, Button, Group, Paper, Stack, Switch, Text, TextInput, Title } from '@mantine/core'
+import {
+  Anchor,
+  Button,
+  Group,
+  NativeSelect,
+  Paper,
+  Stack,
+  Switch,
+  Text,
+  TextInput,
+  Title,
+} from '@mantine/core'
 import { useState } from 'react'
 
 import { roleSentence, useInventory } from '@/api/roles'
@@ -10,6 +21,14 @@ import { useToast } from '@/components/Toasts'
 import { AnchorLink } from '@/components/links'
 import { COUNTER_EXHAUSTED, counterNumber } from '@/lib/itemNumber'
 import { PRINTERS_TITLE } from '@/routes/printers/printCopy'
+import {
+  PURCHASE_DEFAULT_HINT,
+  PURCHASE_DEFAULT_WARRANTY,
+  PURCHASE_NONE,
+  PURCHASE_SAVE_DEFAULT,
+  WARRANTY_TERMS,
+  purchaseMonths,
+} from '@/routes/receipts/receiptCopy'
 
 import { useDeleteInventory, useRenameInventory, useUpdateInventory } from './useInventories'
 
@@ -53,6 +72,10 @@ export function SettingsPage({ onDeleted }: { onDeleted: () => void }) {
   const { inventory, caps } = useInventory()
   const rename = useRenameInventory(inventory.id)
   const numbering = useUpdateInventory(inventory.id)
+  const warranty = useUpdateInventory(inventory.id)
+  /** Receipts (#377, D7): the term a purchase gets when its receipt states none. */
+  const [months, setMonths] = useState(String(inventory.default_warranty_months ?? 24))
+  const warrantyErrors = useFieldErrors(warranty.error)
   const del = useDeleteInventory()
   const toast = useToast()
   const [name, setName] = useState(inventory.name)
@@ -229,6 +252,43 @@ export function SettingsPage({ onDeleted }: { onDeleted: () => void }) {
         </form>
       </Paper>
 
+      <Paper withBorder radius="lg" p="md" bg="var(--taldro-surface)" maw={480}>
+        <form
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault()
+            warranty.mutate(
+              { name: inventory.name, default_warranty_months: Number(months) },
+              {
+                onSuccess: () =>
+                  toast(`${PURCHASE_DEFAULT_WARRANTY}: ${termLabel(Number(months))}.`),
+              },
+            )
+          }}
+        >
+          <Stack gap="sm">
+            <ErrorBanner error={warrantyErrors.size === 0 ? warranty.error : null} />
+            <NativeSelect
+              id="defaultWarranty"
+              label={PURCHASE_DEFAULT_WARRANTY}
+              description={PURCHASE_DEFAULT_HINT}
+              value={months}
+              onChange={(e) => setMonths(e.target.value)}
+              data={terms(Number(inventory.default_warranty_months ?? 24)).map((n) => ({
+                value: String(n),
+                label: termLabel(n),
+              }))}
+              {...fieldError(warrantyErrors, 'default_warranty_months')}
+            />
+            <Group>
+              <Button type="submit" disabled={warranty.isPending} loading={warranty.isPending}>
+                {PURCHASE_SAVE_DEFAULT}
+              </Button>
+            </Group>
+          </Stack>
+        </form>
+      </Paper>
+
       {/* Label printers (#420): set up here, for owners (plan decided question 26). */}
       <Paper withBorder radius="lg" p="md" bg="var(--taldro-surface)" maw={480}>
         <Group justify="space-between">
@@ -276,4 +336,15 @@ export function SettingsPage({ onDeleted }: { onDeleted: () => void }) {
       />
     </Stack>
   )
+}
+
+function termLabel(n: number): string {
+  return n === 0 ? PURCHASE_NONE : purchaseMonths(n)
+}
+
+/** The offered terms, plus the stored one if somebody set another through the API. */
+function terms(current: number): number[] {
+  const all: number[] = [...WARRANTY_TERMS]
+  if (!all.includes(current)) all.push(current)
+  return all.sort((a, b) => a - b)
 }

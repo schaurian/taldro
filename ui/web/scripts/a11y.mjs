@@ -54,7 +54,16 @@ const SERVER = {
   version: '0.0.0-a11y',
   registration: 'open',
   email: true,
-  ai: { drafts: true, find: true, ask: true, generic: false, smart_search: true },
+  ai: {
+    drafts: true,
+    find: true,
+    ask: true,
+    generic: false,
+    smart_search: true,
+    // Receipts (#377): the receipt page, its review, and the item's Purchase section.
+    receipts: true,
+    receipt_inputs: { photo: 'off', pdf: true, text: true, max_lines: 40 },
+  },
   plans: { mode: 'account' },
 }
 const inventory = {
@@ -98,12 +107,23 @@ const item = (n, name, over = {}) => ({
   ...over,
 })
 const shelf = item(40, 'Shelf A', { child_count: 2, image: image(40) })
+const RECEIPT_ID = '88888888-8888-7888-8888-000000000001'
 const drill = item(42, 'Cordless drill', {
   parent_id: shelf.id,
   image: image(42),
   description: 'An 18 V cordless drill.',
   tags: ['tool', 'cordless'],
   properties: { brand: 'Bosch' },
+  purchase: {
+    price_minor: 8999,
+    currency: 'EUR',
+    purchased_on: '2026-09-30',
+    shop: 'Baumarkt',
+    warranty_until: '2028-09-30',
+    warranty_source: 'default',
+    receipt_id: RECEIPT_ID,
+    receipt_url: `/api/v1/inventories/${INV}/receipts/${RECEIPT_ID}/document`,
+  },
 })
 const saw = item(43, 'Jigsaw', { parent_id: shelf.id })
 const ITEMS = [shelf, drill, saw]
@@ -163,6 +183,53 @@ const job = {
   created_at: T,
   sent_at: null,
   finished_at: null,
+}
+const receiptLine = (name, over = {}) => ({
+  name,
+  kind: 'item',
+  quantity: 1,
+  line_total_minor: 8999,
+  unit_price_minor: 8999,
+  properties: {},
+  offered: true,
+  ticked: true,
+  target: false,
+  attach_default: false,
+  duplicate: null,
+  warranty: { until: '2028-09-30', source: 'default' },
+  ...over,
+})
+const RECEIPT_ANSWER = {
+  document: 'receipt',
+  shop: 'Baumarkt',
+  purchased_on: '2026-09-30',
+  currency: 'EUR',
+  total_minor: 15999,
+  totals_agree: false,
+  more: true,
+  actions: 1,
+  model: 'a11y',
+  generic: false,
+  lines: [
+    receiptLine('Akkuschrauber'),
+    receiptLine('Cordless drill', {
+      attach_default: true,
+      duplicate: { ...drill, path: path(drill), signal: 'name', add_offer: true },
+    }),
+    receiptLine('Brezel', { kind: 'food', offered: false, ticked: false, warranty: null }),
+  ],
+}
+const RECEIPT = {
+  id: RECEIPT_ID,
+  document_kind: 'text',
+  mime: 'text/plain',
+  size: 20,
+  shop: 'Baumarkt',
+  purchased_on: '2026-09-30',
+  currency: 'EUR',
+  total_minor: 8999,
+  created_at: T,
+  document_url: `/api/v1/inventories/${INV}/receipts/${RECEIPT_ID}/document`,
 }
 const THREAD = '77777777-7777-7777-8777-000000000001'
 const thread = {
@@ -330,6 +397,8 @@ const API = [
   ],
   ['POST', new RegExp(`^${I}/items/[^/]+/print$`), { job }],
   ['POST', new RegExp(`^${I}/items$`), drill],
+  ['POST', new RegExp(`^${I}/ai/receipt$`), RECEIPT_ANSWER],
+  ['GET', new RegExp(`^${I}/receipts/[^/]+$`), RECEIPT],
   ['POST', new RegExp(`^${I}/items/[^/]+/tags/generate$`), { tag: 'tt-k7pm3qxa', created: false }],
 ]
 
@@ -402,6 +471,21 @@ const SCREENS = [
       await page.getByText('K7PM3QXA').first().waitFor()
     },
   },
+  { at: `/inv/${INV}/receipts/new` },
+  {
+    name: 'receipt review',
+    at: `/inv/${INV}/receipts/new`,
+    act: async (page) => {
+      await page.getByLabel('Paste the text').fill('Baumarkt 2026-09-30 Akkuschrauber 89,99')
+      await page.getByRole('button', { name: 'Read with AI' }).click()
+      await page.getByRole('checkbox', { name: 'Add Akkuschrauber' }).waitFor()
+    },
+  },
+  {
+    name: 'item: Edit purchase',
+    at: DRILL,
+    act: (page) => page.getByRole('button', { name: 'Edit purchase' }).click(),
+  },
   { at: `/inv/${INV}/ask` },
   { at: `/inv/${INV}/ask/${THREAD}` },
   { at: '/account' },
@@ -454,6 +538,18 @@ const WALKS = [
   {
     at: `/inv/${INV}/lookup`,
     reach: ['Scan a QR code', 'AI photo'],
+  },
+  {
+    at: `/inv/${INV}/receipts/new`,
+    // **Read with AI** is disabled until there is something to read; the drive reaches it.
+    reach: ['Choose a photo or PDF', 'Paste the text'],
+    drive: async (k) => {
+      await k.to('Paste the text')
+      await k.type('Baumarkt 89,99')
+      await k.to('Read with AI')
+      await k.press('Enter')
+      await k.sent(`POST ${I}/ai/receipt`)
+    },
   },
   {
     at: `/inv/${INV}/printers`,

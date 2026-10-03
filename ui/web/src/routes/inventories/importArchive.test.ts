@@ -38,6 +38,27 @@ describe('importArchive', () => {
     expect(e.entries.size).toBe(4)
   })
 
+  /**
+   * Version 2 (#377): purchases in the manifest, receipts beside the photographs. The request
+   * still carries inventory.json alone -- receipts go up separately, like photographs.
+   */
+  it('reads a version 2 export and sends none of its receipts', async () => {
+    const doc = manifestObject()
+    doc['version'] = 2
+    const items = doc['items'] as Record<string, unknown>[]
+    items[1]!['purchase'] = { price_minor: 100, currency: 'EUR', receipt: 'receipts/r1.txt' }
+    const bytes = new Uint8Array(new TextEncoder().encode(JSON.stringify(doc)))
+    const zip = await writeZip([
+      { name: 'inventory.json', bytes, deflate: true },
+      { name: 'receipts/r1.txt', bytes: new TextEncoder().encode('Summe 1,00'), deflate: false },
+    ])
+    const e = await readExport(await nodeFile(zip, 'v2.zip'))
+    expect(e.manifest.version).toBe(2)
+    expect(e.manifest.items[1]?.purchase?.receipt).toBe('receipts/r1.txt')
+    const sent = await readEntries(await nodeFile(await zipManifest(e), 'request.zip'))
+    expect(sent.map((x) => x.name)).toEqual(['inventory.json'])
+  })
+
   it('zips inventory.json alone, byte for byte, for the request', async () => {
     const e = await readExport(await nodeFile(plainExport(), 'home.zip'))
     const file = await nodeFile(await zipManifest(e), 'request.zip')
@@ -70,7 +91,7 @@ describe('importArchive', () => {
       () => manifestZip((d) => (d['format'] = 'other-tool')),
       copy.NOT_AN_EXPORT,
     ],
-    ['a newer version', () => manifestZip((d) => (d['version'] = 2)), copy.TOO_NEW],
+    ['a newer version', () => manifestZip((d) => (d['version'] = 3)), copy.TOO_NEW],
     ['a manifest without items', () => manifestZip((d) => delete d['items']), copy.NOT_AN_EXPORT],
   ])(
     'refuses %s before any request, with the sentence the server would say',

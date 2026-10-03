@@ -11,6 +11,8 @@ export interface ConfirmDialogProps {
   /** When set, the confirm button stays disabled until the user types this exactly. */
   confirmWord?: string
   confirmLabel: string
+  /** The way back out. "Cancel" unless the screen has its own word (#377: Keep editing). */
+  cancelLabel?: string
   destructive?: boolean
   busy?: boolean
   error?: unknown
@@ -78,6 +80,7 @@ function ConfirmDialogBody({
   body,
   confirmWord,
   confirmLabel,
+  cancelLabel = 'Cancel',
   destructive = false,
   busy = false,
   error,
@@ -103,7 +106,7 @@ function ConfirmDialogBody({
       )}
       <Group justify="flex-end" gap="sm">
         <Button type="button" variant="default" onClick={onCancel}>
-          Cancel
+          {cancelLabel}
         </Button>
         <Button
           type="button"

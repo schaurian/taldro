@@ -25,6 +25,7 @@ import { labelRoutes } from '@/routes/labels/routes'
 import { lookupRoutes, scanRoutes, tagRoutes } from '@/routes/lookup/routes'
 import { memberRoutes } from '@/routes/members/routes'
 import { printerRoutes } from '@/routes/printers/routes'
+import { receiptRoutes } from '@/routes/receipts/routes'
 import { rootRoute } from '@/routes/registry'
 import { trashRoutes } from '@/routes/trash/routes'
 
@@ -84,6 +85,7 @@ export const routeTree = rootRoute.addChildren([
       ...labelRoutes(inventoryRoute),
       ...printerRoutes(inventoryRoute),
       ...askRoutes(inventoryRoute),
+      ...receiptRoutes(inventoryRoute),
       // Screens inside one inventory attach here.
     ]),
   ]),

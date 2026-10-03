@@ -41,6 +41,7 @@ const PATHS = [
   '/inv/$inv/printers',
   '/inv/$inv/ask',
   '/inv/$inv/ask/$threadId',
+  '/inv/$inv/receipts/new',
   '/t/$tag',
   '/scan',
   '/account',

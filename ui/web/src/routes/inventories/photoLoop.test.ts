@@ -5,7 +5,8 @@ import type { ErrorCode } from '@/api/errors'
 import { bytesToBase64 } from '@/lib/base64'
 import { readEntries } from '@/lib/zip'
 import type { ZipEntry } from '@/lib/zip'
-import { planPhotos, runPhotoLoop } from '@/routes/inventories/photoLoop'
+import { writeZip } from '@/lib/zip'
+import { planPhotos, planReceipts, runPhotoLoop } from '@/routes/inventories/photoLoop'
 import type { ArchiveSource, LoopEnd, ManifestItem, PhotoIo } from '@/routes/inventories/photoLoop'
 import {
   A,
@@ -211,5 +212,98 @@ describe('photoLoop', () => {
     gone.abort()
     expect((await run(f.io, { signal: gone.signal })).kind).toBe('paused')
     expect(f.attempts).toEqual([])
+  })
+})
+
+describe('the receipts of an import (#377)', () => {
+  /**
+   * Two items whose purchases name one receipt: it goes up ONCE, and both purchases are written
+   * pointing at the same new id, every other field kept. A third item already holding a receipt
+   * on the server (a resumed run) is not touched.
+   * Mutation: upload per item instead of per entry -> two uploads.
+   */
+  it('two items sharing one receipt upload it once and point both at it', async () => {
+    const manifest: ManifestItem[] = [
+      {
+        id: A,
+        deleted_at: null,
+        image: null,
+        purchase: { price_minor: 100, currency: 'EUR', receipt: 'receipts/r1.pdf' },
+      },
+      {
+        id: B,
+        deleted_at: null,
+        image: null,
+        purchase: { price_minor: 200, currency: 'EUR', receipt: 'receipts/r1.pdf' },
+      },
+      {
+        id: D,
+        deleted_at: null,
+        image: null,
+        purchase: { shop: 'Markt', receipt: 'receipts/r2.txt' },
+      },
+      {
+        id: C,
+        deleted_at: '2026-09-10T10:00:00Z',
+        image: null,
+        purchase: { receipt: 'receipts/r1.pdf' },
+      },
+    ]
+    const zip = await writeZip([
+      { name: 'receipts/r1.pdf', bytes: new TextEncoder().encode('%PDF-1.4 x'), deflate: false },
+      { name: 'receipts/r2.txt', bytes: new TextEncoder().encode('Summe'), deflate: false },
+    ])
+    const file = await nodeFile(zip, 'r.zip')
+    const entries = new Map<string, ZipEntry>((await readEntries(file)).map((e) => [e.name, e]))
+    const uploads: string[] = []
+    const attached: [string, unknown][] = []
+    const { io } = fakeIo({ live: ['item-a', 'item-b', 'item-d'] })
+    io.receiptState = () =>
+      Promise.resolve(
+        new Map([
+          ['item-a', false],
+          ['item-b', false],
+          ['item-d', true],
+        ]),
+      )
+    io.uploadReceipt = (_inv, source) => {
+      uploads.push(source.kind)
+      return Promise.resolve('rcpt-new')
+    }
+    io.attachReceipt = (_inv, id, purchase) => {
+      attached.push([id, purchase])
+      return Promise.resolve()
+    }
+    const receipts = planReceipts(manifest, IDS)
+    expect(receipts.map((r) => [r.entry, r.items.length])).toEqual([
+      ['receipts/r1.pdf', 2],
+      ['receipts/r2.txt', 1],
+    ])
+    const end = await runPhotoLoop({
+      inv: 'inv-new',
+      plan: { jobs: [], trashed: 0, unmapped: 0 },
+      archive: { file, entries },
+      io,
+      signal: new AbortController().signal,
+      onProgress: () => {},
+      receipts,
+    })
+    expect(end.kind).toBe('finished')
+    expect(uploads).toEqual(['pdf'])
+    expect(attached).toEqual([
+      [
+        'item-a',
+        expect.objectContaining({
+          price_minor: 100,
+          currency: 'EUR',
+          shop: null,
+          receipt_id: 'rcpt-new',
+        }),
+      ],
+      [
+        'item-b',
+        expect.objectContaining({ price_minor: 200, currency: 'EUR', receipt_id: 'rcpt-new' }),
+      ],
+    ])
   })
 })
