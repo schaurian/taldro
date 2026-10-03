@@ -51,6 +51,10 @@ pub struct ThreadMessage {
     /// somewhere this caller cannot read is simply absent -- the hydration runs under the
     /// caller's membership and cannot reach across an inventory.
     pub items: Vec<AskItem>,
+    /// For an assistant turn that proposed a change: the proposal as it is now. Only for an
+    /// editor, when `ai.actions` is on; null for a question. Nothing changes until it is
+    /// confirmed.
+    pub proposal: Option<crate::ai::actions::dto::ProposalView>,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
 }
@@ -281,6 +285,7 @@ pub async fn get_thread(
                 })
                 .collect(),
             body: r.body,
+            proposal: None,
             created_at: r.created_at,
         })
         .collect();

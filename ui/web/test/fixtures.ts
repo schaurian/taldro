@@ -251,7 +251,14 @@ export function serverInfo(over: Partial<ServerInfo> = {}): ServerInfo {
     email: true,
     // No provider: the default server this suite exercises has AI off, which is the mode every
     // screen must still render. A test about a server with AI says so -- `serverInfo({ ai: ... })`.
-    ai: { drafts: false, find: false, ask: false, smart_search: false, generic: false },
+    ai: {
+      drafts: false,
+      find: false,
+      ask: false,
+      smart_search: false,
+      generic: false,
+      actions: false,
+    },
     ...over,
   }
 }
@@ -288,7 +295,15 @@ export function serverWithAi(over: Partial<AiInfo> = {}): ServerInfo {
     // `find` is `drafts` on the API today -- both are "a provider is configured" -- so a server
     // WITH a provider has the find. A test about a server that gates them apart says so:
     // `serverWithAi({ find: false })`.
-    ai: { drafts: true, find: true, ask: false, smart_search: false, generic: false, ...over },
+    ai: {
+      drafts: true,
+      find: true,
+      ask: false,
+      smart_search: false,
+      generic: false,
+      actions: false,
+      ...over,
+    },
   })
 }
 

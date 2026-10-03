@@ -16,6 +16,7 @@
 package com.taldro.app.api.generated.models
 
 import com.taldro.app.api.generated.models.AskItem
+import com.taldro.app.api.generated.models.ProposalView
 
 import kotlinx.serialization.*
 import kotlinx.serialization.descriptors.*
@@ -29,6 +30,7 @@ import kotlinx.serialization.encoding.*
  * @param id 
  * @param items For an assistant turn, the items that answer rested on; empty for a question.  The same shape a fresh answer carries, and hydrated the same way: `ai_messages` stores ids, because a thread holds references and not copies, and the name and path are read back at the moment the thread is read. So a conversation reopened a month later draws links to where things are NOW, and an item that has since been deleted, trashed, or put somewhere this caller cannot read is simply absent -- the hydration runs under the caller's membership and cannot reach across an inventory.
  * @param role `user` or `assistant`.
+ * @param proposal For an assistant turn that proposed a change: the proposal as it is now. Only for an editor, when `ai.actions` is on; null for a question. Nothing changes until it is confirmed.
  */
 @Serializable
 
@@ -44,7 +46,10 @@ data class ThreadMessage (
     @SerialName(value = "items") @Required val items: kotlin.collections.List<AskItem>,
 
     /* `user` or `assistant`. */
-    @SerialName(value = "role") @Required val role: kotlin.String
+    @SerialName(value = "role") @Required val role: kotlin.String,
+
+    /* For an assistant turn that proposed a change: the proposal as it is now. Only for an editor, when `ai.actions` is on; null for a question. Nothing changes until it is confirmed. */
+    @SerialName(value = "proposal") val proposal: ProposalView? = null
 
 ) {
 

@@ -28,7 +28,14 @@ describe('useServerInfo', () => {
       version: '0.0.0-test',
       registration: 'invite',
       email: true,
-      ai: { drafts: false, find: false, ask: false, smart_search: false, generic: false },
+      ai: {
+        drafts: false,
+        find: false,
+        ask: false,
+        smart_search: false,
+        generic: false,
+        actions: false,
+      },
     })
   })
 })
@@ -88,6 +95,7 @@ describe('useAi', () => {
       ask: false,
       smart_search: false,
       generic: false,
+      actions: false,
     })
   })
 
@@ -107,6 +115,7 @@ describe('useAi', () => {
       ask: false,
       smart_search: false,
       generic: false,
+      actions: false,
     })
     await waitFor(() => expect(result.current.drafts).toBe(true))
   })
@@ -130,6 +139,7 @@ describe('useAi', () => {
       ask: false,
       smart_search: false,
       generic: false,
+      actions: false,
     })
   }, 15_000)
 })

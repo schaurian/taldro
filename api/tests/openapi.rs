@@ -59,6 +59,10 @@ async fn openapi_document_lists_every_route_with_security(pool: PgPool) {
         "/api/v1/inventories/{inv}/ai/ask",
         "/api/v1/inventories/{inv}/ai/threads",
         "/api/v1/inventories/{inv}/ai/threads/{id}",
+        "/api/v1/inventories/{inv}/ai/proposals/{id}",
+        "/api/v1/inventories/{inv}/ai/proposals/{id}/confirm",
+        "/api/v1/inventories/{inv}/ai/proposals/{id}/cancel",
+        "/api/v1/inventories/{inv}/ai/changes/{change}/undo",
         "/api/v1/inventories/{inv}/trash",
         "/api/v1/inventories/{inv}/trash/{id}",
         "/api/v1/inventories/{inv}/lookup/{tag}",
@@ -95,7 +99,7 @@ async fn openapi_document_lists_every_route_with_security(pool: PgPool) {
 
 /// Spec section 11's code table, each code with the status it is sent with: the set a generated
 /// client branches on, so every one of them has to be readable from the document alone.
-const ERROR_CODES: [(&str, &str); 26] = [
+const ERROR_CODES: [(&str, &str); 28] = [
     ("bad_request", "400"),
     ("unauthorized", "401"),
     ("invalid_credentials", "401"),
@@ -112,6 +116,10 @@ const ERROR_CODES: [(&str, &str); 26] = [
     ("not_trashed", "409"),
     ("token_name_taken", "409"),
     ("conflict", "409"),
+    // Actions from Ask taldro (#460): a proposal that can no longer be confirmed, and one whose
+    // items changed since the ask.
+    ("proposal_closed", "409"),
+    ("proposal_stale", "409"),
     ("invite_expired", "410"),
     ("gone", "410"),
     ("payload_too_large", "413"),
@@ -143,7 +151,7 @@ const ON_ANY_OPERATION: [&str; 3] = ["timeout", "unavailable", "internal"];
 /// extractor rejects before the handler runs. That is the "unparsable path value" row of spec
 /// section 11 and it is now on their rows;
 /// `a_path_segment_that_is_not_utf8_is_a_documented_400` holds the behaviour to it.
-const RETURNS: [&str; 79] = [
+const RETURNS: [&str; 83] = [
     "GET    /server                               ",
     "POST   /auth/register                        bad_request forbidden not_found email_taken invite_expired payload_too_large validation_failed rate_limited",
     "POST   /auth/login                           bad_request invalid_credentials payload_too_large validation_failed",
@@ -206,6 +214,12 @@ const RETURNS: [&str; 79] = [
     "DELETE /inventories/{inv}/ai/threads         bad_request unauthorized not_found",
     "GET    /inventories/{inv}/ai/threads/{id}    bad_request unauthorized not_found",
     "DELETE /inventories/{inv}/ai/threads/{id}    bad_request unauthorized not_found",
+    // Actions from Ask taldro (docs/superpowers/plans/2026-10-02-ask-actions.md). C1 publishes
+    // them answering 501; A1 lands the handlers and S1 takes the 501 out of the document.
+    "GET    /inventories/{inv}/ai/proposals/{id}  bad_request unauthorized forbidden not_found not_implemented",
+    "POST   /inventories/{inv}/ai/proposals/{id}/confirm bad_request unauthorized forbidden not_found proposal_closed proposal_stale payload_too_large validation_failed rate_limited not_implemented",
+    "POST   /inventories/{inv}/ai/proposals/{id}/cancel bad_request unauthorized forbidden not_found proposal_closed rate_limited not_implemented",
+    "POST   /inventories/{inv}/ai/changes/{change}/undo bad_request unauthorized forbidden not_found proposal_closed rate_limited not_implemented",
     "GET    /inventories/{inv}/trash              bad_request unauthorized not_found",
     "DELETE /inventories/{inv}/trash              bad_request unauthorized forbidden not_found",
     "DELETE /inventories/{inv}/trash/{id}         bad_request unauthorized forbidden not_found not_trashed",
@@ -380,6 +394,7 @@ async fn the_ai_reasons_are_stated_on_the_document(pool: PgPool) {
         "ai_allowance_used",
         "ai_busy",
         "email_unverified",
+        "ai_actions_off",
     ] {
         assert!(
             names(description, reason),
@@ -922,4 +937,44 @@ async fn smart_search_is_true_where_the_route_answers(pool: PgPool) {
         )
         .await;
     assert_eq!(res.status, StatusCode::OK, "and it really answers");
+}
+
+/// Actions from Ask taldro (#460), as a generated client reads them: an answer and a thread turn
+/// MAY carry a proposal and usually do not, so `proposal` is nullable and not required on both --
+/// a client that made it required would fail to decode every answer a viewer gets -- and
+/// `ai.actions` is a plain boolean every server sends.
+/// Mutation: drop `proposal` from `AskAnswer` -> the first assertion fails.
+#[sqlx::test]
+async fn a_proposal_is_nullable_on_an_answer_and_a_turn(pool: PgPool) {
+    let app = App::new(pool);
+    let doc = app
+        .req("GET", "/openapi.json", None, None)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    let schemas = &doc["components"]["schemas"];
+    for owner in ["AskAnswer", "ThreadMessage"] {
+        let proposal = &schemas[owner]["properties"]["proposal"];
+        assert!(proposal.is_object(), "{owner} has no proposal");
+        assert!(accepts_null(proposal), "{owner}.proposal is not nullable");
+        let required = schemas[owner]["required"].as_array().unwrap();
+        assert!(
+            !required.iter().any(|r| r == "proposal"),
+            "{owner}.proposal must not be required"
+        );
+    }
+    assert_eq!(
+        schemas["AiInfo"]["properties"]["actions"]["type"],
+        "boolean"
+    );
+    assert!(
+        schemas["AiInfo"]["required"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r == "actions")
+    );
+    for schema in ["ProposalView", "OpView", "ConfirmRequest", "UndoResult"] {
+        assert!(schemas[schema].is_object(), "{schema} is not published");
+    }
 }

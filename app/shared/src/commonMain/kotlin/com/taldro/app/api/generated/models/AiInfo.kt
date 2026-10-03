@@ -24,6 +24,7 @@ import kotlinx.serialization.encoding.*
 /**
  * Which AI features this server has: booleans, and which receipt inputs ship. A client draws a button or it does not, and nothing here says which provider or which model -- that is the operator's business, and `generic` is the only part of it anyone needs.
  *
+ * @param actions Whether an editor's ask may propose changes (`TALDRO_AI_ACTIONS`).
  * @param ask Whether \"ask taldro\" exists on this server: true exactly when a provider is configured. Not affected by `smart_search` -- ask with embeddings off is ask working, on a narrower retrieval, and a client draws the same chat either way.
  * @param drafts Whether `POST /inventories/{inv}/ai/draft` exists on this server.
  * @param find Whether `POST /inventories/{inv}/ai/find` exists on this server: Look up's **AI photo** option, which drafts a photograph and matches the draft against this inventory (#342).  The same value as `drafts` today -- both are \"a provider is configured\" -- and a field of its own so the two can be gated apart without a client change. The Look up screen depends on `find` and the create form on `drafts`: the day anything gates one and not the other -- a plan that sells drafts only, a provider whose model cannot see, an operator switch -- must be a change in one server and not in three clients.
@@ -35,6 +36,9 @@ import kotlinx.serialization.encoding.*
 @Serializable
 
 data class AiInfo (
+
+    /* Whether an editor's ask may propose changes (`TALDRO_AI_ACTIONS`). */
+    @SerialName(value = "actions") @Required val actions: kotlin.Boolean,
 
     /* Whether \"ask taldro\" exists on this server: true exactly when a provider is configured. Not affected by `smart_search` -- ask with embeddings off is ask working, on a narrower retrieval, and a client draws the same chat either way. */
     @SerialName(value = "ask") @Required val ask: kotlin.Boolean,

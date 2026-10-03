@@ -16,6 +16,8 @@ use uuid::Uuid;
 use crate::ai::retrieve;
 use crate::validate::Validator;
 
+pub mod dto;
+pub mod handlers;
 pub mod score;
 
 pub const MAX_OPS: usize = 20;

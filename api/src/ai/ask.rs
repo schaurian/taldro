@@ -630,6 +630,9 @@ pub struct AskAnswer {
     /// The items the answer rests on, in the order the answer mentions them. Always items of this
     /// inventory that the caller may read.
     pub items: Vec<AskItem>,
+    /// Only for an editor, when `ai.actions` is on and the answer proposes a change. Nothing has
+    /// changed yet.
+    pub proposal: Option<crate::ai::actions::dto::ProposalView>,
 }
 
 /// Ask a question about this inventory.
@@ -782,6 +785,8 @@ pub async fn ask(
         thread_id,
         answer,
         items,
+        // The contract window (#460, C1): no proposal is made before the API lane lands.
+        proposal: None,
     }))
 }
 

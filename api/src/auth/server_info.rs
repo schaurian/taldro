@@ -72,6 +72,8 @@ pub struct AiInfo {
     /// these. Always sent, whether or not `receipts` is true.
     #[schema(required = false)]
     pub receipt_inputs: ReceiptInputs,
+    /// Whether an editor's ask may propose changes (`TALDRO_AI_ACTIONS`).
+    pub actions: bool,
 }
 
 /// The server's public settings: its version, its registration mode, whether it sends mail, and
@@ -92,6 +94,7 @@ pub async fn server_info(State(state): State<AppState>) -> Json<ServerInfo> {
             // P1 of #377: the route answers 501 until P2, so no client may offer it yet.
             receipts: false,
             receipt_inputs: receipt::INPUTS,
+            actions: state.config.ai.as_ref().is_some_and(|a| a.actions),
         },
         plans: PlansInfo {
             mode: state.plans.mode(),

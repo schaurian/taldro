@@ -18,15 +18,18 @@ package com.taldro.app.api.generated.apis
 import com.taldro.app.api.generated.models.AiDraft
 import com.taldro.app.api.generated.models.AskAnswer
 import com.taldro.app.api.generated.models.AskRequest
+import com.taldro.app.api.generated.models.ConfirmRequest
 import com.taldro.app.api.generated.models.DraftRequest
 import com.taldro.app.api.generated.models.ErrorBody
 import com.taldro.app.api.generated.models.FindAnswer
 import com.taldro.app.api.generated.models.FindRequest
 import com.taldro.app.api.generated.models.MyAi
+import com.taldro.app.api.generated.models.ProposalView
 import com.taldro.app.api.generated.models.ReceiptAnswer
 import com.taldro.app.api.generated.models.ReceiptRequest
 import com.taldro.app.api.generated.models.Thread
 import com.taldro.app.api.generated.models.Threads
+import com.taldro.app.api.generated.models.UndoResult
 
 import com.taldro.app.api.generated.infrastructure.*
 import io.ktor.client.HttpClient
@@ -73,6 +76,74 @@ open class AiApi : ApiClient {
         val localVariableConfig = RequestConfig<kotlin.Any?>(
             RequestMethod.POST,
             "/api/v1/inventories/{inv}/ai/ask".replace("{" + "inv" + "}", "$inv"),
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+        )
+
+        return jsonRequest(
+            localVariableConfig,
+            localVariableBody,
+            localVariableAuthNames
+        ).wrap()
+    }
+
+
+
+    /**
+     * Cancel: nothing changes, and the proposal can no longer be confirmed.
+     * 
+     * @param inv 
+     * @param id 
+     * @return void
+     */
+    open suspend fun cancelProposal(inv: kotlin.String, id: kotlin.String): HttpResponse<Unit> {
+
+        val localVariableAuthNames = listOf<String>("bearer")
+
+        val localVariableBody = 
+            io.ktor.client.utils.EmptyContent
+
+        val localVariableQuery = mutableMapOf<String, List<String>>()
+        val localVariableHeaders = mutableMapOf<String, String>()
+
+        val localVariableConfig = RequestConfig<kotlin.Any?>(
+            RequestMethod.POST,
+            "/api/v1/inventories/{inv}/ai/proposals/{id}/cancel".replace("{" + "inv" + "}", "$inv").replace("{" + "id" + "}", "$id"),
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+        )
+
+        return request(
+            localVariableConfig,
+            localVariableBody,
+            localVariableAuthNames
+        ).wrap()
+    }
+
+
+    /**
+     * Do it: re-validate every op under the inventory lock and write all of them or none.
+     * 
+     * @param inv 
+     * @param id 
+     * @param confirmRequest 
+     * @return ProposalView
+     */
+    @Suppress("UNCHECKED_CAST")
+    open suspend fun confirmProposal(inv: kotlin.String, id: kotlin.String, confirmRequest: ConfirmRequest): HttpResponse<ProposalView> {
+
+        val localVariableAuthNames = listOf<String>("bearer")
+
+        val localVariableBody = confirmRequest
+
+        val localVariableQuery = mutableMapOf<String, List<String>>()
+        val localVariableHeaders = mutableMapOf<String, String>()
+
+        val localVariableConfig = RequestConfig<kotlin.Any?>(
+            RequestMethod.POST,
+            "/api/v1/inventories/{inv}/ai/proposals/{id}/confirm".replace("{" + "inv" + "}", "$inv").replace("{" + "id" + "}", "$id"),
             query = localVariableQuery,
             headers = localVariableHeaders,
             requiresAuthentication = true,
@@ -221,6 +292,40 @@ open class AiApi : ApiClient {
 
 
     /**
+     * A proposal as the card draws it, re-validated against the inventory as it is now.
+     * 
+     * @param inv 
+     * @param id 
+     * @return ProposalView
+     */
+    @Suppress("UNCHECKED_CAST")
+    open suspend fun getProposal(inv: kotlin.String, id: kotlin.String): HttpResponse<ProposalView> {
+
+        val localVariableAuthNames = listOf<String>("bearer")
+
+        val localVariableBody = 
+            io.ktor.client.utils.EmptyContent
+
+        val localVariableQuery = mutableMapOf<String, List<String>>()
+        val localVariableHeaders = mutableMapOf<String, String>()
+
+        val localVariableConfig = RequestConfig<kotlin.Any?>(
+            RequestMethod.GET,
+            "/api/v1/inventories/{inv}/ai/proposals/{id}".replace("{" + "inv" + "}", "$inv").replace("{" + "id" + "}", "$id"),
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+        )
+
+        return request(
+            localVariableConfig,
+            localVariableBody,
+            localVariableAuthNames
+        ).wrap()
+    }
+
+
+    /**
      * One thread of the caller&#39;s, with its turns.
      * 
      * @param inv 
@@ -353,6 +458,40 @@ open class AiApi : ApiClient {
         ).wrap()
     }
 
+
+
+    /**
+     * Undo a confirmed change, by the person who confirmed it, within 24 hours. An item changed since is left as it is and named in &#x60;left&#x60;.
+     * 
+     * @param inv 
+     * @param change 
+     * @return UndoResult
+     */
+    @Suppress("UNCHECKED_CAST")
+    open suspend fun undoChange(inv: kotlin.String, change: kotlin.String): HttpResponse<UndoResult> {
+
+        val localVariableAuthNames = listOf<String>("bearer")
+
+        val localVariableBody = 
+            io.ktor.client.utils.EmptyContent
+
+        val localVariableQuery = mutableMapOf<String, List<String>>()
+        val localVariableHeaders = mutableMapOf<String, String>()
+
+        val localVariableConfig = RequestConfig<kotlin.Any?>(
+            RequestMethod.POST,
+            "/api/v1/inventories/{inv}/ai/changes/{change}/undo".replace("{" + "inv" + "}", "$inv").replace("{" + "change" + "}", "$change"),
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+        )
+
+        return request(
+            localVariableConfig,
+            localVariableBody,
+            localVariableAuthNames
+        ).wrap()
+    }
 
 
 }

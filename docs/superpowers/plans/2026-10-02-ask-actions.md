@@ -16,6 +16,10 @@
 2. **Voice confirm (D1, 2026-10-02):** not in v1, as the spec says.
 3. **Pricing (D7, 2026-10-02):** one AI action per message, whatever the number of changes, as the spec says. Reading, confirming, cancelling and undoing spend nothing.
 4. **Order (2026-10-02):** E0 — the evaluation set, the runner, the bar exactly as the spec fixes it — gates everything; the lane stops after E0 for the coordinator's go. Then the contract, then API, web and Android (at most three lanes), then captures, then the adversary pass with prompt injection in scope.
+5. **E0 passed (#479, 8ac0100e, 2026-10-02) — notes for the lanes after it:**
+   a. "No, the other one" fails because retrieval reads only the new question. A1 feeds the previous turn's referenced item ids (or the last proposal's candidates) into retrieval for a follow-up, and adds an eval case for it to the ask-actions set.
+   b. Tags are not in the prompt (Decided question 1). Revision 2 has the model propose tag ops and the server check them against the candidate's tags; that stays.
+   c. Self-hosted generic models: `TALDRO_AI_ACTIONS` stays off by default for them (C1's config rule) unless their model is measured on the set.
 
 ---
 

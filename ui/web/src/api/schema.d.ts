@@ -284,6 +284,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inventories/{inv}/ai/changes/{change}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Undo a confirmed change, by the person who confirmed it, within 24 hours. An item changed
+         *     since is left as it is and named in `left`. */
+        post: operations["undo_change"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventories/{inv}/ai/draft": {
         parameters: {
             query?: never;
@@ -324,6 +342,57 @@ export interface paths {
          *     item routes' business and the clients gate it on `caps.write`.
          */
         post: operations["find"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventories/{inv}/ai/proposals/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A proposal as the card draws it, re-validated against the inventory as it is now. */
+        get: operations["get_proposal"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventories/{inv}/ai/proposals/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel: nothing changes, and the proposal can no longer be confirmed. */
+        post: operations["cancel_proposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventories/{inv}/ai/proposals/{id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Do it: re-validate every op under the inventory lock and write all of them or none. */
+        post: operations["confirm_proposal"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1190,6 +1259,8 @@ export interface components {
          *     button or it does not, and nothing here says which provider or which model -- that is the
          *     operator's business, and `generic` is the only part of it anyone needs. */
         AiInfo: {
+            /** @description Whether an editor's ask may propose changes (`TALDRO_AI_ACTIONS`). */
+            actions: boolean;
             /** @description Whether "ask taldro" exists on this server: true exactly when a provider is configured.
              *     Not affected by `smart_search` -- ask with embeddings off is ask working, on a narrower
              *     retrieval, and a client draws the same chat either way. */
@@ -1262,6 +1333,7 @@ export interface components {
             /** @description The items the answer rests on, in the order the answer mentions them. Always items of this
              *     inventory that the caller may read. */
             items: components["schemas"]["AskItem"][];
+            proposal?: null | components["schemas"]["ProposalView"];
             /**
              * Format: uuid
              * @description The thread this turn belongs to; pass it back to ask a follow-up.
@@ -1293,6 +1365,11 @@ export interface components {
          * @enum {string}
          */
         BillingPeriod: "month" | "year";
+        /**
+         * @description Why one op cannot be done as it stands now. A client sends a blocked op's index in `skip`.
+         * @enum {string}
+         */
+        Blocked: "not_found" | "place_gone" | "cycle" | "tag_taken" | "would_go_below_zero" | "out_of_range";
         ChangeEmailRequest: {
             /** @description Verified, not validated; a wrong one is a 401. */
             current_password: string;
@@ -1307,6 +1384,26 @@ export interface components {
              *     wrong one is a 401. */
             current_password: string;
             new_password: string;
+        };
+        /** @description The change a confirmed proposal made, and whether it was undone. */
+        ChangeView: {
+            /** Format: uuid */
+            change_id: string;
+            /**
+             * Format: int32
+             * @description Items written.
+             */
+            count: number;
+            left: components["schemas"]["LeftItem"][];
+            /** Format: date-time */
+            undo_until: string;
+            /** Format: date-time */
+            undone_at?: string | null;
+        };
+        /** @description Which stored choice was picked, and which ops are skipped. Nothing else is read. */
+        ConfirmRequest: {
+            picks?: components["schemas"]["Pick"][];
+            skip?: number[];
         };
         /** @description Spec section 9: "Sending `null` for `name`, `description`, `quantity`, `tags` or `properties`
          *     is a 422." An `Option<T>` cannot tell an absent field from an explicit `null`, so those five
@@ -1431,8 +1528,8 @@ export interface components {
              *     `tag_taken`, `number_retired`, `numbers_exhausted`, `cycle`, `last_owner`, `not_trashed`,
              *     `conflict`, `invite_expired`, `gone`, `payload_too_large`, `unsupported_media_type`,
              *     `validation_failed`, `receipt_no_text`, `rate_limited`, `token_name_taken`, `timeout`,
-             *     `unavailable`, `not_implemented`, `bad_gateway`, `internal`. Each operation names the ones it can produce
-             *     in its response descriptions; `internal`, `timeout` and `unavailable` are possible on any
+             *     `unavailable`, `not_implemented`, `bad_gateway`, `internal`, `proposal_closed`,
+             *     `proposal_stale`. Each operation names the ones it can produce in its response descriptions; `internal`, `timeout` and `unavailable` are possible on any
              *     of them.
              * @example not_found
              */
@@ -1447,8 +1544,8 @@ export interface components {
              *     `conflict` (`plan_key_claimed`, `plan_key_superseded`, `plan_instance_key`, `no_printer`,
              *     `label_too_small`, `media_unknown`, `print_queue_full`, `job_not_waiting`), an `unauthorized`
              *     (`token_expired`), a `gone` (`token_expired`, `token_used`), an `unavailable`
-             *     (`email_disabled`, `ai_disabled`, `ai_busy`, `export_busy`), a `bad_gateway` (`ai_provider`) and a
-             *     `token_name_taken`; the numbers a plan refusal needs (`limit`, `used`, `adding`,
+             *     (`email_disabled`, `ai_disabled`, `ai_busy`, `export_busy`, `ai_actions_off`), a `bad_gateway` (`ai_provider`) and a
+             *     `token_name_taken`; `proposal` (a `ProposalView`, as it is now) for `proposal_stale`; the numbers a plan refusal needs (`limit`, `used`, `adding`,
              *     `seats`, `resets_at`, `expired_at`); and `retry_after_seconds` for `rate_limited`.
              *     Free-form on purpose -- a schema that pinned it to an object would make the 422 body
              *     invalid. */
@@ -1737,6 +1834,11 @@ export interface components {
          * @enum {string}
          */
         LabelContent: "qr_and_number" | "qr_only" | "number_only";
+        /** @description An item undo did not put back, and why. */
+        LeftItem: {
+            item: components["schemas"]["AskItem"];
+            reason: components["schemas"]["UndoLeft"];
+        };
         /** @enum {string} */
         LineKind: "item" | "consumable" | "food" | "packaging" | "service" | "fee" | "deposit" | "voucher" | "discount";
         LoginRequest: {
@@ -1844,6 +1946,46 @@ export interface components {
          * @enum {string}
          */
         Numbering: "auto" | "off";
+        /** @enum {string} */
+        OpKind: "move" | "move_contents" | "set_quantity" | "change_quantity" | "add_tag" | "remove_tag" | "rename" | "trash";
+        /** @description One line of the card. Names and paths are read from the database when the view is built. */
+        OpView: {
+            /**
+             * Format: int32
+             * @description set_quantity: the target; change_quantity: the signed delta.
+             */
+            amount?: number | null;
+            blocked?: null | components["schemas"]["Blocked"];
+            blocked_by?: null | components["schemas"]["AskItem"];
+            /** @description pick_one: exactly one of these is meant. */
+            choices: components["schemas"]["AskItem"][];
+            /** @description move_contents: the things that move, as read at ask. */
+            contents: components["schemas"]["AskItem"][];
+            /**
+             * Format: int32
+             * @description move_contents: contents.len(); trash: live things inside the item now.
+             */
+            contents_count: number;
+            /**
+             * Format: int32
+             * @description Position in the proposal; what `skip` and `picks` name.
+             */
+            index: number;
+            /** @description The items acted on; empty when `choices` is not. */
+            items: components["schemas"]["AskItem"][];
+            /**
+             * Format: int32
+             * @description Quantity ops on a single item: its quantity now.
+             */
+            now_quantity?: number | null;
+            op: components["schemas"]["OpKind"];
+            to?: null | components["schemas"]["AskItem"];
+            to_choices: components["schemas"]["AskItem"][];
+            to_top: boolean;
+            /** @description The tag or the new name; "" otherwise. */
+            value: string;
+            yields_from?: null | components["schemas"]["AskItem"];
+        };
         /** @description `POST /agent/pair`. */
         PairRequest: {
             /** @description The agent's host name, shown on the settings page. */
@@ -1877,6 +2019,15 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
+        };
+        /** @description The choice made on one op: `item_id` from its `choices`, `to_id` from its `to_choices`. */
+        Pick: {
+            /** Format: int32 */
+            index: number;
+            /** Format: uuid */
+            item_id?: string | null;
+            /** Format: uuid */
+            to_id?: string | null;
         };
         /** @description The place to pre-fill, and why. */
         Placement: {
@@ -2108,6 +2259,21 @@ export interface components {
             /** @description The web page where printers are set up, `<TALDRO_PUBLIC_UI_URL>/inv/<inv>/printers`; null
              *     without a public UI URL. */
             setup_url?: string | null;
+        };
+        /**
+         * @description Where a proposal stands. `expired` is computed from `expires_at`, not swept.
+         * @enum {string}
+         */
+        ProposalState: "proposed" | "confirmed" | "cancelled" | "expired";
+        /** @description A proposal as the card draws it, re-validated against the inventory as it is now. */
+        ProposalView: {
+            change?: null | components["schemas"]["ChangeView"];
+            /** Format: date-time */
+            expires_at: string;
+            /** Format: uuid */
+            id: string;
+            ops: components["schemas"]["OpView"][];
+            state: components["schemas"]["ProposalState"];
         };
         /** @description `ItemDto.purchase`. */
         Purchase: {
@@ -2478,6 +2644,7 @@ export interface components {
              *     somewhere this caller cannot read is simply absent -- the hydration runs under the
              *     caller's membership and cannot reach across an inventory. */
             items: components["schemas"]["AskItem"][];
+            proposal?: null | components["schemas"]["ProposalView"];
             /** @description `user` or `assistant`. */
             role: string;
         };
@@ -2532,6 +2699,16 @@ export interface components {
              */
             contains: number;
             item: components["schemas"]["ItemDto"];
+        };
+        /**
+         * @description Why undo left one item as it is.
+         * @enum {string}
+         */
+        UndoLeft: "changed_since" | "tag_taken" | "place_gone";
+        /** @description What undo put back (`undone`, item ids) and what it left as it is. */
+        UndoResult: {
+            left: components["schemas"]["LeftItem"][];
+            undone: string[];
         };
         /** @description Every field is optional: absent leaves the column alone. `null` is a 422 on the five
          *     required fields -- `name`, `description`, `quantity`, `tags` and `properties` -- the same rule
@@ -2631,8 +2808,11 @@ export type SchemaAskItem = components['schemas']['AskItem'];
 export type SchemaAskRequest = components['schemas']['AskRequest'];
 export type SchemaAuthResponse = components['schemas']['AuthResponse'];
 export type SchemaBillingPeriod = components['schemas']['BillingPeriod'];
+export type SchemaBlocked = components['schemas']['Blocked'];
 export type SchemaChangeEmailRequest = components['schemas']['ChangeEmailRequest'];
 export type SchemaChangePasswordRequest = components['schemas']['ChangePasswordRequest'];
+export type SchemaChangeView = components['schemas']['ChangeView'];
+export type SchemaConfirmRequest = components['schemas']['ConfirmRequest'];
 export type SchemaCreateItem = components['schemas']['CreateItem'];
 export type SchemaCreateTokenRequest = components['schemas']['CreateTokenRequest'];
 export type SchemaCreatedTokenDto = components['schemas']['CreatedTokenDto'];
@@ -2669,6 +2849,7 @@ export type SchemaItemsPage = components['schemas']['ItemsPage'];
 export type SchemaJobResult = components['schemas']['JobResult'];
 export type SchemaJobState = components['schemas']['JobState'];
 export type SchemaLabelContent = components['schemas']['LabelContent'];
+export type SchemaLeftItem = components['schemas']['LeftItem'];
 export type SchemaLineKind = components['schemas']['LineKind'];
 export type SchemaLoginRequest = components['schemas']['LoginRequest'];
 export type SchemaLookupMatch = components['schemas']['LookupMatch'];
@@ -2681,10 +2862,13 @@ export type SchemaMemberDto = components['schemas']['MemberDto'];
 export type SchemaMyAi = components['schemas']['MyAi'];
 export type SchemaNewPrinter = components['schemas']['NewPrinter'];
 export type SchemaNumbering = components['schemas']['Numbering'];
+export type SchemaOpKind = components['schemas']['OpKind'];
+export type SchemaOpView = components['schemas']['OpView'];
 export type SchemaPairRequest = components['schemas']['PairRequest'];
 export type SchemaPairResponse = components['schemas']['PairResponse'];
 export type SchemaPairing = components['schemas']['Pairing'];
 export type SchemaPathEntry = components['schemas']['PathEntry'];
+export type SchemaPick = components['schemas']['Pick'];
 export type SchemaPlacement = components['schemas']['Placement'];
 export type SchemaPlacementAnswer = components['schemas']['PlacementAnswer'];
 export type SchemaPlacementBox = components['schemas']['PlacementBox'];
@@ -2705,6 +2889,8 @@ export type SchemaPrinter = components['schemas']['Printer'];
 export type SchemaPrinterAgent = components['schemas']['PrinterAgent'];
 export type SchemaPrinterPatch = components['schemas']['PrinterPatch'];
 export type SchemaPrintersView = components['schemas']['PrintersView'];
+export type SchemaProposalState = components['schemas']['ProposalState'];
+export type SchemaProposalView = components['schemas']['ProposalView'];
 export type SchemaPurchase = components['schemas']['Purchase'];
 export type SchemaPurchaseWrite = components['schemas']['PurchaseWrite'];
 export type SchemaQueueReport = components['schemas']['QueueReport'];
@@ -2738,6 +2924,8 @@ export type SchemaThreads = components['schemas']['Threads'];
 export type SchemaTokenDto = components['schemas']['TokenDto'];
 export type SchemaTokenKind = components['schemas']['TokenKind'];
 export type SchemaTrashEntry = components['schemas']['TrashEntry'];
+export type SchemaUndoLeft = components['schemas']['UndoLeft'];
+export type SchemaUndoResult = components['schemas']['UndoResult'];
 export type SchemaUpdateItem = components['schemas']['UpdateItem'];
 export type SchemaUpdateMeRequest = components['schemas']['UpdateMeRequest'];
 export type SchemaUserDto = components['schemas']['UserDto'];
@@ -3890,6 +4078,94 @@ export interface operations {
             };
         };
     };
+    undo_change: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inv: string;
+                change: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What was put back and what was left as it is */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UndoResult"];
+                };
+            };
+            /** @description bad_request: an id is not a UUID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description forbidden: the caller is a viewer; or details.reason plan_items_exceeded (details.limit, details.used), putting back a trashed item would take the inventory over its plan's item limit, and nothing was put back */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_found: no such inventory, the caller is not a member, or no change of the caller's in this inventory */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description proposal_closed: the change is already undone, or its 24 hours are over */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description rate_limited: more confirms, cancels and undos per minute than the server allows; details.retry_after_seconds says how long is left */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_implemented: the contract is published and the implementation has not landed yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     draft: {
         parameters: {
             query?: never;
@@ -4104,6 +4380,279 @@ export interface operations {
                 headers: {
                     /** @description Seconds to wait before retrying */
                     "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_proposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inv: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The proposal, with every name and path read now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProposalView"];
+                };
+            };
+            /** @description bad_request: an id is not a UUID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description forbidden: the caller is a viewer; only an editor reads a proposal */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_found: no such inventory, the caller is not a member, or no such proposal in this inventory */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_implemented: the contract is published and the implementation has not landed yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    cancel_proposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inv: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancelled */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description bad_request: an id is not a UUID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description forbidden: the caller is a viewer */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_found: no such inventory, the caller is not a member, or no such proposal in this inventory */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description proposal_closed: the proposal is already confirmed, cancelled or expired */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description rate_limited: more confirms, cancels and undos per minute than the server allows; details.retry_after_seconds says how long is left */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_implemented: the contract is published and the implementation has not landed yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    confirm_proposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inv: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmRequest"];
+            };
+        };
+        responses: {
+            /** @description Done: the proposal, state confirmed, with its change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProposalView"];
+                };
+            };
+            /** @description bad_request: an id is not a UUID, or the body is not valid JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description forbidden: the caller is a viewer; or details.reason plan_items_exceeded (details.limit, details.used), the inventory is over its plan's item limit */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_found: no such inventory, the caller is not a member, or no such proposal in this inventory */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description proposal_closed: the proposal is confirmed, cancelled or expired; proposal_stale: something changed since the ask, nothing was written, and details.proposal is the proposal as it is now */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description payload_too_large: the body exceeds the byte limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description validation_failed: a choice op without a pick, a pick that is not one of the stored choices, or every op skipped */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description rate_limited: more confirms, cancels and undos per minute than the server allows; details.retry_after_seconds says how long is left */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_implemented: the contract is published and the implementation has not landed yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unavailable: with details.reason ai_actions_off this server has actions switched off (TALDRO_AI_ACTIONS); or the database is at capacity */
+            503: {
+                headers: {
                     [name: string]: unknown;
                 };
                 content: {

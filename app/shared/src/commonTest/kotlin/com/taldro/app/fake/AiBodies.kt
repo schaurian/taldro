@@ -33,6 +33,9 @@ fun serverBody(
             put("generic", JsonPrimitive(generic))
             put("smart_search", JsonPrimitive(smartSearch))
             put("find", JsonPrimitive(find))
+            // `ai.actions` (#460): off; required by the generated `AiInfo`. Not a parameter, because
+            // detekt caps this function at six and no test here reads it yet.
+            put("actions", JsonPrimitive(false))
         }
     }
 
