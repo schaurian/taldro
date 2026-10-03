@@ -207,11 +207,6 @@ pub async fn find(
             return Err(AppError::AiUpstream);
         }
     };
-    // The photograph's last use. Nothing below this line can write it, because nothing below
-    // this line can see it: a find makes no item, no thumbnail and no file, and the `ai_usage`
-    // row it did write holds tokens and a cost and no content.
-    drop(photo);
-
     let draft = draft::normalise(raw, provider.model(), ai.generic).map_err(|reason| {
         tracing::warn!(
             reason,
@@ -225,7 +220,24 @@ pub async fn find(
     let alternatives = normalise_alternatives(alternatives, &draft.name);
     let (scored, matched) =
         search(&state, m.inventory_id, &terms_of(&draft, &alternatives)).await?;
-    let (kept, sure) = decide(scored, matched);
+    let (kept, sure) = decide(scored.clone(), matched);
+    // The absence gate (#408): only a "maybe" on the meaning path is checked, and the check may
+    // only empty it. A `sure`, an empty answer and the word path never make the call.
+    let kept = if matched == FindMatch::Meaning && !sure && !kept.is_empty() {
+        let shown = hydrate_candidates(&state.pool, m.inventory_id, &verify_shown(&scored)).await?;
+        let names: Vec<String> = shown.iter().map(|c| c.item.name.clone()).collect();
+        if verified_absent(&state, ai, provider.as_ref(), &reservation, &photo, &names).await? {
+            Vec::new()
+        } else {
+            kept
+        }
+    } else {
+        kept
+    };
+    // The photograph's last use. Nothing below this line can write it, because nothing below
+    // this line can see it: a find makes no item, no thumbnail and no file, and the `ai_usage`
+    // rows it did write hold tokens and a cost and no content.
+    drop(photo);
     let candidates = hydrate_candidates(&state.pool, m.inventory_id, &kept).await?;
     Ok(Json(FindAnswer {
         draft,
@@ -712,6 +724,166 @@ pub fn decide(scored: Vec<Scored>, matched: FindMatch) -> (Vec<Scored>, bool) {
     (kept, sure)
 }
 
+// ---------------------------------------------------------------------------------------------
+// The absence gate (#408).
+//
+// With embeddings on, an absent thing still scores 0.80-0.87 against the nearest thing an
+// inventory holds, so `decide` answers it "maybe" and "Nothing you have matches" was practically
+// unreachable. When -- and only when -- the shipped rule says "maybe", the photograph goes back to
+// the provider with the floored top five NAMES and one question: is any of these it? "None" turns
+// the answer into "nothing" (the draft still comes back); any pick leaves the shipped list exactly
+// as it was -- never narrowed, never made `sure` -- because the verifier is good at "is any of
+// these it?" and unreliable at "which one?" (measured in #485: a pick-as-answer made 4-5 wrong
+// `sure`). Confirmed on a fresh set before shipping: `ai/eval/find/fresh.json`, results in
+// `ai/eval/find/results/`.
+//
+// Money: the second call is a further call of the SAME reserved action, recorded by
+// `ledger::attach` -- one action, two `ai_usage` rows. Time: it has its own [`VERIFY_TIMEOUT`],
+// and whatever goes wrong with it the shipped "maybe" stands: this check fails open to the answer
+// every find gave before it, never to "nothing".
+// ---------------------------------------------------------------------------------------------
+
+/// The verification's system turn. Measured verbatim (`ai_eval --find-verify`, `--find-fresh`):
+/// a word changed here is a re-run of `ai/eval/find/fresh.json`, not an edit.
+pub const VERIFY_SYSTEM: &str = "\
+You compare one photograph with a few entries from a person's home inventory. Each entry is the \
+name that person gave a thing they own -- in any language, sometimes short or odd. Decide whether \
+one of the entries IS the thing in the photograph: a name this person could have given to exactly \
+this kind of thing. Answer with that entry's number. If none of them is, answer 0. A thing of a \
+related or neighbouring kind is not a match, and neither is an entry that is merely the closest: \
+0 is a normal and frequent answer. If several entries could be it, answer the one that fits best.";
+
+/// The verification answer's output budget: one small integer in one small object.
+pub const VERIFY_MAX_TOKENS: u32 = 64;
+
+/// The verification call's own deadline. Measured p95 1.8 s on the fresh set and 4.5-8.3 s in
+/// #485's two runs; past this the "maybe" stands. It fits the route: the find call is bounded by
+/// `TALDRO_AI_TIMEOUT` and the route's deadline is that plus [`crate::FIND_MARGIN`], so this call
+/// plus [`crate::AI_ROUTE_MARGIN`] for the upload and the search must fit in that margin. Fixed,
+/// not derived from `TALDRO_AI_TIMEOUT`: a slow local model gets the shipped "maybe", not a 408.
+pub const VERIFY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(8);
+
+const _: () = assert!(
+    VERIFY_TIMEOUT.as_secs() + crate::AI_ROUTE_MARGIN.as_secs() <= crate::FIND_MARGIN.as_secs()
+);
+
+/// One integer, 0 for none. The range is checked in [`read_pick`]: a numeric bound is not
+/// something every provider's structured output enforces, and an out-of-range answer must be a
+/// failure (the "maybe" stands), never "none".
+pub fn verify_schema() -> Box<serde_json::value::RawValue> {
+    let schema = serde_json::json!({
+        "type": "object",
+        "properties": {
+            "match": {
+                "type": "integer",
+                "description": "The number of the entry that is the thing in the photograph, or 0 when none is."
+            }
+        },
+        "required": ["match"],
+        "additionalProperties": false
+    });
+    serde_json::value::to_raw_value(&schema).expect("a constant schema serialises")
+}
+
+/// The user turn: the candidates' names, numbered from 1. Names only -- no description, no path,
+/// nothing the find call's sample did not already allow out.
+pub fn verify_user(names: &[String]) -> String {
+    let mut out = String::from("The entries:\n");
+    for (i, name) in names.iter().enumerate() {
+        out.push_str(&format!("{}. {name}\n", i + 1));
+    }
+    out.push_str("\nWhich entry is the thing in the photograph? 0 if none is.");
+    out
+}
+
+/// The verification call, as a completion.
+pub fn verify_request<'a>(photo: &'a Photo, user: &'a str) -> Completion<'a> {
+    Completion {
+        system: VERIFY_SYSTEM,
+        user,
+        photo: Some(photo),
+        schema: verify_schema(),
+        schema_name: "find_verify",
+        max_tokens: VERIFY_MAX_TOKENS,
+        timeout: Some(VERIFY_TIMEOUT),
+    }
+}
+
+/// The answer: `Ok(None)` for none of them, `Ok(Some(i))` for the zero-based pick, and an error
+/// for anything else -- prose, a missing field, or a number outside the list.
+pub fn read_pick(text: &str, n: usize) -> Result<Option<usize>, String> {
+    #[derive(Deserialize)]
+    struct One {
+        #[serde(rename = "match")]
+        pick: i64,
+    }
+    let pick = serde_json::from_str::<One>(text)
+        .map_err(|e| e.to_string())?
+        .pick;
+    match usize::try_from(pick) {
+        Ok(0) => Ok(None),
+        Ok(k) if k <= n => Ok(Some(k - 1)),
+        _ => Err(format!("answered {pick} of {n} entries")),
+    }
+}
+
+/// What the verification is shown: everything retrieval offers before the spread cut -- at or
+/// above [`FLOOR`], at most [`CANDIDATES`] -- best first.
+pub fn verify_shown(scored: &[Scored]) -> Vec<Scored> {
+    scored
+        .iter()
+        .filter(|s| s.score >= FLOOR)
+        .take(CANDIDATES)
+        .copied()
+        .collect()
+}
+
+/// The absence gate on a "maybe": `true` only when the provider answered, readably, that none of
+/// `names` is the thing. Every failure is `false` -- the shipped "maybe" -- and is logged.
+///
+/// Every call the provider may have billed is recorded under the SAME action: an answer with its
+/// tokens, a failure with the tokens the provider reported. A timeout reported none and records
+/// none; the action itself was already counted when it was reserved.
+async fn verified_absent(
+    state: &AppState,
+    ai: &crate::config::AiConfig,
+    provider: &dyn crate::ai::provider::AiProvider,
+    reservation: &ledger::Reservation,
+    photo: &Photo,
+    names: &[String],
+) -> AppResult<bool> {
+    if names.is_empty() {
+        return Ok(false);
+    }
+    let user = verify_user(names);
+    match provider.complete(verify_request(photo, &user)).await {
+        Ok((raw, usage)) => {
+            ledger::attach(&state.pool, reservation, provider, usage, ai).await?;
+            match read_pick(&raw, names.len()) {
+                Ok(pick) => Ok(pick.is_none()),
+                Err(e) => {
+                    tracing::warn!(
+                        error = %e,
+                        answer = %crate::ai::provider::for_the_log(&raw),
+                        provider = provider.name(),
+                        "the find verification answered nothing usable; the maybe stands"
+                    );
+                    metrics::counter!("taldro_ai_failures_total").increment(1);
+                    Ok(false)
+                }
+            }
+        }
+        Err(e) => {
+            tracing::warn!(error = %e, provider = provider.name(), model = provider.model(), "the find verification failed; the maybe stands");
+            metrics::counter!("taldro_ai_failures_total").increment(1);
+            if let Some(usage) = e.usage() {
+                ledger::attach(&state.pool, reservation, provider, usage, ai).await?;
+            }
+            Ok(false)
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -726,5 +898,54 @@ mod tests {
             ("colour".to_owned(), "blau".to_owned()),
         ]);
         assert_eq!(term("Bohrmaschine", "", &properties), "Bohrmaschine blau");
+    }
+
+    /// 0 is none, 1..=n is a pick numbered from one, and anything else is an error -- never none.
+    /// Mutation: `Ok(k) if k <= n => Ok(Some(k - 1))` -> `Ok(k) => Ok(Some(k - 1))`.
+    #[test]
+    fn a_pick_is_numbered_from_one_and_zero_is_none() {
+        assert_eq!(read_pick(r#"{"match":0}"#, 3), Ok(None));
+        assert_eq!(read_pick(r#"{"match":1}"#, 3), Ok(Some(0)));
+        assert_eq!(read_pick(r#"{"match":3}"#, 3), Ok(Some(2)));
+        assert!(read_pick(r#"{"match":4}"#, 3).is_err());
+        assert!(read_pick(r#"{"match":-1}"#, 3).is_err());
+        assert!(read_pick("none of them", 3).is_err());
+    }
+
+    /// The verification sees the floored top five, best first, before the spread cut.
+    /// Mutation: drop the `FLOOR` filter -> the sixth-best and the below-floor row are shown.
+    #[test]
+    fn the_verification_sees_the_floored_top_five() {
+        let s = |n: u128, score: f32| Scored {
+            id: uuid::Uuid::from_u128(n),
+            score,
+        };
+        let scored = vec![
+            s(1, 0.86),
+            s(2, 0.85),
+            s(3, 0.80),
+            s(4, 0.795),
+            s(5, 0.79),
+            s(6, 0.79),
+            s(7, 0.70),
+        ];
+        let shown: Vec<u128> = verify_shown(&scored)
+            .iter()
+            .map(|s| s.id.as_u128())
+            .collect();
+        assert_eq!(shown, vec![1, 2, 3, 4, 5]);
+        let low = vec![s(1, 0.80), s(2, 0.70)];
+        let shown: Vec<u128> = verify_shown(&low).iter().map(|s| s.id.as_u128()).collect();
+        assert_eq!(shown, vec![1]);
+    }
+
+    /// The question is the names, numbered, and nothing else.
+    #[test]
+    fn the_verification_asks_with_numbered_names() {
+        let user = verify_user(&["Bohrmaschine".to_owned(), "Kerzen".to_owned()]);
+        assert_eq!(
+            user,
+            "The entries:\n1. Bohrmaschine\n2. Kerzen\n\nWhich entry is the thing in the photograph? 0 if none is."
+        );
     }
 }

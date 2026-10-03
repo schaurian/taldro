@@ -28,6 +28,11 @@ pub const CANNED_DRAFT: &str = r#"{
 pub const CANNED_ANSWER: &str =
     r#"{"answer":"The cordless drill is in the Garage, on Shelf B.","item_ids":[]}"#;
 
+/// What the fake answers find's verification (`schema_name` `find_verify`) with until a test says
+/// otherwise: the first entry. A pick leaves a find's answer exactly as it was, so every find test
+/// written before the absence gate (#408) still reads the answer it always did.
+pub const CANNED_VERIFY: &str = r#"{"match":1}"#;
+
 /// The tokens the fake reports until a test says otherwise. Deliberately not round numbers: a
 /// cost assertion that passes on 1000 and 100 would pass on a formula that swapped them.
 pub const CANNED_USAGE: Usage = Usage {
@@ -60,6 +65,10 @@ pub struct FakeProvider {
     /// bytes, because their KEY ORDER is part of the contract with a real provider and a `Value`
     /// would sort it away -- see `prompt::FIELD_ORDER`.
     last_schema: Mutex<Option<(String, &'static str)>>,
+    /// What a `find_verify` call answers, apart from every other call, so one find can be its
+    /// draft AND its verification. The schema names of every call, in order, beside it.
+    verify: Mutex<Outcome>,
+    schema_names: Mutex<Vec<&'static str>>,
 }
 
 impl FakeProvider {
@@ -71,7 +80,29 @@ impl FakeProvider {
             last_photo: Mutex::new(None),
             last_prompt: Mutex::new(None),
             last_schema: Mutex::new(None),
+            verify: Mutex::new(Outcome::Body(CANNED_VERIFY.to_owned(), CANNED_USAGE)),
+            schema_names: Mutex::new(Vec::new()),
         }
+    }
+
+    /// The exact JSON a `find_verify` call "returned", with these tokens.
+    pub fn set_verify_body(&self, json: &str, usage: Usage) {
+        *self.verify.lock().expect("the fake") = Outcome::Body(json.to_owned(), usage);
+    }
+
+    /// A `find_verify` call times out.
+    pub fn fail_verify_timeout(&self) {
+        *self.verify.lock().expect("the fake") = Outcome::Timeout;
+    }
+
+    /// A `find_verify` call fails after the provider took it, reporting these tokens or none.
+    pub fn fail_verify_upstream(&self, message: &str, usage: Option<Usage>) {
+        *self.verify.lock().expect("the fake") = Outcome::Upstream(message.to_owned(), usage);
+    }
+
+    /// The schema name of every call so far, in order.
+    pub fn schema_names(&self) -> Vec<&'static str> {
+        self.schema_names.lock().expect("the fake").clone()
     }
 
     pub fn succeed(&self) {
@@ -175,7 +206,16 @@ impl AiProvider for FakeProvider {
                 Some(format!("{}\n{}", req.system, req.user));
             *self.last_schema.lock().expect("the fake") =
                 Some((req.schema.get().to_owned(), req.schema_name));
-            match &*self.outcome.lock().expect("the fake") {
+            self.schema_names
+                .lock()
+                .expect("the fake")
+                .push(req.schema_name);
+            let outcome = if req.schema_name == "find_verify" {
+                &self.verify
+            } else {
+                &self.outcome
+            };
+            match &*outcome.lock().expect("the fake") {
                 // The body is handed back verbatim. The fake does not know what shape was asked
                 // for and must not: a body that is not what the caller wanted is the caller's
                 // parse failing, which is exactly what a real provider's prose does.

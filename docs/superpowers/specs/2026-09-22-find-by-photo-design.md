@@ -148,13 +148,16 @@ Every cheap refusal is before the expensive call, exactly as `draft` orders them
    instance's daily cap, all of it, unchanged. This route writes **no money code**.
 5. The provider call: `find::request(&photo, &user)` — `prompt::SYSTEM` unchanged, `find::user_turn(&names)`
    carrying the sample, `prompt::find_schema()` (the draft's plus `alternatives`), `schema_name = "find"`.
-   Still exactly one call, at exactly the draft's price plus 386 input tokens.
+   One call, at the draft's price plus 386 input tokens; a "maybe" adds the gate's second call (step 9).
 6. `ledger::settle_answer(…)` reads the answer once, in the one function draft and ask settle through, and
    `ledger::settle_failure(…)` decides what a failure does to the reservation — #293's rule, released only
    when the provider never accepted the request; #299/#313's `unparsed` and `degenerate` outcomes.
 7. `draft::normalise(…)` — the same rules, including the refusal of a drafted location — and
    `find::normalise_alternatives(…)` beside it, which holds the extra names to the rules a name is held to.
 8. The queries (`find::terms_of`), the searches, the best score per item, the candidates, the `sure` rule.
+9. Only when that answer is "maybe" on the meaning path: the absence gate (*Absence*, below) — a second
+   provider call under the same action (`ledger::attach`), with its own 8 s timeout, that can only turn the
+   "maybe" into "nothing".
 
 The **item-limit guard does not apply to this route.** Finding what you already have must keep working when
 the covering plan is full; the refusal belongs where the create is. `ai/find` is therefore not in the guarded
@@ -348,7 +351,7 @@ German items. The practical effect of photographing a German household with an E
 "Could be one of these" where a German draft would have said "Looks like" — a weaker answer, never a wrong
 one. That is the same limit the ask design records, and the same fix would fix both.
 
-### Absence: no rule, measured (2026-09-28, #408)
+### Absence: measured (2026-09-28), then gated (2026-10-03, #408)
 
 **The finding.** An adversary pass before 0.17.0 (MEDIUM) showed that with embeddings on, **Nothing you have
 matches** is practically unreachable. Every absent photograph in `find_calibration_alternatives.json` comes
@@ -390,6 +393,47 @@ sides, and never a wrong `sure`.
 answer to an absent photograph stays "Could be one of these", with **Create it from this photo** on the same
 screen. That is why *The three states* offers it in all three. #408 lists the options that remain: a
 per-inventory baseline over all scores, a reranker, and wording for a flat list.
+
+#### The absence gate (2026-10-03, #408, shipped)
+
+**The rule.** Only when `decide` answers "maybe" on the meaning path, the photograph goes back to the provider
+with the names of the floored top five (`find::verify_shown`: at or above `FLOOR`, at most `CANDIDATES`, best
+first, before the spread cut) and one question (`find::VERIFY_SYSTEM`): is one of these entries the thing,
+answer its number or 0 for none. Names only, numbered; no description, path or id.
+
+- **0 (none)** → the answer is "nothing": no candidates, `sure` false, and the draft still comes back, so
+  **Create it from this photo** works as before.
+- **Any pick** → the shipped list is returned **unchanged**: never narrowed to the pick, never made `sure`.
+  The verifier is good at "is any of these it?" and unreliable at "which one?" (#485: a pick-as-answer made
+  4–5 wrong `sure`, overriding a correct one on a drill/driver).
+- **Any failure** — a timeout, a provider error, prose, a number outside the list — keeps the "maybe". The
+  gate fails open to the answer every find gave before it, never to "nothing".
+- A `sure`, an empty answer and the word path (`TALDRO_EMBEDDINGS=off`) never make the call.
+
+**Money.** The second call is a further call of the same reserved action: `ledger::attach` writes a row with
+its own tokens and cost under the first row's `action_id`, so a verified find is still **one action** and
+moves every allowance by one. A failure the provider reported tokens for is attached the same way; a timeout
+reports none and adds no row. About $0.003 per verified find (1 454 in / 8 out tokens at $2/$10).
+
+**Time.** `find::VERIFY_TIMEOUT` is 8 s, fixed. The route's deadline is `TALDRO_AI_TIMEOUT + FIND_MARGIN` (15 s,
+#379), and a compile-time assertion keeps `VERIFY_TIMEOUT + AI_ROUTE_MARGIN` (5 s for the upload and the
+search) inside `FIND_MARGIN`. A slow local model that cannot answer in 8 s gets the shipped "maybe".
+
+**Chosen after one run, confirmed on a fresh one.** The gate was defined after run 1 of #485 (24 photographs,
+41 cases: absent → nothing 16/17, present kept 24/24, wrong sure 0), so it was confirmed on a new set written
+and committed before any run: `ai/eval/find/fresh.json`, 33 new absent Commons photographs run against both
+calibration households (66 cases) and 23 new photographs of things Haushalt holds. `ai_eval --find-fresh` runs
+the whole find path: the real find call, the shipped terms, the shipped e5 embedder over the committed
+passages, `decide`, and the gate. Bar fixed beforehand: absent → nothing ≥ 80 %, present kept (the same
+answer as the shipped rule) ≥ 95 %, wrong sure 0. One run of `claude-sonnet-5`, no tuning:
+
+| | absent → nothing | present kept | wrong sure | verify calls |
+|---|---|---|---|---|
+| shipped rule alone | 1/66 | — | 0 | 0 |
+| absence gate | **66/66 (100 %)** | **23/23 (100 %)** | **0** | 88 of 89 (0 failed) |
+
+Verify call p50 1.5 s, p95 1.8 s. Every case but one was a "maybe" on this set, so the gate runs on almost
+every find of a real photograph; its cost is the line above. The table and log are in `ai/eval/find/results/`.
 
 ## Money, limits and refusals
 
