@@ -277,3 +277,14 @@ parameters = { "body.email" = { dictionary = "login-email", probability = 0.9 },
 [[operations]]
 include-operation-id = "register"
 parameters = { "body.invite_code" = { dictionary = "register-invite", probability = 0.9 } }
+
+# The stateful phase infers a link from `POST /inventories/{inv}/items` to this operation and
+# fills the body's optional `printer_id` with a generated UUID. A printer that does not exist is a
+# documented 404 `not_found` with `details.resource: "printer"` -- the item is there, the printer
+# asked for is not -- and `ensure_resource_availability` reads any 404 after a create as the
+# created item having vanished (CI run 37040793941, job 110958370605). Only that check is off,
+# only here; without `printer_id` the same chain is the documented 409 `no_printer`, and every
+# other check still runs on this operation in every phase.
+[[operations]]
+include-operation-id = "print_item"
+checks.ensure_resource_availability.enabled = false
