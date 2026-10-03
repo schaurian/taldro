@@ -14,7 +14,8 @@ use crate::inventories::model::{Numbering, Role};
 
 /// What `inventory.json` says it is. A consumer branches on these two and nothing else.
 pub const FORMAT: &str = "taldro-export";
-pub const VERSION: u32 = 1;
+/// 2 (#377): every item carries `purchase`, and the receipts it points at ride under `receipts/`.
+pub const VERSION: u32 = 2;
 
 /// Everything that comes before the two streamed arrays. Serialised once, in full.
 #[derive(Debug, Serialize)]
@@ -66,6 +67,23 @@ pub struct ExportItem {
     pub deleted_at: Option<OffsetDateTime>,
     /// `images/<id>.<ext>`, the entry in this archive, or null when the item has no photo.
     pub image: Option<String>,
+    /// The item's purchase, or null (version 2).
+    pub purchase: Option<ExportPurchase>,
+}
+
+/// `items::purchase::Purchase` without its URL: the receipt is named by its archive entry.
+#[derive(Debug, Serialize)]
+pub struct ExportPurchase {
+    pub price_minor: Option<i64>,
+    pub currency: Option<String>,
+    #[serde(with = "crate::validate::iso_date::option")]
+    pub purchased_on: Option<time::Date>,
+    pub shop: Option<String>,
+    #[serde(with = "crate::validate::iso_date::option")]
+    pub warranty_until: Option<time::Date>,
+    pub warranty_source: Option<crate::ai::receipt::WarrantySource>,
+    /// `receipts/<receipt id>.<jpg|png|pdf|txt>`, the entry in this archive, or null.
+    pub receipt: Option<String>,
 }
 
 const DATE: &[FormatItem<'static>] = format_description!("[year]-[month]-[day]");
@@ -107,6 +125,8 @@ pub fn extension(mime: &str) -> &'static str {
         "image/jpeg" => "jpg",
         "image/png" => "png",
         "image/webp" => "webp",
+        "application/pdf" => "pdf",
+        "text/plain" => "txt",
         _ => "bin",
     }
 }
@@ -126,6 +146,15 @@ pub struct ItemRow {
     pub created_at: OffsetDateTime,
     pub updated_at: OffsetDateTime,
     pub deleted_at: Option<OffsetDateTime>,
+    pub has_purchase: bool,
+    pub purchase_price_minor: Option<i64>,
+    pub purchase_currency: Option<String>,
+    pub purchase_purchased_on: Option<time::Date>,
+    pub purchase_shop: Option<String>,
+    pub purchase_warranty_until: Option<time::Date>,
+    pub purchase_warranty_source: Option<String>,
+    pub purchase_receipt_id: Option<Uuid>,
+    pub receipt_mime: Option<String>,
 }
 
 impl From<ItemRow> for ExportItem {
@@ -134,6 +163,21 @@ impl From<ItemRow> for ExportItem {
             .image_mime
             .as_deref()
             .map(|mime| format!("images/{}.{}", r.id, extension(mime)));
+        let purchase = r.has_purchase.then(|| ExportPurchase {
+            price_minor: r.purchase_price_minor,
+            currency: r.purchase_currency,
+            purchased_on: r.purchase_purchased_on,
+            shop: r.purchase_shop,
+            warranty_until: r.purchase_warranty_until,
+            warranty_source: r
+                .purchase_warranty_source
+                .as_deref()
+                .and_then(crate::ai::receipt::WarrantySource::from_db),
+            receipt: match (r.purchase_receipt_id, r.receipt_mime.as_deref()) {
+                (Some(id), Some(mime)) => Some(format!("receipts/{id}.{}", extension(mime))),
+                _ => None,
+            },
+        });
         ExportItem {
             id: r.id,
             parent_id: r.parent_id,
@@ -147,6 +191,7 @@ impl From<ItemRow> for ExportItem {
             updated_at: r.updated_at,
             deleted_at: r.deleted_at,
             image,
+            purchase,
         }
     }
 }
@@ -219,8 +264,12 @@ pub async fn item_page(
                   quantity as "quantity!",
                   properties as "properties!: Json<BTreeMap<String, String>>",
                   number, tags as "tags!", image_mime,
-                  created_at as "created_at!", updated_at as "updated_at!", deleted_at
-           from items_view
+                  created_at as "created_at!", updated_at as "updated_at!", deleted_at,
+                  has_purchase as "has_purchase!", purchase_price_minor, purchase_currency,
+                  purchase_purchased_on, purchase_shop, purchase_warranty_until,
+                  purchase_warranty_source, purchase_receipt_id,
+                  (select r.mime from receipts r where r.id = v.purchase_receipt_id) as receipt_mime
+           from items_view v
            where inventory_id = $1 and id > $2
            order by id
            limit $3"#,
@@ -250,6 +299,33 @@ pub async fn retired_number_page(
         NUMBER_PAGE
     )
     .fetch_all(pool)
+    .await?)
+}
+
+pub struct ReceiptRow {
+    pub id: Uuid,
+    pub mime: String,
+    pub bytes: Vec<u8>,
+}
+
+/// The next receipt a purchase of this inventory points at, in id order, bytes and all. One row
+/// per statement, as the photos are; each receipt once, however many purchases name it.
+pub async fn next_receipt(
+    pool: &PgPool,
+    inventory_id: Uuid,
+    after: Uuid,
+) -> AppResult<Option<ReceiptRow>> {
+    Ok(sqlx::query_as!(
+        ReceiptRow,
+        r#"select r.id, r.mime, r.bytes from receipts r
+           where r.inventory_id = $1 and r.id > $2
+             and exists (select 1 from item_purchases p where p.receipt_id = r.id)
+           order by r.id
+           limit 1"#,
+        inventory_id,
+        after
+    )
+    .fetch_optional(pool)
     .await?)
 }
 

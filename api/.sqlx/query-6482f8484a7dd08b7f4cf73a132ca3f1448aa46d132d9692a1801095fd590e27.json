@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update inventories set default_warranty_months = $2 where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int2"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6482f8484a7dd08b7f4cf73a132ca3f1448aa46d132d9692a1801095fd590e27"
+}

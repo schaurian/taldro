@@ -186,7 +186,7 @@ async fn the_archive_holds_the_document_and_one_entry_per_photo(pool: PgPool) {
     );
     let doc: serde_json::Value = serde_json::from_slice(&files["inventory.json"]).unwrap();
     assert_eq!(doc["format"], "taldro-export");
-    assert_eq!(doc["version"], 1);
+    assert_eq!(doc["version"], 2);
     assert_eq!(doc["exported_by"], "Owner");
     assert_eq!(doc["retired_numbers"], serde_json::json!([retired]));
     assert_eq!(doc["items"].as_array().unwrap().len(), 4);

@@ -151,7 +151,7 @@ pub async fn list_trash(
                   v.quantity as "quantity!", v.properties as "properties!: SqlJson<BTreeMap<String, String>>",
                   v.deleted_at, v.deletion_id, v.created_at as "created_at!", v.updated_at as "updated_at!",
                   v.tags as "tags!", v.child_count as "child_count!",
-                  v.image_mime, v.image_size, v.image_width, v.image_height, v.image_updated_at, v.number
+                  v.image_mime, v.image_size, v.image_width, v.image_height, v.image_updated_at, v.number, v.has_purchase as "has_purchase!", v.purchase_price_minor, v.purchase_currency, v.purchase_purchased_on, v.purchase_shop, v.purchase_warranty_until, v.purchase_warranty_source, v.purchase_receipt_id
            from items_view v
            where v.inventory_id = $1 and v.deleted_at is not null
              and (v.parent_id is null or exists (

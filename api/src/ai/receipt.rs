@@ -7,8 +7,7 @@
 //! document's decimal separator is decided from the total and the lines together, because a model
 //! converting `1.299,00` to minor units is a silent hundredfold error.
 //!
-//! R0 (the calibration) added this module unrouted; P1 publishes the route, answering 501 until
-//! P2 implements it.
+//! R0 (the calibration) added the pure half; P1 published the route; P2 implements it.
 
 use std::collections::BTreeMap;
 
@@ -19,10 +18,11 @@ use time::{Date, Month};
 use uuid::Uuid;
 
 use crate::AppState;
+use crate::ai::ledger::{self, Kind};
 use crate::ai::provider::{AiError, Completion, Photo, Usage};
 use crate::error::{AppError, AppJson, AppResult, ErrorBody};
 use crate::inventories::extract::{Editor, Member};
-use crate::items::duplicates::DuplicateMatch;
+use crate::items::duplicates::{DuplicateMatch, DuplicateProbe};
 use crate::items::queries::{NAME_MAX, PROPERTY_VALUE_MAX};
 
 /// At most this many lines are offered from one document (spec D3, D12; `INPUTS.max_lines`).
@@ -31,7 +31,7 @@ pub const MAX_LINES: usize = 40;
 pub const MAX_TOKENS: u32 = 4096;
 /// A shop's name is cut here (the `receipts.shop` column's check).
 pub const SHOP_MAX: usize = 120;
-/// Pasted text is cut here before it is sent.
+/// Pasted text longer than this is refused (422 on `source.text`); a PDF's text is cut here.
 pub const TEXT_MAX_CHARS: usize = 20_000;
 
 /// How a photo of a receipt is read on this server, decided by the calibration (Decided
@@ -59,6 +59,13 @@ pub struct ReceiptInputs {
     pub text: bool,
     /// At most this many lines come back from one document; more set `more`.
     pub max_lines: u16,
+}
+
+impl ReceiptInputs {
+    /// Whether any input is read at all; `GET /server` says `receipts: false` otherwise.
+    pub const fn ships_something(self) -> bool {
+        !matches!(self.photo, ReceiptPhotoMode::Off) || self.pdf || self.text
+    }
 }
 
 /// R0's verdict (Decided question 5; ai/eval/results/2026-10-02-receipts.md).
@@ -234,6 +241,26 @@ pub enum WarrantySource {
     Document,
     Default,
     Manual,
+}
+
+impl WarrantySource {
+    /// The word `item_purchases.warranty_source` stores.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            WarrantySource::Document => "document",
+            WarrantySource::Default => "default",
+            WarrantySource::Manual => "manual",
+        }
+    }
+
+    pub fn from_db(s: &str) -> Option<WarrantySource> {
+        match s {
+            "document" => Some(WarrantySource::Document),
+            "default" => Some(WarrantySource::Default),
+            "manual" => Some(WarrantySource::Manual),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, utoipa::ToSchema)]
@@ -838,7 +865,7 @@ pub fn apply_target(lines: &mut [ReceiptLine], item_id: Option<Uuid>) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// The contract (P1): `POST /inventories/{inv}/ai/receipt`.
+// The route: `POST /inventories/{inv}/ai/receipt`.
 // ---------------------------------------------------------------------------------------------
 
 /// The document a receipt is read from, or stored as, tagged by `kind`: `image` carries `base64`
@@ -869,7 +896,7 @@ impl utoipa::PartialSchema for ReceiptSource {
             .description(Some(concat!(
                 "The document, tagged by `kind`: `image` carries `base64` (a JPEG or PNG, and ",
                 "the advisory `mime`), `pdf` carries `base64` (a PDF with a text layer, at most ",
-                "5 MiB), `text` carries `text` (pasted, cut at 20 000 characters). A `kind` ",
+                "5 MiB), `text` carries `text` (pasted, 1 to 20 000 characters). A `kind` ",
                 "without its field is refused."
             )))
             .property(
@@ -950,16 +977,244 @@ pub struct ReceiptAnswer {
               (status = 422, description = "validation_failed: on source when its kind is not read on this server (ai.receipt_inputs), or the text is empty; on item_id when a photo needs one on this server (photo header mode). receipt_no_text: the PDF has no text layer (a scan), is over 10 pages, or could not be read; nothing is spent", body = ErrorBody),
               (status = 429, description = "rate_limited: more AI calls per minute than TALDRO_AI_DRAFTS_PER_MIN; details.retry_after_seconds says how long is left", body = ErrorBody,
                headers(("Retry-After" = u32, description = "Seconds to wait before retrying"))),
-              (status = 501, description = "not_implemented: published ahead of its implementation", body = ErrorBody),
               (status = 502, description = "bad_gateway with details.reason ai_provider: the provider failed or did not answer; the reason is logged, never echoed", body = ErrorBody),
               (status = 503, description = "unavailable: with details.reason ai_disabled no provider is configured on this server; with ai_busy the server's AI budget for today is used up; or the database is at capacity", body = ErrorBody,
                headers(("Retry-After" = u32, description = "Seconds to wait before retrying")))))]
 pub async fn read_receipt(
-    State(_state): State<AppState>,
-    _m: Member<Editor>,
-    AppJson(_req): AppJson<ReceiptRequest>,
+    State(state): State<AppState>,
+    m: Member<Editor>,
+    AppJson(req): AppJson<ReceiptRequest>,
 ) -> AppResult<Json<ReceiptAnswer>> {
-    // P1 of docs/superpowers/plans/2026-10-02-receipt-intake.md: the contract only. The 501 comes
-    // after the extractors, so the role and the body are checked as they will be for real.
-    Err(AppError::NotImplemented)
+    let (ai, provider) = state.ai().ok_or(AppError::AiDisabled)?;
+    state
+        .ai_limiter
+        .take(m.user.id)
+        .map_err(|retry_after_seconds| AppError::RateLimited {
+            retry_after_seconds,
+        })?;
+    for id in [req.item_id, req.parent_id].into_iter().flatten() {
+        crate::items::queries::ensure_live_item(&state.pool, m.inventory_id, id).await?;
+    }
+    // Everything that can refuse the document, before anything is reserved: a scan, a source
+    // this server does not read, an empty paste. A refusal here spends nothing.
+    let prepared = prepare_source(&state, INPUTS, req.source, req.item_id).await?;
+
+    let reservation =
+        ledger::reserve(&state, m.user.id, Some(m.inventory_id), Kind::Receipt).await?;
+    let user = crate::ai::prompt::receipt_user(INPUTS.max_lines.into(), prepared.text.as_deref());
+    let timeout = crate::config::receipt_timeout(ai.timeout);
+    let completion = request(prepared.photo.as_ref(), &user, timeout);
+    let raw = match provider.complete(completion).await {
+        Ok((raw, usage)) => {
+            let answered = ledger::settle_answer(
+                &state.pool,
+                reservation.id,
+                &raw,
+                usage,
+                ai,
+                Ok::<RawReceipt, std::convert::Infallible>,
+            )
+            .await?;
+            match answered {
+                ledger::Answered::Answer(r) => r,
+                ledger::Answered::Nothing(never) => match never {},
+                ledger::Answered::Unparsed(e) => {
+                    tracing::warn!(
+                        error = %e,
+                        answer = %crate::ai::provider::for_the_log(&raw),
+                        provider = provider.name(),
+                        "the provider read no receipt"
+                    );
+                    metrics::counter!("taldro_ai_failures_total").increment(1);
+                    return Err(AppError::AiUpstream);
+                }
+            }
+        }
+        Err(e) => {
+            tracing::warn!(error = %e, provider = provider.name(), model = provider.model(), "the AI provider failed");
+            metrics::counter!("taldro_ai_failures_total").increment(1);
+            ledger::settle_failure(&state.pool, reservation.id, &e, ai).await?;
+            return Err(AppError::AiUpstream);
+        }
+    };
+
+    let default_warranty_months = sqlx::query_scalar!(
+        "select default_warranty_months from inventories where id = $1",
+        m.inventory_id
+    )
+    .fetch_one(&state.pool)
+    .await?;
+    let ctx = NormaliseCtx {
+        today: time::OffsetDateTime::now_utc().date(),
+        default_warranty_months: u8::try_from(default_warranty_months.clamp(0, 120)).unwrap_or(0),
+        max_lines: usize::from(INPUTS.max_lines),
+        header_only: prepared.header_only,
+    };
+    let normal = normalise(raw, &ctx);
+    let mut lines: Vec<ReceiptLine> = normal.lines.into_iter().map(ReceiptLine::from).collect();
+    let offered: Vec<usize> = (0..lines.len()).filter(|&i| lines[i].offered).collect();
+    let probes: Vec<DuplicateProbe> = offered
+        .iter()
+        .map(|&i| DuplicateProbe {
+            name: lines[i].name.clone(),
+            description: String::new(),
+            properties: lines[i].properties.clone(),
+            tags: vec![],
+        })
+        .collect();
+    let results = crate::items::duplicates::check(&state, m.inventory_id, &probes).await?;
+    for (&i, result) in offered.iter().zip(results) {
+        lines[i].duplicate = result.matches.first().cloned();
+    }
+    apply_target(&mut lines, req.item_id);
+    apply_attach_default(&mut lines);
+
+    let source = prepared.source;
+    metrics::counter!("taldro_ai_receipts_total", "source" => source, "document" => document_word(normal.header.document))
+        .increment(1);
+    metrics::histogram!("taldro_ai_receipt_lines").record(lines.len() as f64);
+    Ok(Json(ReceiptAnswer {
+        document: normal.header.document,
+        shop: normal.header.shop,
+        purchased_on: normal.header.purchased_on,
+        currency: normal.header.currency,
+        total_minor: normal.header.total_minor,
+        totals_agree: normal.totals_agree,
+        lines,
+        more: normal.more || prepared.cut,
+        actions: 1,
+        model: provider.model().to_owned(),
+        generic: ai.generic,
+    }))
+}
+
+fn document_word(d: ReceiptDocument) -> &'static str {
+    match d {
+        ReceiptDocument::Receipt => "receipt",
+        ReceiptDocument::Order => "order",
+        ReceiptDocument::Invoice => "invoice",
+        ReceiptDocument::Other => "other",
+    }
+}
+
+/// Attached by default: the target, or a line whose duplicate has no purchase yet -- the receipt
+/// for something already in the inventory. Runs after [`apply_target`].
+pub fn apply_attach_default(lines: &mut [ReceiptLine]) {
+    for l in lines.iter_mut() {
+        l.attach_default = l.target
+            || (l.offered
+                && l.duplicate
+                    .as_ref()
+                    .is_some_and(|d| d.item.purchase.is_none()));
+    }
+}
+
+/// Whether this server reads `source` (Decided question 5): its kind ships in `inputs`, and a
+/// photo in header mode comes from an item. The handler calls it with [`INPUTS`].
+pub fn check_source(
+    inputs: ReceiptInputs,
+    source: &ReceiptSource,
+    item_id: Option<Uuid>,
+) -> AppResult<()> {
+    let ships = match source {
+        ReceiptSource::Image(_) => inputs.photo != ReceiptPhotoMode::Off,
+        ReceiptSource::Pdf { .. } => inputs.pdf,
+        ReceiptSource::Text { .. } => inputs.text,
+    };
+    if !ships {
+        return Err(AppError::field("source", "is not read on this server"));
+    }
+    if matches!(source, ReceiptSource::Image(_))
+        && inputs.photo == ReceiptPhotoMode::Header
+        && item_id.is_none()
+    {
+        return Err(AppError::field(
+            "item_id",
+            "is required for a photo on this server",
+        ));
+    }
+    Ok(())
+}
+
+/// The document, ready for the provider.
+struct Prepared {
+    photo: Option<Photo>,
+    text: Option<String>,
+    /// The PDF's text was cut at [`TEXT_MAX_CHARS`]: the answer says `more`.
+    cut: bool,
+    header_only: bool,
+    source: &'static str,
+}
+
+async fn prepare_source(
+    state: &AppState,
+    inputs: ReceiptInputs,
+    source: ReceiptSource,
+    item_id: Option<Uuid>,
+) -> AppResult<Prepared> {
+    check_source(inputs, &source, item_id)?;
+    match source {
+        ReceiptSource::Image(w) => {
+            // The item photo's checks (415, the pixel 413), then the bulk route's orient and
+            // shrink under the memory budget: what is sent is a JPEG of at most 2048 px.
+            let max_bytes = state.config.max_image_bytes;
+            let (bytes, probe) = tokio::task::spawn_blocking(move || {
+                let bytes = crate::images::decode::decode_base64(&w.base64, max_bytes)?;
+                let probe = crate::images::decode::probe(&bytes)?;
+                Ok::<_, AppError>((bytes, probe))
+            })
+            .await
+            .map_err(|e| AppError::Internal(e.into()))??;
+            let permit = state
+                .budget
+                .acquire(probe.cost_mib(bytes.len()), "receipt photo")
+                .await?;
+            let prepared = tokio::task::spawn_blocking(move || {
+                let _permit = permit;
+                crate::ai::bulk::prepare(&bytes, &probe)
+            })
+            .await
+            .map_err(|e| AppError::Internal(e.into()))??;
+            Ok(Prepared {
+                photo: Some(Photo {
+                    mime: "image/jpeg",
+                    bytes: prepared.jpeg,
+                }),
+                text: None,
+                cut: false,
+                header_only: inputs.photo == ReceiptPhotoMode::Header,
+                source: "image",
+            })
+        }
+        ReceiptSource::Pdf { base64 } => {
+            let bytes = tokio::task::spawn_blocking(move || {
+                crate::images::decode::decode_base64(&base64, crate::receipts::pdf::PDF_MAX_BYTES)
+            })
+            .await
+            .map_err(|e| AppError::Internal(e.into()))??;
+            let extracted = crate::receipts::pdf::extract(bytes).await.map_err(|why| {
+                tracing::info!(reason = why.0, "a receipt PDF has no text to read");
+                AppError::ReceiptNoText
+            })?;
+            Ok(Prepared {
+                photo: None,
+                text: Some(extracted.text),
+                cut: extracted.cut,
+                header_only: false,
+                source: "pdf",
+            })
+        }
+        ReceiptSource::Text { text } => {
+            let mut v = crate::validate::Validator::new();
+            crate::receipts::handlers::check_text(&mut v, "source.text", &text);
+            v.finish()?;
+            Ok(Prepared {
+                photo: None,
+                text: Some(text),
+                cut: false,
+                header_only: false,
+                source: "text",
+            })
+        }
+    }
 }

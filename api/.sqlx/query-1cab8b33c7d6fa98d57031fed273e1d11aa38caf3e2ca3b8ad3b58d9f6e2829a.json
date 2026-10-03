@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select r.id, r.mime, r.bytes from receipts r\n           where r.inventory_id = $1 and r.id > $2\n             and exists (select 1 from item_purchases p where p.receipt_id = r.id)\n           order by r.id\n           limit 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "mime",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "bytes",
+        "type_info": "Bytea"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "1cab8b33c7d6fa98d57031fed273e1d11aa38caf3e2ca3b8ad3b58d9f6e2829a"
+}

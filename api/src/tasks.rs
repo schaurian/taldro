@@ -103,6 +103,19 @@ pub fn spawn_hourly(
                     tracing::error!(error = %e, "token purge failed");
                 }
             }
+            // Receipts a review stored and no purchase came to point at (#377).
+            match crate::receipts::sweep::delete_unreferenced(&pool).await {
+                Ok(rows) => {
+                    metrics::counter!("taldro_receipts_swept_total").increment(rows);
+                    if rows > 0 {
+                        tracing::info!(rows, "deleted receipts no purchase points at");
+                    }
+                }
+                Err(e) => {
+                    metrics::counter!("taldro_receipts_sweep_failures_total").increment(1);
+                    tracing::error!(error = %e, "the receipt sweep failed");
+                }
+            }
             match crate::printing::sweep::run(&pool).await {
                 Ok(rows) => {
                     metrics::counter!("taldro_print_sweep_rows_total").increment(rows);

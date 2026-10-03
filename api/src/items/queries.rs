@@ -20,7 +20,7 @@ pub async fn get_item(
                   quantity as "quantity!", properties as "properties!: Json<BTreeMap<String, String>>",
                   deleted_at, deletion_id, created_at as "created_at!", updated_at as "updated_at!",
                   tags as "tags!", child_count as "child_count!",
-                  image_mime, image_size, image_width, image_height, image_updated_at, number
+                  image_mime, image_size, image_width, image_height, image_updated_at, number, has_purchase as "has_purchase!", purchase_price_minor, purchase_currency, purchase_purchased_on, purchase_shop, purchase_warranty_until, purchase_warranty_source, purchase_receipt_id
            from items_view where inventory_id = $1 and id = $2 and ($3 or deleted_at is null)"#,
         inventory_id,
         item_id,

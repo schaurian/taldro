@@ -31,7 +31,7 @@ import kotlinx.serialization.encoding.*
  * @param generic Whether the apps should show the \"generic model\" label beside AI results.
  * @param smartSearch Whether this server searches by meaning, so a client knows whether to draw the \"by meaning\" section beneath the word matches at all. Independent of `drafts` and `ask` once it is real: embeddings need no provider and nothing leaves the server.  It is `TALDRO_EMBEDDINGS` and nothing else: a server with no provider at all still searches by meaning, because embeddings are computed here and never leave.
  * @param receiptInputs Which receipt inputs ship, as the calibration measured them: a client offers exactly these. Always sent, whether or not `receipts` is true.
- * @param receipts Whether `POST /inventories/{inv}/ai/receipt` reads receipts on this server: a provider is configured and at least one input in `receipt_inputs` ships (#377). `false` until the route is implemented. Declared optional so the clients' own fixtures still compile; always sent.
+ * @param receipts Whether `POST /inventories/{inv}/ai/receipt` reads receipts on this server: a provider is configured and at least one input in `receipt_inputs` ships (#377). Declared optional so the clients' own fixtures still compile; always sent.
  */
 @Serializable
 
@@ -58,7 +58,7 @@ data class AiInfo (
     /* Which receipt inputs ship, as the calibration measured them: a client offers exactly these. Always sent, whether or not `receipts` is true. */
     @SerialName(value = "receipt_inputs") val receiptInputs: ReceiptInputs? = null,
 
-    /* Whether `POST /inventories/{inv}/ai/receipt` reads receipts on this server: a provider is configured and at least one input in `receipt_inputs` ships (#377). `false` until the route is implemented. Declared optional so the clients' own fixtures still compile; always sent. */
+    /* Whether `POST /inventories/{inv}/ai/receipt` reads receipts on this server: a provider is configured and at least one input in `receipt_inputs` ships (#377). Declared optional so the clients' own fixtures still compile; always sent. */
     @SerialName(value = "receipts") val receipts: kotlin.Boolean? = null
 
 ) {

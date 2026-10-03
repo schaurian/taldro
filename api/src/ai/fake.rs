@@ -22,6 +22,28 @@ pub const CANNED_DRAFT: &str = r#"{
   "from_image": ["name", "serial", "barcode"]
 }"#;
 
+/// What the fake answers a receipt with while it would otherwise answer the canned draft: a
+/// German till receipt with two item lines, one food line and a deposit, the card's masked
+/// number inside a name to prove the scrub, and a stated warranty on the drill.
+pub const CANNED_RECEIPT: &str = r#"{
+  "document": "receipt",
+  "shop": "Baumarkt Kessler",
+  "purchased_on": "30.09.2026",
+  "currency": "EUR",
+  "total": "164,48",
+  "lines": [
+    {"name": "Akku-Bohrschrauber", "brand": "Bosch", "model": "PSR 18", "quantity": 1,
+     "line_total": "129,00", "kind": "item", "warranty_months": 36},
+    {"name": "Zollstock ****4711", "brand": null, "model": null, "quantity": 2,
+     "line_total": "19,98", "kind": "item", "warranty_months": null},
+    {"name": "Brezel", "brand": null, "model": null, "quantity": 1,
+     "line_total": "1,50", "kind": "food", "warranty_months": null},
+    {"name": "Pfand", "brand": null, "model": null, "quantity": 1,
+     "line_total": "14,00", "kind": "deposit", "warranty_months": null}
+  ],
+  "more": false
+}"#;
+
 /// What the fake answers an ask with until a test says otherwise. Two ids would be filled in by
 /// the test that needs them (`set_answer`); the default cites none, because an answer whose ids
 /// were all invented is exactly what `normalise_answer` has to survive.
@@ -219,6 +241,13 @@ impl AiProvider for FakeProvider {
                 // The body is handed back verbatim. The fake does not know what shape was asked
                 // for and must not: a body that is not what the caller wanted is the caller's
                 // parse failing, which is exactly what a real provider's prose does.
+                // The canned draft is the fake's "nothing set"; a receipt call gets the canned
+                // receipt in its place, so a receipt test need not set a body to get one.
+                Outcome::Body(body, usage)
+                    if req.schema_name == "receipt" && body == CANNED_DRAFT =>
+                {
+                    Ok((CANNED_RECEIPT.to_owned(), *usage))
+                }
                 Outcome::Body(body, usage) => Ok((body.clone(), *usage)),
                 Outcome::Upstream(message, usage) => Err(AiError::Upstream {
                     message: message.clone(),

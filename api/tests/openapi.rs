@@ -197,13 +197,12 @@ const RETURNS: [&str; 83] = [
     "GET    /inventories/{inv}/items/{id}/image   bad_request unauthorized not_found",
     "POST   /inventories/{inv}/ai/draft           bad_request unauthorized forbidden not_found payload_too_large unsupported_media_type rate_limited bad_gateway",
     "POST   /inventories/{inv}/ai/find            bad_request unauthorized forbidden not_found payload_too_large unsupported_media_type rate_limited bad_gateway",
-    // Receipt intake (docs/superpowers/plans/2026-10-02-receipt-intake.md). P1 publishes these
-    // answering 501 after the role check; P2 implements them and takes the 501 out.
-    "POST   /inventories/{inv}/ai/receipt         bad_request unauthorized forbidden not_found payload_too_large unsupported_media_type validation_failed receipt_no_text rate_limited not_implemented bad_gateway",
-    "POST   /inventories/{inv}/receipts           bad_request unauthorized forbidden not_found payload_too_large unsupported_media_type validation_failed not_implemented",
-    "GET    /inventories/{inv}/receipts/{id}      bad_request unauthorized forbidden not_found not_implemented",
-    "GET    /inventories/{inv}/receipts/{id}/document bad_request unauthorized forbidden not_found not_implemented",
-    "DELETE /inventories/{inv}/receipts/{id}      bad_request unauthorized forbidden not_found not_implemented",
+    // Receipt intake (#377, docs/superpowers/plans/2026-10-02-receipt-intake.md).
+    "POST   /inventories/{inv}/ai/receipt         bad_request unauthorized forbidden not_found payload_too_large unsupported_media_type validation_failed receipt_no_text rate_limited bad_gateway",
+    "POST   /inventories/{inv}/receipts           bad_request unauthorized forbidden not_found payload_too_large unsupported_media_type validation_failed",
+    "GET    /inventories/{inv}/receipts/{id}      bad_request unauthorized forbidden not_found",
+    "GET    /inventories/{inv}/receipts/{id}/document bad_request unauthorized forbidden not_found",
+    "DELETE /inventories/{inv}/receipts/{id}      bad_request unauthorized forbidden not_found",
     "GET    /inventories/{inv}/search             bad_request unauthorized not_found validation_failed",
     "POST   /inventories/{inv}/placement          bad_request unauthorized forbidden not_found payload_too_large",
     // Duplicate detection (docs/superpowers/plans/2026-10-01-duplicate-detection.md). P1 published
@@ -348,7 +347,7 @@ async fn every_response_is_described_and_every_error_code_is_named(pool: PgPool)
         } else if code == "not_implemented"
             && !rows.iter().any(|(_, _, codes)| codes.contains(&code))
         {
-            // No contract window is open (the last one, `ai/find`'s, closed in #342's PR F5), so
+            // No contract window is open (the last one, the receipt routes', closed in #377's PR P2), so
             // no row names this code -- and then no operation may document a 501 either: a 501 in
             // the document that RETURNS does not list is a window nobody is tracking.
             let open: Vec<String> = doc["paths"]

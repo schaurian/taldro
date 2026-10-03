@@ -13,6 +13,8 @@ POST /v1/chat/completions -> the canned draft when the request carries an image,
 ANSWER when it does not: one endpoint serves both, because `ask` and `draft` are the same call with
 a different schema and no photograph. Token counts are not round numbers so a cost assertion cannot
 pass by accident.
+A receipt call (#377) is told apart by its system turn and gets the canned German RECEIPT: two
+item lines, a food line and a deposit, and a masked card number inside a name for the scrub.
 POST /v1/chat/completions?fail=1 -> 500, for driving the 502 path from an e2e flow.
 GET /healthz -> ok.
 """
@@ -45,6 +47,26 @@ ANSWER = {
     "answer": "I cannot see anything in this inventory that answers that.",
     "item_ids": [],
 }
+RECEIPT = {
+    "document": "receipt",
+    "shop": "Baumarkt Kessler",
+    "purchased_on": "30.09.2026",
+    "currency": "EUR",
+    "total": "164,48",
+    "lines": [
+        {"name": "Akku-Bohrschrauber", "brand": "Bosch", "model": "PSR 18", "quantity": 1,
+         "line_total": "129,00", "kind": "item", "warranty_months": 36},
+        {"name": "Zollstock ****4711", "brand": None, "model": None, "quantity": 2,
+         "line_total": "19,98", "kind": "item", "warranty_months": None},
+        {"name": "Brezel", "brand": None, "model": None, "quantity": 1,
+         "line_total": "1,50", "kind": "food", "warranty_months": None},
+        {"name": "Pfand", "brand": None, "model": None, "quantity": 1,
+         "line_total": "14,00", "kind": "deposit", "warranty_months": None},
+    ],
+    "more": False,
+}
+# The first words of `ai::prompt::RECEIPT_SYSTEM`.
+RECEIPT_SYSTEM_START = "You read one shop receipt"
 USAGE = {"prompt_tokens": 1234, "completion_tokens": 87, "total_tokens": 1321}
 
 
@@ -67,6 +89,31 @@ def has_image(body):
             ):
                 return True
     return False
+
+
+def is_receipt(body):
+    """Whether this request reads a receipt: its system turn is the receipt prompt."""
+    try:
+        payload = json.loads(body or b"{}")
+    except ValueError:
+        return False
+    for message in payload.get("messages") or []:
+        if message.get("role") != "system":
+            continue
+        content = message.get("content")
+        if isinstance(content, list):
+            content = " ".join(
+                part.get("text", "") for part in content if isinstance(part, dict)
+            )
+        if isinstance(content, str) and content.startswith(RECEIPT_SYSTEM_START):
+            return True
+    return False
+
+
+def answer_for(body):
+    if is_receipt(body):
+        return RECEIPT
+    return DRAFT if has_image(body) else ANSWER
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -110,9 +157,7 @@ class Handler(BaseHTTPRequestHandler):
                         "finish_reason": "stop",
                         "message": {
                             "role": "assistant",
-                            "content": json.dumps(
-                                DRAFT if has_image(body) else ANSWER
-                            ),
+                            "content": json.dumps(answer_for(body)),
                         },
                     }
                 ],

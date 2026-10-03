@@ -15,6 +15,12 @@ pub const MANIFEST: &str = "inventory.json";
 
 const IMAGES: &str = "images/";
 
+/// Where an export (version 2) keeps the receipts its purchases point at (#377).
+const RECEIPTS: &str = "receipts/";
+
+/// The extensions `export::model::extension` writes for a stored receipt.
+const RECEIPT_EXTENSIONS: [&str; 4] = ["jpg", "png", "pdf", "txt"];
+
 /// The extensions `export::model::extension` can write. `webp` is here and is still refused later
 /// by `images::decode::probe`: the grammar says what an export may be called, the decoder says
 /// what this server can store, and conflating the two would make a forward-compatible archive
@@ -24,7 +30,14 @@ const EXTENSIONS: [&str; 3] = ["jpg", "png", "webp"];
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Entry {
     Manifest,
-    Image { item: Uuid, ext: &'static str },
+    Image {
+        item: Uuid,
+        ext: &'static str,
+    },
+    /// `receipts/<receipt id>.<ext>`: a stored receipt, sent separately like a photograph.
+    Receipt {
+        receipt: Uuid,
+    },
 }
 
 /// The sentence in `Err` becomes a `FieldError`'s `message`; the caller puts the raw entry name
@@ -46,9 +59,21 @@ pub fn parse(name: &str) -> Result<Entry, String> {
     {
         return Err("an entry name may not contain a path".to_owned());
     }
+    if let Some(rest) = name.strip_prefix(RECEIPTS) {
+        let parsed = rest.rsplit_once('.').and_then(|(stem, ext)| {
+            RECEIPT_EXTENSIONS
+                .contains(&ext)
+                .then(|| Uuid::parse_str(stem).ok())
+                .flatten()
+        });
+        return parsed
+            .map(|receipt| Entry::Receipt { receipt })
+            .ok_or_else(|| "a receipt entry is named <receipt id>.<jpg|png|pdf|txt>".to_owned());
+    }
     let Some(rest) = name.strip_prefix(IMAGES) else {
         return Err(format!(
-            "a taldro export holds {MANIFEST} and images/<item id>.<jpg|png|webp>, nothing else"
+            "a taldro export holds {MANIFEST}, images/<item id>.<jpg|png|webp> and \
+             receipts/<receipt id>.<jpg|png|pdf|txt>, nothing else"
         ));
     };
     let Some((stem, ext)) = rest.rsplit_once('.') else {

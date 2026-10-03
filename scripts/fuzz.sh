@@ -167,11 +167,10 @@ python3 scripts/fuzz-seed.py "$BASE" "$TOKEN" "$SEED_DIR" "$FUZZ_EMAIL" "$FUZZ_P
 # docs/superpowers/plans/2026-10-01-duplicate-detection.md); PR P2 landed the handler and took it
 # off. It reads, calls no provider and spends nothing, so it needs no stateful-phase holdout.
 #
-# Receipt intake (#377): PR P1 of docs/superpowers/plans/2026-10-02-receipt-intake.md publishes
-# these five answering 501 after their role check. PR P2 takes each name off as its handler lands
-# (`read_receipt` calls a provider, so it then joins `draft` and `find` as a stateful-phase
-# holdout in scripts/schemathesis.toml). The item and inventory writes that gained `purchase` and
-# `default_warranty_months` stay fuzzed: they refuse those fields with a 422, not a 5xx.
+# Receipt intake (#377): PR P1 of docs/superpowers/plans/2026-10-02-receipt-intake.md held its
+# five routes out here while they answered 501; PR P2 landed every handler and took all five off.
+# `read_receipt` calls a provider, so it is a stateful-phase holdout in scripts/schemathesis.toml
+# beside `draft`, `ask` and `find`.
 #
 # Actions from Ask taldro (#460, docs/superpowers/plans/2026-10-02-ask-actions.md): PR C1
 # publishes `get_proposal`, `confirm_proposal`, `cancel_proposal` and `undo_change` answering 501
@@ -179,7 +178,6 @@ python3 scripts/fuzz-seed.py "$BASE" "$TOKEN" "$SEED_DIR" "$FUZZ_EMAIL" "$FUZZ_P
 # off.
 EXCLUDE=()
 for op in logout change_password delete_me revoke_token \
-          read_receipt create_receipt get_receipt receipt_document delete_receipt \
           get_proposal confirm_proposal cancel_proposal undo_change \
           import_inventory; do
   if ! python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); ids={o.get("operationId") for p in d["paths"].values() for o in p.values() if isinstance(o, dict)}; sys.exit(0 if sys.argv[2] in ids else 1)' "$SCHEMA" "$op"; then

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select id as \"id!\", inventory_id as \"inventory_id!\", parent_id, name as \"name!\",\n                  description as \"description!\", quantity as \"quantity!\",\n                  properties as \"properties!: Json<BTreeMap<String, String>>\",\n                  deleted_at, deletion_id, created_at as \"created_at!\", updated_at as \"updated_at!\",\n                  tags as \"tags!\", child_count as \"child_count!\",\n                  image_mime, image_size, image_width, image_height, image_updated_at, number\n             from items_view\n            where inventory_id = $1 and deleted_at is null and id = any($2)",
+  "query": "select id as \"id!\", inventory_id as \"inventory_id!\", parent_id, name as \"name!\",\n                  description as \"description!\", quantity as \"quantity!\",\n                  properties as \"properties!: Json<BTreeMap<String, String>>\",\n                  deleted_at, deletion_id, created_at as \"created_at!\", updated_at as \"updated_at!\",\n                  tags as \"tags!\", child_count as \"child_count!\",\n                  image_mime, image_size, image_width, image_height, image_updated_at, number, has_purchase as \"has_purchase!\", purchase_price_minor, purchase_currency, purchase_purchased_on, purchase_shop, purchase_warranty_until, purchase_warranty_source, purchase_receipt_id\n             from items_view\n            where inventory_id = $1 and deleted_at is null and id = any($2)",
   "describe": {
     "columns": [
       {
@@ -97,6 +97,46 @@
         "ordinal": 18,
         "name": "number",
         "type_info": "Text"
+      },
+      {
+        "ordinal": 19,
+        "name": "has_purchase!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 20,
+        "name": "purchase_price_minor",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 21,
+        "name": "purchase_currency",
+        "type_info": "Bpchar"
+      },
+      {
+        "ordinal": 22,
+        "name": "purchase_purchased_on",
+        "type_info": "Date"
+      },
+      {
+        "ordinal": 23,
+        "name": "purchase_shop",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 24,
+        "name": "purchase_warranty_until",
+        "type_info": "Date"
+      },
+      {
+        "ordinal": 25,
+        "name": "purchase_warranty_source",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 26,
+        "name": "purchase_receipt_id",
+        "type_info": "Uuid"
       }
     ],
     "parameters": {
@@ -124,8 +164,16 @@
       true,
       true,
       true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
       true
     ]
   },
-  "hash": "dd0fade92661f9b9650231dc116c8fa364e792b0452ce00d43e4aa76655d0b85"
+  "hash": "e1aa4f5f0d0ead27c9924316d7cd27b2cdf516874dbf9bd9cae7890eded1fe2e"
 }

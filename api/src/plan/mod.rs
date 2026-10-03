@@ -12,6 +12,7 @@ pub mod charge;
 pub mod claims;
 pub mod cover;
 pub mod dto;
+pub mod extras;
 pub mod guard;
 pub mod handlers;
 pub mod key;

@@ -102,6 +102,22 @@ where
         after = image.item_id;
     }
 
+    // The receipts the purchases point at (#377), each once, after the photos.
+    let mut after = Uuid::nil();
+    while let Some(receipt) = model::next_receipt(&pool, inventory_id, after).await? {
+        let name = format!(
+            "receipts/{}.{}",
+            receipt.id,
+            model::extension(&receipt.mime)
+        );
+        zip.write_entry_whole(
+            ZipEntryBuilder::new(name.into(), Compression::Stored),
+            &receipt.bytes,
+        )
+        .await?;
+        after = receipt.id;
+    }
+
     // Without this the central directory is never written and the archive is not one.
     zip.close().await?;
     Ok(())

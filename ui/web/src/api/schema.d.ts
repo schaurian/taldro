@@ -1282,9 +1282,8 @@ export interface components {
              *     these. Always sent, whether or not `receipts` is true. */
             receipt_inputs?: components["schemas"]["ReceiptInputs"];
             /** @description Whether `POST /inventories/{inv}/ai/receipt` reads receipts on this server: a provider is
-             *     configured and at least one input in `receipt_inputs` ships (#377). `false` until the
-             *     route is implemented. Declared optional so the clients' own fixtures still compile;
-             *     always sent. */
+             *     configured and at least one input in `receipt_inputs` ships (#377). Declared optional so
+             *     the clients' own fixtures still compile; always sent. */
             receipts?: boolean;
             /** @description Whether this server searches by meaning, so a client knows whether to draw the "by
              *     meaning" section beneath the word matches at all. Independent of `drafts` and `ask` once
@@ -1683,7 +1682,7 @@ export interface components {
             /**
              * Format: int32
              * @description The warranty, in months, an item from a receipt gets when the receipt states none: 0
-             *     (none) to 120. 24 until owners can change it (#377).
+             *     (none) to 120, 24 unless the owner changed it (#377).
              */
             default_warranty_months?: number;
             /** Format: uuid */
@@ -2499,7 +2498,7 @@ export interface components {
             parent_id?: string | null;
             source: components["schemas"]["ReceiptSource"];
         };
-        /** @description The document, tagged by `kind`: `image` carries `base64` (a JPEG or PNG, and the advisory `mime`), `pdf` carries `base64` (a PDF with a text layer, at most 5 MiB), `text` carries `text` (pasted, cut at 20 000 characters). A `kind` without its field is refused. */
+        /** @description The document, tagged by `kind`: `image` carries `base64` (a JPEG or PNG, and the advisory `mime`), `pdf` carries `base64` (a PDF with a text layer, at most 5 MiB), `text` carries `text` (pasted, 1 to 20 000 characters). A `kind` without its field is refused. */
         ReceiptSource: {
             /** @description Standard base64 of the image or the PDF; `image` and `pdf` only. */
             base64?: string;
@@ -3672,7 +3671,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description validation_failed; on default_warranty_months while this server does not store it yet (nothing is written) */
+            /** @description validation_failed */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3956,7 +3955,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description validation_failed; on default_warranty_months while this server does not store it yet (nothing is written) */
+            /** @description validation_failed */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4759,15 +4758,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description not_implemented: published ahead of its implementation */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
             /** @description bad_gateway with details.reason ai_provider: the provider failed or did not answer; the reason is logged, never echoed */
             502: {
                 headers: {
@@ -5446,7 +5436,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description not_found: no such inventory, or the caller is not a member */
+            /** @description not_found: no such inventory, or the caller is not a member; with details.resource receipt, purchase.receipt_id names no receipt of this inventory */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -5482,7 +5472,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description validation_failed; on purchase while this server does not store purchases yet (nothing is written) */
+            /** @description validation_failed; on purchase.<field> when the purchase breaks its rules */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5663,7 +5653,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description not_found: no such inventory or item */
+            /** @description not_found: no such inventory or item; with details.resource receipt, purchase.receipt_id names no receipt of this inventory */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -5699,7 +5689,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description validation_failed; on quantity_delta when it is sent with quantity, or when it would take the quantity outside 0 to 1000000; on purchase while this server does not store purchases yet (nothing is written) */
+            /** @description validation_failed; on quantity_delta when it is sent with quantity, or when it would take the quantity outside 0 to 1000000; on purchase.<field> when the purchase breaks its rules */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -7086,7 +7076,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description validation_failed: on source, shop, purchased_on, currency or total_minor */
+            /** @description validation_failed: on source.text (empty, or over 20 000 characters), shop, purchased_on, currency or total_minor */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -7095,9 +7085,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description not_implemented: published ahead of its implementation */
-            501: {
+            /** @description unavailable: the memory budget for image decoding is exhausted, or the database is at capacity */
+            503: {
                 headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -7163,15 +7155,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description not_implemented: published ahead of its implementation */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
         };
     };
     delete_receipt: {
@@ -7222,15 +7205,6 @@ export interface operations {
             };
             /** @description not_found: no such inventory or receipt, or the caller is not a member */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description not_implemented: published ahead of its implementation */
-            501: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7290,15 +7264,6 @@ export interface operations {
             };
             /** @description not_found: no such inventory or receipt, or the caller is not a member */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description not_implemented: published ahead of its implementation */
-            501: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -57,6 +57,9 @@ pub enum Kind {
     /// the contract PR that introduced this variant writes no `find` row, because its route
     /// answers `501` before it reserves anything.
     Find,
+    /// Reading a receipt, an invoice or an order confirmation (#377): one action per document,
+    /// whatever its length. An AI extra ([`Kind::is_extra`]).
+    Receipt,
 }
 
 impl Kind {
@@ -65,7 +68,13 @@ impl Kind {
             Kind::Draft => "draft",
             Kind::Ask => "ask",
             Kind::Find => "find",
+            Kind::Receipt => "receipt",
         }
+    }
+
+    /// An AI extra: sold with a plan only where `plan::extras::extras_allowed` says so (D10).
+    pub fn is_extra(self) -> bool {
+        matches!(self, Kind::Receipt)
     }
 }
 
@@ -188,6 +197,9 @@ pub async fn reserve(
     let (ai, provider) = state.ai().ok_or(AppError::AiDisabled)?;
     let id = Uuid::now_v7();
     if ai.access == AiAccess::All {
+        if kind.is_extra() && !crate::plan::extras::extras_allowed(None) {
+            return Err(AppError::PlanNoReceipts);
+        }
         let mut tx = state.pool.begin().await?;
         // No row is an account deleted between the extractor and here: there is no session any
         // more, so the answer is `401` as in `reserve_on_plan` and `reserve_taste` -- not the `500`
@@ -229,6 +241,14 @@ pub async fn reserve(
         let mut conn = state.pool.acquire().await?;
         charge::target(&mut conn, &state.plans, user_id, inventory_id, now).await?
     };
+    // The extras switch (D10), before any row: a plan sold without them is refused here.
+    let covering = match &charge {
+        Charge::Plan(plan) => Some(plan.claims.plan),
+        _ => None,
+    };
+    if kind.is_extra() && !crate::plan::extras::extras_allowed(covering) {
+        return Err(AppError::PlanNoReceipts);
+    }
     match charge {
         Charge::Expired { expired_at } => Err(AppError::PlanExpired { expired_at }),
         Charge::Plan(plan) => {

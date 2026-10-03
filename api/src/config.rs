@@ -390,6 +390,16 @@ pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 /// draft and ask routes inside the plain [`REQUEST_TIMEOUT`].
 pub const DEFAULT_AI_TIMEOUT: Duration = Duration::from_secs(25);
 
+/// What a receipt's provider call gets over `TALDRO_AI_TIMEOUT` (#377): a whole document is read,
+/// up to forty lines of it, not one photograph. 60 s at the default 25 s. Derived rather than a
+/// variable of its own, so a self-hoster's slow model moves the receipt route with the others.
+pub const RECEIPT_EXTRA: Duration = Duration::from_secs(35);
+
+/// The provider timeout of one receipt call.
+pub fn receipt_timeout(ai_timeout: Duration) -> Duration {
+    ai_timeout + RECEIPT_EXTRA
+}
+
 /// The longest `TALDRO_AI_TIMEOUT` accepted. A model on one consumer card with part of it
 /// offloaded to the processor takes a minute or two per photograph (2026-09-28); past five
 /// minutes nobody is still holding the phone, and the UI proxy's AI deadline stays well inside

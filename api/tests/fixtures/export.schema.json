@@ -7,7 +7,7 @@
   "required": ["format", "version", "exported_at", "exported_by", "inventory", "members", "retired_numbers", "items"],
   "properties": {
     "format": { "const": "taldro-export" },
-    "version": { "const": 1 },
+    "version": { "const": 2 },
     "exported_at": { "type": "string", "format": "date-time" },
     "exported_by": { "type": "string" },
     "inventory": {
@@ -44,7 +44,7 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "parent_id", "name", "description", "quantity", "number", "tags", "properties", "created_at", "updated_at", "deleted_at", "image"],
+        "required": ["id", "parent_id", "name", "description", "quantity", "number", "tags", "properties", "created_at", "updated_at", "deleted_at", "image", "purchase"],
         "properties": {
           "id": { "type": "string", "format": "uuid" },
           "parent_id": { "type": ["string", "null"], "format": "uuid" },
@@ -57,7 +57,21 @@
           "created_at": { "type": "string", "format": "date-time" },
           "updated_at": { "type": "string", "format": "date-time" },
           "deleted_at": { "type": ["string", "null"], "format": "date-time" },
-          "image": { "type": ["string", "null"], "pattern": "^images/[0-9a-f-]{36}\\.[a-z]+$" }
+          "image": { "type": ["string", "null"], "pattern": "^images/[0-9a-f-]{36}\\.[a-z]+$" },
+          "purchase": {
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "required": ["price_minor", "currency", "purchased_on", "shop", "warranty_until", "warranty_source", "receipt"],
+            "properties": {
+              "price_minor": { "type": ["integer", "null"], "minimum": 0 },
+              "currency": { "type": ["string", "null"], "pattern": "^[A-Z]{3}$" },
+              "purchased_on": { "type": ["string", "null"], "format": "date" },
+              "shop": { "type": ["string", "null"], "maxLength": 120 },
+              "warranty_until": { "type": ["string", "null"], "format": "date" },
+              "warranty_source": { "enum": ["document", "default", "manual", null] },
+              "receipt": { "type": ["string", "null"], "pattern": "^receipts/[0-9a-f-]{36}\\.(jpg|png|pdf|txt)$" }
+            }
+          }
         }
       }
     }

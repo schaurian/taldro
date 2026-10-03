@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select default_warranty_months from inventories where id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "default_warranty_months",
+        "type_info": "Int2"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "7b3a548f9677d4d52a2eddcf36f7b8d13ec066a97beb9eefd7c12c7bc0a4e846"
+}

@@ -57,6 +57,12 @@ pub const MAX_IMPORT_BYTES: usize = 12_582_912;
 pub const PHOTOGRAPHS_GO_SEPARATELY: &str = "is a photograph: this server takes inventory.json \
      alone and each photograph after it, one at a time, so update the app and import the file again";
 
+/// The receipts' sentence, for the same reason and in the same words: a version-2 export keeps
+/// the receipts its purchases point at under `receipts/`, and the clients send each one after the
+/// manifest with `POST receipts` (#377).
+pub const RECEIPTS_GO_SEPARATELY: &str = "is a receipt: this server takes inventory.json \
+     alone and each receipt after it, one at a time, so update the app and import the file again";
+
 /// `inventory.json` may declare, and may decompress to, at most 32 MiB.
 ///
 /// Sized from [`crate::config::Config::import_item_limit`]'s default of 25 000 items: 32 MiB is

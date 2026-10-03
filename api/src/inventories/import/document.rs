@@ -17,6 +17,9 @@ use uuid::Uuid;
 
 use crate::error::{AppError, AppResult};
 use crate::inventories::export::model::{FORMAT, VERSION};
+
+/// The oldest export version this server still imports: version 1 has no purchases.
+const OLDEST_VERSION: u32 = 1;
 use crate::inventories::import::entry::MANIFEST;
 use crate::inventories::model::{Numbering, Role};
 
@@ -78,10 +81,30 @@ pub struct ImportItem {
     #[serde(with = "time::serde::rfc3339::option")]
     pub deleted_at: Option<OffsetDateTime>,
     pub image: Option<String>,
+    /// Version 2 (#377): the item's purchase, or null. Absent in a version-1 file.
+    #[serde(default)]
+    pub purchase: Option<ImportPurchase>,
+}
+
+/// `export::model::ExportPurchase`, read. Validated by `items::purchase::validate` in `replay`,
+/// and written with no receipt: the archive's receipt is a separate upload.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ImportPurchase {
+    pub price_minor: Option<i64>,
+    pub currency: Option<String>,
+    #[serde(default, with = "crate::validate::iso_date::option")]
+    pub purchased_on: Option<time::Date>,
+    pub shop: Option<String>,
+    #[serde(default, with = "crate::validate::iso_date::option")]
+    pub warranty_until: Option<time::Date>,
+    pub warranty_source: Option<crate::ai::receipt::WarrantySource>,
+    /// `receipts/<receipt id>.<ext>` in the archive, or null.
+    pub receipt: Option<String>,
 }
 
 /// The version gate: what `format` and `version` say, judged, before anything else in a document
-/// is believed. `Ok(())` means "this is a version-1 taldro export"; nothing else does.
+/// is believed. `Ok(())` means "this is a version-1 or version-2 taldro export"; nothing else does.
 fn gate(format: Option<&str>, version: Option<u32>) -> AppResult<()> {
     if format != Some(FORMAT) {
         return Err(AppError::field(
@@ -90,7 +113,7 @@ fn gate(format: Option<&str>, version: Option<u32>) -> AppResult<()> {
         ));
     }
     match version {
-        Some(v) if v == VERSION => Ok(()),
+        Some(v) if (OLDEST_VERSION..=VERSION).contains(&v) => Ok(()),
         Some(v) if v > VERSION => Err(AppError::field(
             "version",
             &format!(
@@ -175,7 +198,7 @@ mod tests {
     /// one sentence that helps.
     #[test]
     fn a_future_version_is_named_version_and_a_stranger_is_named_format() {
-        let err = parse(head(2).as_bytes()).expect_err("version 2 is refused");
+        let err = parse(head(3).as_bytes()).expect_err("version 3 is refused");
         let fields = field_names(&err);
         assert_eq!(fields, vec!["version"], "a future version is `version`");
         assert!(

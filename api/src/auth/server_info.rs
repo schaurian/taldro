@@ -63,9 +63,8 @@ pub struct AiInfo {
     /// Whether the apps should show the "generic model" label beside AI results.
     pub generic: bool,
     /// Whether `POST /inventories/{inv}/ai/receipt` reads receipts on this server: a provider is
-    /// configured and at least one input in `receipt_inputs` ships (#377). `false` until the
-    /// route is implemented. Declared optional so the clients' own fixtures still compile;
-    /// always sent.
+    /// configured and at least one input in `receipt_inputs` ships (#377). Declared optional so
+    /// the clients' own fixtures still compile; always sent.
     #[schema(required = false)]
     pub receipts: bool,
     /// Which receipt inputs ship, as the calibration measured them: a client offers exactly
@@ -91,8 +90,7 @@ pub async fn server_info(State(state): State<AppState>) -> Json<ServerInfo> {
             ask: state.ai.is_some(),
             smart_search: state.config.embeddings,
             generic: state.config.ai.as_ref().is_some_and(|ai| ai.generic),
-            // P1 of #377: the route answers 501 until P2, so no client may offer it yet.
-            receipts: false,
+            receipts: state.ai.is_some() && receipt::INPUTS.ships_something(),
             receipt_inputs: receipt::INPUTS,
             actions: state.config.ai.as_ref().is_some_and(|a| a.actions),
         },

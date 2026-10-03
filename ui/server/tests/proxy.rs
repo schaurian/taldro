@@ -653,6 +653,55 @@ fn the_ai_routes_deadline_follows_the_ai_timeout() {
     );
 }
 
+/// `ai/receipt` (#377) reads a whole document: the API calls the provider with the AI timeout
+/// plus 35 s and answers within 10 s more (70 s at the default 25 s). The proxy stays 5 s
+/// outside it: 75 s hosted, 110 s for a 60 s local model, and never under the configured one.
+///
+/// Mutation: drop the receipt arm in `deadline_for` -> the 75 s assertion fails on 45 s.
+/// Mutation: `RECEIPT_PROXY_MARGIN` 50 s -> 40 s -> the 75 s assertion fails on 65 s.
+#[test]
+fn the_receipt_route_outlasts_the_api_deadline() {
+    use axum::http::Method;
+    use std::time::Duration;
+    let inv = "/api/v1/inventories/0194e7c2-0000-7000-8000-000000000000";
+    let at = |method: &Method, path: &str, cfg: &taldro_ui::config::Config| {
+        taldro_ui::proxy::deadline_for(method, path, cfg)
+    };
+    let hosted = test_config();
+    assert_eq!(
+        at(&Method::POST, &format!("{inv}/ai/receipt"), &hosted),
+        Duration::from_secs(75)
+    );
+    let slow = taldro_ui::config::Config {
+        ai_timeout: Duration::from_secs(60),
+        ..test_config()
+    };
+    assert_eq!(
+        at(&Method::POST, &format!("{inv}/ai/receipt"), &slow),
+        Duration::from_secs(110)
+    );
+    for (method, path) in [
+        (Method::GET, format!("{inv}/ai/receipt")),
+        (Method::POST, format!("{inv}/receipts")),
+        (Method::POST, "/api/v1/inventories//ai/receipt".to_owned()),
+        (Method::POST, format!("{inv}/x/ai/receipt")),
+    ] {
+        assert_eq!(
+            at(&method, &path, &hosted),
+            hosted.upstream_timeout,
+            "{method} {path}"
+        );
+    }
+    let long_upstream = taldro_ui::config::Config {
+        upstream_timeout: Duration::from_secs(120),
+        ..test_config()
+    };
+    assert_eq!(
+        at(&Method::POST, &format!("{inv}/ai/receipt"), &long_upstream),
+        Duration::from_secs(120)
+    );
+}
+
 // --- the import route: one path, one exception ---------------------------------------------
 
 /// One path, and only one, gets the import's deadline (import plan of 2026-09-21, decided

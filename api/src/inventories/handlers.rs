@@ -5,7 +5,7 @@ use serde::Deserialize;
 
 use crate::AppState;
 use crate::auth::extract::CurrentUser;
-use crate::error::{AppError, AppJson, AppResult, ErrorBody};
+use crate::error::{AppJson, AppResult, ErrorBody};
 use crate::inventories::extract::{Member, Owner, Viewer};
 use crate::inventories::model::{InventorySummary, Numbering, create_owned, summaries, summary};
 use crate::items::model::Patch;
@@ -49,17 +49,14 @@ struct NumberingWrite {
     reuse_numbers: Option<bool>,
 }
 
-/// P1 of #377: `default_warranty_months` is published ahead of its column. A body carrying it is
-/// refused before anything is written, so nobody believes it was stored. A 422 and not a 501:
-/// these are core writes, and the fuzz job reads any 5xx on them as a crash (scripts/fuzz.sh).
-fn refuse_warranty_until_p2(req: &InventoryWrite) -> AppResult<()> {
-    match req.default_warranty_months {
-        Some(_) => Err(AppError::field(
-            "default_warranty_months",
-            "is not stored by this server yet",
-        )),
-        None => Ok(()),
+/// 0 (none) to 120 months (#377, the column's check).
+fn validate_warranty(v: &mut Validator, months: Option<i16>) -> Option<i16> {
+    if let Some(m) = months
+        && !(0..=120).contains(&m)
+    {
+        v.fail("default_warranty_months", "must be between 0 and 120");
     }
+    months
 }
 
 fn validate_numbering(v: &mut Validator, req: InventoryWrite) -> NumberingWrite {
@@ -91,15 +88,15 @@ pub async fn list_inventories(
               (status = 400, description = "bad_request: the body is not valid JSON", body = ErrorBody),
               (status = 401, description = "unauthorized", body = ErrorBody),
               (status = 413, description = "payload_too_large", body = ErrorBody),
-              (status = 422, description = "validation_failed; on default_warranty_months while this server does not store it yet (nothing is written)", body = ErrorBody)))]
+              (status = 422, description = "validation_failed", body = ErrorBody)))]
 pub async fn create_inventory(
     State(state): State<AppState>,
     current: CurrentUser,
     AppJson(req): AppJson<InventoryWrite>,
 ) -> AppResult<(StatusCode, Json<InventorySummary>)> {
-    refuse_warranty_until_p2(&req)?;
     let mut v = Validator::new();
     let name = v.text("name", &req.name, 1, 100);
+    let warranty = validate_warranty(&mut v, req.default_warranty_months);
     let settings = validate_numbering(&mut v, req);
     v.finish()?;
     let mut tx = state.pool.begin().await?;
@@ -112,6 +109,16 @@ pub async fn create_inventory(
         settings.reuse_numbers.unwrap_or(false),
     )
     .await?;
+    // Whoever creates an inventory owns it, so the owners-only setting is theirs to give.
+    if let Some(months) = warranty {
+        sqlx::query!(
+            "update inventories set default_warranty_months = $2 where id = $1",
+            id,
+            months
+        )
+        .execute(&mut *tx)
+        .await?;
+    }
     let out = summary(&mut *tx, id, current.id).await?;
     tx.commit().await?;
     Ok((StatusCode::CREATED, Json(out)))
@@ -140,15 +147,15 @@ pub async fn get_inventory(
               (status = 403, description = "forbidden: owner required; with details.reason plan_items_exceeded the inventory is over the covering plan's item limit and is read-only until the count is back under", body = ErrorBody),
               (status = 404, description = "not_found: no such inventory, or the caller is not a member", body = ErrorBody),
               (status = 413, description = "payload_too_large", body = ErrorBody),
-              (status = 422, description = "validation_failed; on default_warranty_months while this server does not store it yet (nothing is written)", body = ErrorBody)))]
+              (status = 422, description = "validation_failed", body = ErrorBody)))]
 pub async fn update_inventory(
     State(state): State<AppState>,
     m: Member<Owner>,
     AppJson(req): AppJson<InventoryWrite>,
 ) -> AppResult<Json<InventorySummary>> {
-    refuse_warranty_until_p2(&req)?;
     let mut v = Validator::new();
     let name = v.text("name", &req.name, 1, 100);
+    let warranty = validate_warranty(&mut v, req.default_warranty_months);
     let settings = validate_numbering(&mut v, req);
     v.finish()?;
     // One transaction: the update takes the row lock, the read that builds the reply sees its own
@@ -166,13 +173,15 @@ pub async fn update_inventory(
                numbering = coalesce($3, numbering),
                next_number = coalesce($4, next_number),
                reuse_numbers = coalesce($5, reuse_numbers),
+               default_warranty_months = coalesce($6, default_warranty_months),
                updated_at = now()
            where id = $1"#,
         m.inventory_id,
         name,
         settings.numbering.map(Numbering::as_str),
         settings.next_number,
-        settings.reuse_numbers
+        settings.reuse_numbers,
+        warranty
     )
     .execute(&mut *tx)
     .await?;
