@@ -374,8 +374,18 @@ async fn a_removed_member_cannot_rejoin_on_the_invite_that_let_them_in(pool: PgP
     app.post(&format!("/invites/{new}/accept"), &joiner.token, json!({}))
         .await
         .expect(StatusCode::OK);
+}
 
-    // Leaving is not a removal: the old invite still takes back somebody who walked out.
+/// Leaving is not a removal: the old invite still takes back somebody who walked out, and the
+/// preview still offers it to them. Nothing is recorded for a leave, under either key.
+/// Mutation: record the removal for a leave too (`if !leaving` -> `if true` in
+/// `members::remove_member`) -> the accept is a 410.
+#[sqlx::test]
+async fn a_member_who_left_can_rejoin_on_the_same_invite(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let garage = create_inventory(&app, &s, "Garage").await;
+    let old = invite(&app, &s, garage, "editor").await;
     let leaver = register_with_invite(&app, &old, "l@example.com").await;
     app.delete(
         &format!("/inventories/{garage}/members/{}", leaver.user_id),
@@ -383,7 +393,115 @@ async fn a_removed_member_cannot_rejoin_on_the_invite_that_let_them_in(pool: PgP
     )
     .await
     .expect(StatusCode::NO_CONTENT);
+    for table in ["member_removals", "member_removal_mailboxes"] {
+        let n: i64 = sqlx::query_scalar(&format!("select count(*) from {table}"))
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(n, 0, "a leave records nothing in {table}");
+    }
+    app.get(&format!("/invites/{old}"), &leaver.token)
+        .await
+        .expect(StatusCode::OK);
     app.post(&format!("/invites/{old}/accept"), &leaver.token, json!({}))
+        .await
+        .expect(StatusCode::OK);
+}
+
+/// M3 follow-up: the removal also remembers the mailbox, so deleting the account and registering
+/// again -- on the same address, or a `+tag` / case spelling of it -- does not reopen the old
+/// invite. The table holds a keyed hash, never the address. Somebody else still joins on it.
+/// MUST-RUN mutation: drop the `member_removal_mailboxes` half of `invites::removed_since` -> the
+/// re-registration is a 201 and the removed person is back.
+#[sqlx::test]
+async fn a_removed_member_cannot_rejoin_on_a_new_account_with_the_same_mailbox(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let garage = create_inventory(&app, &s, "Garage").await;
+    let old = invite(&app, &s, garage, "editor").await;
+    let joiner = register_with_invite(&app, &old, "j@example.com").await;
+    app.delete(
+        &format!("/inventories/{garage}/members/{}", joiner.user_id),
+        &s.token,
+    )
+    .await
+    .expect(StatusCode::NO_CONTENT);
+
+    let stored: Vec<u8> = sqlx::query_scalar("select mailbox_hmac from member_removal_mailboxes")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(stored.len(), 32, "an HMAC-SHA256");
+    assert!(
+        !String::from_utf8_lossy(&stored).contains("example.com"),
+        "never the address"
+    );
+
+    app.delete_with("/me", &joiner.token, json!({ "password": "correct horse" }))
+        .await
+        .expect(StatusCode::NO_CONTENT);
+    let left: i64 = sqlx::query_scalar("select count(*) from member_removals")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(left, 0, "the account half went with the account");
+
+    for email in ["j@example.com", "J+again@Example.com"] {
+        let res = app
+            .post_anon(
+                "/auth/register",
+                json!({ "email": email, "password": "correct horse", "display_name": "J", "invite_code": old }),
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::GONE, "{email}: {}", res.text());
+        assert_eq!(res.code(), "invite_expired");
+    }
+    let users: i64 = sqlx::query_scalar("select count(*) from users")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(users, 1, "both registrations rolled back");
+
+    register_with_invite(&app, &old, "k@example.com").await;
+}
+
+/// M3 follow-up: the preview refuses a signed-in removed member with the accept's own 410, so
+/// it never offers a join the accept refuses. Anonymous, it still previews (it cannot know who
+/// is asking; the accept decides then), and so does a stale bearer.
+/// MUST-RUN mutation: drop the `removed_since` check from `invites::preview_invite` -> the
+/// removed member's preview is a 200.
+#[sqlx::test]
+async fn the_preview_refuses_a_removed_member_like_the_accept(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let garage = create_inventory(&app, &s, "Garage").await;
+    let old = invite(&app, &s, garage, "viewer").await;
+    let joiner = register_with_invite(&app, &old, "j@example.com").await;
+    app.delete(
+        &format!("/inventories/{garage}/members/{}", joiner.user_id),
+        &s.token,
+    )
+    .await
+    .expect(StatusCode::NO_CONTENT);
+
+    let res = app.get(&format!("/invites/{old}"), &joiner.token).await;
+    assert_eq!(res.status, StatusCode::GONE, "{}", res.text());
+    assert_eq!(res.code(), "invite_expired");
+    let accept = app
+        .post(&format!("/invites/{old}/accept"), &joiner.token, json!({}))
+        .await;
+    assert_eq!(accept.status, res.status);
+    assert_eq!(accept.code(), res.code());
+
+    app.req("GET", &format!("/api/v1/invites/{old}"), None, None)
+        .await
+        .expect(StatusCode::OK);
+    app.get(&format!("/invites/{old}"), "tal_not_a_live_token")
+        .await
+        .expect(StatusCode::OK);
+    // A newer invite is an owner's fresh decision, and the preview offers it.
+    let new = invite(&app, &s, garage, "viewer").await;
+    app.get(&format!("/invites/{new}"), &joiner.token)
         .await
         .expect(StatusCode::OK);
 }

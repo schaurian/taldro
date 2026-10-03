@@ -346,6 +346,41 @@ pub struct Config {
     /// The Free item limit. Not configurable: [`crate::plan::FREE_ITEMS`] in every real process;
     /// a field only so a test can meet the limit without writing two thousand rows.
     pub free_items: u32,
+    /// `TALDRO_MAILBOX_HMAC_KEY` (base64, at least 32 bytes): the key of the mailbox hashes a
+    /// removal keeps (`inventories::mailbox`). Unset, the database's own key is used.
+    pub mailbox_hmac_key: Option<SecretBytes>,
+}
+
+/// Key material whose `Debug` never prints it: `Config` is logged at boot.
+#[derive(Clone)]
+pub struct SecretBytes(pub Vec<u8>);
+
+impl std::fmt::Debug for SecretBytes {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("SecretBytes(redacted)")
+    }
+}
+
+/// `TALDRO_MAILBOX_HMAC_KEY`: unset or empty is `None`; anything else must be base64 of at least
+/// 32 bytes, or the server refuses to start.
+fn mailbox_hmac_key(
+    get: &impl Fn(&str) -> Option<String>,
+) -> Result<Option<SecretBytes>, ConfigError> {
+    use base64::Engine as _;
+    const KEY: &str = "TALDRO_MAILBOX_HMAC_KEY";
+    let Some(raw) = get(KEY).filter(|v| !v.trim().is_empty()) else {
+        return Ok(None);
+    };
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(raw.trim())
+        .map_err(|_| ConfigError::Invalid(KEY, "must be base64".to_owned()))?;
+    if bytes.len() < 32 {
+        return Err(ConfigError::Invalid(
+            KEY,
+            "must be at least 32 bytes".to_owned(),
+        ));
+    }
+    Ok(Some(SecretBytes(bytes)))
 }
 
 /// The backstop against a handler that never returns: the timeout layer answers 408 after it.
@@ -923,6 +958,7 @@ impl Config {
         let mail = mail_config(&get, public_ui_url.as_deref())?;
         let ai = ai_config(&get)?;
         let plans = plan_config(&get)?;
+        let mailbox_hmac_key = mailbox_hmac_key(&get)?;
         Ok(Config {
             database_url,
             bind: parse(
@@ -963,6 +999,7 @@ impl Config {
             plan_pubkeys: plans.pubkeys,
             plan_redeem_limit: plans.redeem_limit,
             free_items: crate::plan::FREE_ITEMS,
+            mailbox_hmac_key,
         })
     }
 
@@ -1044,6 +1081,8 @@ impl Config {
             plan_pubkeys: Vec::new(),
             plan_redeem_limit: IpLimit::DEFAULT,
             free_items: crate::plan::FREE_ITEMS,
+            // The database's own key, as on a server that never set one.
+            mailbox_hmac_key: None,
         }
     }
 
@@ -1116,6 +1155,33 @@ pub const DEFAULT_IMPORT_ITEM_LIMIT: u32 = 25_000;
 mod tests {
     use super::*;
     use std::collections::HashMap;
+
+    #[test]
+    fn the_mailbox_hmac_key_is_base64_of_32_bytes_and_never_printed() {
+        let base = [("DATABASE_URL", "postgres://x")];
+        assert!(
+            Config::from_lookup(lookup(&base))
+                .unwrap()
+                .mailbox_hmac_key
+                .is_none()
+        );
+        let key = "QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVphYmNkZWY="; // 32 bytes
+        let c = Config::from_lookup(lookup(&[base[0], ("TALDRO_MAILBOX_HMAC_KEY", key)])).unwrap();
+        assert_eq!(
+            c.mailbox_hmac_key.as_ref().unwrap().0,
+            b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef"
+        );
+        assert!(
+            !format!("{c:?}").contains("ABCDEF"),
+            "Debug redacts the key"
+        );
+        for bad in ["not base64!", "c2hvcnQ="] {
+            assert!(
+                Config::from_lookup(lookup(&[base[0], ("TALDRO_MAILBOX_HMAC_KEY", bad)])).is_err(),
+                "{bad}"
+            );
+        }
+    }
 
     fn lookup(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
         let map: HashMap<String, String> = pairs

@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select value from instance_secrets where name = 'mailbox_hmac'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "value",
+        "type_info": "Bytea"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "fcd69c5864b5a75a9130963b7db1f436c626388f9fa325b2faf20e39ea39ccf5"
+}

@@ -7,6 +7,7 @@ import { AuthPanel } from '@/components/AuthPanel'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { AnchorLink } from '@/components/links'
 
+import { INVITE_EXPIRED, INVITE_NOT_FOUND } from './inviteCopy'
 import { useAcceptInvite, useInvitePreview } from './useInvite'
 
 /**
@@ -37,9 +38,9 @@ export function InvitePage({ code }: { code: string }) {
     // would invite the reader to press it forever.
     const message =
       e.code === 'invite_expired'
-        ? 'This invite is no longer valid. It expired, or it has been used as many times as it allows.'
+        ? INVITE_EXPIRED
         : e.code === 'not_found'
-          ? 'There is no invite with that code. Check the link, or ask for a new one.'
+          ? INVITE_NOT_FOUND
           : e.message
     return (
       <AuthPanel title="Invite">

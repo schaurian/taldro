@@ -45,9 +45,12 @@ class InventoryRepository(
             .call { inventories.createInventory(InventoryWrite(name = name.trim())) }
             .onOk { upsertCached(it) }
 
-    /** Unauthenticated (API section 7): SignIn previews a code before any token exists. */
+    /**
+     * Public (API section 7): a code previews before any token exists. Signed in, the bearer goes along, so the API
+     * can refuse a member an owner removed with the accept's own 410 instead of offering a join it then refuses.
+     */
     suspend fun previewInvite(code: String): ApiResult<InvitePreview> =
-        client.call(auth = false) { invites.previewInvite(normalise(code)) }
+        client.call(auth = client.hasToken()) { invites.previewInvite(normalise(code)) }
 
     suspend fun acceptInvite(code: String): ApiResult<InventorySummary> =
         client

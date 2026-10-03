@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use crate::AppState;
 use crate::auth::extract::CurrentUser;
+use crate::config::Config;
 use crate::error::{AppError, AppJson, AppPath, AppResult, ErrorBody};
 use crate::inventories::extract::{Member, Owner};
 use crate::inventories::model::{InventorySummary, Role, summaries, summary};
@@ -64,6 +65,32 @@ pub async fn check_open(exec: impl sqlx::PgExecutor<'_>, code: &str) -> AppResul
     Ok(())
 }
 
+/// Whether an owner removed `user_id` from `inventory_id` at or after `since` -- by the account,
+/// or by its mailbox, which a removal also records so that deleting the account and registering
+/// again on the same address does not wipe it. `redeem` and `preview_invite` both ask, and answer
+/// the same 410 on a yes.
+async fn removed_since(
+    conn: &mut sqlx::PgConnection,
+    config: &Config,
+    inventory_id: Uuid,
+    user_id: Uuid,
+    since: OffsetDateTime,
+) -> AppResult<bool> {
+    let mailbox = super::mailbox::of_user(&mut *conn, config, user_id).await?;
+    Ok(sqlx::query_scalar!(
+        r#"select exists(select 1 from member_removals
+                         where inventory_id = $1 and user_id = $2 and removed_at >= $3)
+               or exists(select 1 from member_removal_mailboxes
+                         where inventory_id = $1 and mailbox_hmac = $4 and removed_at >= $3) as "e!""#,
+        inventory_id,
+        user_id,
+        since,
+        mailbox
+    )
+    .fetch_one(&mut *conn)
+    .await?)
+}
+
 /// Joins `user_id` to the invite's inventory. Idempotent: an existing member keeps their role, the
 /// use counter is not incremented, and an expired or exhausted invite still answers rather than
 /// 410. Locks the invite row so a use cap cannot be overrun.
@@ -83,6 +110,7 @@ pub async fn check_open(exec: impl sqlx::PgExecutor<'_>, code: &str) -> AppResul
 pub async fn redeem(
     tx: &mut PgTransaction<'_>,
     plans: &Plans,
+    config: &Config,
     code: &str,
     user_id: Uuid,
 ) -> AppResult<InventorySummary> {
@@ -131,15 +159,8 @@ pub async fn redeem(
     // An owner removed this person after the invite was made: the invite is gone for them, as if
     // used up, so the link that let them in cannot let them back (security audit M3). Only a
     // newer invite -- an owner's fresh decision -- admits them again.
-    let removed_since = sqlx::query_scalar!(
-        r#"select exists(select 1 from member_removals
-                         where inventory_id = $1 and user_id = $2 and removed_at >= $3) as "e!""#,
-        invite.inventory_id,
-        user_id,
-        invite.created_at
-    )
-    .fetch_one(&mut **tx)
-    .await?;
+    let removed_since =
+        removed_since(tx, config, invite.inventory_id, user_id, invite.created_at).await?;
     if removed_since {
         return Err(AppError::InviteExpired);
     }
@@ -318,17 +339,19 @@ pub async fn revoke_invite(
     responses((status = 200, description = "What the code invites the caller to", body = InvitePreview),
               (status = 400, description = "bad_request: the code does not percent-decode to UTF-8", body = ErrorBody),
               (status = 404, description = "not_found: no invite with that code", body = ErrorBody),
-              (status = 410, description = "invite_expired", body = ErrorBody),
+              (status = 410, description = "invite_expired: expired, used up, or -- with a bearer -- the caller was removed from the inventory after the invite was made (the same answer the accept gives)", body = ErrorBody),
               (status = 422, description = "validation_failed: the code carries a character no code can hold", body = ErrorBody)))]
 pub async fn preview_invite(
     State(state): State<AppState>,
+    current: Option<CurrentUser>,
     AppPath(p): AppPath<CodePath>,
 ) -> AppResult<Json<InvitePreview>> {
     let mut v = Validator::new();
     let code = normalize_code(&mut v, "code", &p.code);
     v.finish()?;
     let row = sqlx::query!(
-        r#"select i.name as inventory_name, v.role as "role: Role", v.expires_at, v.max_uses, v.uses
+        r#"select i.id as inventory_id, i.name as inventory_name, v.role as "role: Role",
+                  v.expires_at, v.max_uses, v.uses, v.created_at
            from invites v join inventories i on i.id = v.inventory_id where v.code = $1"#,
         code
     )
@@ -337,6 +360,31 @@ pub async fn preview_invite(
     .ok_or(AppError::NotFound("invite"))?;
     if is_gone(row.expires_at, row.max_uses, row.uses) {
         return Err(AppError::InviteExpired);
+    }
+    // A signed-in caller the accept would refuse as removed is refused here already, with the same
+    // answer: a preview that offers the join the accept then 410s is the drift `is_gone` exists to
+    // prevent. A current member is not asked -- the accept answers them with their membership.
+    if let Some(user) = current {
+        let mut conn = state.pool.acquire().await?;
+        let member = sqlx::query_scalar!(
+            r#"select exists(select 1 from memberships where inventory_id = $1 and user_id = $2) as "e!""#,
+            row.inventory_id,
+            user.id
+        )
+        .fetch_one(&mut *conn)
+        .await?;
+        if !member
+            && removed_since(
+                &mut conn,
+                &state.config,
+                row.inventory_id,
+                user.id,
+                row.created_at,
+            )
+            .await?
+        {
+            return Err(AppError::InviteExpired);
+        }
     }
     Ok(Json(InvitePreview {
         inventory_name: row.inventory_name,
@@ -362,7 +410,7 @@ pub async fn accept_invite(
     let code = normalize_code(&mut v, "code", &p.code);
     v.finish()?;
     let mut tx = state.pool.begin().await?;
-    let out = redeem(&mut tx, &state.plans, &code, current.id).await?;
+    let out = redeem(&mut tx, &state.plans, &state.config, &code, current.id).await?;
     tx.commit().await?;
     Ok(Json(out))
 }

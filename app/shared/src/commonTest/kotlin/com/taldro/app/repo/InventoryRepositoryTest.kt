@@ -119,9 +119,9 @@ class InventoryRepositoryTest {
         }
 
     @Test
-    fun previewInviteCarriesNoTokenAndMapsAnExpiredCode() =
+    fun previewInviteSendsTheTokenOnlyWhenSignedInAndMapsAnExpiredCode() =
         runTest {
-            val g = TestGraph(scheduler = testScheduler) // never signed in: the preview is the one anonymous call
+            val g = TestGraph(scheduler = testScheduler) // not signed in yet: the preview still works anonymously
             g.server.respond("GET", "/invites/ABC123", 200, previewJson("Home"))
 
             val ok = g.graph.inventories.previewInvite("abc123")
@@ -129,6 +129,17 @@ class InventoryRepositoryTest {
             assertIs<ApiResult.Ok<InvitePreview>>(ok)
             assertEquals("Home", ok.value.inventoryName)
             assertEquals(listOf(null), g.server.requests.map { it.bearer })
+
+            // Signed in, the bearer goes along: the API refuses a removed member's preview (M3 follow-up).
+            // Mutation: `previewInvite` back to `auth = false` -> the bearer is null.
+            g.signedIn()
+            assertIs<ApiResult.Ok<InvitePreview>>(g.graph.inventories.previewInvite("abc123"))
+            assertEquals(
+                "tal_new",
+                g.server.requests
+                    .last()
+                    .bearer,
+            )
 
             g.server.fail("GET", "/invites/GONE", 410, "invite_expired")
             val expired = g.graph.inventories.previewInvite("gone")

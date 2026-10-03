@@ -6,7 +6,10 @@ import type { ApiError } from '@/api/errors'
 import { qk } from '@/api/queryKeys'
 import type { InventorySummary, InvitePreview, RegisterResponseNoToken } from '@/api/types'
 
-/** Anonymous: the preview needs no auth, which is what makes a pasted link work. */
+/**
+ * The preview needs no auth, which is what makes a pasted link work; signed in, the proxy sends the
+ * bearer anyway, and the API answers a removed member the same 410 the accept would.
+ */
 export function useInvitePreview(code: string): UseQueryResult<InvitePreview, ApiError> {
   return useQuery<InvitePreview, ApiError>({
     queryKey: qk.invitePreview(code),

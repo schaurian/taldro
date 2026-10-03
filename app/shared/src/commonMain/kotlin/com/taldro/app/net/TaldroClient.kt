@@ -74,6 +74,9 @@ class TaldroClient(
      */
     private val downloadStallMillis: Long = DOWNLOAD_STALL_MS,
 ) {
+    /** Whether a bearer is held: for the one call that is public but answers a signed-in caller differently. */
+    fun hasToken(): Boolean = token() != null
+
     /** The one Json instance; `patchBody` and every decode below use it. */
     val json: Json =
         Json {
