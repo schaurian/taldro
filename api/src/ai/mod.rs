@@ -53,4 +53,10 @@ pub fn text_routes() -> OpenApiRouter<AppState> {
         .routes(routes!(ask::ask))
         .routes(routes!(threads::list_threads, threads::delete_threads))
         .routes(routes!(threads::get_thread, threads::delete_thread))
+        // Actions from Ask taldro (#460): a proposal is read, confirmed or cancelled, and a
+        // confirmed change undone. None of them carries more than a list of picks.
+        .routes(routes!(actions::handlers::get_proposal))
+        .routes(routes!(actions::handlers::confirm_proposal))
+        .routes(routes!(actions::handlers::cancel_proposal))
+        .routes(routes!(actions::handlers::undo_change))
 }

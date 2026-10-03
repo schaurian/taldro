@@ -66,6 +66,7 @@ export const NO_AI: AiInfo = Object.freeze({
   ask: false,
   smart_search: false,
   generic: false,
+  actions: false,
 })
 
 /**

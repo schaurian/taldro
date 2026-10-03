@@ -16,6 +16,7 @@
 package com.taldro.app.api.generated.models
 
 import com.taldro.app.api.generated.models.AskItem
+import com.taldro.app.api.generated.models.ProposalView
 
 import kotlinx.serialization.*
 import kotlinx.serialization.descriptors.*
@@ -27,6 +28,7 @@ import kotlinx.serialization.encoding.*
  * @param answer The answer, in the language of the question. Never an instruction and never a promise to change anything: this release answers questions and performs no actions.
  * @param items The items the answer rests on, in the order the answer mentions them. Always items of this inventory that the caller may read.
  * @param threadId The thread this turn belongs to; pass it back to ask a follow-up.
+ * @param proposal Only for an editor, when `ai.actions` is on and the answer proposes a change. Nothing has changed yet.
  */
 @Serializable
 
@@ -39,7 +41,10 @@ data class AskAnswer (
     @SerialName(value = "items") @Required val items: kotlin.collections.List<AskItem>,
 
     /* The thread this turn belongs to; pass it back to ask a follow-up. */
-    @SerialName(value = "thread_id") @Required val threadId: kotlin.String
+    @SerialName(value = "thread_id") @Required val threadId: kotlin.String,
+
+    /* Only for an editor, when `ai.actions` is on and the answer proposes a change. Nothing has changed yet. */
+    @SerialName(value = "proposal") val proposal: ProposalView? = null
 
 ) {
 

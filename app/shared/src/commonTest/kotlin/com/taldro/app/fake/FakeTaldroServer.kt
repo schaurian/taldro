@@ -277,6 +277,9 @@ class FakeTaldroServer(
                 // present because the generated `AiInfo` marks it `@Required`.
                 put("find", false)
                 put("generic", serverGeneric)
+                // `ai.actions` (#460): off, as on a server whose ask proposes nothing; present
+                // because the generated `AiInfo` marks it `@Required`.
+                put("actions", false)
             }
         }
 

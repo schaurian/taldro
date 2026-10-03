@@ -38,6 +38,12 @@ use utoipa::{Modify, OpenApi};
             with `ai_allowance_used` when the account has spent its free AI actions or \
             `email_unverified` when this server grants AI to confirmed addresses only. \
             `GET /api/v1/me/ai` is where a client reads how many actions are left.\n\n\
+            An editor's ask may come back with a `proposal` when `ai.actions` is on: nothing \
+            changes until `POST /inventories/{inv}/ai/proposals/{id}/confirm`, which answers \
+            `409 proposal_stale` (with the proposal as it is now in `details.proposal`) when \
+            something changed since, `409 proposal_closed` when it was confirmed, cancelled or \
+            expired, and `503 unavailable` with `ai_actions_off` when this server has actions \
+            switched off. Confirm, cancel and undo spend no AI action.\n\n\
             An answer from `POST /inventories/{inv}/ai/ask` cites the items it rests on by id, \
             and every id it cites is an item of that inventory that the caller may read; the \
             server drops any other. `GET /inventories/{inv}/search` is not an AI route: it dials \

@@ -225,6 +225,10 @@ pub struct AiConfig {
     /// may not name a member taldro writes itself ([`AI_BODY_RESERVED`]).
     pub extra_body: Option<serde_json::Map<String, serde_json::Value>>,
     pub generic: bool,
+    /// Whether an editor's ask may propose changes (`TALDRO_AI_ACTIONS`, #460). On by default for
+    /// Anthropic's own model, which the evaluation set measured; off by default on a generic
+    /// model, which nobody has measured, unless the operator turns it on.
+    pub actions: bool,
     pub drafts_per_min: u32,
     /// Per user, in memory, per replica, on `POST /inventories/{inv}/ai/ask`. Its own counter and
     /// not the drafts', so a chat window cannot lock the camera button.
@@ -249,6 +253,8 @@ impl AiConfig {
             timeout: DEFAULT_AI_TIMEOUT,
             extra_body: None,
             generic: true,
+            // A generic model, so off, as `ai_config` would default it.
+            actions: false,
             drafts_per_min: 20,
             asks_per_min: 10,
             access: AiAccess::All,
@@ -683,6 +689,20 @@ fn ai_config(get: &impl Fn(&str) -> Option<String>) -> Result<Option<AiConfig>, 
         })?),
     };
 
+    // Read before the provider, like every other value here, so a mistyped switch refuses to
+    // start whether or not a provider is set.
+    let actions_set: Option<bool> = match non_empty("TALDRO_AI_ACTIONS").as_deref() {
+        None => None,
+        Some("on") => Some(true),
+        Some("off") => Some(false),
+        Some(other) => {
+            return Err(ConfigError::Invalid(
+                "TALDRO_AI_ACTIONS",
+                format!("must be on or off, got {other}"),
+            ));
+        }
+    };
+
     let provider = match get("TALDRO_AI_PROVIDER").as_deref().map(str::trim) {
         None | Some("") => return Ok(None),
         Some("anthropic") => AiProviderKind::Anthropic,
@@ -720,6 +740,9 @@ fn ai_config(get: &impl Fn(&str) -> Option<String>) -> Result<Option<AiConfig>, 
             non_empty("TALDRO_AI_MODEL").ok_or(ConfigError::Missing("TALDRO_AI_MODEL"))?,
         ),
     };
+    // A frontier vision model is not what the apps label "generic"; anything else is, unless the
+    // operator says otherwise, because only they know what their endpoint runs.
+    let generic = generic_set.unwrap_or(provider != AiProviderKind::Anthropic);
     Ok(Some(AiConfig {
         provider,
         endpoint,
@@ -727,9 +750,11 @@ fn ai_config(get: &impl Fn(&str) -> Option<String>) -> Result<Option<AiConfig>, 
         model,
         timeout,
         extra_body,
-        // A frontier vision model is not what the apps label "generic"; anything else is, unless
-        // the operator says otherwise, because only they know what their endpoint runs.
-        generic: generic_set.unwrap_or(provider != AiProviderKind::Anthropic),
+        generic,
+        // Off on a generic model unless the operator says on: proposals were measured on
+        // Anthropic's model only (ai/eval/results, the ask-actions set), and a model nobody
+        // measured does not get to propose changes to somebody's inventory by default.
+        actions: actions_set.unwrap_or(provider == AiProviderKind::Anthropic && !generic),
         drafts_per_min,
         asks_per_min,
         access,
@@ -1664,6 +1689,50 @@ mod tests {
         ]))
         .unwrap();
         assert!(c.ai.expect("a provider").generic);
+    }
+
+    /// Actions from Ask taldro (#460) are on by default only where they were measured: Anthropic's
+    /// own model. A generic model -- any OpenAI-compatible host unless the operator says otherwise
+    /// -- has them off until `TALDRO_AI_ACTIONS=on`, and the operator wins either way. A value
+    /// that is neither `on` nor `off` refuses to start.
+    /// Mutation (MC1, MUST-RUN): default `actions` to `true` whatever `generic` -> the first
+    /// assertion fails, since no switch is set there and only the default decides it.
+    #[test]
+    fn a_generic_model_has_actions_off_unless_taldro_ai_actions_says_on() {
+        let actions = |extra: &[(&str, &str)]| {
+            let mut pairs = vec![("DATABASE_URL", "postgres://x")];
+            pairs.extend_from_slice(extra);
+            Config::from_lookup(lookup(&pairs)).map(|c| c.ai.expect("a provider").actions)
+        };
+        let generic = [
+            ("TALDRO_AI_PROVIDER", "openai-compatible"),
+            (
+                "TALDRO_AI_ENDPOINT",
+                "http://ollama:11434/v1/chat/completions",
+            ),
+            ("TALDRO_AI_MODEL", "llava"),
+        ];
+        assert!(
+            !actions(&generic).unwrap(),
+            "a generic model nobody measured proposes nothing by default"
+        );
+        let on = [&generic[..], &[("TALDRO_AI_ACTIONS", "on")]].concat();
+        assert!(actions(&on).unwrap(), "the operator turns it on");
+        let anthropic = [
+            ("TALDRO_AI_PROVIDER", "anthropic"),
+            ("TALDRO_AI_API_KEY", "sk-ant-test"),
+        ];
+        assert!(
+            actions(&anthropic).unwrap(),
+            "the measured model has actions on by default"
+        );
+        let off = [&anthropic[..], &[("TALDRO_AI_ACTIONS", "off")]].concat();
+        assert!(!actions(&off).unwrap(), "the operator turns it off");
+        let bad = [&anthropic[..], &[("TALDRO_AI_ACTIONS", "sometimes")]].concat();
+        assert!(
+            actions(&bad).is_err(),
+            "neither on nor off refuses to start"
+        );
     }
 
     /// A slow local model needs longer than the request timeout (#379): anything from 1 s to

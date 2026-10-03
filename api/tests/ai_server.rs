@@ -23,7 +23,8 @@ async fn without_a_provider_the_server_offers_no_ai(pool: PgPool) {
         info["ai"],
         json!({ "drafts": false, "find": false, "ask": false,
                 "smart_search": false, "generic": false, "receipts": false,
-                "receipt_inputs": { "photo": "off", "pdf": true, "text": true, "max_lines": 40 } })
+                "receipt_inputs": { "photo": "off", "pdf": true, "text": true, "max_lines": 40 },
+                "actions": false })
     );
     let s = bootstrap(&app).await;
     let mine = app
@@ -52,7 +53,8 @@ async fn with_a_provider_drafts_and_ask_are_on(pool: PgPool) {
         info["ai"],
         json!({ "drafts": true, "find": true, "ask": true,
                 "smart_search": false, "generic": true, "receipts": false,
-                "receipt_inputs": { "photo": "off", "pdf": true, "text": true, "max_lines": 40 } })
+                "receipt_inputs": { "photo": "off", "pdf": true, "text": true, "max_lines": 40 },
+                "actions": false })
     );
     let mut config = Config::for_tests_with_ai();
     config.ai.as_mut().expect("ai on").generic = false;
@@ -63,6 +65,33 @@ async fn with_a_provider_drafts_and_ask_are_on(pool: PgPool) {
         .expect(StatusCode::OK)
         .json();
     assert_eq!(info["ai"]["generic"], false);
+}
+
+/// `ai.actions` is the configured switch and nothing else (#460): false with no provider, false
+/// on the generic test model, true when the configuration turns it on.
+/// Mutation: report `actions: state.ai.is_some()` -> the generic-model assertion fails.
+#[sqlx::test]
+async fn ai_actions_follows_the_switch(pool: PgPool) {
+    let actions = |app: App| async move {
+        app.req("GET", "/api/v1/server", None, None)
+            .await
+            .expect(StatusCode::OK)
+            .json()["ai"]["actions"]
+            .clone()
+    };
+    assert_eq!(actions(App::new(pool.clone())).await, false, "no provider");
+    assert_eq!(
+        actions(App::with_ai(pool.clone())).await,
+        false,
+        "a generic model, switch unset"
+    );
+    let mut config = Config::for_tests_with_ai();
+    config.ai.as_mut().expect("ai on").actions = true;
+    assert_eq!(
+        actions(App::with_ai_config(pool, config)).await,
+        true,
+        "switched on"
+    );
 }
 
 /// `ask` is true exactly when a provider is configured, and it does not depend on embeddings: ask
@@ -187,7 +216,8 @@ async fn a_server_with_no_provider_offers_no_find(pool: PgPool) {
         info["ai"],
         json!({ "drafts": false, "find": false, "ask": false,
                 "smart_search": false, "generic": false, "receipts": false,
-                "receipt_inputs": { "photo": "off", "pdf": true, "text": true, "max_lines": 40 } })
+                "receipt_inputs": { "photo": "off", "pdf": true, "text": true, "max_lines": 40 },
+                "actions": false })
     );
 
     let app = App::with_ai(pool);

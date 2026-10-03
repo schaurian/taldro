@@ -67,6 +67,24 @@ pub const ROUTES: &[(&str, &str, Class)] = &[
         "/api/v1/inventories/{inv}/ai/receipt",
         Class::Create,
     ),
+    // Actions from Ask taldro (#460, Decided question 13). Confirm and undo write items, so they
+    // are refused only OVER the limit, as `PATCH …/items/{id}` is; cancel writes nothing an item
+    // limit counts. An undo that restores a trash re-counts under the lock as a restore does.
+    (
+        "POST",
+        "/api/v1/inventories/{inv}/ai/proposals/{id}/confirm",
+        Class::Write,
+    ),
+    (
+        "POST",
+        "/api/v1/inventories/{inv}/ai/proposals/{id}/cancel",
+        Class::Exit,
+    ),
+    (
+        "POST",
+        "/api/v1/inventories/{inv}/ai/changes/{change}/undo",
+        Class::Write,
+    ),
     (
         "DELETE",
         "/api/v1/inventories/{inv}/ai/threads",
@@ -403,6 +421,27 @@ mod tests {
         assert_eq!(
             at(Method::POST, "/api/v1/inventories/{inv}/items/{id}/restore"),
             Class::Restore
+        );
+        assert_eq!(
+            at(
+                Method::POST,
+                "/api/v1/inventories/{inv}/ai/proposals/{id}/confirm"
+            ),
+            Class::Write
+        );
+        assert_eq!(
+            at(
+                Method::POST,
+                "/api/v1/inventories/{inv}/ai/proposals/{id}/cancel"
+            ),
+            Class::Exit
+        );
+        assert_eq!(
+            at(
+                Method::POST,
+                "/api/v1/inventories/{inv}/ai/changes/{change}/undo"
+            ),
+            Class::Write
         );
         assert_eq!(
             at(Method::PUT, "/api/v1/inventories/{inv}/something-new"),

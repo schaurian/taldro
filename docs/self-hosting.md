@@ -179,6 +179,11 @@ but Anthropic a *generic model* (`TALDRO_AI_GENERIC`). The comments beside the `
 `TALDRO_AI_ACCESS=all`, the self-hosted default, lets every account use AI. Saved conversations
 are swept 30 days after their last turn; `TALDRO_AI_THREAD_RETENTION_DAYS=0` keeps them for ever.
 
+Ask taldro can also propose changes — "move the drill to the garage" — that happen only after the
+person taps **Do it**. `TALDRO_AI_ACTIONS` (`on` or `off`) switches that; it defaults to `on` for
+Anthropic and `off` for a generic model, because only Anthropic's model has been measured on the
+evaluation set, so turn it on for your own model only after measuring it (`ai/eval/README.md`).
+
 ### A model on your own graphics card
 
 Two setups were measured against Claude Sonnet 5 on the same 40 photographs, through llama.cpp's

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "taldro",
-    "description": "Home inventory with NFC and QR tags.\n\nEvery failure answers the `ErrorBody` shape, and each operation lists the statuses it can produce. Two are exceptions, possible on any operation and not repeated on each: `500 internal`, an unexpected failure, and `503 unavailable`, the database at capacity (no pooled connection free, or a lock or statement past its timeout). Operations that hash a password or decode an image list their 503 because they can also meet the server's memory budget. Every 503 carries `Retry-After`.\n\nThe operational routes — `/healthz`, `/readyz`, `/metrics`, `/docs` and `/openapi.json` — are deliberately outside this document.\n\nShort text — a name, a display or token name, an item number, a tag, a property key, an address, a link token — is trimmed of leading and trailing whitespace before it is stored or looked up. Its `maxLength` counts the value as sent, whitespace included, so a value over it is `422 validation_failed` whatever the trim would leave; its `minLength` counts what the trim leaves, so a value of nothing but whitespace is refused as empty.\n\nA query parameter that an operation does not declare is ignored, on every operation, the way an undeclared member of a JSON body is: it is never refused and changes nothing in the answer. A client may add one — a cache key on an image URL, say — and a server older than the client answers as though it were absent.\n\nTwo more answers are possible on every operation that takes a bearer, and are stated here rather than on each: `401 unauthorized` with `details.reason` `token_expired` when the token is past its `expires_at` (it is deleted on that request), and `403 forbidden` with `details.reason` `token_read_only` on any method but GET and HEAD when the token is read-only. `GET /api/v1/server` says which of the optional features — invite-only registration, mail, AI — this server has.\n\nAI, when this server has a provider configured (`GET /api/v1/server` says so in `ai.drafts`), answers three failures with a reason in `details`: `503 unavailable` with `ai_disabled` when no provider is configured and `ai_busy` when the server's AI budget for the day is used up; `502 bad_gateway` with `ai_provider` when the provider failed or did not answer, whose cause is logged and never echoed; and `403 forbidden` with `ai_allowance_used` when the account has spent its free AI actions or `email_unverified` when this server grants AI to confirmed addresses only. `GET /api/v1/me/ai` is where a client reads how many actions are left.\n\nAn answer from `POST /inventories/{inv}/ai/ask` cites the items it rests on by id, and every id it cites is an item of that inventory that the caller may read; the server drops any other. `GET /inventories/{inv}/search` is not an AI route: it dials no provider, sends nothing anywhere and is billed to nobody.\n\nPlans (`GET /api/v1/me/plan`) add refusals with a reason in `details`. On inventory routes, all `403 forbidden`: `plan_items_exceeded` (with `limit` and `used`, and `adding` on an import) when a write would add an item past the covering plan's item limit, or when any write but a delete, the trash, members, invites and export is made while the inventory is over it; `plan_seats_used` (with `seats` and `used`) when a member who can write, or a person who uses AI, would take a seat the plan does not have; and on the AI routes `plan_allowance_used` (with `resets_at`), `plan_expired` (with `expired_at`) and `plan_no_ai`. Redeeming a key answers `400 bad_request` with `plan_key_malformed`, `403 forbidden` with `plan_key_signature`, `plan_key_unknown_version` or `plan_key_not_yet_valid`, and `409 conflict` with `plan_key_claimed`, `plan_key_superseded` or `plan_instance_key`.\n\nLabel printers: an owner makes a pairing code (`POST /inventories/{inv}/printers/pairings`) and a print agent exchanges it for a credential at `POST /api/v1/agent/pair`. The agent credential is accepted on `/api/v1/agent/*` only (security scheme `agent`), and a user's bearer is never accepted there. Printing answers `409 conflict` with `details.reason` `no_printer`, `media_unknown`, `label_too_small`, `print_queue_full` or `job_not_waiting`, and pairing `400 bad_request` with `pairing_invalid`.",
+    "description": "Home inventory with NFC and QR tags.\n\nEvery failure answers the `ErrorBody` shape, and each operation lists the statuses it can produce. Two are exceptions, possible on any operation and not repeated on each: `500 internal`, an unexpected failure, and `503 unavailable`, the database at capacity (no pooled connection free, or a lock or statement past its timeout). Operations that hash a password or decode an image list their 503 because they can also meet the server's memory budget. Every 503 carries `Retry-After`.\n\nThe operational routes — `/healthz`, `/readyz`, `/metrics`, `/docs` and `/openapi.json` — are deliberately outside this document.\n\nShort text — a name, a display or token name, an item number, a tag, a property key, an address, a link token — is trimmed of leading and trailing whitespace before it is stored or looked up. Its `maxLength` counts the value as sent, whitespace included, so a value over it is `422 validation_failed` whatever the trim would leave; its `minLength` counts what the trim leaves, so a value of nothing but whitespace is refused as empty.\n\nA query parameter that an operation does not declare is ignored, on every operation, the way an undeclared member of a JSON body is: it is never refused and changes nothing in the answer. A client may add one — a cache key on an image URL, say — and a server older than the client answers as though it were absent.\n\nTwo more answers are possible on every operation that takes a bearer, and are stated here rather than on each: `401 unauthorized` with `details.reason` `token_expired` when the token is past its `expires_at` (it is deleted on that request), and `403 forbidden` with `details.reason` `token_read_only` on any method but GET and HEAD when the token is read-only. `GET /api/v1/server` says which of the optional features — invite-only registration, mail, AI — this server has.\n\nAI, when this server has a provider configured (`GET /api/v1/server` says so in `ai.drafts`), answers three failures with a reason in `details`: `503 unavailable` with `ai_disabled` when no provider is configured and `ai_busy` when the server's AI budget for the day is used up; `502 bad_gateway` with `ai_provider` when the provider failed or did not answer, whose cause is logged and never echoed; and `403 forbidden` with `ai_allowance_used` when the account has spent its free AI actions or `email_unverified` when this server grants AI to confirmed addresses only. `GET /api/v1/me/ai` is where a client reads how many actions are left.\n\nAn editor's ask may come back with a `proposal` when `ai.actions` is on: nothing changes until `POST /inventories/{inv}/ai/proposals/{id}/confirm`, which answers `409 proposal_stale` (with the proposal as it is now in `details.proposal`) when something changed since, `409 proposal_closed` when it was confirmed, cancelled or expired, and `503 unavailable` with `ai_actions_off` when this server has actions switched off. Confirm, cancel and undo spend no AI action.\n\nAn answer from `POST /inventories/{inv}/ai/ask` cites the items it rests on by id, and every id it cites is an item of that inventory that the caller may read; the server drops any other. `GET /inventories/{inv}/search` is not an AI route: it dials no provider, sends nothing anywhere and is billed to nobody.\n\nPlans (`GET /api/v1/me/plan`) add refusals with a reason in `details`. On inventory routes, all `403 forbidden`: `plan_items_exceeded` (with `limit` and `used`, and `adding` on an import) when a write would add an item past the covering plan's item limit, or when any write but a delete, the trash, members, invites and export is made while the inventory is over it; `plan_seats_used` (with `seats` and `used`) when a member who can write, or a person who uses AI, would take a seat the plan does not have; and on the AI routes `plan_allowance_used` (with `resets_at`), `plan_expired` (with `expired_at`) and `plan_no_ai`. Redeeming a key answers `400 bad_request` with `plan_key_malformed`, `403 forbidden` with `plan_key_signature`, `plan_key_unknown_version` or `plan_key_not_yet_valid`, and `409 conflict` with `plan_key_claimed`, `plan_key_superseded` or `plan_instance_key`.\n\nLabel printers: an owner makes a pairing code (`POST /inventories/{inv}/printers/pairings`) and a print agent exchanges it for a credential at `POST /api/v1/agent/pair`. The agent credential is accepted on `/api/v1/agent/*` only (security scheme `agent`), and a user's bearer is never accepted there. Printing answers `409 conflict` with `details.reason` `no_printer`, `media_unknown`, `label_too_small`, `print_queue_full` or `job_not_waiting`, and pairing `400 bad_request` with `pairing_invalid`.",
     "version": "0.0.0"
   },
   "servers": [
@@ -1480,6 +1480,132 @@
         ]
       }
     },
+    "/api/v1/inventories/{inv}/ai/changes/{change}/undo": {
+      "post": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Undo a confirmed change, by the person who confirmed it, within 24 hours. An item changed\nsince is left as it is and named in `left`.",
+        "operationId": "undo_change",
+        "parameters": [
+          {
+            "name": "inv",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "change",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was put back and what was left as it is",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UndoResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request: an id is not a UUID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden: the caller is a viewer; or details.reason plan_items_exceeded (details.limit, details.used), putting back a trashed item would take the inventory over its plan's item limit, and nothing was put back",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no such inventory, the caller is not a member, or no change of the caller's in this inventory",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "proposal_closed: the change is already undone, or its 24 hours are over",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited: more confirms, cancels and undos per minute than the server allows; details.retry_after_seconds says how long is left",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                },
+                "description": "Seconds to wait before retrying"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "not_implemented: the contract is published and the implementation has not landed yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/inventories/{inv}/ai/draft": {
       "post": {
         "tags": [
@@ -1780,6 +1906,387 @@
                 "description": "Seconds to wait before retrying"
               }
             },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/inventories/{inv}/ai/proposals/{id}": {
+      "get": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "A proposal as the card draws it, re-validated against the inventory as it is now.",
+        "operationId": "get_proposal",
+        "parameters": [
+          {
+            "name": "inv",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The proposal, with every name and path read now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProposalView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request: an id is not a UUID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden: the caller is a viewer; only an editor reads a proposal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no such inventory, the caller is not a member, or no such proposal in this inventory",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "not_implemented: the contract is published and the implementation has not landed yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/inventories/{inv}/ai/proposals/{id}/cancel": {
+      "post": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Cancel: nothing changes, and the proposal can no longer be confirmed.",
+        "operationId": "cancel_proposal",
+        "parameters": [
+          {
+            "name": "inv",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Cancelled"
+          },
+          "400": {
+            "description": "bad_request: an id is not a UUID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden: the caller is a viewer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no such inventory, the caller is not a member, or no such proposal in this inventory",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "proposal_closed: the proposal is already confirmed, cancelled or expired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited: more confirms, cancels and undos per minute than the server allows; details.retry_after_seconds says how long is left",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                },
+                "description": "Seconds to wait before retrying"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "not_implemented: the contract is published and the implementation has not landed yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/inventories/{inv}/ai/proposals/{id}/confirm": {
+      "post": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Do it: re-validate every op under the inventory lock and write all of them or none.",
+        "operationId": "confirm_proposal",
+        "parameters": [
+          {
+            "name": "inv",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Done: the proposal, state confirmed, with its change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProposalView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request: an id is not a UUID, or the body is not valid JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden: the caller is a viewer; or details.reason plan_items_exceeded (details.limit, details.used), the inventory is over its plan's item limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no such inventory, the caller is not a member, or no such proposal in this inventory",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "proposal_closed: the proposal is confirmed, cancelled or expired; proposal_stale: something changed since the ask, nothing was written, and details.proposal is the proposal as it is now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "payload_too_large: the body exceeds the byte limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "validation_failed: a choice op without a pick, a pick that is not one of the stored choices, or every op skipped",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited: more confirms, cancels and undos per minute than the server allows; details.retry_after_seconds says how long is left",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                },
+                "description": "Seconds to wait before retrying"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "not_implemented: the contract is published and the implementation has not landed yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable: with details.reason ai_actions_off this server has actions switched off (TALDRO_AI_ACTIONS); or the database is at capacity",
             "content": {
               "application/json": {
                 "schema": {
@@ -7184,9 +7691,14 @@
           "find",
           "ask",
           "smart_search",
-          "generic"
+          "generic",
+          "actions"
         ],
         "properties": {
+          "actions": {
+            "type": "boolean",
+            "description": "Whether an editor's ask may propose changes (`TALDRO_AI_ACTIONS`)."
+          },
           "ask": {
             "type": "boolean",
             "description": "Whether \"ask taldro\" exists on this server: true exactly when a provider is configured.\nNot affected by `smart_search` -- ask with embeddings off is ask working, on a narrower\nretrieval, and a client draws the same chat either way."
@@ -7316,6 +7828,17 @@
             },
             "description": "The items the answer rests on, in the order the answer mentions them. Always items of this\ninventory that the caller may read."
           },
+          "proposal": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProposalView",
+                "description": "Only for an editor, when `ai.actions` is on and the answer proposes a change. Nothing has\nchanged yet."
+              }
+            ]
+          },
           "thread_id": {
             "type": "string",
             "format": "uuid",
@@ -7390,6 +7913,18 @@
           "year"
         ]
       },
+      "Blocked": {
+        "type": "string",
+        "description": "Why one op cannot be done as it stands now. A client sends a blocked op's index in `skip`.",
+        "enum": [
+          "not_found",
+          "place_gone",
+          "cycle",
+          "tag_taken",
+          "would_go_below_zero",
+          "out_of_range"
+        ]
+      },
       "ChangeEmailRequest": {
         "type": "object",
         "required": [
@@ -7425,6 +7960,65 @@
             "type": "string",
             "maxLength": 128,
             "minLength": 8
+          }
+        }
+      },
+      "ChangeView": {
+        "type": "object",
+        "description": "The change a confirmed proposal made, and whether it was undone.",
+        "required": [
+          "change_id",
+          "count",
+          "undo_until",
+          "left"
+        ],
+        "properties": {
+          "change_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Items written.",
+            "minimum": 0
+          },
+          "left": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeftItem"
+            }
+          },
+          "undo_until": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "undone_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "ConfirmRequest": {
+        "type": "object",
+        "description": "Which stored choice was picked, and which ops are skipped. Nothing else is read.",
+        "properties": {
+          "picks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Pick"
+            }
+          },
+          "skip": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
           }
         }
       },
@@ -7750,11 +8344,11 @@
         "properties": {
           "code": {
             "type": "string",
-            "description": "The machine-readable failure, the value a client branches on. One of `bad_request`,\n`unauthorized`, `invalid_credentials`, `forbidden`, `not_found`, `email_taken`,\n`tag_taken`, `number_retired`, `numbers_exhausted`, `cycle`, `last_owner`, `not_trashed`,\n`conflict`, `invite_expired`, `gone`, `payload_too_large`, `unsupported_media_type`,\n`validation_failed`, `receipt_no_text`, `rate_limited`, `token_name_taken`, `timeout`,\n`unavailable`, `not_implemented`, `bad_gateway`, `internal`. Each operation names the ones it can produce\nin its response descriptions; `internal`, `timeout` and `unavailable` are possible on any\nof them.",
+            "description": "The machine-readable failure, the value a client branches on. One of `bad_request`,\n`unauthorized`, `invalid_credentials`, `forbidden`, `not_found`, `email_taken`,\n`tag_taken`, `number_retired`, `numbers_exhausted`, `cycle`, `last_owner`, `not_trashed`,\n`conflict`, `invite_expired`, `gone`, `payload_too_large`, `unsupported_media_type`,\n`validation_failed`, `receipt_no_text`, `rate_limited`, `token_name_taken`, `timeout`,\n`unavailable`, `not_implemented`, `bad_gateway`, `internal`, `proposal_closed`,\n`proposal_stale`. Each operation names the ones it can produce in its response descriptions; `internal`, `timeout` and `unavailable` are possible on any\nof them.",
             "example": "not_found"
           },
           "details": {
-            "description": "Whatever the code carries, `null` when it carries nothing: an object for `not_found`,\n`tag_taken`, `number_retired` and `last_owner`, an array of `FieldError` for\n`validation_failed`. It also carries `reason` for a `forbidden` (`registration_closed`,\n`token_read_only`, `session_required`, `ai_allowance_used`, `email_unverified`,\n`plan_item_limit`, `plan_items_exceeded`, `plan_seats_used`, `plan_allowance_used`,\n`plan_expired`, `plan_no_ai`, `plan_no_receipts`, `plan_key_signature`,\n`plan_key_unknown_version`, `plan_key_not_yet_valid`), a `bad_request` (`plan_key_malformed`, `pairing_invalid`), a\n`conflict` (`plan_key_claimed`, `plan_key_superseded`, `plan_instance_key`, `no_printer`,\n`label_too_small`, `media_unknown`, `print_queue_full`, `job_not_waiting`), an `unauthorized`\n(`token_expired`), a `gone` (`token_expired`, `token_used`), an `unavailable`\n(`email_disabled`, `ai_disabled`, `ai_busy`, `export_busy`), a `bad_gateway` (`ai_provider`) and a\n`token_name_taken`; the numbers a plan refusal needs (`limit`, `used`, `adding`,\n`seats`, `resets_at`, `expired_at`); and `retry_after_seconds` for `rate_limited`.\nFree-form on purpose -- a schema that pinned it to an object would make the 422 body\ninvalid."
+            "description": "Whatever the code carries, `null` when it carries nothing: an object for `not_found`,\n`tag_taken`, `number_retired` and `last_owner`, an array of `FieldError` for\n`validation_failed`. It also carries `reason` for a `forbidden` (`registration_closed`,\n`token_read_only`, `session_required`, `ai_allowance_used`, `email_unverified`,\n`plan_item_limit`, `plan_items_exceeded`, `plan_seats_used`, `plan_allowance_used`,\n`plan_expired`, `plan_no_ai`, `plan_no_receipts`, `plan_key_signature`,\n`plan_key_unknown_version`, `plan_key_not_yet_valid`), a `bad_request` (`plan_key_malformed`, `pairing_invalid`), a\n`conflict` (`plan_key_claimed`, `plan_key_superseded`, `plan_instance_key`, `no_printer`,\n`label_too_small`, `media_unknown`, `print_queue_full`, `job_not_waiting`), an `unauthorized`\n(`token_expired`), a `gone` (`token_expired`, `token_used`), an `unavailable`\n(`email_disabled`, `ai_disabled`, `ai_busy`, `export_busy`, `ai_actions_off`), a `bad_gateway` (`ai_provider`) and a\n`token_name_taken`; `proposal` (a `ProposalView`, as it is now) for `proposal_stale`; the numbers a plan refusal needs (`limit`, `used`, `adding`,\n`seats`, `resets_at`, `expired_at`); and `retry_after_seconds` for `rate_limited`.\nFree-form on purpose -- a schema that pinned it to an object would make the 422 body\ninvalid."
           },
           "message": {
             "type": "string"
@@ -8429,6 +9023,22 @@
           "number_only"
         ]
       },
+      "LeftItem": {
+        "type": "object",
+        "description": "An item undo did not put back, and why.",
+        "required": [
+          "item",
+          "reason"
+        ],
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/AskItem"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/UndoLeft"
+          }
+        }
+      },
       "LineKind": {
         "type": "string",
         "enum": [
@@ -8700,6 +9310,144 @@
           "off"
         ]
       },
+      "OpKind": {
+        "type": "string",
+        "enum": [
+          "move",
+          "move_contents",
+          "set_quantity",
+          "change_quantity",
+          "add_tag",
+          "remove_tag",
+          "rename",
+          "trash"
+        ]
+      },
+      "OpView": {
+        "type": "object",
+        "description": "One line of the card. Names and paths are read from the database when the view is built.",
+        "required": [
+          "index",
+          "op",
+          "items",
+          "choices",
+          "to_top",
+          "to_choices",
+          "value",
+          "contents",
+          "contents_count"
+        ],
+        "properties": {
+          "amount": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "set_quantity: the target; change_quantity: the signed delta."
+          },
+          "blocked": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Blocked"
+              }
+            ]
+          },
+          "blocked_by": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AskItem",
+                "description": "tag_taken: the live holder."
+              }
+            ]
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AskItem"
+            },
+            "description": "pick_one: exactly one of these is meant."
+          },
+          "contents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AskItem"
+            },
+            "description": "move_contents: the things that move, as read at ask."
+          },
+          "contents_count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "move_contents: contents.len(); trash: live things inside the item now.",
+            "minimum": 0
+          },
+          "index": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Position in the proposal; what `skip` and `picks` name.",
+            "minimum": 0
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AskItem"
+            },
+            "description": "The items acted on; empty when `choices` is not."
+          },
+          "now_quantity": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Quantity ops on a single item: its quantity now."
+          },
+          "op": {
+            "$ref": "#/components/schemas/OpKind"
+          },
+          "to": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AskItem",
+                "description": "move / move_contents: the destination; null with `to_top` or `to_choices`."
+              }
+            ]
+          },
+          "to_choices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AskItem"
+            }
+          },
+          "to_top": {
+            "type": "boolean"
+          },
+          "value": {
+            "type": "string",
+            "description": "The tag or the new name; \"\" otherwise."
+          },
+          "yields_from": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AskItem",
+                "description": "add_tag: a trashed holder that yields the tag on confirm."
+              }
+            ]
+          }
+        }
+      },
       "PairRequest": {
         "type": "object",
         "description": "`POST /agent/pair`.",
@@ -8789,6 +9537,34 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "Pick": {
+        "type": "object",
+        "description": "The choice made on one op: `item_id` from its `choices`, `to_id` from its `to_choices`.",
+        "required": [
+          "index"
+        ],
+        "properties": {
+          "index": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "item_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "to_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -9437,6 +10213,56 @@
               "null"
             ],
             "description": "The web page where printers are set up, `<TALDRO_PUBLIC_UI_URL>/inv/<inv>/printers`; null\nwithout a public UI URL."
+          }
+        }
+      },
+      "ProposalState": {
+        "type": "string",
+        "description": "Where a proposal stands. `expired` is computed from `expires_at`, not swept.",
+        "enum": [
+          "proposed",
+          "confirmed",
+          "cancelled",
+          "expired"
+        ]
+      },
+      "ProposalView": {
+        "type": "object",
+        "description": "A proposal as the card draws it, re-validated against the inventory as it is now.",
+        "required": [
+          "id",
+          "state",
+          "expires_at",
+          "ops"
+        ],
+        "properties": {
+          "change": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ChangeView",
+                "description": "Set once confirmed."
+              }
+            ]
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ops": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OpView"
+            }
+          },
+          "state": {
+            "$ref": "#/components/schemas/ProposalState"
           }
         }
       },
@@ -10313,6 +11139,17 @@
             },
             "description": "For an assistant turn, the items that answer rested on; empty for a question.\n\nThe same shape a fresh answer carries, and hydrated the same way: `ai_messages` stores\nids, because a thread holds references and not copies, and the name and path are read\nback at the moment the thread is read. So a conversation reopened a month later draws\nlinks to where things are NOW, and an item that has since been deleted, trashed, or put\nsomewhere this caller cannot read is simply absent -- the hydration runs under the\ncaller's membership and cannot reach across an inventory."
           },
+          "proposal": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProposalView",
+                "description": "For an assistant turn that proposed a change: the proposal as it is now. Only for an\neditor, when `ai.actions` is on; null for a question. Nothing changes until it is\nconfirmed."
+              }
+            ]
+          },
           "role": {
             "type": "string",
             "description": "`user` or `assistant`."
@@ -10440,6 +11277,38 @@
           },
           "item": {
             "$ref": "#/components/schemas/ItemDto"
+          }
+        }
+      },
+      "UndoLeft": {
+        "type": "string",
+        "description": "Why undo left one item as it is.",
+        "enum": [
+          "changed_since",
+          "tag_taken",
+          "place_gone"
+        ]
+      },
+      "UndoResult": {
+        "type": "object",
+        "description": "What undo put back (`undone`, item ids) and what it left as it is.",
+        "required": [
+          "undone",
+          "left"
+        ],
+        "properties": {
+          "left": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeftItem"
+            }
+          },
+          "undone": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         }
       },

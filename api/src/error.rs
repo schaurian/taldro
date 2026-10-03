@@ -186,6 +186,20 @@ pub enum AppError {
     #[error("the job is no longer waiting")]
     PrintJobNotWaiting,
 
+    /// Actions from Ask taldro (#460): a proposal that is confirmed, cancelled or expired, or a
+    /// change already undone or past its 24 hours. A code of its own and not a `conflict` with a
+    /// reason: the card draws a different line for it than for `proposal_stale`.
+    #[error("this suggestion is closed")]
+    ProposalClosed,
+    /// Something a proposal names changed since the ask, so confirm wrote nothing. Carries the
+    /// proposal as it is now, so the card can be drawn again without a second request.
+    #[error("something changed since the suggestion was made")]
+    ProposalStale(Box<crate::ai::actions::dto::ProposalView>),
+    /// A confirm while `TALDRO_AI_ACTIONS` is off. `unavailable` with a reason, as `AiDisabled`
+    /// is; reading, cancelling and undoing keep working.
+    #[error("actions from ask are switched off on this server")]
+    AiActionsOff,
+
     /// A route this server's document publishes and whose implementation has not landed yet.
     ///
     /// It exists so a client lane can be built and tested against the published contract while
@@ -227,8 +241,8 @@ pub struct ErrorDetail {
     /// `tag_taken`, `number_retired`, `numbers_exhausted`, `cycle`, `last_owner`, `not_trashed`,
     /// `conflict`, `invite_expired`, `gone`, `payload_too_large`, `unsupported_media_type`,
     /// `validation_failed`, `receipt_no_text`, `rate_limited`, `token_name_taken`, `timeout`,
-    /// `unavailable`, `not_implemented`, `bad_gateway`, `internal`. Each operation names the ones it can produce
-    /// in its response descriptions; `internal`, `timeout` and `unavailable` are possible on any
+    /// `unavailable`, `not_implemented`, `bad_gateway`, `internal`, `proposal_closed`,
+    /// `proposal_stale`. Each operation names the ones it can produce in its response descriptions; `internal`, `timeout` and `unavailable` are possible on any
     /// of them.
     #[schema(example = "not_found")]
     pub code: String,
@@ -243,8 +257,8 @@ pub struct ErrorDetail {
     /// `conflict` (`plan_key_claimed`, `plan_key_superseded`, `plan_instance_key`, `no_printer`,
     /// `label_too_small`, `media_unknown`, `print_queue_full`, `job_not_waiting`), an `unauthorized`
     /// (`token_expired`), a `gone` (`token_expired`, `token_used`), an `unavailable`
-    /// (`email_disabled`, `ai_disabled`, `ai_busy`, `export_busy`), a `bad_gateway` (`ai_provider`) and a
-    /// `token_name_taken`; the numbers a plan refusal needs (`limit`, `used`, `adding`,
+    /// (`email_disabled`, `ai_disabled`, `ai_busy`, `export_busy`, `ai_actions_off`), a `bad_gateway` (`ai_provider`) and a
+    /// `token_name_taken`; `proposal` (a `ProposalView`, as it is now) for `proposal_stale`; the numbers a plan refusal needs (`limit`, `used`, `adding`,
     /// `seats`, `resets_at`, `expired_at`); and `retry_after_seconds` for `rate_limited`.
     /// Free-form on purpose -- a schema that pinned it to an object would make the 422 body
     /// invalid.
@@ -296,9 +310,10 @@ impl AppError {
             | PlanNoReceipts => StatusCode::FORBIDDEN,
             ReceiptNoText => StatusCode::UNPROCESSABLE_ENTITY,
             PlanConflict(_) => StatusCode::CONFLICT,
-            Unavailable | EmailDisabled | AiDisabled | AiBusy | ExportBusy => {
+            Unavailable | EmailDisabled | AiDisabled | AiBusy | ExportBusy | AiActionsOff => {
                 StatusCode::SERVICE_UNAVAILABLE
             }
+            ProposalClosed | ProposalStale(_) => StatusCode::CONFLICT,
             PairingInvalid => StatusCode::BAD_REQUEST,
             NoPrinter | LabelTooSmall | PrinterMediaUnknown | PrintQueueFull
             | PrintJobNotWaiting => StatusCode::CONFLICT,
@@ -343,7 +358,11 @@ impl AppError {
             | PlanNoReceipts => "forbidden",
             ReceiptNoText => "receipt_no_text",
             PlanConflict(_) => "conflict",
-            Unavailable | EmailDisabled | AiDisabled | AiBusy | ExportBusy => "unavailable",
+            Unavailable | EmailDisabled | AiDisabled | AiBusy | ExportBusy | AiActionsOff => {
+                "unavailable"
+            }
+            ProposalClosed => "proposal_closed",
+            ProposalStale(_) => "proposal_stale",
             PairingInvalid => "bad_request",
             NoPrinter | LabelTooSmall | PrinterMediaUnknown | PrintQueueFull
             | PrintJobNotWaiting => "conflict",
@@ -374,6 +393,8 @@ impl AppError {
             AppError::AiUpstream => json!({ "reason": "ai_provider" }),
             AppError::AiAllowanceUsed => json!({ "reason": "ai_allowance_used" }),
             AppError::AiBusy => json!({ "reason": "ai_busy" }),
+            AppError::AiActionsOff => json!({ "reason": "ai_actions_off" }),
+            AppError::ProposalStale(view) => json!({ "proposal": view }),
             AppError::ExportBusy => json!({ "reason": "export_busy" }),
             AppError::EmailUnverified => json!({ "reason": "email_unverified" }),
             AppError::PlanItemLimit { limit, items } => {
@@ -863,6 +884,11 @@ mod tests {
                 "receipt_no_text",
             ),
             (
+                AppError::ProposalClosed,
+                StatusCode::CONFLICT,
+                "proposal_closed",
+            ),
+            (
                 AppError::Internal(anyhow::anyhow!("boom")),
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "internal",
@@ -1068,11 +1094,39 @@ mod tests {
                 "forbidden",
                 "email_unverified",
             ),
+            (
+                AppError::AiActionsOff,
+                StatusCode::SERVICE_UNAVAILABLE,
+                "unavailable",
+                "ai_actions_off",
+            ),
         ] {
             assert_eq!(error.status(), status, "{code}");
             assert_eq!(error.code(), code, "{reason}");
             assert_eq!(error.details()["reason"], reason);
         }
+    }
+
+    /// A stale confirm answers the proposal as it is now in `details.proposal`, so the card is
+    /// drawn again without a second request (#460, Decided question 7).
+    /// Mutation: answer `Value::Null` for `ProposalStale` -> the `id` assertion fails.
+    #[test]
+    fn a_stale_proposal_rides_in_the_details() {
+        use crate::ai::actions::dto::{ProposalState, ProposalView};
+        let id = Uuid::from_u128(7);
+        let stale = AppError::ProposalStale(Box::new(ProposalView {
+            id,
+            state: ProposalState::Proposed,
+            expires_at: time::OffsetDateTime::UNIX_EPOCH,
+            ops: Vec::new(),
+            change: None,
+        }));
+        assert_eq!(stale.status(), StatusCode::CONFLICT);
+        assert_eq!(stale.code(), "proposal_stale");
+        let details = stale.details();
+        assert_eq!(details["proposal"]["id"], json!(id));
+        assert_eq!(details["proposal"]["state"], json!("proposed"));
+        assert_eq!(details["proposal"]["change"], Value::Null);
     }
 
     /// Every plan refusal: a `forbidden` with a reason, except the two a client must tell apart by
