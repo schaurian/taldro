@@ -420,10 +420,7 @@ pub async fn update_item(
     queries::lock_inventory(&mut tx, m.inventory_id, state.config.lock_timeout).await?;
     queries::ensure_live_item(&mut *tx, m.inventory_id, p.id).await?;
     if let Some(Some(new_parent)) = parent {
-        queries::ensure_live_parent(&mut *tx, m.inventory_id, new_parent).await?;
-        if tree::is_descendant(&mut *tx, m.inventory_id, p.id, new_parent).await? {
-            return Err(AppError::Cycle);
-        }
+        crate::items::write::check_move(&mut tx, m.inventory_id, p.id, Some(new_parent)).await?;
     }
     let properties_json = properties.map(SqlJson);
     // `quantity_delta` is applied here, against the row as it is under the row lock, so two

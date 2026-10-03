@@ -45,6 +45,9 @@ from urllib.parse import urlsplit
 # the busiest one with far more successes than the single 2xx the warning needs, at a seeding cost
 # of a few hundred loopback requests.
 POOL = 48
+# Proposals the seeder asks for. Confirm, cancel and undo share a brake of 30 a minute per user
+# (`ai::actions::ACTIONS_PER_MIN`), and the seeder's confirms count against it.
+ACTION_POOL = 16
 # Members cost an Argon2id hash each (19 MiB, t=2) because a member is a registration, so this
 # pool is smaller than the rest. 32 hashes is under two seconds and still 32 removals.
 MEMBER_POOL = 32
@@ -197,6 +200,36 @@ def main() -> None:
         [trash(main_inv, item(main_inv, f"fuzz-purge-{i}")) for i in range(POOL)],
     )
 
+    # Actions from Ask taldro (#460): a `zzproposezz <name>` question makes the fake propose
+    # renaming the item called <name> (scripts/fake-ai/server.py), so each ask is one open proposal
+    # on an item of its own. Half are confirmed at once and their changes are what undo consumes;
+    # the rest stay open for get, confirm and cancel. The names are one word that no other item
+    # contains, so the question's word search puts exactly that item in the prompt.
+    proposals = []
+    for i in range(ACTION_POOL):
+        name = f"Quokka{chr(ord('a') + i)}"
+        item(main_inv, name)
+        asked = api.call(
+            "POST",
+            f"/inventories/{main_inv}/ai/ask",
+            {"question": f"zzproposezz {name}"},
+            expect=200,
+        )
+        if not asked.get("proposal"):
+            raise SystemExit(f"seed: the zzproposezz ask made no proposal: {asked!r}")
+        proposals.append(asked["proposal"]["id"])
+    changes = []
+    for pid in proposals[: ACTION_POOL // 2]:
+        done = api.call(
+            "POST",
+            f"/inventories/{main_inv}/ai/proposals/{pid}/confirm",
+            {"picks": [], "skip": []},
+            expect=200,
+        )
+        changes.append(done["change"]["change_id"])
+    write_pool(out_dir, "proposals", proposals[ACTION_POOL // 2 :])
+    write_pool(out_dir, "changes", changes)
+
     # `DELETE /inventories/{inv}` takes the whole inventory with it, so it never sees `main_inv`.
     write_pool(
         out_dir,
@@ -255,7 +288,8 @@ def main() -> None:
         f"seeded: 1 inventory read by {len(read_items)} items, {POOL} each of mutable, expendable, "
         f"restorable and purgeable items, {POOL} expendable inventories, "
         f"{PURGE_INVENTORIES} purgeable trashes, {len(codes)} live invites, {POOL} revocable "
-        f"invites, {MEMBER_POOL + 1} members"
+        f"invites, {MEMBER_POOL + 1} members, {len(proposals) - len(changes)} open proposals, "
+        f"{len(changes)} changes"
     )
 
 

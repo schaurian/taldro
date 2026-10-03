@@ -15,11 +15,16 @@ a different schema and no photograph. Token counts are not round numbers so a co
 pass by accident.
 A receipt call (#377) is told apart by its system turn and gets the canned German RECEIPT: two
 item lines, a food line and a deposit, and a masked card number inside a name for the scrub.
+A question carrying the word `zzproposezz` (#460) is answered with one rename of the item in the
+prompt whose name is another word of that question, when the API asked with the actions schema:
+that is how scripts/fuzz-seed.py makes proposals for the fuzzer to confirm, cancel and undo. No
+other question gets an action, so no other stack sees a proposal.
 POST /v1/chat/completions?fail=1 -> 500, for driving the 502 path from an e2e flow.
 GET /healthz -> ok.
 """
 
 import json
+import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -110,10 +115,70 @@ def is_receipt(body):
     return False
 
 
+PROPOSE_MARKER = "zzproposezz"
+ITEM_LINE = re.compile(r"^- ([0-9a-f-]{36}) \| ([^|]*?) \|", re.MULTILINE)
+
+
+def user_text(payload):
+    texts = []
+    for message in payload.get("messages") or []:
+        if message.get("role") != "user":
+            continue
+        content = message.get("content")
+        if isinstance(content, list):
+            content = " ".join(
+                part.get("text", "") for part in content if isinstance(part, dict)
+            )
+        if isinstance(content, str):
+            texts.append(content)
+    return "\n".join(texts)
+
+
+def proposal_for(body):
+    """The actions answer for a `zzproposezz <name>` question, or None."""
+    try:
+        payload = json.loads(body or b"{}")
+    except ValueError:
+        return None
+    # The schema travels in the system turn (`json_object` mode): an editor's ask with actions on
+    # names the `"actions"` property there, a viewer's does not.
+    system = " ".join(
+        m.get("content") if isinstance(m.get("content"), str) else json.dumps(m.get("content"))
+        for m in payload.get("messages") or []
+        if m.get("role") == "system"
+    )
+    if '"actions"' not in system:
+        return None
+    text = user_text(payload)
+    question = text.split("\n\n", 1)[0].split()
+    if PROPOSE_MARKER not in question:
+        return None
+    found = next(
+        (m for m in ITEM_LINE.finditer(text) if m.group(2).strip() in question), None
+    )
+    if not found:
+        return None
+    return {
+        "answer": "I propose renaming it.",
+        "item_ids": [found.group(1)],
+        "actions": [
+            {
+                "op": "rename",
+                "item_ids": [found.group(1)],
+                "pick_one": False,
+                "to_ids": [],
+                "value": found.group(2).strip() + " renamed",
+            }
+        ],
+    }
+
+
 def answer_for(body):
     if is_receipt(body):
         return RECEIPT
-    return DRAFT if has_image(body) else ANSWER
+    if has_image(body):
+        return DRAFT
+    return proposal_for(body) or ANSWER
 
 
 class Handler(BaseHTTPRequestHandler):

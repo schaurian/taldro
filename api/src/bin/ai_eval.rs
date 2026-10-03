@@ -74,6 +74,9 @@ struct Cli {
     /// Stop after this many photographs. A sweep costs real money; this is the brake.
     #[arg(long)]
     limit: Option<usize>,
+    /// `--ask-actions` only: run just these request ids (comma-separated), e.g. the follow-ups.
+    #[arg(long, value_delimiter = ',')]
+    only: Vec<String>,
     /// Bulk intake mode: score the bulk prompt against this manifest (`ai/eval/bulk/manifest.json`)
     /// instead of the single-draft set. `--photos` is then the directory the manifest's files are in.
     #[arg(long)]
@@ -3931,13 +3934,24 @@ mod ask_actions {
             if cli.limit.is_some_and(|l| n >= l) {
                 break;
             }
+            if !cli.only.is_empty() && !cli.only.contains(&r.id) {
+                continue;
+            }
             let g = groups.entry(r.group).or_default();
             g.total += 1;
 
-            // Exactly the handler's retrieval and prompt.
-            let matched =
-                retrieve::hits(&pool, Some(&*embeddings), inv, &r.question, retrieve::TOP_K)
-                    .await?;
+            // Exactly the handler's retrieval and prompt. A follow-up reads the turn before it
+            // (#460, ruling 5a); the set's history carries words and no ids, so only the previous
+            // question's items are added here, not the ids its answer cited.
+            let matched = retrieve::hits_for_turn(
+                &pool,
+                Some(&*embeddings),
+                inv,
+                &r.question,
+                r.history.last().map(|(q, _)| q.as_str()),
+                &[],
+            )
+            .await?;
             let recent = retrieve::recent(&pool, inv, retrieve::RECENT_K).await?;
             let roots = retrieve::roots(&pool, inv, retrieve::ROOTS_K).await?;
             let blocks = retrieve::blocks(&pool, inv, matched, recent, roots).await?;
@@ -4301,7 +4315,7 @@ mod tests {
     fn the_committed_ask_actions_set_loads() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ai/eval/ask-actions");
         let set = ask_actions::load(&dir).expect("the committed set is consistent");
-        assert_eq!(set.requests.requests.len(), 80);
+        assert_eq!(set.requests.requests.len(), 81);
     }
 
     /// The narrowed variant is the shelf prompt with exactly the container edits; the shelf

@@ -65,14 +65,14 @@ impl Kind {
 
 /// Whoever holds one of the strings being claimed: an item of this inventory, trashed or not, or
 /// nobody -- a retired number, `item_id` null, whose item was purged.
-struct Holder {
-    tag: String,
-    item_id: Option<Uuid>,
-    kind: String,
-    trashed: bool,
+pub(crate) struct Holder {
+    pub tag: String,
+    pub item_id: Option<Uuid>,
+    pub kind: String,
+    pub trashed: bool,
 }
 
-async fn holders(
+pub(crate) async fn holders(
     exec: impl PgExecutor<'_>,
     inventory_id: Uuid,
     tags: &[String],

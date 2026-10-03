@@ -107,6 +107,14 @@ from-file = ".fuzz-seed/login-email.txt"
 [dictionaries.login-password]
 from-file = ".fuzz-seed/login-password.txt"
 
+# Actions from Ask taldro (#460): open proposals (confirm and cancel consume them) and confirmed
+# changes (undo consumes them).
+[dictionaries.proposals]
+from-file = ".fuzz-seed/proposals.txt"
+
+[dictionaries.changes]
+from-file = ".fuzz-seed/changes.txt"
+
 # The defaults, for the operations that only read. `path.id` here is an item id: it is what `{id}`
 # means in the three operations that leave the item alone. Every other meaning of `{id}` -- an
 # invite, a trashed item -- is set per operation below.
@@ -297,3 +305,19 @@ parameters = { "body.invite_code" = { dictionary = "register-invite", probabilit
 [[operations]]
 include-operation-id = "print_item"
 checks.ensure_resource_availability.enabled = false
+
+[[operations]]
+include-operation-id = "get_proposal"
+parameters = { "path.id" = { dictionary = "proposals", probability = 0.9 } }
+
+[[operations]]
+include-operation-id = "confirm_proposal"
+parameters = { "path.id" = { dictionary = "proposals", probability = 0.9 } }
+
+[[operations]]
+include-operation-id = "cancel_proposal"
+parameters = { "path.id" = { dictionary = "proposals", probability = 0.9 } }
+
+[[operations]]
+include-operation-id = "undo_change"
+parameters = { "path.change" = { dictionary = "changes", probability = 0.9 } }

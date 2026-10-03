@@ -1,0 +1,60 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select id, item_id, op, before as \"before!: Json<write::ItemState>\",\n                  after as \"after!: Json<write::ItemState>\", done_at, undone_at\n             from ai_action_changes\n            where change_id = $1 and user_id = $2 and inventory_id = $3\n            order by id\n            for update",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "item_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "op",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "before!: Json<write::ItemState>",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 4,
+        "name": "after!: Json<write::ItemState>",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 5,
+        "name": "done_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 6,
+        "name": "undone_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "68912b83be3df0c7436e62f57efd0be4667a0df5e995b6ddac6dca901f6592f3"
+}

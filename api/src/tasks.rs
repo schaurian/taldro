@@ -20,6 +20,18 @@ pub async fn purge_stale_threads(pool: &PgPool, days: u32) -> AppResult<u64> {
     Ok(rows.rows_affected())
 }
 
+/// AI change rows (#460) older than [`crate::ai::actions::CHANGE_RETENTION_DAYS`]. Undo needs
+/// 24 hours of them; the rest is the record of what an AI-proposed change did, kept 90 days.
+pub async fn purge_old_action_changes(pool: &PgPool) -> AppResult<u64> {
+    let rows = sqlx::query!(
+        "delete from ai_action_changes where done_at < now() - make_interval(days => $1)",
+        crate::ai::actions::CHANGE_RETENTION_DAYS
+    )
+    .execute(pool)
+    .await?;
+    Ok(rows.rows_affected())
+}
+
 /// The hourly housekeeping: trash older than `retention_days`, expired tokens, ask threads
 /// nobody has touched for `thread_retention_days`, and AI reservations nobody settled.
 ///
@@ -71,6 +83,15 @@ pub fn spawn_hourly(
                         metrics::counter!("taldro_ai_thread_purge_failures_total").increment(1);
                         tracing::error!(error = %e, "the ask thread purge failed");
                     }
+                }
+            }
+            match purge_old_action_changes(&pool).await {
+                Ok(rows) => {
+                    metrics::counter!("taldro_ai_change_purge_rows_total").increment(rows);
+                }
+                Err(e) => {
+                    metrics::counter!("taldro_ai_change_purge_failures_total").increment(1);
+                    tracing::error!(error = %e, "the AI change purge failed");
                 }
             }
             // AI reservations whose handler never came back. Unconditional, like the token

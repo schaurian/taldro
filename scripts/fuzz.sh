@@ -173,12 +173,12 @@ python3 scripts/fuzz-seed.py "$BASE" "$TOKEN" "$SEED_DIR" "$FUZZ_EMAIL" "$FUZZ_P
 # beside `draft`, `ask` and `find`.
 #
 # Actions from Ask taldro (#460, docs/superpowers/plans/2026-10-02-ask-actions.md): PR C1
-# publishes `get_proposal`, `confirm_proposal`, `cancel_proposal` and `undo_change` answering 501
-# after their role check, so they are held out here; PR A1 lands the handlers and takes all four
-# off.
+# published `get_proposal`, `confirm_proposal`, `cancel_proposal` and `undo_change` answering 501
+# after their role check and held them out here; PR A1 landed the handlers and took all four off.
+# They spend nothing, so they are fuzzed in every phase; scripts/fuzz-seed.py seeds proposals and
+# changes for them (compose.test.yml turns TALDRO_AI_ACTIONS on for this stack).
 EXCLUDE=()
 for op in logout change_password delete_me revoke_token \
-          get_proposal confirm_proposal cancel_proposal undo_change \
           import_inventory; do
   if ! python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); ids={o.get("operationId") for p in d["paths"].values() for o in p.values() if isinstance(o, dict)}; sys.exit(0 if sys.argv[2] in ids else 1)' "$SCHEMA" "$op"; then
     echo "operationId '$op' not found in /openapi.json; refusing to fuzz with a token that could be revoked" >&2

@@ -16,15 +16,23 @@ use uuid::Uuid;
 use crate::ai::retrieve;
 use crate::validate::Validator;
 
+pub mod confirm;
 pub mod dto;
 pub mod handlers;
 pub mod score;
+pub mod store;
+pub mod undo;
+pub mod view;
 
 pub const MAX_OPS: usize = 20;
 pub const MAX_ITEMS: usize = 100;
 pub const MAX_CHOICES: usize = 5;
 pub const PROPOSAL_TTL: time::Duration = time::Duration::minutes(30);
 pub const UNDO_WINDOW: time::Duration = time::Duration::hours(24);
+/// How long a confirmed change's rows are kept: undo needs 24 hours, the rest is the record.
+pub const CHANGE_RETENTION_DAYS: i32 = 90;
+/// Confirms, cancels and undos per user per minute (`AppState::ai_action_limiter`).
+pub const ACTIONS_PER_MIN: u32 = 30;
 pub const OVER_ITEMS: &str = "That is more than 100 things at once — try one box at a time.";
 pub const OVER_OPS: &str = "That is more than 20 changes at once — try fewer at a time.";
 
@@ -57,6 +65,20 @@ pub enum OpKind {
 }
 
 impl OpKind {
+    /// The `ai_action_changes.op` word and the metric label.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            OpKind::Move => "move",
+            OpKind::MoveContents => "move_contents",
+            OpKind::SetQuantity => "set_quantity",
+            OpKind::ChangeQuantity => "change_quantity",
+            OpKind::AddTag => "add_tag",
+            OpKind::RemoveTag => "remove_tag",
+            OpKind::Rename => "rename",
+            OpKind::Trash => "trash",
+        }
+    }
+
     fn parse(s: &str) -> Option<OpKind> {
         Some(match s {
             "move" => OpKind::Move,
@@ -118,6 +140,10 @@ pub struct StoredOp {
     pub items: Vec<Snapshot>,
     pub pick_one: bool,
     pub to: Dest,
+    /// The destination names as the ask read them, in `to`'s order: what the thread's history
+    /// line says. Never what a card shows -- the view reads names now.
+    #[serde(default)]
+    pub to_names: Vec<String>,
     /// The tag or the new name; "" otherwise.
     pub value: String,
     /// set_quantity: the target; change_quantity: the signed delta; None otherwise.
@@ -403,12 +429,25 @@ fn one(value: &serde_json::Value, candidates: &[retrieve::Candidate]) -> Result<
         _ => {}
     }
     let pick_one = pick_one && items.len() > 1;
+    let name_of = |id: &Uuid| {
+        candidates
+            .iter()
+            .find(|c| c.id() == *id)
+            .map(|c| c.item.name.clone())
+            .unwrap_or_default()
+    };
+    let to_names = match &to {
+        Dest::Item(d) => vec![name_of(d)],
+        Dest::Choices(list) => list.iter().map(name_of).collect(),
+        Dest::None | Dest::Top => Vec::new(),
+    };
 
     Ok(StoredOp {
         op,
         items: items.into_iter().map(Snapshot::of).collect(),
         pick_one,
         to,
+        to_names,
         value: value_out,
         amount,
         contents: Vec::new(),

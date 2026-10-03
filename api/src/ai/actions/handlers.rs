@@ -1,7 +1,6 @@
-//! The four routes of actions from Ask taldro (issue #460). In the contract PR (C1) every one of
-//! them answers `501 not_implemented` behind its real role extractor, so a client lane can be
-//! built against the published shapes while the API lane writes the bodies. They read nothing,
-//! write nothing and spend nothing until then.
+//! The four routes of actions from Ask taldro (issue #460). None of them spends an AI action:
+//! reading, confirming, cancelling and undoing are free. The `501` lines of the annotations go
+//! with the captures PR (S1), which regenerates the clients once.
 
 use axum::Json;
 use axum::extract::{Path, State};
@@ -10,6 +9,7 @@ use uuid::Uuid;
 
 use crate::AppState;
 use crate::ai::actions::dto::{ConfirmRequest, ProposalView, UndoResult};
+use crate::ai::actions::{confirm, store, undo, view};
 use crate::error::{AppError, AppJson, AppResult, ErrorBody};
 use crate::inventories::extract::{Editor, Member};
 
@@ -23,11 +23,15 @@ use crate::inventories::extract::{Editor, Member};
               (status = 404, description = "not_found: no such inventory, the caller is not a member, or no such proposal in this inventory", body = ErrorBody),
               (status = 501, description = "not_implemented: the contract is published and the implementation has not landed yet", body = ErrorBody)))]
 pub async fn get_proposal(
-    State(_state): State<AppState>,
-    _m: Member<Editor>,
-    Path((_inv, _id)): Path<(Uuid, Uuid)>,
+    State(state): State<AppState>,
+    m: Member<Editor>,
+    Path((_inv, id)): Path<(Uuid, Uuid)>,
 ) -> AppResult<Json<ProposalView>> {
-    Err(AppError::NotImplemented)
+    let mut conn = state.pool.acquire().await?;
+    let loaded = store::load_proposal(&mut conn, id, m.user.id, m.inventory_id, false)
+        .await?
+        .ok_or(AppError::NotFound("proposal"))?;
+    Ok(Json(view::build(&mut conn, m.inventory_id, &loaded).await?))
 }
 
 /// Do it: re-validate every op under the inventory lock and write all of them or none.
@@ -46,12 +50,12 @@ pub async fn get_proposal(
               (status = 501, description = "not_implemented: the contract is published and the implementation has not landed yet", body = ErrorBody),
               (status = 503, description = "unavailable: with details.reason ai_actions_off this server has actions switched off (TALDRO_AI_ACTIONS); or the database is at capacity", body = ErrorBody)))]
 pub async fn confirm_proposal(
-    State(_state): State<AppState>,
-    _m: Member<Editor>,
-    Path((_inv, _id)): Path<(Uuid, Uuid)>,
-    AppJson(_req): AppJson<ConfirmRequest>,
+    State(state): State<AppState>,
+    m: Member<Editor>,
+    Path((_inv, id)): Path<(Uuid, Uuid)>,
+    AppJson(req): AppJson<ConfirmRequest>,
 ) -> AppResult<Json<ProposalView>> {
-    Err(AppError::NotImplemented)
+    Ok(Json(confirm::confirm(&state, &m, id, req).await?))
 }
 
 /// Cancel: nothing changes, and the proposal can no longer be confirmed.
@@ -67,11 +71,12 @@ pub async fn confirm_proposal(
                headers(("Retry-After" = u32, description = "Seconds to wait before retrying"))),
               (status = 501, description = "not_implemented: the contract is published and the implementation has not landed yet", body = ErrorBody)))]
 pub async fn cancel_proposal(
-    State(_state): State<AppState>,
-    _m: Member<Editor>,
-    Path((_inv, _id)): Path<(Uuid, Uuid)>,
+    State(state): State<AppState>,
+    m: Member<Editor>,
+    Path((_inv, id)): Path<(Uuid, Uuid)>,
 ) -> AppResult<StatusCode> {
-    Err(AppError::NotImplemented)
+    confirm::cancel(&state, &m, id).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Undo a confirmed change, by the person who confirmed it, within 24 hours. An item changed
@@ -88,9 +93,9 @@ pub async fn cancel_proposal(
                headers(("Retry-After" = u32, description = "Seconds to wait before retrying"))),
               (status = 501, description = "not_implemented: the contract is published and the implementation has not landed yet", body = ErrorBody)))]
 pub async fn undo_change(
-    State(_state): State<AppState>,
-    _m: Member<Editor>,
-    Path((_inv, _change)): Path<(Uuid, Uuid)>,
+    State(state): State<AppState>,
+    m: Member<Editor>,
+    Path((_inv, change)): Path<(Uuid, Uuid)>,
 ) -> AppResult<Json<UndoResult>> {
-    Err(AppError::NotImplemented)
+    Ok(Json(undo::undo(&state, &m, change).await?))
 }

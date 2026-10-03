@@ -1,0 +1,42 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select id, ops as \"ops!: Json<Vec<StoredOp>>\", expires_at,\n                      case when state = 'proposed' and expires_at <= now() then 'expired' else state end as \"state!\"\n                 from ai_proposals\n                where id = $1 and user_id = $2 and inventory_id = $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "ops!: Json<Vec<StoredOp>>",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 2,
+        "name": "expires_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 3,
+        "name": "state!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "b835148fa85be897be8e02d1a13ec87d6e4e9047d654bc2fa4ee4a2a32eef146"
+}

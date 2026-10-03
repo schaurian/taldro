@@ -986,3 +986,78 @@ pub async fn trash_item(pool: &PgPool, item_id: Uuid) {
 pub fn photo_body() -> Value {
     serde_json::json!({ "image": { "base64": png_base64(), "mime": "image/png" } })
 }
+
+/// The household the ask-actions tests (#460) work in: Garage › Shelf A with the drill, the Attic,
+/// Box 3 with three things, AA batteries 20, and a Sleeping bag tagged `camping`.
+pub struct Household {
+    pub s: Session,
+    pub inv: Uuid,
+    pub garage: Uuid,
+    pub shelf_a: Uuid,
+    pub drill: Uuid,
+    pub attic: Uuid,
+    pub box3: Uuid,
+    pub things: [Uuid; 3],
+    pub batteries: Uuid,
+    pub sleeping_bag: Uuid,
+}
+
+/// An app with AI on, actions on, and the fake provider.
+pub fn app_with_actions(pool: PgPool) -> App {
+    let mut config = Config::for_tests_with_ai();
+    config.ai.as_mut().expect("AI on").actions = true;
+    App::with_ai_config(pool, config)
+}
+
+pub async fn household(app: &App) -> Household {
+    let s = bootstrap(app).await;
+    let inv = s.inventory_id;
+    let make = |name: &'static str,
+                parent: Option<Uuid>,
+                quantity: i32,
+                tags: Vec<&'static str>| {
+        let mut body = serde_json::json!({ "name": name, "description": "", "quantity": quantity, "tags": tags });
+        if let Some(p) = parent {
+            body["parent_id"] = serde_json::json!(p);
+        }
+        body
+    };
+    let garage = create_item(app, &s, inv, make("Garage", None, 1, vec![])).await;
+    let shelf_a = create_item(app, &s, inv, make("Shelf A", Some(garage), 1, vec![])).await;
+    let drill = create_item(
+        app,
+        &s,
+        inv,
+        make("Cordless drill", Some(shelf_a), 1, vec![]),
+    )
+    .await;
+    let attic = create_item(app, &s, inv, make("Attic", None, 1, vec![])).await;
+    let box3 = create_item(app, &s, inv, make("Box 3", None, 1, vec![])).await;
+    let mut things = [Uuid::nil(); 3];
+    for (i, name) in ["Lantern", "Rope", "Tarp"].into_iter().enumerate() {
+        things[i] = create_item(app, &s, inv, make(name, Some(box3), 1, vec![])).await;
+    }
+    let batteries = create_item(app, &s, inv, make("AA batteries", None, 20, vec![])).await;
+    let sleeping_bag =
+        create_item(app, &s, inv, make("Sleeping bag", None, 1, vec!["camping"])).await;
+    Household {
+        s,
+        inv,
+        garage,
+        shelf_a,
+        drill,
+        attic,
+        box3,
+        things,
+        batteries,
+        sleeping_bag,
+    }
+}
+
+/// The fake answers an editor's ask with these actions (a JSON array) and one sentence.
+pub fn fake_proposes(app: &App, actions: Value) {
+    app.ai().set_answer(
+        &serde_json::json!({ "answer": "I propose that.", "item_ids": [], "actions": actions })
+            .to_string(),
+    );
+}

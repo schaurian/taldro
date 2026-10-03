@@ -1,6 +1,5 @@
-//! The contract of actions from Ask taldro (#460), as a client reads it while the API lane is
-//! being written: who may call the four routes, and that the window answers 501 and does
-//! nothing else.
+//! The contract of actions from Ask taldro (#460): who may call the four routes, and that none of
+//! them spends an AI action.
 
 use crate::common;
 
@@ -44,32 +43,30 @@ async fn ai_usage_rows(pool: &PgPool) -> i64 {
         .unwrap()
 }
 
-/// An editor reaches every handler and is told it is not there yet, and nothing is billed: the
-/// contract window reads nothing, writes nothing and spends nothing.
-/// Mutation (MC2): insert an `ai_usage` row in `confirm_proposal` before the 501 -> the count
+/// An editor reaches every handler; an id that names nothing is a 404, and nothing is billed:
+/// reading, confirming, cancelling and undoing spend nothing.
+/// Mutation (MC2): insert an `ai_usage` row in `confirm_proposal` before the load -> the count
 /// assertion fails.
 #[sqlx::test]
-async fn every_action_route_answers_501_and_writes_nothing(pool: PgPool) {
-    let app = App::with_ai(pool.clone());
+async fn every_action_route_on_an_unknown_id_is_404_and_spends_nothing(pool: PgPool) {
+    let mut config = taldro::config::Config::for_tests_with_ai();
+    config.ai.as_mut().unwrap().actions = true;
+    let app = App::with_ai_config(pool.clone(), config);
     let s = bootstrap(&app).await;
     for (method, path, body) in routes(s.inventory_id) {
         let e = app
             .req(method, &path, Some(&s.token), body)
             .await
-            .expect(StatusCode::NOT_IMPLEMENTED)
+            .expect(StatusCode::NOT_FOUND)
             .json();
-        assert_eq!(
-            e["error"]["code"],
-            json!("not_implemented"),
-            "{method} {path}"
-        );
+        assert_eq!(e["error"]["code"], json!("not_found"), "{method} {path}");
     }
-    assert_eq!(ai_usage_rows(&pool).await, 0, "the window spends nothing");
+    assert_eq!(ai_usage_rows(&pool).await, 0, "the routes spend nothing");
 }
 
 /// A proposal changes an inventory, so only an editor reads, confirms, cancels or undoes one; a
 /// viewer is refused before any of it, the GET included.
-/// Mutation: `Member<Viewer>` in `cancel_proposal` -> the viewer reaches the 501 and the cancel
+/// Mutation: `Member<Viewer>` in `cancel_proposal` -> the viewer reaches the 404 and the cancel
 /// row fails.
 #[sqlx::test]
 async fn a_viewer_gets_403_on_the_three_posts_and_the_get(pool: PgPool) {
@@ -88,7 +85,7 @@ async fn a_viewer_gets_403_on_the_three_posts_and_the_get(pool: PgPool) {
 
 /// A member of another inventory is told nothing: the 404 every inventory route gives.
 /// Mutation: take `CurrentUser` instead of `Member<Editor>` in `get_proposal` -> the stranger
-/// reaches the 501 and the GET row fails.
+/// reaches the handler; it answers 404 too, so this row is kept for the extractor's sake.
 #[sqlx::test]
 async fn a_stranger_gets_404(pool: PgPool) {
     let app = App::with_ai(pool.clone());
