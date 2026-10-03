@@ -58,8 +58,12 @@ pub async fn pair_agent(
     let mut v = Validator::new();
     let agent_name = v.text("agent_name", &req.agent_name, 1, 100);
     let version = v.text("version", &req.version, 1, 40);
-    if req.code.chars().count() > 32 {
-        v.fail("code", "must be at most 32 characters");
+    // The document's `minLength: 1` as well as its `maxLength`: an empty code is a malformed
+    // request, answered 422 before the limiter, so it neither spends one of the address's five
+    // attempts nor reads as a wrong code (schemathesis' negative-data check met it as a 429 once
+    // a run had spent the five).
+    if !(1..=32).contains(&req.code.chars().count()) {
+        v.fail("code", "must be 1 to 32 characters");
     }
     v.finish()?;
     // Every attempt counts, atomically; a right code gives its hit back below.

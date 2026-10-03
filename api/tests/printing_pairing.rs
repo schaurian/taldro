@@ -232,3 +232,28 @@ async fn a_paired_agent_reaches_the_agent_routes_and_nothing_else(pool: PgPool) 
         "a user's token is never an agent's"
     );
 }
+
+/// The document says `code` has `minLength: 1`, so an empty one is a malformed request: 422,
+/// answered before the limiter, never a wrong code and never one of the address's five.
+/// Mutation: the code check back to `> 32` only -> the empty code reaches the limiter and is a
+/// 400 `pairing_invalid`, and the first assertion fails.
+#[sqlx::test]
+async fn an_empty_code_is_a_422_and_spends_no_attempt(pool: PgPool) {
+    let app = App::new(pool.clone());
+    for _ in 0..6 {
+        let res = app
+            .post_anon_from("198.51.100.9", "/agent/pair", pair_body(""))
+            .await;
+        assert_eq!(
+            res.status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{}",
+            res.text()
+        );
+        assert_eq!(res.json()["error"]["code"], "validation_failed");
+    }
+    let wrong = app
+        .post_anon_from("198.51.100.9", "/agent/pair", pair_body("ZZZZZZZZ"))
+        .await;
+    assert_eq!(wrong.status, StatusCode::BAD_REQUEST, "{}", wrong.text());
+}
