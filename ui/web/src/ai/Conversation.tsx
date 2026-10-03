@@ -11,6 +11,7 @@ import {
   TURN_TALDRO,
   TURN_YOU,
 } from './copy'
+import { ProposalCard } from './ProposalCard'
 import type { Turn } from './turns'
 
 /**
@@ -35,8 +36,13 @@ import type { Turn } from './turns'
  * link ids the server deliberately did not cite and would turn the chat into an oracle for the
  * existence of other people's things.
  *
- * This component holds no state, makes no request and reads no hook. Everything it knows it was
- * handed.
+ * **A proposal is drawn under its answer** (#460), as a `ProposalCard` keyed by the proposal's id.
+ * The card is the one part of the transcript that holds state and makes requests -- and only when
+ * somebody presses one of its buttons. It lives here, in the log, and never inside the question
+ * box's reach, so Enter there can never confirm.
+ *
+ * Apart from the card, this component holds no state, makes no request and reads no hook.
+ * Everything it knows it was handed.
  */
 export function Conversation({
   inv,
@@ -103,6 +109,10 @@ export function Conversation({
                 </AnchorLink>
               ))}
             </Group>
+          ) : null}
+
+          {turn.role === 'taldro' && turn.proposal !== undefined ? (
+            <ProposalCard key={turn.proposal.id} inv={inv} proposal={turn.proposal} />
           ) : null}
         </Stack>
       ))}

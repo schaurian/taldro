@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { questionTurn, turnOfAnswer, turnsOfThread } from '@/ai/turns'
 import type { AskAnswer, Thread } from '@/api/types'
 
+import { proposalView } from '../../test/fixtures'
+
 const DRILL = '33333333-3333-7333-8333-333333333333'
 const CITED = [{ id: DRILL, name: 'Cordless drill', path: [{ id: 'g', name: 'Garage' }] }]
 
@@ -93,5 +95,24 @@ describe('turns', () => {
   it('keys a question and an answer apart', () => {
     expect(questionTurn(2, 'a').id).not.toBe(turnOfAnswer(2, answer).id)
     expect(questionTurn(2, 'a').id).toBe(questionTurn(2, 'b').id)
+  })
+})
+
+describe('turns with a proposal (#460)', () => {
+  const proposal = proposalView()
+
+  /** Mutation: drop `answer.proposal` from `turnOfAnswer` -> the first assertion fails. */
+  it('carries the proposal from both shapes', () => {
+    expect(turnOfAnswer(1, { ...answer, proposal }).proposal).toEqual(proposal)
+    const read = turnsOfThread({
+      ...stored,
+      messages: stored.messages.map((m) => (m.role === 'user' ? m : { ...m, proposal })),
+    })
+    expect(read[1]?.proposal).toEqual(proposal)
+  })
+
+  it('has none when there is none', () => {
+    expect(turnOfAnswer(1, { ...answer, proposal: null }).proposal).toBeUndefined()
+    expect('proposal' in (turnsOfThread(stored)[1] ?? {})).toBe(false)
   })
 })

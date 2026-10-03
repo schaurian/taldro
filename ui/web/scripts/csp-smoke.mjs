@@ -77,7 +77,9 @@ const SERVER = {
   ai: {
     drafts: false,
     find: true,
-    ask: false,
+    // Ask (#460): the proposal card has to mount, be operated and keep nothing under the policy.
+    ask: true,
+    actions: true,
     generic: false,
     smart_search: false,
     // Receipts (#377): read a pasted order confirmation, save it, open a stored receipt.
@@ -238,6 +240,67 @@ const PNG = Buffer.from(
 )
 const RAW_API = new Map([[`GET ${RECEIPT.document_url}`, PNG]])
 
+// Ask actions (#460): a stored conversation whose answer carries a proposal -- two drills to
+// choose from -- confirmed and undone under the real policy.
+const THREAD_ID = '77777777-7777-7777-8777-000000000001'
+const PROPOSAL_ID = '77777777-7777-7777-8777-000000000002'
+const CHANGE_ID = '77777777-7777-7777-8777-000000000003'
+const askDrill = (id, room) => ({
+  id,
+  name: 'Cordless drill',
+  path: [{ id: `${id}-p`, name: room }],
+})
+const PROPOSAL = {
+  id: PROPOSAL_ID,
+  state: 'proposed',
+  expires_at: '2099-01-01T00:00:00Z',
+  change: null,
+  ops: [
+    {
+      index: 0,
+      op: 'move',
+      items: [],
+      choices: [
+        askDrill('33333333-3333-7333-8333-0000000000a1', 'Garage'),
+        askDrill('33333333-3333-7333-8333-0000000000a2', 'Basement'),
+      ],
+      to: { id: '33333333-3333-7333-8333-0000000000a3', name: 'Attic', path: [] },
+      to_top: false,
+      to_choices: [],
+      value: '',
+      amount: null,
+      now_quantity: null,
+      contents: [],
+      contents_count: 0,
+      blocked: null,
+      blocked_by: null,
+      yields_from: null,
+    },
+  ],
+}
+const ASK_THREAD = {
+  id: THREAD_ID,
+  title: 'move the drill to the attic',
+  created_at: '2026-10-03T10:00:00Z',
+  updated_at: '2026-10-03T10:00:00Z',
+  messages: [
+    {
+      id: 'm1',
+      role: 'user',
+      body: 'move the drill to the attic',
+      items: [],
+      created_at: '2026-10-03T10:00:00Z',
+    },
+    {
+      id: 'm2',
+      role: 'assistant',
+      body: 'Which drill do you mean?',
+      items: [],
+      created_at: '2026-10-03T10:00:01Z',
+      proposal: PROPOSAL,
+    },
+  ],
+}
 const SIGNED_IN_API = new Map([
   ['GET /api/v1/me', ME],
   ['GET /api/v1/server', SERVER],
@@ -260,6 +323,17 @@ const SIGNED_IN_API = new Map([
   [`POST /api/v1/inventories/${INV.id}/items`, BOUGHT],
   [`GET /api/v1/inventories/${INV.id}/receipts/${RECEIPT.id}`, RECEIPT],
   [`GET /api/v1/inventories/${INV.id}/items/${BOUGHT.id}`, { ...BOUGHT, path: [] }],
+  [`GET /api/v1/inventories/${INV.id}/ai/threads`, { threads: [] }],
+  [`GET /api/v1/inventories/${INV.id}/ai/threads/${THREAD_ID}`, ASK_THREAD],
+  [
+    `POST /api/v1/inventories/${INV.id}/ai/proposals/${PROPOSAL_ID}/confirm`,
+    {
+      ...PROPOSAL,
+      state: 'confirmed',
+      change: { change_id: CHANGE_ID, count: 1, undo_until: '2099-01-01T00:00:00Z', left: [] },
+    },
+  ],
+  [`POST /api/v1/inventories/${INV.id}/ai/changes/${CHANGE_ID}/undo`, { undone: [], left: [] }],
 ])
 const SIGNED_IN_PAGES = [
   '/account',
@@ -268,6 +342,7 @@ const SIGNED_IN_PAGES = [
   `/inv/${INV.id}/items/new`,
   `/inv/${INV.id}/receipts/new`,
   `/inv/${INV.id}/items/${BOUGHT.id}`,
+  `/inv/${INV.id}/ask/${THREAD_ID}`,
 ]
 
 let signedIn = false
@@ -496,6 +571,47 @@ async function redeemAndLook(page, at, logged, requests) {
  * browser keeps anything: both web storages, the cookies, the address, the history state and
  * every request the page made but the find's own body.
  */
+/**
+ * The proposal card (#460) under the real policy: it mounts styled, a chip is picked, Do it and
+ * Undo reach the server, and the proposal is kept in no storage the browser has.
+ */
+async function proposalUnderPolicy(page, at, logged, requests) {
+  await page.getByText('AI suggestion — nothing has changed yet').waitFor()
+  const doIt = page.getByRole('button', { name: 'Do it' })
+  if (!(await doIt.isDisabled())) at('Do it was enabled before a drill was picked')
+  await page.getByText('Cordless drill · Basement').click()
+  await doIt.click()
+  await page.getByText('Done — 1 change.').waitFor()
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await page.getByText('Undone.').waitFor()
+  const kept = await page.evaluate(async (id) => {
+    const inStorage = (st) =>
+      Array.from({ length: st.length }, (_, i) => `${st.key(i)}=${st.getItem(st.key(i))}`).some(
+        (e) => e.includes(id),
+      )
+    return {
+      local: inStorage(window.localStorage),
+      session: inStorage(window.sessionStorage),
+      violations: window.__cspViolations ?? [],
+    }
+  }, PROPOSAL_ID)
+  console.log(`proposal: ${JSON.stringify(kept)}`)
+  if (kept.local || kept.session) at('the proposal was written to page storage')
+  if (kept.violations.length > 0) {
+    at(`CSP violations fired on the card: ${[...new Set(kept.violations)].join(', ')}`)
+  }
+  for (const want of [
+    `POST /api/v1/inventories/${INV.id}/ai/proposals/${PROPOSAL_ID}/confirm`,
+    `POST /api/v1/inventories/${INV.id}/ai/changes/${CHANGE_ID}/undo`,
+  ]) {
+    if (!requests.some((r) => r.line === want)) at(`the card never sent ${want}`)
+  }
+  const sent = requests.find((r) => r.line.endsWith('/confirm'))?.body ?? ''
+  const picked = '33333333-3333-7333-8333-0000000000a2'
+  if (!sent.includes(picked)) at(`the confirm body did not carry the picked drill: ${sent}`)
+  void logged
+}
+
 async function findUnderPolicy(page, at, logged, requests) {
   await page.getByRole('button', { name: 'AI photo' }).click()
   await page.evaluate(async () => {
@@ -725,6 +841,7 @@ const ACTS = new Map([
   [`/inv/${INV.id}/items/new`, duplicatesUnderPolicy],
   [`/inv/${INV.id}/receipts/new`, receiptUnderPolicy],
   [`/inv/${INV.id}/items/${BOUGHT.id}`, storedReceiptUnderPolicy],
+  [`/inv/${INV.id}/ask/${THREAD_ID}`, proposalUnderPolicy],
 ])
 for (const path of SIGNED_IN_PAGES) {
   await visit(path, ACTS.get(path))

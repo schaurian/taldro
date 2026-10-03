@@ -50,6 +50,12 @@ export const ERROR_CODES = [
   // Receipts (#377): a PDF without a text layer, a 422 of its own. Without it here the page
   // could not tell "photograph it instead" from any other refusal.
   'receipt_no_text',
+  // Ask actions (#460): two 409s about one proposal. `proposal_closed` -- confirmed, cancelled,
+  // expired or undone already; `proposal_stale` -- something changed since, with the fresh view in
+  // `details.proposal`. Without them here both fall back to `bad_request` and the card could not
+  // tell "read it again" from "it is over".
+  'proposal_closed',
+  'proposal_stale',
   'timeout',
   'unavailable',
   'internal',

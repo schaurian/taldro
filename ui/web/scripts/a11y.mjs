@@ -14,7 +14,7 @@
  * audited with a real answer, not with an error state.
  *
  * Besides axe, three checks are scripted because axe does not make them:
- *   - keyboard: Tab through each key screen (sign in, New item, find, Printers, Labels) and fail
+ *   - keyboard: Tab through each key screen (sign in, New item, find, Printers, Labels, Ask's proposal card) and fail
  *     on a stop with no visible focus indicator, a stop that is not visible at all, or a trap
  *     (focus that stops moving before it has left the page).
  *   - reduced motion: under `prefers-reduced-motion: reduce`, no element on a screen may still
@@ -232,6 +232,48 @@ const RECEIPT = {
   document_url: `/api/v1/inventories/${INV}/receipts/${RECEIPT_ID}/document`,
 }
 const THREAD = '77777777-7777-7777-8777-000000000001'
+// Ask actions (#460): the card under the answer, in its hardest state to operate -- a choice of
+// two items (radio chips), a second op (check boxes), a trash (the danger button).
+const PROPOSAL_ID = '77777777-7777-7777-8777-000000000002'
+const askItem = (it) => ({ id: it.id, name: it.name, path: path(it) })
+const op = (over) => ({
+  index: 0,
+  op: 'move',
+  items: [],
+  choices: [],
+  to: askItem(shelf),
+  to_top: false,
+  to_choices: [],
+  value: '',
+  amount: null,
+  now_quantity: null,
+  contents: [],
+  contents_count: 0,
+  blocked: null,
+  blocked_by: null,
+  yields_from: null,
+  ...over,
+})
+const PROPOSAL = {
+  id: PROPOSAL_ID,
+  state: 'proposed',
+  expires_at: '2099-01-01T00:00:00Z',
+  ops: [
+    op({ choices: [askItem(drill), askItem(saw)] }),
+    op({ index: 1, op: 'trash', items: [askItem(saw)], to: null }),
+  ],
+  change: null,
+}
+const CONFIRMED = {
+  ...PROPOSAL,
+  state: 'confirmed',
+  change: {
+    change_id: '77777777-7777-7777-8777-000000000003',
+    count: 2,
+    undo_until: '2099-01-01T00:00:00Z',
+    left: [],
+  },
+}
 const thread = {
   id: THREAD,
   title: 'where is the drill?',
@@ -245,6 +287,7 @@ const thread = {
       body: 'The cordless drill is on Shelf A.',
       items: [{ id: drill.id, name: drill.name, path: path(drill) }],
       created_at: T,
+      proposal: PROPOSAL,
     },
   ],
 }
@@ -371,6 +414,8 @@ const API = [
     [{ id: THREAD, title: thread.title, message_count: 2, created_at: T, updated_at: T }],
   ],
   ['GET', new RegExp(`^${I}/ai/threads/`), thread],
+  ['POST', new RegExp(`^${I}/ai/proposals/[^/]+/confirm$`), CONFIRMED],
+  ['POST', new RegExp(`^${I}/ai/changes/[^/]+/undo$`), { undone: [drill.id, saw.id], left: [] }],
   [
     'POST',
     new RegExp(`^${I}/printers/pairings$`),
@@ -558,6 +603,23 @@ const WALKS = [
       await k.to('Add printer')
       await k.press('Enter')
       await k.page.getByText('K7PM3QXA').first().waitFor()
+    },
+  },
+  {
+    // The proposal card (#460): a choice chip picked with Space, Do it with Enter, then Undo.
+    at: `/inv/${INV}/ask/${THREAD}`,
+    reach: ['Your question', 'Cancel'],
+    drive: async (k) => {
+      await k.to('Cordless drill · Shelf A')
+      await k.press('Space')
+      await k.to('Do 2 changes')
+      await k.press('Enter')
+      await k.sent(`POST ${I}/ai/proposals/${PROPOSAL_ID}/confirm`)
+      await k.page.getByText('Done — 2 changes.').first().waitFor()
+      await k.to('Undo')
+      await k.press('Enter')
+      await k.sent(`POST ${I}/ai/changes/${CONFIRMED.change.change_id}/undo`)
+      await k.page.getByText('Undone.').first().waitFor()
     },
   },
   {

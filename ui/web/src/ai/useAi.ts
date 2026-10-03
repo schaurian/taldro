@@ -4,19 +4,22 @@ import { useRef } from 'react'
 
 import { api, unwrap, unwrapVoid } from '@/api/client'
 import type { ApiError } from '@/api/errors'
-import { qk } from '@/api/queryKeys'
+import { invalidateInventory, qk } from '@/api/queryKeys'
 import type {
   AiDraft,
   AskAnswer,
   AskRequest,
+  ConfirmRequest,
   FindAnswer,
   ImageWrite,
   MyAi,
+  ProposalView,
   ReceiptAnswer,
   ReceiptRequest,
   SearchResults,
   Thread,
   Threads,
+  UndoResult,
 } from '@/api/types'
 
 /**
@@ -275,4 +278,80 @@ export function useReadReceipt(inv: string): {
       controller.current = null
     },
   }
+}
+
+// --- Ask actions (#460): acting on a proposal. None of these spends an AI action (spec D7). ---
+
+/**
+ * One proposal, read back from the server -- under the conversation's own key prefix, so the
+ * inventory's invalidation re-reads it and `forgetInventory` drops it with the threads.
+ *
+ * `enabled: false` by default: the card is drawn from the answer or the thread that carried the
+ * proposal, and reads it again only when a confirm said it is closed (`refetch`).
+ */
+export function useProposal(
+  inv: string,
+  id: string,
+  enabled = false,
+): UseQueryResult<ProposalView, ApiError> {
+  return useQuery<ProposalView, ApiError>({
+    queryKey: ['askThread', inv, 'proposal', id],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/inventories/{inv}/ai/proposals/{id}', { params: { path: { inv, id } } }),
+      ),
+    enabled,
+  })
+}
+
+/** `POST …/ai/proposals/{id}/confirm`: Do it. Answers the proposal's new view. */
+export function useConfirmProposal(
+  inv: string,
+): UseMutationResult<ProposalView, ApiError, { id: string; body: ConfirmRequest }> {
+  const qc = useQueryClient()
+  return useMutation<ProposalView, ApiError, { id: string; body: ConfirmRequest }>({
+    retry: false,
+    mutationFn: ({ id, body }) =>
+      unwrap(
+        api.POST('/api/v1/inventories/{inv}/ai/proposals/{id}/confirm', {
+          params: { path: { inv, id } },
+          body,
+        }),
+      ),
+    // A write: every list, item and lookup here may be stale, and the conversation (inventory
+    // content too) carries the proposal's new state.
+    onSuccess: async () => invalidateInventory(qc, inv),
+  })
+}
+
+/** `POST …/ai/proposals/{id}/cancel`: nothing is written; the thread records the cancel. */
+export function useCancelProposal(inv: string): UseMutationResult<void, ApiError, string> {
+  const qc = useQueryClient()
+  return useMutation<void, ApiError, string>({
+    retry: false,
+    mutationFn: (id) =>
+      unwrapVoid(
+        api.POST('/api/v1/inventories/{inv}/ai/proposals/{id}/cancel', {
+          params: { path: { inv, id } },
+        }),
+      ),
+    onSuccess: async () => qc.invalidateQueries({ queryKey: ['askThread', inv] }),
+  })
+}
+
+/** `POST …/ai/changes/{change}/undo`: puts back what is still as the confirm left it. */
+export function useUndoChange(inv: string): UseMutationResult<UndoResult, ApiError, string> {
+  const qc = useQueryClient()
+  return useMutation<UndoResult, ApiError, string>({
+    retry: false,
+    mutationFn: (change) =>
+      unwrap(
+        api.POST('/api/v1/inventories/{inv}/ai/changes/{change}/undo', {
+          params: { path: { inv, change } },
+        }),
+      ),
+    // A write: every list, item and lookup here may be stale, and the conversation (inventory
+    // content too) carries the proposal's new state.
+    onSuccess: async () => invalidateInventory(qc, inv),
+  })
 }

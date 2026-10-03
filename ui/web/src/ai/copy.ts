@@ -1,5 +1,5 @@
 import type { ApiError } from '@/api/errors'
-import type { MyAi } from '@/api/types'
+import type { MyAi, OpKind } from '@/api/types'
 import { formatRelative } from '@/lib/format'
 import {
   AI_LAPSED,
@@ -414,4 +414,221 @@ export const AI_SPENDING_ENDPOINTS: Readonly<Record<string, string>> = Object.fr
   'ask.send': 'ai/ask',
   'find.option': 'ai/find',
   ...Object.fromEntries(RECEIPT_SPENDING_IDS.map((id) => [id, 'ai/receipt'])),
+})
+
+// --- Ask actions (#460): the card under an answer that carries a proposal ---
+
+/**
+ * THE wording table of the proposal card, `ask.action.*` (plan 2026-10-02-ask-actions, Decided
+ * question 12). Android's `AiCopy.kt` maps onto these ids one for one and writes no wording of its
+ * own; `ASK_ACTION_COPY` below is the id map its `AiCopyMappingTest` reads against.
+ *
+ * Every line is a function of the STRUCTURED fields the server read from the database -- names,
+ * paths, counts -- never of the model's prose (spec D11). `{path}` is the item's ancestors joined
+ * with ` › `, or `top level` for an item at the top.
+ *
+ * Do it, Cancel and Undo spend nothing and do not say AI: they are in `AI_FREE_ENDPOINTS`.
+ */
+export const ACTION_HEADER = 'AI suggestion — nothing has changed yet'
+/** `{to}` when the destination is the top of the inventory. */
+export const ACTION_TOP = 'the top level'
+/** `{path}` of an item with no ancestors. */
+export const ACTION_PATH_TOP = 'top level'
+
+/** An item's `{path}`: its ancestors, root first, joined with ` › `. */
+export function actionPath(path: readonly { name: string }[]): string {
+  return path.length === 0 ? ACTION_PATH_TOP : path.map((p) => p.name).join(' › ')
+}
+
+export function actionMove(item: string, path: string, to: string): string {
+  return `Move ${item} (${path}) → ${to}`
+}
+export function actionMoveContents(n: number, box: string, path: string, to: string): string {
+  return n === 1
+    ? `Move the 1 thing in ${box} (${path}) → ${to}`
+    : `Move the ${n} things in ${box} (${path}) → ${to}`
+}
+export function actionMore(k: number): string {
+  return `and ${k} more`
+}
+/** `now` is null when the op names several items (the server sends one quantity per op). */
+export function actionSet(item: string, path: string, n: number, now: number | null): string {
+  return now === null
+    ? `Set ${item} (${path}) to ${n}`
+    : `Set ${item} (${path}) to ${n} (now ${now})`
+}
+export function actionTake(k: number, item: string, now: number | null): string {
+  return now === null
+    ? `Take ${k} from ${item}`
+    : `Take ${k} from ${item} (now ${now} → ${now - k})`
+}
+export function actionAdd(k: number, item: string, now: number | null): string {
+  return now === null ? `Add ${k} to ${item}` : `Add ${k} to ${item} (now ${now} → ${now + k})`
+}
+export function actionAddTag(tag: string, item: string): string {
+  return `Add tag ${tag} to ${item}`
+}
+export function actionRemoveTag(tag: string, item: string): string {
+  return `Remove tag ${tag} from ${item}`
+}
+export function actionRename(item: string, name: string): string {
+  return `Rename ${item} → ${name}`
+}
+export function actionTrash(item: string, path: string): string {
+  return `Trash ${item} (${path})`
+}
+export function actionTrashBox(item: string, path: string, n: number): string {
+  return n === 1
+    ? `Trash ${item} (${path}) and the 1 thing in it`
+    : `Trash ${item} (${path}) and the ${n} things in it`
+}
+
+/** The fields `actionWhich` reads; `OpView` satisfies it. */
+export interface WhichOp {
+  op: OpKind
+  amount?: number | null
+  value: string
+}
+/**
+ * An op whose item is still to be picked: its line with the item replaced by "which one?". The
+ * spec's "which drill?" needs a noun the server does not have; the chips carry the names.
+ */
+export function actionWhich(op: WhichOp, to: string): string {
+  const n = op.amount ?? 0
+  switch (op.op) {
+    case 'move':
+      return `Move which one? → ${to}`
+    case 'move_contents':
+      return `Move the things in which one? → ${to}`
+    case 'set_quantity':
+      return `Set which one to ${n}?`
+    case 'change_quantity':
+      return n < 0 ? `Take ${-n} from which one?` : `Add ${n} to which one?`
+    case 'add_tag':
+      return `Add tag ${op.value} to which one?`
+    case 'remove_tag':
+      return `Remove tag ${op.value} from which one?`
+    case 'rename':
+      return `Rename which one → ${op.value}?`
+    case 'trash':
+      return 'Trash which one?'
+  }
+}
+/** `{to}` of a move whose destination is still to be picked. */
+export const ACTION_WHERE_TO = 'where?'
+export function actionWhere(item: string, path: string): string {
+  return `Move ${item} (${path}) → where?`
+}
+/** A choice chip: the name, and where it is. */
+export function actionChip(name: string, path: string): string {
+  return `${name} · ${path}`
+}
+
+export const BLOCKED_NOT_FOUND = 'No longer here — it is in the trash or gone.'
+export function blockedPlaceGone(to: string): string {
+  return `${to} is no longer here.`
+}
+export function blockedCycle(to: string, item: string): string {
+  return `${to} is now inside ${item}.`
+}
+export function blockedTagTaken(tag: string, holder: string): string {
+  return `'${tag}' is on ${holder}.`
+}
+export const BLOCKED_BELOW_ZERO = 'That would go below zero.'
+export const BLOCKED_OUT_OF_RANGE = 'That would be more than 1,000,000.'
+export function actionYields(tag: string, holder: string): string {
+  return `'${tag}' moves from ${holder}, which is in the trash.`
+}
+
+/**
+ * The confirm button. `n` counts the items written: an op's items, a move of contents its
+ * contents, a trash 1 plus what is inside it. The count is always in the label once it is more
+ * than one -- the card IS the confirmation, so it says how much it does.
+ */
+export function actionDoIt(n: number, every: 'move' | 'trash' | null): string {
+  if (n === 1) return 'Do it'
+  if (every === 'move') return `Move ${n} things`
+  if (every === 'trash') return `Trash ${n} things`
+  return `Do ${n} changes`
+}
+export const ACTION_CANCEL = 'Cancel'
+export function actionDone(n: number): string {
+  return n === 1 ? 'Done — 1 change.' : `Done — ${n} changes.`
+}
+export const ACTION_UNDO = 'Undo'
+export const ACTION_UNDOING = 'Undoing…'
+export const ACTION_UNDONE = 'Undone.'
+export const ACTION_UNDONE_EXCEPT = 'Undone, except:'
+export function leftChangedSince(name: string): string {
+  return `${name} — changed since`
+}
+export function leftTagTaken(name: string): string {
+  return `${name} — its tag is on another item now`
+}
+export function leftPlaceGone(name: string): string {
+  return `${name} — its old place is gone`
+}
+export const ACTION_CANCELLED = 'Cancelled'
+export const ACTION_EXPIRED = 'Expired — ask again'
+export const ACTION_STALE = 'Something changed since. Check and tap again.'
+export const ACTION_CLOSED = 'This suggestion is closed.'
+export const ACTION_FAILED = 'Not done. Try again.'
+/** Android only: spoken after the prose when Speak answers is on. The web speaks nothing. */
+export const ACTION_TAP_TO_CONFIRM = 'Tap Do it to confirm.'
+
+/**
+ * Decided question 12 by id, with a representative rendering of each function row -- the list
+ * `AiCopyMappingTest.kt` holds Android's `AiCopy` against. Tests here pin the same values.
+ */
+export const ASK_ACTION_COPY: Readonly<Record<string, string>> = Object.freeze({
+  'ask.action.header': ACTION_HEADER,
+  'ask.action.move': actionMove('Cordless drill', 'Garage › Shelf A', 'Attic'),
+  'ask.action.top': ACTION_TOP,
+  'ask.action.moveContents': actionMoveContents(14, 'Box 3', 'Basement', 'Attic'),
+  'ask.action.more': actionMore(9),
+  'ask.action.set': actionSet('AA batteries', 'Kitchen › Drawer', 12, 20),
+  'ask.action.take': actionTake(2, 'AA batteries', 20),
+  'ask.action.add': actionAdd(4, 'AA batteries', 20),
+  'ask.action.addTag': actionAddTag('camping', 'Tent'),
+  'ask.action.removeTag': actionRemoveTag('camping', 'Tent'),
+  'ask.action.rename': actionRename('Drill', 'Bosch cordless drill'),
+  'ask.action.trash': actionTrash('Old router', 'Office'),
+  'ask.action.trashBox': actionTrashBox('Box 3', 'Basement', 14),
+  'ask.action.which': actionWhich({ op: 'move', value: '' }, 'Attic'),
+  'ask.action.where': actionWhere('Cordless drill', 'Garage'),
+  'ask.action.chip': actionChip('Cordless drill', 'Garage › Shelf A'),
+  'ask.action.blocked.notFound': BLOCKED_NOT_FOUND,
+  'ask.action.blocked.placeGone': blockedPlaceGone('Attic'),
+  'ask.action.blocked.cycle': blockedCycle('Box 3', 'Crate'),
+  'ask.action.blocked.tagTaken': blockedTagTaken('camping', 'Sleeping bag'),
+  'ask.action.blocked.belowZero': BLOCKED_BELOW_ZERO,
+  'ask.action.blocked.outOfRange': BLOCKED_OUT_OF_RANGE,
+  'ask.action.yields': actionYields('camping', 'Old tent'),
+  'ask.action.doIt': actionDoIt(1, null),
+  'ask.action.cancel': ACTION_CANCEL,
+  'ask.action.done': actionDone(3),
+  'ask.action.undo': ACTION_UNDO,
+  'ask.action.undoing': ACTION_UNDOING,
+  'ask.action.undone': ACTION_UNDONE,
+  'ask.action.undoneExcept': ACTION_UNDONE_EXCEPT,
+  'ask.action.left.changedSince': leftChangedSince('Cordless drill'),
+  'ask.action.left.tagTaken': leftTagTaken('Cordless drill'),
+  'ask.action.left.placeGone': leftPlaceGone('Cordless drill'),
+  'ask.action.cancelled': ACTION_CANCELLED,
+  'ask.action.expired': ACTION_EXPIRED,
+  'ask.action.stale': ACTION_STALE,
+  'ask.action.closed': ACTION_CLOSED,
+  'ask.action.failed': ACTION_FAILED,
+  'ask.action.speak': ACTION_TAP_TO_CONFIRM,
+})
+
+/**
+ * The POSTs under `ai/` that spend NOTHING: acting on a proposal the person already paid one
+ * action for (spec D7). They are controls without the word AI, and `copy.test.ts` accepts a POST
+ * under `ai/` only when it is in exactly one of this map and `AI_SPENDING_ENDPOINTS`.
+ */
+export const AI_FREE_ENDPOINTS: Readonly<Record<string, string>> = Object.freeze({
+  'action.confirm': 'ai/proposals/{id}/confirm',
+  'action.cancel': 'ai/proposals/{id}/cancel',
+  'action.undo': 'ai/changes/{change}/undo',
 })

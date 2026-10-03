@@ -92,6 +92,19 @@ export type ThreadMessage = S['ThreadMessage']
 export type Thread = S['Thread']
 export type Threads = S['Threads']
 
+// --- ask actions (#460): a proposal under an answer, drawn from database fields ---
+export type ProposalView = S['ProposalView']
+export type OpView = S['OpView']
+export type ChangeView = S['ChangeView']
+export type LeftItem = S['LeftItem']
+export type ConfirmRequest = S['ConfirmRequest']
+export type Pick = S['Pick']
+export type UndoResult = S['UndoResult']
+export type ProposalState = S['ProposalState']
+export type Blocked = S['Blocked']
+export type UndoLeft = S['UndoLeft']
+export type OpKind = S['OpKind']
+
 // --- find by photo (#342) ---
 
 /**
