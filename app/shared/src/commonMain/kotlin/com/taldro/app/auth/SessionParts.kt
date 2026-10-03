@@ -52,7 +52,7 @@ fun interface ScannerPart {
  * Everything [Session] resets or clears, in the fixed order of spec 11.4. Each field is null until the task that
  * builds it (spec section 13) and in tests that do not need it; the constructor never changes.
  */
-@Suppress("LongParameterList") // One field per part the wipe of spec 11.4 touches; seven reach the threshold of 7.
+@Suppress("LongParameterList") // One field per part the wipe of spec 11.4 touches; eight exceed the threshold of 7.
 class SessionParts(
     val pipeline: PipelinePart? = null,
     val tape: ClearablePart? = null,
@@ -61,4 +61,6 @@ class SessionParts(
     val index: IndexPart? = null,
     val images: ImageCachePart? = null,
     val scanner: ScannerPart? = null,
+    /** #377: the receipt review cache (`ReceiptCache`), deleted on every sign-out. */
+    val receiptCache: ClearablePart? = null,
 )

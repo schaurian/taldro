@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">taldro</string>
+    <!-- ReceiptCopy.SHARE, word for word (ShareTargetTest pins it): the share sheet's label for the alias. -->
+    <string name="receipt_share">Read receipt (AI)</string>
 </resources>

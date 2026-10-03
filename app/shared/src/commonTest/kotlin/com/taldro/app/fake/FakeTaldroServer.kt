@@ -241,6 +241,7 @@ class FakeTaldroServer(
     private var serverEmail = true
     private var serverDrafts = false
     private var serverGeneric = false
+    private var serverReceipts = false
 
     /**
      * What `GET /server` answers. The default is the local compose stack: open registration with the mail sink
@@ -251,11 +252,13 @@ class FakeTaldroServer(
         email: Boolean = serverEmail,
         drafts: Boolean = serverDrafts,
         generic: Boolean = serverGeneric,
+        receipts: Boolean = serverReceipts,
     ) {
         serverRegistration = registration
         serverEmail = email
         serverDrafts = drafts
         serverGeneric = generic
+        serverReceipts = receipts
     }
 
     private fun serverJson(): JsonObject =
@@ -280,6 +283,14 @@ class FakeTaldroServer(
                 // `ai.actions` (#460): off, as on a server whose ask proposes nothing; present
                 // because the generated `AiInfo` marks it `@Required`.
                 put("actions", false)
+                // #377: whether receipts are read here, and which inputs -- the receipt API's own `INPUTS`.
+                put("receipts", serverReceipts)
+                putJsonObject("receipt_inputs") {
+                    put("photo", "off")
+                    put("pdf", true)
+                    put("text", true)
+                    put("max_lines", 40)
+                }
             }
         }
 

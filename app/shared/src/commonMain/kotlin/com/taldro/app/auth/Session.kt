@@ -372,6 +372,9 @@ class Session(
         parts.index?.clear()
         parts.tape?.clear()
         parts.images?.clearAll()
+        // #377: a cached receipt review and its document (a card's last digits, a delivery address) never
+        // outlive the session that read them.
+        parts.receiptCache?.clear()
         parts.scanner?.disarm()
         indexRebuild?.cancel()
         indexRebuild = null

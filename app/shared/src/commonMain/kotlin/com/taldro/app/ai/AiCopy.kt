@@ -8,6 +8,7 @@ import com.taldro.app.api.generated.models.PlanStatus
 import com.taldro.app.net.TaldroError
 import com.taldro.app.plan.PlanContext
 import com.taldro.app.plan.PlanCopy
+import com.taldro.app.vm.ReceiptCopy
 import kotlin.time.Clock
 import kotlin.time.Instant
 
@@ -150,15 +151,16 @@ object AiCopy {
     /**
      * Word for word the web's `privacyCopy`. It says what the provider keeps, never that it keeps nothing:
      * Anthropic deletes API inputs and outputs within 30 days and does not train on them (privacy.claude.com,
-     * read 2026-10-02); what somebody's own endpoint keeps, this screen cannot know.
+     * read 2026-10-02); what somebody's own endpoint keeps, this screen cannot know. Receipts (#377) joined the
+     * sentence on both clients: a receipt goes to the same provider.
      */
     fun privacy(generic: Boolean): String =
         if (generic) {
-            "Photos and questions are sent to your own AI endpoint to draft items and answer questions. " +
-                "What it keeps depends on that endpoint. Provider: your own endpoint."
+            "Photos, receipts and questions are sent to your own AI endpoint to draft items, read receipts and " +
+                "answer questions. What it keeps depends on that endpoint. Provider: your own endpoint."
         } else {
-            "Photos and questions are sent to Anthropic to draft items and answer questions. " +
-                "Anthropic deletes them within 30 days and does not train on them. Provider: Anthropic."
+            "Photos, receipts and questions are sent to Anthropic to draft items, read receipts and answer " +
+                "questions. Anthropic deletes them within 30 days and does not train on them. Provider: Anthropic."
         }
 
     /**
@@ -355,5 +357,5 @@ object AiCopy {
             "ask.entry" to ASK_NAV,
             "ask.send" to ASK_SEND,
             "find.option" to FIND_OPTION,
-        )
+        ) + ReceiptCopy.SPENDING
 }

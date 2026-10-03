@@ -1,0 +1,117 @@
+appId: ${APP_ID}
+# Read a receipt (#377): New item's capture stage -> **Receipt (AI)** -> paste an order confirmation -> **Read
+# with AI** -> the review -> **Save n** -> the item carries its purchase.
+#
+# THIS FLOW CALLS A REAL AI PROVIDER, like 21, 22 and 25, as the STAGING OWNER (Enterprise plan key, uncounted
+# AI; see subflows/sign-in-owner.yaml), and is left out of the default selection with them when .env.e2e has no
+# owner credentials. It needs a server whose `GET /server` says `ai.receipts` (the receipt API, P2): on one that
+# does not, the capture stage composes no `draft.receipt` and the wait below fails -- which is the gate.
+#
+# PASTED TEXT, NOT THE SHARE TARGET. The API ships `receipt_inputs.photo = off`, so a shared PNG is refused on the
+# phone; and Maestro cannot fire an `ACTION_SEND` mid-flow. The share target's intent handling, its limits and
+# its inventory picker are covered by `ShareTargetTest` (Robolectric); this flow covers the read and the save.
+#
+# IT ASSERTS STRUCTURE AND NEVER WORDING: the model names the lines its own way on every run. What it asserts:
+# the review opens with at least two ticked rows that carry a unit price, **Save** writes them, and the item that
+# was changed last carries a Purchase section with a price.
+env:
+  FORCE_NO_INDEX: "false"
+---
+- runFlow:
+    file: subflows/sign-in-owner.yaml
+- tapOn:
+    id: "browse.create"
+- extendedWaitUntil:
+    visible:
+      id: "browse.createPhoto"
+    timeout: 10000
+- tapOn:
+    id: "browse.createPhoto"
+# The capture stage asks for the camera first; flow 22's two allow buttons.
+- extendedWaitUntil:
+    notVisible:
+      id: "browse.createPhoto"
+    timeout: 10000
+- runFlow:
+    when:
+      visible:
+        id: "com.android.permissioncontroller:id/permission_allow_foreground_only_button"
+    commands:
+      - tapOn:
+          id: "com.android.permissioncontroller:id/permission_allow_foreground_only_button"
+- runFlow:
+    when:
+      visible:
+        id: "com.android.permissioncontroller:id/permission_allow_button"
+    commands:
+      - tapOn:
+          id: "com.android.permissioncontroller:id/permission_allow_button"
+- extendedWaitUntil:
+    visible:
+      id: "draft.receipt"
+    timeout: 20000
+- tapOn:
+    id: "draft.receipt"
+- extendedWaitUntil:
+    visible:
+      id: "receipt.privacy"
+    timeout: 10000
+- tapOn:
+    id: "receipt.paste"
+- inputText: "Bestellbestaetigung Nr. 4711, Werkzeughandel Nord, Bestelldatum 01.10.2026. 1 x Bosch Akkuschrauber GSR 12V-15 89,99 EUR. 1 x Makita Schlagbohrmaschine HP457 79,99 EUR. Versand 4,99 EUR. Gesamtsumme 174,97 EUR."
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- tapOn:
+    id: "receipt.read"
+# One provider call under the 70 s route deadline, plus a hierarchy dump under load.
+- extendedWaitUntil:
+    visible:
+      id: "receipt.save"
+    timeout: 90000
+- assertVisible:
+    id: "receipt.rowTick.0"
+    checked: true
+- scrollUntilVisible:
+    element:
+      id: "receipt.rowPrice.0"
+    direction: DOWN
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: "receipt.rowTick.1"
+    direction: DOWN
+    timeout: 10000
+- assertVisible:
+    id: "receipt.rowTick.1"
+    checked: true
+- takeScreenshot: app/e2e/out/${RUN_ID}/receipt-review
+- tapOn:
+    id: "receipt.save"
+# Opened from New item at the top level: done lands on Home.
+- extendedWaitUntil:
+    visible:
+      id: "scan.root"
+    timeout: 30000
+# The item changed last is one this save wrote.
+- tapOn:
+    id: "home.sort"
+- tapOn:
+    id: "home.sortOption.changed"
+- tapOn:
+    id: "browse.row.*"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: "item.root"
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: "purchase.price"
+    direction: DOWN
+    timeout: 15000
+- assertVisible:
+    id: "purchase.receipt"
+- takeScreenshot: app/e2e/out/${RUN_ID}/receipt-item

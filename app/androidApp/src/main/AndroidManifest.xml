@@ -66,6 +66,38 @@
                 android:name="android.nfc.action.TECH_DISCOVERED"
                 android:resource="@xml/nfc_tech_filter" />
         </activity>
+
+        <!--
+            The share target (#377): Share → taldro → "Read receipt (AI)" for a photo, a PDF or an order
+            confirmation's text. An alias and not a filter on MainActivity, so the share sheet shows the AI
+            label (ReceiptCopy.SHARE, the string resource `receipt_share`) rather than the app's bare name.
+            MainActivity reads the stream or EXTRA_TEXT and routes it; nothing is sent until the person presses
+            Read with AI on the receipt screen.
+        -->
+        <!-- #377: a stored PDF receipt is handed to a viewer through this, read-only, from the receipt cache. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.receipts"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/receipt_paths" />
+        </provider>
+
+        <activity-alias
+            android:name=".ReadReceipt"
+            android:exported="true"
+            android:label="@string/receipt_share"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="application/pdf" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity-alias>
     </application>
 
 </manifest>

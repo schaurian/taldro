@@ -125,6 +125,14 @@ class AiCopyMappingTest {
                 // FIVE since the find surface (#342). The option on Look up opens a camera and a provider
                 // call, so it says AI like every other control that spends.
                 "find.option" to "AI photo",
+                // TWELVE since receipt intake (#377): the web's `RECEIPT_SPENDING_IDS`, all on `ai/receipt`.
+                "receipt.entry" to "AI read a receipt",
+                "receipt.entryItem" to "AI add receipt",
+                "receipt.entryHere" to "AI add from receipt here",
+                "receipt.mode" to "Receipt (AI)",
+                "receipt.share" to "Read receipt (AI)",
+                "receipt.read" to "Read with AI",
+                "receipt.tryAgain" to "Try again (AI)",
             ),
             AiCopy.AI_SPENDING_CONTROLS,
         )

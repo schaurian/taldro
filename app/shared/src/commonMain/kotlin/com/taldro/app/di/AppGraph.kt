@@ -28,6 +28,8 @@ import com.taldro.app.platform.HomePreference
 import com.taldro.app.platform.ImportResume
 import com.taldro.app.platform.LastBaseUrl
 import com.taldro.app.platform.PrintPreference
+import com.taldro.app.platform.ReceiptCache
+import com.taldro.app.platform.ReceiptFiles
 import com.taldro.app.platform.ScannerPreferences
 import com.taldro.app.platform.SpeakPreference
 import com.taldro.app.platform.ThemePreference
@@ -45,6 +47,7 @@ import com.taldro.app.repo.InventoryRepository
 import com.taldro.app.repo.ItemRepository
 import com.taldro.app.repo.LookupRepository
 import com.taldro.app.repo.PendingPhotosStore
+import com.taldro.app.repo.ReceiptRepository
 import com.taldro.app.repo.TrashRepository
 import com.taldro.app.scan.CodeScanner
 import com.taldro.app.scan.LaunchScanGate
@@ -69,6 +72,8 @@ import com.taldro.app.vm.ItemViewModel
 import com.taldro.app.vm.LabelsViewModel
 import com.taldro.app.vm.MembersViewModel
 import com.taldro.app.vm.PlanViewModel
+import com.taldro.app.vm.ReceiptInbox
+import com.taldro.app.vm.ReceiptViewModel
 import com.taldro.app.vm.ScanViewModel
 import com.taldro.app.vm.SettingsViewModel
 import com.taldro.app.vm.SignInViewModel
@@ -120,6 +125,8 @@ class AppGraph(
     speakPreference: SpeakPreference = SpeakPreference.InMemory(),
     /** The Print label switch's last position on this device (#420); the app shell passes the platform store. */
     printPreference: PrintPreference = PrintPreference.InMemory(),
+    /** Where a receipt review waits for its save (#377); the app shell passes the platform directory. */
+    receiptFiles: ReceiptFiles = ReceiptFiles.InMemory(),
 ) {
     /** Built first: the send side goes to ScanPipeline (task 7), the receive side into Session. */
     val sessionCommands: Channel<SessionCommand> = Channel(Channel.UNLIMITED)
@@ -157,6 +164,18 @@ class AppGraph(
      * because the photograph does not either.
      */
     val findHandoff: FindHandoff = FindHandoff()
+
+    /** Receipt intake's routes (#377): the AI read, the stored document. */
+    val receiptRepo: ReceiptRepository = ReceiptRepository(client)
+
+    /** The review between a read and its save (#377); emptied on sign-out through [SessionParts]. */
+    val receiptCache: ReceiptCache = ReceiptCache(receiptFiles, clock)
+
+    /**
+     * A receipt shared to taldro from another app (#377), held until a signed-in Main graph can route it. Like
+     * [findHandoff] it lives exactly as long as the graph and never reaches disk or a route argument.
+     */
+    val receiptInbox: ReceiptInbox = ReceiptInbox()
 
     /** `GET/POST/DELETE /me/plan[/redeem]` (#186): shared by Settings' Plan group and the plan screen. */
     val plans: PlanRepository = PlanRepository(client)
@@ -262,6 +281,7 @@ class AppGraph(
                             }
                         },
                     scanner = scanner,
+                    receiptCache = receiptCache,
                 ),
             commands = sessionCommands,
             scope = scope,
@@ -348,6 +368,8 @@ class AppGraph(
             scanContext = scanContext,
             autoPrint = autoPrint,
             clock = clock,
+            receipts = receiptRepo,
+            compress = { bytes, edge, quality -> compressForUpload(bytes, edge, quality) },
         )
 
     /** One per `LabelsRoute` entry; the ids are the whole input (spec "Printing"). */
@@ -419,6 +441,30 @@ class AppGraph(
             active = activeInventory,
             handoff = findHandoff,
             haptics = haptics,
+            compress = compress,
+        )
+
+    /**
+     * One per `ReceiptRoute` entry (#377). [shared] is the share target's source, taken from [receiptInbox] by
+     * the caller once; [compress] is last and defaulted for the reason [draftViewModel]'s is.
+     */
+    fun receiptViewModel(
+        itemId: String?,
+        parentId: String?,
+        shared: com.taldro.app.api.generated.models.ReceiptSource?,
+        compress: suspend (ByteArray, Int, Int) -> ByteArray = { bytes, edge, quality ->
+            compressForUpload(bytes, edge, quality)
+        },
+    ): ReceiptViewModel =
+        ReceiptViewModel(
+            itemId = itemId,
+            parentId = parentId,
+            shared = shared,
+            receipts = receiptRepo,
+            items = items,
+            capabilities = capabilities,
+            active = activeInventory,
+            cache = receiptCache,
             compress = compress,
         )
 
@@ -507,5 +553,7 @@ class AppGraph(
 
     init {
         client.onUnauthorized = { scope.launch { session.signOut(SignOutReason.Expired) } }
+        // #377: a receipt review left over a day ago is deleted at start, whoever opens the screen next.
+        scope.launch { receiptCache.expire() }
     }
 }

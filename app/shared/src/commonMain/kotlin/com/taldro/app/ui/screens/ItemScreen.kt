@@ -37,6 +37,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -61,6 +62,9 @@ import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
 import com.taldro.app.images.imageRef
 import com.taldro.app.images.photoAspect
+import com.taldro.app.platform.FilePicker
+import com.taldro.app.platform.readAll
+import com.taldro.app.platform.rememberDocumentOpener
 import com.taldro.app.print.ItemPrintNote
 import com.taldro.app.scan.CodeScanner
 import com.taldro.app.ui.Tags
@@ -82,6 +86,7 @@ import com.taldro.app.ui.components.ThumbBar
 import com.taldro.app.ui.icons.TaldroIcons
 import com.taldro.app.ui.nav.BrowseRoute
 import com.taldro.app.ui.nav.Navigator
+import com.taldro.app.ui.nav.ReceiptRoute
 import com.taldro.app.ui.text.formatDate
 import com.taldro.app.ui.text.formatRelative
 import com.taldro.app.ui.theme.body
@@ -91,6 +96,8 @@ import com.taldro.app.ui.theme.numberMono
 import com.taldro.app.vm.ItemField
 import com.taldro.app.vm.ItemUiState
 import com.taldro.app.vm.ItemViewModel
+import com.taldro.app.vm.ReceiptLimits
+import kotlinx.coroutines.launch
 
 private val PRIMARY_DP = PRIMARY_TARGET_DP.dp
 private val SECONDARY_DP = SECONDARY_TARGET_DP.dp
@@ -167,12 +174,18 @@ fun ItemScreen(
     debug: Boolean = false,
     /** #378: `ItemRoute.added` -- this visit follows **Add n to it**, so the screen offers **Undo**. */
     added: Int = 0,
+    /** #377: `ai.receipts` -- the Purchase section offers **AI add receipt**. */
+    aiReceipts: Boolean = false,
+    /** #377: **Attach receipt**'s file picker; null offers no attach (a hand-built preview). */
+    picker: FilePicker? = null,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     LaunchedEffect(vm, added) { vm.showAdded(added) }
 
     // 4.5: the QR fill of the tag field. Task 11 composed item.tagCamera with an inert onClick.
     var tagCameraOpen by rememberSaveable { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val opener = rememberDocumentOpener()
 
     RefreshOnResume(vm)
     FlashOnSameItem(vm, navigator)
@@ -216,6 +229,32 @@ fun ItemScreen(
                 item { InsideBlock(state, vm, images, navigator) }
                 item { PropertiesBlock(state, vm) }
                 item {
+                    PurchaseSection(
+                        purchase = state.item?.purchase,
+                        canEdit = state.canEdit,
+                        editable = state.editable,
+                        busy = state.purchaseBusy,
+                        error = state.purchaseError,
+                        defaultWarrantyMonths = vm.defaultWarrantyMonths,
+                        aiReceipts = aiReceipts,
+                        actions =
+                            PurchaseActions(
+                                save = vm::savePurchase,
+                                attach = {
+                                    picker?.let { p ->
+                                        scope.launch {
+                                            val handle = p.open(RECEIPT_TYPES) ?: return@launch
+                                            vm.attachReceipt(handle.readAll(RECEIPT_READ_LIMIT))
+                                        }
+                                    }
+                                },
+                                open = vm::openReceipt,
+                                deleteReceipt = vm::deleteReceipt,
+                                aiReceipt = { navigator.openReceipt(ReceiptRoute(itemId = vm.itemId)) },
+                            ),
+                    )
+                }
+                item {
                     TagsBlock(
                         state = state,
                         vm = vm,
@@ -227,6 +266,7 @@ fun ItemScreen(
             }
             ItemThumbBar(state, vm, navigator)
         }
+        state.receiptView?.let { view -> ReceiptViewer(view, opener, onClose = vm::closeReceipt) }
         if (tagCameraOpen && codeScanner != null) {
             CameraPanel(
                 scanner = codeScanner,
@@ -1239,6 +1279,10 @@ private const val STOW_WEIGHT = 2f
 private const val TRASH_WEIGHT = 1f
 
 private const val ICON_DP = 20
+
+/** **Attach receipt** takes a photo or a PDF (#377); a photo is compressed afterwards, so it may arrive larger. */
+private val RECEIPT_TYPES = listOf("image/jpeg", "image/png", "application/pdf")
+private const val RECEIPT_READ_LIMIT = 4 * ReceiptLimits.DOCUMENT_MAX_BYTES
 
 /** Between a property's key and its value, so a wrapped key never runs into the value beside it. */
 private const val CELL_GAP_DP = 8

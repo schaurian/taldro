@@ -414,6 +414,94 @@ object Tags {
     /** Sibling of [PHOTO_ERROR]: the API `code`, or the client-side `capture_failed` when the camera refused. */
     const val PHOTO_ERROR_CODE = "photo.errorCode"
 
+    // --- receipt intake (#377) ---
+    const val RECEIPT_ROOT = "receipt.root"
+    const val RECEIPT_BACK = "receipt.back"
+    const val RECEIPT_PRIVACY = "receipt.privacy"
+    const val RECEIPT_PICK = "receipt.pick"
+    const val RECEIPT_CHOSEN = "receipt.chosen"
+    const val RECEIPT_PASTE = "receipt.paste"
+    const val RECEIPT_NOTE = "receipt.note"
+    const val RECEIPT_READ = "receipt.read"
+    const val RECEIPT_WAITING = "receipt.waiting"
+    const val RECEIPT_STOP = "receipt.stop"
+    const val RECEIPT_FAILED = "receipt.failed"
+    const val RECEIPT_TRY_AGAIN = "receipt.tryAgain"
+    const val RECEIPT_BY_HAND = "receipt.byHand"
+    const val RECEIPT_ERROR = "receipt.error"
+    const val RECEIPT_ERROR_CODE = "receipt.errorCode"
+    const val RECEIPT_NOTHING = "receipt.nothing"
+    const val RECEIPT_ATTACH_ANYWAY = "receipt.attachAnyway"
+    const val RECEIPT_HEADER_ONLY = "receipt.headerOnly"
+    const val RECEIPT_SHOP = "receipt.shop"
+    const val RECEIPT_DATE = "receipt.date"
+    const val RECEIPT_CURRENCY = "receipt.currency"
+    const val RECEIPT_TOTAL = "receipt.total"
+    const val RECEIPT_TOTALS = "receipt.totals"
+    const val RECEIPT_MORE = "receipt.more"
+    const val RECEIPT_GOES_IN = "receipt.goesIn"
+    const val RECEIPT_PLACE_CHANGE = "receipt.placeChange"
+    const val RECEIPT_KEEP = "receipt.keep"
+    const val RECEIPT_LIMIT = "receipt.limit"
+    const val RECEIPT_NOT_ADDED = "receipt.notAdded"
+    const val RECEIPT_LIST = "receipt.list"
+    const val RECEIPT_SAVE = "receipt.save"
+    const val RECEIPT_DISCARD = "receipt.discard"
+    const val RECEIPT_DISCARD_YES = "receipt.discardYes"
+    const val RECEIPT_KEEP_EDITING = "receipt.keepEditing"
+    const val RECEIPT_ENTRY_ITEM = "item.receipt"
+    const val RECEIPT_ENTRY_HERE = "browse.createReceipt"
+    const val RECEIPT_ENTRY_MODE = "draft.receipt"
+    const val PURCHASE_ROOT = "purchase.root"
+    const val PURCHASE_ADD = "purchase.add"
+    const val PURCHASE_PRICE = "purchase.price"
+    const val PURCHASE_CURRENCY = "purchase.currency"
+    const val PURCHASE_DATE = "purchase.date"
+    const val PURCHASE_SHOP = "purchase.shop"
+    const val PURCHASE_WARRANTY = "purchase.warranty"
+    const val PURCHASE_WARRANTY_FIELD = "purchase.warrantyField"
+    const val PURCHASE_EDIT = "purchase.edit"
+    const val PURCHASE_SAVE = "purchase.save"
+    const val PURCHASE_CANCEL = "purchase.cancel"
+    const val PURCHASE_REMOVE = "purchase.remove"
+    const val PURCHASE_RECEIPT = "purchase.receipt"
+    const val PURCHASE_ATTACH = "purchase.attach"
+    const val PURCHASE_DELETE_RECEIPT = "purchase.deleteReceipt"
+    const val PURCHASE_DELETE_CONFIRM = "purchase.deleteConfirm"
+    const val PURCHASE_VIEWER = "purchase.viewer"
+    const val PURCHASE_VIEWER_CLOSE = "purchase.viewerClose"
+    const val PURCHASE_ERROR = "purchase.error"
+    const val SETTINGS_WARRANTY = "settings.warranty"
+    const val SETTINGS_WARRANTY_SAVE = "settings.warrantySave"
+    const val SHARE_PICK = "share.pick"
+    const val SHARE_PICK_CONFIRM = "share.pickConfirm"
+
+    fun receiptRow(index: Int): String = "receipt.row.$index"
+
+    fun receiptRowTick(index: Int): String = "receipt.rowTick.$index"
+
+    fun receiptRowName(index: Int): String = "receipt.rowName.$index"
+
+    fun receiptRowMinus(index: Int): String = "receipt.rowMinus.$index"
+
+    fun receiptRowPlus(index: Int): String = "receipt.rowPlus.$index"
+
+    fun receiptRowQuantity(index: Int): String = "receipt.rowQuantity.$index"
+
+    fun receiptRowPrice(index: Int): String = "receipt.rowPrice.$index"
+
+    fun receiptRowWarranty(index: Int): String = "receipt.rowWarranty.$index"
+
+    fun receiptRowAttach(index: Int): String = "receipt.rowAttach.$index"
+
+    fun receiptRowNew(index: Int): String = "receipt.rowNew.$index"
+
+    fun receiptRowState(index: Int): String = "receipt.rowState.$index"
+
+    fun receiptRowRetry(index: Int): String = "receipt.rowRetry.$index"
+
+    fun sharePickRow(index: Int): String = "share.pickRow.$index"
+
     fun itemCrumb(itemId: String): String = "item.crumb.$itemId"
 
     fun itemChild(itemId: String): String = "item.child.$itemId"
@@ -1415,5 +1503,65 @@ object Tags {
             PLAN_HELD_LIST,
             PLAN_REMOVE_FAILURE,
             PLAN_END,
+            RECEIPT_ROOT,
+            RECEIPT_BACK,
+            RECEIPT_PRIVACY,
+            RECEIPT_PICK,
+            RECEIPT_CHOSEN,
+            RECEIPT_PASTE,
+            RECEIPT_NOTE,
+            RECEIPT_READ,
+            RECEIPT_WAITING,
+            RECEIPT_STOP,
+            RECEIPT_FAILED,
+            RECEIPT_TRY_AGAIN,
+            RECEIPT_BY_HAND,
+            RECEIPT_ERROR,
+            RECEIPT_ERROR_CODE,
+            RECEIPT_NOTHING,
+            RECEIPT_ATTACH_ANYWAY,
+            RECEIPT_HEADER_ONLY,
+            RECEIPT_SHOP,
+            RECEIPT_DATE,
+            RECEIPT_CURRENCY,
+            RECEIPT_TOTAL,
+            RECEIPT_TOTALS,
+            RECEIPT_MORE,
+            RECEIPT_GOES_IN,
+            RECEIPT_PLACE_CHANGE,
+            RECEIPT_KEEP,
+            RECEIPT_LIMIT,
+            RECEIPT_NOT_ADDED,
+            RECEIPT_LIST,
+            RECEIPT_SAVE,
+            RECEIPT_DISCARD,
+            RECEIPT_DISCARD_YES,
+            RECEIPT_KEEP_EDITING,
+            RECEIPT_ENTRY_ITEM,
+            RECEIPT_ENTRY_HERE,
+            RECEIPT_ENTRY_MODE,
+            PURCHASE_ROOT,
+            PURCHASE_ADD,
+            PURCHASE_PRICE,
+            PURCHASE_CURRENCY,
+            PURCHASE_DATE,
+            PURCHASE_SHOP,
+            PURCHASE_WARRANTY,
+            PURCHASE_WARRANTY_FIELD,
+            PURCHASE_EDIT,
+            PURCHASE_SAVE,
+            PURCHASE_CANCEL,
+            PURCHASE_REMOVE,
+            PURCHASE_RECEIPT,
+            PURCHASE_ATTACH,
+            PURCHASE_DELETE_RECEIPT,
+            PURCHASE_DELETE_CONFIRM,
+            PURCHASE_VIEWER,
+            PURCHASE_VIEWER_CLOSE,
+            PURCHASE_ERROR,
+            SETTINGS_WARRANTY,
+            SETTINGS_WARRANTY_SAVE,
+            SHARE_PICK,
+            SHARE_PICK_CONFIRM,
         )
 }

@@ -10,6 +10,7 @@ import com.taldro.app.api.generated.apis.LookupApi
 import com.taldro.app.api.generated.apis.MembersApi
 import com.taldro.app.api.generated.apis.PlanApi
 import com.taldro.app.api.generated.apis.PrintersApi
+import com.taldro.app.api.generated.apis.ReceiptsApi
 import com.taldro.app.api.generated.apis.ServerApi
 import com.taldro.app.api.generated.apis.TrashApi
 import com.taldro.app.api.generated.infrastructure.HttpResponse
@@ -332,10 +333,10 @@ class TaldroClient(
 
     companion object {
         /**
-         * `POST …/ai/draft`, `…/ai/ask` and `…/ai/find` get [AI_TIMEOUT_MS] instead of [REQUEST_TIMEOUT_MS]. The
-         * server's deadline for those three follows its `TALDRO_AI_TIMEOUT` (#379), up to 300 s + 15 s for a slow
-         * model on a self-hoster's own card, and an app that gave up at 30 s would show a timeout for a draft the
-         * server was still writing -- after the AI action had been spent.
+         * `POST …/ai/draft`, `…/ai/ask`, `…/ai/find` and `…/ai/receipt` (#377, a 70 s route) get [AI_TIMEOUT_MS]
+         * instead of [REQUEST_TIMEOUT_MS]. The server's deadline for those follows its `TALDRO_AI_TIMEOUT` (#379),
+         * up to 300 s + 15 s for a slow model on a self-hoster's own card, and an app that gave up at 30 s would
+         * show a timeout for a draft the server was still writing -- after the AI action had been spent.
          */
         private val AiDeadline =
             createClientPlugin("AiDeadline") {
@@ -346,7 +347,7 @@ class TaldroClient(
                 }
             }
 
-        private val AI_PATH = Regex("/api/v1/inventories/[^/]+/ai/(draft|ask|find)$")
+        private val AI_PATH = Regex("/api/v1/inventories/[^/]+/ai/(draft|ask|find|receipt)$")
 
         /**
          * Outside the server's longest AI deadline (`TALDRO_AI_TIMEOUT` at its 300 s ceiling + the API's 15 s for
@@ -402,6 +403,9 @@ class GeneratedApis(
 
     /** `POST …/ai/draft` and `GET /me/ai`; `AiRepository` is its only caller. */
     val ai: AiApi get() = AiApi(baseUrl(), http)
+
+    /** `POST/GET/DELETE …/receipts[/{id}]` (#377); `ReceiptRepository` is its only caller. */
+    val receipts: ReceiptsApi get() = ReceiptsApi(baseUrl(), http)
 
     /** `GET/POST/DELETE /me/plan[/redeem]` (#186); `PlanRepository` is its only caller. */
     val plan: PlanApi get() = PlanApi(baseUrl(), http)

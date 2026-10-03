@@ -5,6 +5,7 @@ import com.taldro.app.net.TaldroError
 import com.taldro.app.repo.ExportProblem
 import com.taldro.app.repo.PhotoReason
 import com.taldro.app.repo.PhotoTally
+import com.taldro.app.vm.ReceiptCopy
 
 /**
  * Every word the import says, in one object.
@@ -107,7 +108,9 @@ object ImportCopy {
     ): String =
         (
             listOf(done(name, items, tally)) +
-                PhotoReason.entries.filter { tally.missed(it) > 0 }.map { missed(it, tally.missed(it)) }
+                PhotoReason.entries.filter { tally.missed(it) > 0 }.map { missed(it, tally.missed(it)) } +
+                // #377: the web's `receipt.importMissed`, word for word.
+                listOfNotNull(tally.receiptsMissed.takeIf { it > 0 }?.let { ReceiptCopy.importMissed(it.toInt()) })
         ).joinToString(" ")
 
     fun uploading(

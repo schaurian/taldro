@@ -6,6 +6,7 @@ import com.taldro.app.platform.HomePreference
 import com.taldro.app.platform.ImportResume
 import com.taldro.app.platform.LastBaseUrl
 import com.taldro.app.platform.PrintPreference
+import com.taldro.app.platform.ReceiptFiles
 import com.taldro.app.platform.SpeakPreference
 import com.taldro.app.platform.ThemePreference
 import com.taldro.app.scan.ScanContext
@@ -43,6 +44,7 @@ class TestGraph(
     val speakPreference: SpeakPreference = SpeakPreference.InMemory(),
     val printPreference: PrintPreference = PrintPreference.InMemory(),
     val importResume: ImportResume = ImportResume.InMemory(),
+    val receiptFiles: ReceiptFiles.InMemory = ReceiptFiles.InMemory(),
 ) {
     val dispatcher: TestDispatcher = StandardTestDispatcher(scheduler)
     val scope: CoroutineScope = CoroutineScope(SupervisorJob() + dispatcher)
@@ -66,6 +68,7 @@ class TestGraph(
             speakPreference = speakPreference,
             printPreference = printPreference,
             importResume = importResume,
+            receiptFiles = receiptFiles,
         )
 
     val session get() = graph.session

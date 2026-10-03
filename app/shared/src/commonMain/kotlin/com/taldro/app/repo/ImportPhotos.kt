@@ -1,5 +1,8 @@
 package com.taldro.app.repo
 
+import com.taldro.app.api.generated.models.PurchaseWrite
+import com.taldro.app.api.generated.models.ReceiptSource
+import com.taldro.app.api.generated.models.WarrantySource
 import com.taldro.app.net.ApiResult
 import com.taldro.app.net.TaldroError
 import com.taldro.app.platform.ArchiveEntry
@@ -7,9 +10,12 @@ import com.taldro.app.platform.ArchiveReader
 import com.taldro.app.platform.ArchiveUnreadable
 import com.taldro.app.platform.ImportResume
 import com.taldro.app.platform.MANIFEST_ENTRY
+import kotlinx.datetime.LocalDate
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 
 /** The API's `import::MAX_MANIFEST_BYTES`: the most `inventory.json` it reads, inflated. */
 const val MAX_MANIFEST_BYTES: Int = 33_554_432
@@ -24,6 +30,9 @@ private const val ATTEMPTS = 3
 private const val RETRY_BASE_MS = 1_000L
 private const val FORMAT = "taldro-export"
 
+/** The newest export format this app reads (#377: 2, with purchases and receipts). */
+const val EXPORT_VERSION: Int = 2
+
 private val lenient = Json { ignoreUnknownKeys = true }
 
 // ------------------------------------------------------------------ the manifest, as far as the app reads it
@@ -33,7 +42,33 @@ data class ManifestItem(
     val id: String,
     @SerialName("deleted_at") val deletedAt: String? = null,
     val image: String? = null,
+    /** Export version 2 (#377, Decided question 15): the item's purchase, its receipt an archive entry. */
+    val purchase: ManifestPurchase? = null,
 )
+
+/** `ExportPurchase`: the `Purchase` fields without the URL; [receipt] is `receipts/<id>.<ext>` or null. */
+@Serializable
+data class ManifestPurchase(
+    @SerialName("price_minor") val priceMinor: Long? = null,
+    val currency: String? = null,
+    @SerialName("purchased_on") val purchasedOn: String? = null,
+    val shop: String? = null,
+    @SerialName("warranty_until") val warrantyUntil: String? = null,
+    @SerialName("warranty_source") val warrantySource: String? = null,
+    val receipt: String? = null,
+) {
+    /** The whole purchase as a write: what the import restored, plus the receipt it could not carry. */
+    fun write(receiptId: String): PurchaseWrite =
+        PurchaseWrite(
+            priceMinor = priceMinor,
+            currency = currency,
+            purchasedOn = purchasedOn?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
+            shop = shop,
+            warrantyUntil = warrantyUntil?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
+            warrantySource = WarrantySource.entries.firstOrNull { it.value == warrantySource },
+            receiptId = receiptId,
+        )
+}
 
 @Serializable
 data class ManifestInventory(
@@ -81,7 +116,8 @@ suspend fun readExport(reader: ArchiveReader): ExportRead {
             ?: return ExportRead.Refused(ExportProblem.NOT_AN_EXPORT)
     return when {
         manifest.format != FORMAT || manifest.version < 1 -> ExportRead.Refused(ExportProblem.NOT_AN_EXPORT)
-        manifest.version > 1 -> ExportRead.Refused(ExportProblem.TOO_NEW)
+        // Version 2 (#377) adds purchases and `receipts/` entries; everything version 1 said still holds.
+        manifest.version > EXPORT_VERSION -> ExportRead.Refused(ExportProblem.TOO_NEW)
         else -> ExportRead.Ok(manifest, bytes)
     }
 }
@@ -97,6 +133,8 @@ data class PhotoTally(
     val arrived: Long,
     /** Every photograph that did not arrive, by reason; TRASHED is not part of [expected]. */
     val missed: Map<PhotoReason, Long>,
+    /** #377: receipt documents that could not be stored or attached to every item naming them. */
+    val receiptsMissed: Long = 0,
 ) {
     fun missed(reason: PhotoReason): Long = missed[reason] ?: 0L
 
@@ -111,12 +149,23 @@ data class PhotoJob(
     val entry: String,
 )
 
+/** #377: one item whose restored purchase points at an archive receipt. */
+data class ReceiptJob(
+    val itemId: String,
+    val purchase: ManifestPurchase,
+)
+
 data class PhotoPlan(
     val jobs: List<PhotoJob>,
     /** Photographs of items that arrived in the trash: `PATCH` refuses a trashed item (decided question 8). */
     val trashed: Int,
     /** Live photographed items the id map does not name. A correct server never leaves one. */
     val unmapped: Int,
+    /**
+     * #377: archive receipt entry -> the live items whose purchase names it. One upload per ENTRY, however many
+     * items share it, then each item's purchase is written again with the new id (Decided question 15).
+     */
+    val receipts: Map<String, List<ReceiptJob>> = emptyMap(),
 ) {
     val isEmpty: Boolean get() = jobs.isEmpty() && trashed == 0 && unmapped == 0
 
@@ -135,8 +184,39 @@ fun planPhotos(
             val itemId = ids[item.id] ?: return@mapNotNull null
             PhotoJob(item.id, itemId, entry)
         }
-    return PhotoPlan(jobs, trashed = photographed.size - live.size, unmapped = live.size - jobs.size)
+    val receipts =
+        items
+            .filter { it.deletedAt == null }
+            .mapNotNull { item ->
+                val purchase = item.purchase ?: return@mapNotNull null
+                val entry = purchase.receipt ?: return@mapNotNull null
+                val itemId = ids[item.id] ?: return@mapNotNull null
+                entry to ReceiptJob(itemId, purchase)
+            }.groupBy({ it.first }, { it.second })
+    return PhotoPlan(
+        jobs,
+        trashed = photographed.size - live.size,
+        unmapped = live.size - jobs.size,
+        receipts = receipts,
+    )
 }
+
+/** An archive receipt as the source `POST receipts` takes, by the entry's extension. */
+@OptIn(ExperimentalEncodingApi::class)
+fun receiptSourceOf(
+    entry: String,
+    bytes: ByteArray,
+): ReceiptSource =
+    when {
+        entry.endsWith(".pdf") -> ReceiptSource(kind = ReceiptSource.Kind.PDF, base64 = Base64.Default.encode(bytes))
+        entry.endsWith(".txt") -> ReceiptSource(kind = ReceiptSource.Kind.TEXT, text = bytes.decodeToString())
+        else ->
+            ReceiptSource(
+                kind = ReceiptSource.Kind.IMAGE,
+                base64 = Base64.Default.encode(bytes),
+                mime = mimeOf(entry),
+            )
+    }
 
 /** Advisory: the API sniffs the bytes and stores what they are. */
 fun mimeOf(entry: String): String =
@@ -182,6 +262,19 @@ interface PhotoIo {
     ): ApiResult<Unit>
 
     suspend fun wait(millis: Long)
+
+    /** #377: `POST receipts` with an archive entry; the new receipt's id. No AI. */
+    suspend fun storeReceipt(
+        inventoryId: String,
+        source: ReceiptSource,
+    ): ApiResult<String>
+
+    /** #377: the item's whole purchase again, now with its receipt. */
+    suspend fun attachReceipt(
+        inventoryId: String,
+        itemId: String,
+        purchase: PurchaseWrite,
+    ): ApiResult<Unit>
 }
 
 private sealed interface Verdict {
@@ -248,11 +341,20 @@ class PhotoLoop(
             PhotoReason.GONE to plan.unmapped.toLong(),
         )
     private val handled = mutableSetOf<String>()
+    private val receiptsHandled = mutableSetOf<String>()
+    private var receiptsMissed = 0L
     private var carried: ArchiveEntry? = null
     private var exhausted = false
 
     fun tally(): PhotoTally =
-        PhotoTally(total.toLong() + plan.unmapped, arrived, PhotoReason.entries.associateWith { missed[it] ?: 0L })
+        PhotoTally(
+            total.toLong() + plan.unmapped,
+            arrived,
+            PhotoReason.entries.associateWith { missed[it] ?: 0L },
+            receiptsMissed,
+        )
+
+    private fun receiptsLeft(): Boolean = receiptsHandled.size < plan.receipts.size
 
     suspend fun run(onProgress: (done: Int, total: Int) -> Unit): LoopEnd {
         val state =
@@ -274,7 +376,7 @@ class PhotoLoop(
         state: Map<String, Boolean>,
         onProgress: (done: Int, total: Int) -> Unit,
     ): LoopEnd? {
-        while (!exhausted && handled.size < total) {
+        while (!exhausted && (handled.size < total || receiptsLeft())) {
             val entry = carried ?: nextEntry()
             if (entry == null) {
                 exhausted = true
@@ -286,12 +388,56 @@ class PhotoLoop(
                 handle(job, entry, state)?.let { return it }
                 settle(job, onProgress)
             }
+            if (entry.name in plan.receipts &&
+                entry.name !in receiptsHandled
+            ) {
+                sendReceipt(entry, state)?.let { return it }
+            }
         }
+        return null
+    }
+
+    /**
+     * #377: one archive receipt, uploaded ONCE, then attached to every live item naming it. A failure is counted
+     * (`receipt.importMissed`), never paused on: the items and their purchases are already there without it.
+     */
+    private suspend fun sendReceipt(
+        entry: ArchiveEntry,
+        state: Map<String, Boolean>,
+    ): LoopEnd? {
+        receiptsHandled += entry.name
+        val jobs = plan.receipts[entry.name].orEmpty().filter { it.itemId in state }
+        if (jobs.isEmpty()) return null
+        val bytes = entry.bytes
+        if (bytes == null) {
+            receiptsMissed += 1
+            return null
+        }
+        val id =
+            when (val made = attempt { io.storeReceipt(inventoryId, receiptSourceOf(entry.name, bytes)) }) {
+                is Outcome.Ok -> made.value
+                is Outcome.Failed -> {
+                    (made.verdict as? Verdict.Stop)?.let { return LoopEnd.Stopped(it.reason, tally()) }
+                    receiptsMissed += 1
+                    return null
+                }
+            }
+        var all = true
+        for (job in jobs) {
+            val done = attempt { io.attachReceipt(inventoryId, job.itemId, job.purchase.write(id)) }
+            if (done is Outcome.Failed) {
+                (done.verdict as? Verdict.Stop)?.let { return LoopEnd.Stopped(it.reason, tally()) }
+                all = false
+            }
+        }
+        if (!all) receiptsMissed += 1
         return null
     }
 
     /** Whatever the file never carried: a manifest naming a photograph the archive does not hold. */
     private fun countWhatTheFileNeverCarried(onProgress: (done: Int, total: Int) -> Unit) {
+        receiptsMissed += plan.receipts.keys.count { it !in receiptsHandled }
+        receiptsHandled += plan.receipts.keys
         for (job in plan.jobs) {
             if (job.archiveId in handled) continue
             bump(PhotoReason.UNREADABLE)
