@@ -16,6 +16,7 @@
 package com.taldro.app.api.generated.models
 
 import com.taldro.app.api.generated.models.ImageWrite
+import com.taldro.app.api.generated.models.PurchaseWrite
 
 import kotlinx.serialization.*
 import kotlinx.serialization.descriptors.*
@@ -30,6 +31,7 @@ import kotlinx.serialization.encoding.*
  * @param number A custom number. Absent or `null`: the inventory's counter gives the item the next number (`000-000` to `999-999`) when the inventory's `numbering` is `auto`, and nothing does when it is `off`. Trimmed, 1 to 64 characters, no control characters. It shares the tags' namespace and their rules: another live item's number or tag is a 409 `tag_taken`, a trashed item's moves to this item, and the number of a purged item is a 409 `number_retired` unless the inventory reuses numbers.
  * @param parentId Absent or `null` both mean the root.
  * @param properties A flat object of string keys to string values. Keys are trimmed, 1 to 64 characters, and reject control characters; values are up to 4096 characters, may be empty, and keep the control characters they are sent. At most 100 keys.
+ * @param purchase The item's purchase (#377). Absent or `null`: none.
  * @param quantity Defaults to 1 when absent; `null` is a 422.
  * @param tags Trimmed and stored as sent, 1 to 128 characters each, no control characters, at most 100 per item. Unique per inventory, together with item numbers: a tag another live item holds as a tag or a number is a 409 `tag_taken`; one a trashed item holds moves to this item, and the trashed item keeps its place in the trash without it; the number of a purged item is a 409 `number_retired` unless the inventory reuses numbers. The item's own number is not a tag.
  */
@@ -54,6 +56,9 @@ data class CreateItem (
 
     /* A flat object of string keys to string values. Keys are trimmed, 1 to 64 characters, and reject control characters; values are up to 4096 characters, may be empty, and keep the control characters they are sent. At most 100 keys. */
     @SerialName(value = "properties") val properties: kotlin.collections.Map<kotlin.String, kotlin.String>? = null,
+
+    /* The item's purchase (#377). Absent or `null`: none. */
+    @SerialName(value = "purchase") val purchase: PurchaseWrite? = null,
 
     /* Defaults to 1 when absent; `null` is a 422. */
     @SerialName(value = "quantity") val quantity: kotlin.Int? = null,

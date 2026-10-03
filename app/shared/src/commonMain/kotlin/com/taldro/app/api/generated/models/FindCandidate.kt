@@ -17,6 +17,7 @@ package com.taldro.app.api.generated.models
 
 import com.taldro.app.api.generated.models.ImageInfo
 import com.taldro.app.api.generated.models.PathEntry
+import com.taldro.app.api.generated.models.Purchase
 
 import kotlinx.serialization.*
 import kotlinx.serialization.descriptors.*
@@ -41,6 +42,7 @@ import kotlinx.serialization.encoding.*
  * @param image 
  * @param number The item's number: `000-042` from the inventory's counter, a custom one someone set, or `null`. Unique in the inventory together with the tags, and never one of `tags`.
  * @param parentId 
+ * @param purchase 
  */
 @Serializable
 
@@ -80,7 +82,9 @@ data class FindCandidate (
     /* The item's number: `000-042` from the inventory's counter, a custom one someone set, or `null`. Unique in the inventory together with the tags, and never one of `tags`. */
     @SerialName(value = "number") val number: kotlin.String? = null,
 
-    @SerialName(value = "parent_id") val parentId: kotlin.String? = null
+    @SerialName(value = "parent_id") val parentId: kotlin.String? = null,
+
+    @SerialName(value = "purchase") val purchase: Purchase? = null
 
 ) {
 

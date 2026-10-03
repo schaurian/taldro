@@ -589,6 +589,7 @@ fn api_routes(image_body_limit: usize) -> OpenApiRouter<AppState> {
         .merge(ai::routes(image_body_limit))
         .merge(ai::text_routes())
         .merge(ai::user_routes())
+        .merge(receipts::routes(image_body_limit))
         .merge(plan::handlers::routes())
         .merge(printing::routes())
 }

@@ -35,6 +35,8 @@ pub fn routes(image_body_limit: usize) -> OpenApiRouter<AppState> {
         // A find carries the same photograph a draft does, so it wants the same room and belongs
         // on the same router. It is deliberately NOT on `text_routes`.
         .routes(routes!(find::find))
+        // A receipt (#377) is a photo, a PDF of up to 5 MiB or pasted text: the image's room.
+        .routes(routes!(receipt::read_receipt))
         .layer(DefaultBodyLimit::max(image_body_limit))
 }
 

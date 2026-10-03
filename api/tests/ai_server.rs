@@ -22,7 +22,8 @@ async fn without_a_provider_the_server_offers_no_ai(pool: PgPool) {
     assert_eq!(
         info["ai"],
         json!({ "drafts": false, "find": false, "ask": false,
-                "smart_search": false, "generic": false })
+                "smart_search": false, "generic": false, "receipts": false,
+                "receipt_inputs": { "photo": "off", "pdf": true, "text": true, "max_lines": 40 } })
     );
     let s = bootstrap(&app).await;
     let mine = app
@@ -50,7 +51,8 @@ async fn with_a_provider_drafts_and_ask_are_on(pool: PgPool) {
     assert_eq!(
         info["ai"],
         json!({ "drafts": true, "find": true, "ask": true,
-                "smart_search": false, "generic": true })
+                "smart_search": false, "generic": true, "receipts": false,
+                "receipt_inputs": { "photo": "off", "pdf": true, "text": true, "max_lines": 40 } })
     );
     let mut config = Config::for_tests_with_ai();
     config.ai.as_mut().expect("ai on").generic = false;
@@ -184,7 +186,8 @@ async fn a_server_with_no_provider_offers_no_find(pool: PgPool) {
     assert_eq!(
         info["ai"],
         json!({ "drafts": false, "find": false, "ask": false,
-                "smart_search": false, "generic": false })
+                "smart_search": false, "generic": false, "receipts": false,
+                "receipt_inputs": { "photo": "off", "pdf": true, "text": true, "max_lines": 40 } })
     );
 
     let app = App::with_ai(pool);

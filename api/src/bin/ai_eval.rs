@@ -5265,6 +5265,7 @@ fn ask_candidates(set: &AskSet) -> anyhow::Result<Vec<taldro::ai::retrieve::Cand
                 deleted_at: None,
                 created_at: at,
                 updated_at: at,
+                purchase: None,
             },
             path,
             score: 1.0,

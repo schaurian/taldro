@@ -749,6 +749,7 @@ mod tests {
                 deleted_at: None,
                 created_at: at,
                 updated_at: at,
+                purchase: None,
             },
             path: Vec::new(),
             score: 0.0,

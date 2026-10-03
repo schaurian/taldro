@@ -25,6 +25,9 @@ fn validate_number(v: &mut Validator, raw: &str, tags: Option<&[String]>) -> Str
     number
 }
 
+/// P1 of #377: what a write carrying `purchase` is told until P2 stores purchases.
+const PURCHASE_NOT_YET: &str = "is not stored by this server yet";
+
 /// Create an item.
 #[utoipa::path(post, path = "/inventories/{inv}/items", tag = "items", security(("bearer" = [])),
     params(("inv" = Uuid, Path)), request_body = CreateItem,
@@ -36,7 +39,7 @@ fn validate_number(v: &mut Validator, raw: &str, tags: Option<&[String]>) -> Str
               (status = 409, description = "tag_taken: another LIVE item holds the tag or the number, and details names it; a trashed holder yields it to the created item instead. number_retired: the tag or number belonged to a purged item and the inventory does not reuse numbers. numbers_exhausted: the inventory numbers automatically and has no number left up to 999-999", body = ErrorBody),
               (status = 413, description = "payload_too_large: the body or the inline image exceeds the byte limit, or the image is over 8 000 000 pixels (width times height)", body = ErrorBody),
               (status = 415, description = "unsupported_media_type: the image is not a PNG or JPEG", body = ErrorBody),
-              (status = 422, description = "validation_failed", body = ErrorBody),
+              (status = 422, description = "validation_failed; on purchase while this server does not store purchases yet (nothing is written)", body = ErrorBody),
               (status = 503, description = "unavailable: the memory budget for image decoding is exhausted, or the database is at capacity", body = ErrorBody,
                headers(("Retry-After" = u32, description = "Seconds to wait before retrying")))))]
 pub async fn create_item(
@@ -44,6 +47,12 @@ pub async fn create_item(
     m: Member<Editor>,
     AppJson(req): AppJson<CreateItem>,
 ) -> AppResult<(StatusCode, Json<ItemDto>)> {
+    // P1 of #377: the purchase is published ahead of its write. Refused before anything else, so
+    // a client cannot believe it was stored. A 422 and not a 501: these are core writes, and the
+    // fuzz job reads any 5xx on them as a crash (scripts/fuzz.sh).
+    if req.purchase.is_some() {
+        return Err(AppError::field("purchase", PURCHASE_NOT_YET));
+    }
     let mut v = Validator::new();
     let name = req
         .name
@@ -335,7 +344,7 @@ pub async fn list_items(
               (status = 409, description = "tag_taken: another LIVE item holds the tag or the number, and details names it (a trashed holder yields it to this item instead); number_retired when the tag or number belonged to a purged item and the inventory does not reuse numbers; or cycle when the new parent is the item's own descendant", body = ErrorBody),
               (status = 413, description = "payload_too_large: the body or the inline image exceeds the byte limit, or the image is over 8 000 000 pixels (width times height)", body = ErrorBody),
               (status = 415, description = "unsupported_media_type: the image is not a PNG or JPEG", body = ErrorBody),
-              (status = 422, description = "validation_failed; on quantity_delta when it is sent with quantity, or when it would take the quantity outside 0 to 1000000 (nothing is written)", body = ErrorBody),
+              (status = 422, description = "validation_failed; on quantity_delta when it is sent with quantity, or when it would take the quantity outside 0 to 1000000; on purchase while this server does not store purchases yet (nothing is written)", body = ErrorBody),
               (status = 503, description = "unavailable: the memory budget for image decoding is exhausted, or the database is at capacity", body = ErrorBody,
                headers(("Retry-After" = u32, description = "Seconds to wait before retrying")))))]
 pub async fn update_item(
@@ -344,6 +353,11 @@ pub async fn update_item(
     AppPath(p): AppPath<ItemPath>,
     AppJson(req): AppJson<UpdateItem>,
 ) -> AppResult<Json<ItemDto>> {
+    // P1 of #377: the purchase is published ahead of its write. Refused before anything else, so
+    // the rest of the body (a new name, say) is not written either.
+    if !matches!(req.purchase, Patch::Absent) {
+        return Err(AppError::field("purchase", PURCHASE_NOT_YET));
+    }
     let mut v = Validator::new();
     let name = req
         .name

@@ -166,8 +166,15 @@ python3 scripts/fuzz-seed.py "$BASE" "$TOKEN" "$SEED_DIR" "$FUZZ_EMAIL" "$FUZZ_P
 # `find_duplicates` (#378) was here while its handler answered 501 (PR P1 of
 # docs/superpowers/plans/2026-10-01-duplicate-detection.md); PR P2 landed the handler and took it
 # off. It reads, calls no provider and spends nothing, so it needs no stateful-phase holdout.
+#
+# Receipt intake (#377): PR P1 of docs/superpowers/plans/2026-10-02-receipt-intake.md publishes
+# these five answering 501 after their role check. PR P2 takes each name off as its handler lands
+# (`read_receipt` calls a provider, so it then joins `draft` and `find` as a stateful-phase
+# holdout in scripts/schemathesis.toml). The item and inventory writes that gained `purchase` and
+# `default_warranty_months` stay fuzzed: they refuse those fields with a 422, not a 5xx.
 EXCLUDE=()
 for op in logout change_password delete_me revoke_token \
+          read_receipt create_receipt get_receipt receipt_document delete_receipt \
           import_inventory; do
   if ! python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); ids={o.get("operationId") for p in d["paths"].values() for o in p.values() if isinstance(o, dict)}; sys.exit(0 if sys.argv[2] in ids else 1)' "$SCHEMA" "$op"; then
     echo "operationId '$op' not found in /openapi.json; refusing to fuzz with a token that could be revoked" >&2

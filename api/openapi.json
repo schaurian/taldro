@@ -937,7 +937,7 @@
             }
           },
           "422": {
-            "description": "validation_failed",
+            "description": "validation_failed; on default_warranty_months while this server does not store it yet (nothing is written)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1305,7 +1305,7 @@
             }
           },
           "422": {
-            "description": "validation_failed",
+            "description": "validation_failed; on default_warranty_months while this server does not store it yet (nothing is written)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1750,6 +1750,183 @@
                 "description": "Seconds to wait before retrying"
               }
             },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "bad_gateway with details.reason ai_provider: the provider failed or did not answer; the reason is logged, never echoed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable: with details.reason ai_disabled no provider is configured on this server; with ai_busy the server's AI budget for today is used up; or the database is at capacity",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                },
+                "description": "Seconds to wait before retrying"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/inventories/{inv}/ai/receipt": {
+      "post": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Read a receipt, an invoice or an order confirmation into lines to review. One AI action per\ndocument; nothing is stored.",
+        "operationId": "read_receipt",
+        "parameters": [
+          {
+            "name": "inv",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceiptRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The receipt's header and lines; nothing is saved until the client writes it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request: the inventory id is not a UUID, the body is not valid JSON, or a base64 is not base64",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden: editor or owner required. details.reason: ai_allowance_used, email_unverified, plan_allowance_used (details.resets_at), plan_seats_used (details.seats, details.used), plan_expired (details.expired_at) or plan_no_ai, as on ai/draft; plan_no_receipts is reserved for a plan sold without the AI extras and is not answered today",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no such inventory or item_id, or the caller is not a member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "payload_too_large: the body, the image or the PDF exceeds its byte limit, or the image is over 8 000 000 pixels (width times height)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "unsupported_media_type: the image is not a PNG or JPEG",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "validation_failed: on source when its kind is not read on this server (ai.receipt_inputs), or the text is empty; on item_id when a photo needs one on this server (photo header mode). receipt_no_text: the PDF has no text layer (a scan), is over 10 pages, or could not be read; nothing is spent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited: more AI calls per minute than TALDRO_AI_DRAFTS_PER_MIN; details.retry_after_seconds says how long is left",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                },
+                "description": "Seconds to wait before retrying"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "not_implemented: published ahead of its implementation",
             "content": {
               "application/json": {
                 "schema": {
@@ -2751,7 +2928,7 @@
             }
           },
           "422": {
-            "description": "validation_failed",
+            "description": "validation_failed; on purchase while this server does not store purchases yet (nothing is written)",
             "content": {
               "application/json": {
                 "schema": {
@@ -3058,7 +3235,7 @@
             }
           },
           "422": {
-            "description": "validation_failed; on quantity_delta when it is sent with quantity, or when it would take the quantity outside 0 to 1000000 (nothing is written)",
+            "description": "validation_failed; on quantity_delta when it is sent with quantity, or when it would take the quantity outside 0 to 1000000; on purchase while this server does not store purchases yet (nothing is written)",
             "content": {
               "application/json": {
                 "schema": {
@@ -4896,6 +5073,408 @@
         ]
       }
     },
+    "/api/v1/inventories/{inv}/receipts": {
+      "post": {
+        "tags": [
+          "receipts"
+        ],
+        "summary": "Keep a receipt in this inventory, for a purchase to point at.",
+        "operationId": "create_receipt",
+        "parameters": [
+          {
+            "name": "inv",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceiptCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The stored receipt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request: the inventory id is not a UUID, the body is not valid JSON, or a base64 is not base64",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden: editor or owner required; with details.reason plan_items_exceeded the inventory is over the covering plan's item limit and is read-only until the count is back under (details.limit, details.used)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no such inventory, or the caller is not a member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "payload_too_large: the body exceeds the byte limit, or the document is over 5 MiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "unsupported_media_type: the image is not a PNG or JPEG, or the PDF is not a PDF",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "validation_failed: on source, shop, purchased_on, currency or total_minor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "not_implemented: published ahead of its implementation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/inventories/{inv}/receipts/{id}": {
+      "get": {
+        "tags": [
+          "receipts"
+        ],
+        "summary": "One stored receipt.",
+        "operationId": "get_receipt",
+        "parameters": [
+          {
+            "name": "inv",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The receipt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request: a path segment is not a UUID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden: editor or owner required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no such inventory or receipt, or the caller is not a member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "not_implemented: published ahead of its implementation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "receipts"
+        ],
+        "summary": "Delete a stored receipt. Purchases that pointed at it keep their details and lose the link.",
+        "operationId": "delete_receipt",
+        "parameters": [
+          {
+            "name": "inv",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Receipt deleted"
+          },
+          "400": {
+            "description": "bad_request: a path segment is not a UUID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden: editor or owner required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no such inventory or receipt, or the caller is not a member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "not_implemented: published ahead of its implementation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/inventories/{inv}/receipts/{id}/document": {
+      "get": {
+        "tags": [
+          "receipts"
+        ],
+        "summary": "The receipt's bytes. Served with `Content-Security-Policy: sandbox` and `nosniff`; a PDF as an\nattachment (`receipt-<date>.pdf`), an image or text inline.",
+        "operationId": "receipt_document",
+        "parameters": [
+          {
+            "name": "inv",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The document: image/jpeg, image/png, application/pdf or text/plain",
+            "content": {
+              "*/*": {}
+            }
+          },
+          "400": {
+            "description": "bad_request: a path segment is not a UUID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden: editor or owner required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no such inventory or receipt, or the caller is not a member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "not_implemented: published ahead of its implementation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/inventories/{inv}/search": {
       "get": {
         "tags": [
@@ -6599,7 +7178,7 @@
       },
       "AiInfo": {
         "type": "object",
-        "description": "Which AI features this server has. Five booleans and nothing else: a client draws a button or\nit does not, and nothing here says which provider or which model -- that is the operator's\nbusiness, and `generic` is the only part of it anyone needs.",
+        "description": "Which AI features this server has: booleans, and which receipt inputs ship. A client draws a\nbutton or it does not, and nothing here says which provider or which model -- that is the\noperator's business, and `generic` is the only part of it anyone needs.",
         "required": [
           "drafts",
           "find",
@@ -6623,6 +7202,14 @@
           "generic": {
             "type": "boolean",
             "description": "Whether the apps should show the \"generic model\" label beside AI results."
+          },
+          "receipt_inputs": {
+            "$ref": "#/components/schemas/ReceiptInputs",
+            "description": "Which receipt inputs ship, as the calibration measured them: a client offers exactly\nthese. Always sent, whether or not `receipts` is true."
+          },
+          "receipts": {
+            "type": "boolean",
+            "description": "Whether `POST /inventories/{inv}/ai/receipt` reads receipts on this server: a provider is\nconfigured and at least one input in `receipt_inputs` ships (#377). `false` until the\nroute is implemented. Declared optional so the clients' own fixtures still compile;\nalways sent."
           },
           "smart_search": {
             "type": "boolean",
@@ -6901,6 +7488,17 @@
             },
             "maxProperties": 100
           },
+          "purchase": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PurchaseWrite",
+                "description": "The item's purchase (#377). Absent or `null`: none."
+              }
+            ]
+          },
           "quantity": {
             "type": "integer",
             "format": "int32",
@@ -7152,11 +7750,11 @@
         "properties": {
           "code": {
             "type": "string",
-            "description": "The machine-readable failure, the value a client branches on. One of `bad_request`,\n`unauthorized`, `invalid_credentials`, `forbidden`, `not_found`, `email_taken`,\n`tag_taken`, `number_retired`, `numbers_exhausted`, `cycle`, `last_owner`, `not_trashed`,\n`conflict`, `invite_expired`, `gone`, `payload_too_large`, `unsupported_media_type`,\n`validation_failed`, `rate_limited`, `token_name_taken`, `timeout`, `unavailable`,\n`not_implemented`, `bad_gateway`, `internal`. Each operation names the ones it can produce\nin its response descriptions; `internal`, `timeout` and `unavailable` are possible on any\nof them.",
+            "description": "The machine-readable failure, the value a client branches on. One of `bad_request`,\n`unauthorized`, `invalid_credentials`, `forbidden`, `not_found`, `email_taken`,\n`tag_taken`, `number_retired`, `numbers_exhausted`, `cycle`, `last_owner`, `not_trashed`,\n`conflict`, `invite_expired`, `gone`, `payload_too_large`, `unsupported_media_type`,\n`validation_failed`, `receipt_no_text`, `rate_limited`, `token_name_taken`, `timeout`,\n`unavailable`, `not_implemented`, `bad_gateway`, `internal`. Each operation names the ones it can produce\nin its response descriptions; `internal`, `timeout` and `unavailable` are possible on any\nof them.",
             "example": "not_found"
           },
           "details": {
-            "description": "Whatever the code carries, `null` when it carries nothing: an object for `not_found`,\n`tag_taken`, `number_retired` and `last_owner`, an array of `FieldError` for\n`validation_failed`. It also carries `reason` for a `forbidden` (`registration_closed`,\n`token_read_only`, `session_required`, `ai_allowance_used`, `email_unverified`,\n`plan_item_limit`, `plan_items_exceeded`, `plan_seats_used`, `plan_allowance_used`,\n`plan_expired`, `plan_no_ai`, `plan_key_signature`, `plan_key_unknown_version`,\n`plan_key_not_yet_valid`), a `bad_request` (`plan_key_malformed`, `pairing_invalid`), a\n`conflict` (`plan_key_claimed`, `plan_key_superseded`, `plan_instance_key`, `no_printer`,\n`label_too_small`, `media_unknown`, `print_queue_full`, `job_not_waiting`), an `unauthorized`\n(`token_expired`), a `gone` (`token_expired`, `token_used`), an `unavailable`\n(`email_disabled`, `ai_disabled`, `ai_busy`, `export_busy`), a `bad_gateway` (`ai_provider`) and a\n`token_name_taken`; the numbers a plan refusal needs (`limit`, `used`, `adding`,\n`seats`, `resets_at`, `expired_at`); and `retry_after_seconds` for `rate_limited`.\nFree-form on purpose -- a schema that pinned it to an object would make the 422 body\ninvalid."
+            "description": "Whatever the code carries, `null` when it carries nothing: an object for `not_found`,\n`tag_taken`, `number_retired` and `last_owner`, an array of `FieldError` for\n`validation_failed`. It also carries `reason` for a `forbidden` (`registration_closed`,\n`token_read_only`, `session_required`, `ai_allowance_used`, `email_unverified`,\n`plan_item_limit`, `plan_items_exceeded`, `plan_seats_used`, `plan_allowance_used`,\n`plan_expired`, `plan_no_ai`, `plan_no_receipts`, `plan_key_signature`,\n`plan_key_unknown_version`, `plan_key_not_yet_valid`), a `bad_request` (`plan_key_malformed`, `pairing_invalid`), a\n`conflict` (`plan_key_claimed`, `plan_key_superseded`, `plan_instance_key`, `no_printer`,\n`label_too_small`, `media_unknown`, `print_queue_full`, `job_not_waiting`), an `unauthorized`\n(`token_expired`), a `gone` (`token_expired`, `token_used`), an `unavailable`\n(`email_disabled`, `ai_disabled`, `ai_busy`, `export_busy`), a `bad_gateway` (`ai_provider`) and a\n`token_name_taken`; the numbers a plan refusal needs (`limit`, `used`, `adding`,\n`seats`, `resets_at`, `expired_at`); and `retry_after_seconds` for `rate_limited`.\nFree-form on purpose -- a schema that pinned it to an object would make the 422 body\ninvalid."
           },
           "message": {
             "type": "string"
@@ -7436,6 +8034,13 @@
             "type": "string",
             "format": "date-time"
           },
+          "default_warranty_months": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The warranty, in months, an item from a receipt gets when the receipt states none: 0\n(none) to 120. 24 until owners can change it (#377).",
+            "maximum": 120,
+            "minimum": 0
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -7478,6 +8083,16 @@
           "name"
         ],
         "properties": {
+          "default_warranty_months": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Owners only. The warranty a receipt's item gets when the receipt states none, in months:\n0 (none) to 120, 24 by default (#377).",
+            "maximum": 120,
+            "minimum": 0
+          },
           "name": {
             "type": "string",
             "description": "Trimmed; no control characters.",
@@ -7690,6 +8305,16 @@
               "type": "string"
             }
           },
+          "purchase": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Purchase"
+              }
+            ]
+          },
           "quantity": {
             "type": "integer",
             "format": "int32"
@@ -7802,6 +8427,20 @@
           "qr_and_number",
           "qr_only",
           "number_only"
+        ]
+      },
+      "LineKind": {
+        "type": "string",
+        "enum": [
+          "item",
+          "consumable",
+          "food",
+          "packaging",
+          "service",
+          "fee",
+          "deposit",
+          "voucher",
+          "discount"
         ]
       },
       "LoginRequest": {
@@ -8801,6 +9440,139 @@
           }
         }
       },
+      "Purchase": {
+        "type": "object",
+        "description": "`ItemDto.purchase`.",
+        "properties": {
+          "currency": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ISO 4217, three capital letters; present whenever `price_minor` is."
+          },
+          "price_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "In minor units of `currency`."
+          },
+          "purchased_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "`YYYY-MM-DD`."
+          },
+          "receipt_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The stored receipt, in this inventory."
+          },
+          "receipt_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`/api/v1/inventories/{inv}/receipts/{id}/document`. Present for every reader; the document\nitself answers editors and owners only, so a client shows it to them only."
+          },
+          "shop": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "warranty_source": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WarrantySource"
+              }
+            ]
+          },
+          "warranty_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "`YYYY-MM-DD`; present exactly when `warranty_source` is."
+          }
+        }
+      },
+      "PurchaseWrite": {
+        "type": "object",
+        "description": "The whole purchase: an object replaces the item's purchase, `null` in a PATCH deletes it, and\nabsent leaves it. Never merged field by field.",
+        "properties": {
+          "currency": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`^[A-Z]{3}$`; required with a price.",
+            "pattern": "^[A-Z]{3}$"
+          },
+          "price_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "0 to 99 999 999 999, in minor units of `currency`.",
+            "minimum": 0
+          },
+          "purchased_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "`YYYY-MM-DD`, from 1990-01-01 to tomorrow (UTC)."
+          },
+          "receipt_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "A receipt of this inventory (`POST receipts`); another inventory's is a 404."
+          },
+          "shop": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Trimmed; empty is `null`; up to 120 characters.",
+            "maxLength": 120
+          },
+          "warranty_source": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WarrantySource"
+              }
+            ]
+          },
+          "warranty_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "`YYYY-MM-DD`, not before `purchased_on`, year at most 2100. Both or neither with\n`warranty_source`."
+          }
+        }
+      },
       "QueueReport": {
         "type": "object",
         "description": "One CUPS queue and what is loaded in it.",
@@ -8856,6 +9628,385 @@
               "$ref": "#/components/schemas/QueueReport"
             },
             "description": "At most 50."
+          }
+        }
+      },
+      "Receipt": {
+        "type": "object",
+        "description": "A stored receipt. Editors and owners only; the bytes are at `document_url`.",
+        "required": [
+          "id",
+          "document_kind",
+          "mime",
+          "size",
+          "created_at",
+          "document_url"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "currency": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "document_kind": {
+            "type": "string",
+            "description": "`image`, `pdf` or `text`."
+          },
+          "document_url": {
+            "type": "string",
+            "description": "`/api/v1/inventories/{inv}/receipts/{id}/document`."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "mime": {
+            "type": "string",
+            "description": "`image/jpeg`, `image/png`, `application/pdf` or `text/plain`."
+          },
+          "purchased_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "`YYYY-MM-DD`."
+          },
+          "shop": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Bytes."
+          },
+          "total_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
+      },
+      "ReceiptAnswer": {
+        "type": "object",
+        "description": "What a receipt reads as. Nothing is saved: the client writes the items it keeps, the\npurchase on each, and (if it keeps the receipt) the document with `POST receipts`.",
+        "required": [
+          "document",
+          "totals_agree",
+          "lines",
+          "more",
+          "actions",
+          "model",
+          "generic"
+        ],
+        "properties": {
+          "actions": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The AI actions this read spent: 1, whatever the document's length.",
+            "minimum": 0
+          },
+          "currency": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ISO 4217; `null` when the document does not say (a bare `$` is asked, not guessed)."
+          },
+          "document": {
+            "$ref": "#/components/schemas/ReceiptDocument"
+          },
+          "generic": {
+            "type": "boolean",
+            "description": "True when the apps should show the \"generic model\" label."
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceiptLine"
+            },
+            "description": "In document order, at most `ai.receipt_inputs.max_lines`."
+          },
+          "model": {
+            "type": "string",
+            "description": "The model id this came from, as configured."
+          },
+          "more": {
+            "type": "boolean",
+            "description": "The document had more lines than were read."
+          },
+          "purchased_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "`YYYY-MM-DD`; `null` when the document's date was missing or not believable."
+          },
+          "shop": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "total_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "In minor units of `currency`."
+          },
+          "totals_agree": {
+            "type": "boolean",
+            "description": "Whether the lines add up to the total, within one minor unit per line."
+          }
+        }
+      },
+      "ReceiptCreate": {
+        "type": "object",
+        "description": "A document to keep: the receipt a purchase points at. The header fields are what the review\nshowed; all optional.",
+        "required": [
+          "source"
+        ],
+        "properties": {
+          "currency": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ISO 4217, three capital letters."
+          },
+          "purchased_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "`YYYY-MM-DD`."
+          },
+          "shop": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Up to 120 characters."
+          },
+          "source": {
+            "$ref": "#/components/schemas/ReceiptSource"
+          },
+          "total_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "In minor units of `currency`, at least 0.",
+            "minimum": 0
+          }
+        }
+      },
+      "ReceiptDocument": {
+        "type": "string",
+        "enum": [
+          "receipt",
+          "order",
+          "invoice",
+          "other"
+        ]
+      },
+      "ReceiptInputs": {
+        "type": "object",
+        "description": "Which inputs ship, as the calibration measured them (`ai/eval/results/2026-10-02-receipts.md`).\nA client offers exactly these and nothing else; a source that does not ship is a 422 on\n`source`.",
+        "required": [
+          "photo",
+          "pdf",
+          "text",
+          "max_lines"
+        ],
+        "properties": {
+          "max_lines": {
+            "type": "integer",
+            "format": "int32",
+            "description": "At most this many lines come back from one document; more set `more`.",
+            "minimum": 0
+          },
+          "pdf": {
+            "type": "boolean",
+            "description": "Whether a PDF with a text layer is read."
+          },
+          "photo": {
+            "$ref": "#/components/schemas/ReceiptPhotoMode",
+            "description": "`lines`: a photo is read line by line. `header`: only the shop, date, currency and total,\nand only from an item (`item_id` required). `off`: photos are not read."
+          },
+          "text": {
+            "type": "boolean",
+            "description": "Whether pasted text (an order confirmation) is read."
+          }
+        }
+      },
+      "ReceiptLine": {
+        "type": "object",
+        "description": "One line of the review, as the client gets it.",
+        "required": [
+          "name",
+          "properties",
+          "quantity",
+          "kind",
+          "offered",
+          "ticked",
+          "target",
+          "attach_default"
+        ],
+        "properties": {
+          "attach_default": {
+            "type": "boolean",
+            "description": "Whether the client attaches this line to `duplicate` (or the target) by default instead\nof creating a new item."
+          },
+          "duplicate": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DuplicateMatch",
+                "description": "An item of this inventory that is the same thing; offered lines only."
+              }
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/LineKind"
+          },
+          "line_total_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "In minor units of the receipt's currency; negative for a discount."
+          },
+          "name": {
+            "type": "string",
+            "description": "The thing's name in the document's language, abbreviations expanded, card, loyalty, IBAN\nand e-mail shapes removed."
+          },
+          "offered": {
+            "type": "boolean",
+            "description": "Offered as an item: `item` and `consumable` lines."
+          },
+          "properties": {
+            "type": "object",
+            "description": "`brand` and `model`, when printed.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "target": {
+            "type": "boolean",
+            "description": "Opened from an item (`item_id`): the line that is that item. At most one line."
+          },
+          "ticked": {
+            "type": "boolean",
+            "description": "Ticked by default: `item` lines."
+          },
+          "unit_price_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The line total divided by the quantity, in minor units of the receipt's currency."
+          },
+          "warranty": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Warranty"
+              }
+            ]
+          }
+        }
+      },
+      "ReceiptPhotoMode": {
+        "type": "string",
+        "description": "How a photo of a receipt is read on this server, decided by the calibration (Decided\nquestion 5). `Header`: the shop, date, currency and total only, for the item it was opened\nfrom; `Off`: photos are not read at all.",
+        "enum": [
+          "lines",
+          "header",
+          "off"
+        ]
+      },
+      "ReceiptRequest": {
+        "type": "object",
+        "required": [
+          "source"
+        ],
+        "properties": {
+          "item_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The item the receipt was opened from: its line becomes the `target`."
+          },
+          "parent_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Where new items from this receipt go; absent or `null` is the root."
+          },
+          "source": {
+            "$ref": "#/components/schemas/ReceiptSource"
+          }
+        }
+      },
+      "ReceiptSource": {
+        "type": "object",
+        "description": "The document, tagged by `kind`: `image` carries `base64` (a JPEG or PNG, and the advisory `mime`), `pdf` carries `base64` (a PDF with a text layer, at most 5 MiB), `text` carries `text` (pasted, cut at 20 000 characters). A `kind` without its field is refused.",
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "base64": {
+            "type": "string",
+            "description": "Standard base64 of the image or the PDF; `image` and `pdf` only."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "image",
+              "pdf",
+              "text"
+            ]
+          },
+          "mime": {
+            "type": "string",
+            "description": "Advisory only, `image` only; the server sniffs the bytes."
+          },
+          "text": {
+            "type": "string",
+            "description": "The pasted text; `text` only."
           }
         }
       },
@@ -9349,6 +10500,17 @@
             },
             "maxProperties": 100
           },
+          "purchase": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PurchaseWrite",
+                "description": "A value replaces the item's purchase as a whole (never merged), `null` deletes it, absent\nleaves it (#377)."
+              }
+            ]
+          },
           "quantity": {
             "type": "integer",
             "format": "int32",
@@ -9435,6 +10597,32 @@
             "minLength": 1
           }
         }
+      },
+      "Warranty": {
+        "type": "object",
+        "required": [
+          "until",
+          "source"
+        ],
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/WarrantySource"
+          },
+          "until": {
+            "type": "string",
+            "format": "date",
+            "description": "`YYYY-MM-DD`."
+          }
+        }
+      },
+      "WarrantySource": {
+        "type": "string",
+        "description": "Where a warranty end came from: stated on the `document`, the inventory's `default` term, or\nset by hand (`manual`).",
+        "enum": [
+          "document",
+          "default",
+          "manual"
+        ]
       }
     },
     "securitySchemes": {

@@ -83,6 +83,7 @@ mod printing_pairing;
 mod printing_printers;
 mod printing_schema;
 mod rate_limits;
+mod receipt_contract;
 mod receipt_pure;
 mod receipts_pdf;
 mod recovery_grief;

@@ -156,6 +156,14 @@ pub enum AppError {
     /// The plan that would pay was sold without taldro AI.
     #[error("the plan includes no AI")]
     PlanNoAi,
+    /// The plan that would pay has AI but not the AI extras (receipts; #377, D10). Reserved:
+    /// `plan::extras_allowed` answers yes for every plan today.
+    #[error("the plan does not include reading receipts")]
+    PlanNoReceipts,
+    /// A receipt PDF without a text layer -- a scan -- or one that could not be read within its
+    /// bounds (#377). Refused before any AI action is reserved.
+    #[error("the PDF has no text to read")]
+    ReceiptNoText,
 
     /// `POST /agent/pair` with a code that is wrong, already used or expired. One answer for all
     /// three, so a guesser learns nothing about which codes exist.
@@ -218,8 +226,8 @@ pub struct ErrorDetail {
     /// `unauthorized`, `invalid_credentials`, `forbidden`, `not_found`, `email_taken`,
     /// `tag_taken`, `number_retired`, `numbers_exhausted`, `cycle`, `last_owner`, `not_trashed`,
     /// `conflict`, `invite_expired`, `gone`, `payload_too_large`, `unsupported_media_type`,
-    /// `validation_failed`, `rate_limited`, `token_name_taken`, `timeout`, `unavailable`,
-    /// `not_implemented`, `bad_gateway`, `internal`. Each operation names the ones it can produce
+    /// `validation_failed`, `receipt_no_text`, `rate_limited`, `token_name_taken`, `timeout`,
+    /// `unavailable`, `not_implemented`, `bad_gateway`, `internal`. Each operation names the ones it can produce
     /// in its response descriptions; `internal`, `timeout` and `unavailable` are possible on any
     /// of them.
     #[schema(example = "not_found")]
@@ -230,8 +238,8 @@ pub struct ErrorDetail {
     /// `validation_failed`. It also carries `reason` for a `forbidden` (`registration_closed`,
     /// `token_read_only`, `session_required`, `ai_allowance_used`, `email_unverified`,
     /// `plan_item_limit`, `plan_items_exceeded`, `plan_seats_used`, `plan_allowance_used`,
-    /// `plan_expired`, `plan_no_ai`, `plan_key_signature`, `plan_key_unknown_version`,
-    /// `plan_key_not_yet_valid`), a `bad_request` (`plan_key_malformed`, `pairing_invalid`), a
+    /// `plan_expired`, `plan_no_ai`, `plan_no_receipts`, `plan_key_signature`,
+    /// `plan_key_unknown_version`, `plan_key_not_yet_valid`), a `bad_request` (`plan_key_malformed`, `pairing_invalid`), a
     /// `conflict` (`plan_key_claimed`, `plan_key_superseded`, `plan_instance_key`, `no_printer`,
     /// `label_too_small`, `media_unknown`, `print_queue_full`, `job_not_waiting`), an `unauthorized`
     /// (`token_expired`), a `gone` (`token_expired`, `token_used`), an `unavailable`
@@ -284,7 +292,9 @@ impl AppError {
             | PlanSeatsUsed { .. }
             | PlanAllowanceUsed { .. }
             | PlanExpired { .. }
-            | PlanNoAi => StatusCode::FORBIDDEN,
+            | PlanNoAi
+            | PlanNoReceipts => StatusCode::FORBIDDEN,
+            ReceiptNoText => StatusCode::UNPROCESSABLE_ENTITY,
             PlanConflict(_) => StatusCode::CONFLICT,
             Unavailable | EmailDisabled | AiDisabled | AiBusy | ExportBusy => {
                 StatusCode::SERVICE_UNAVAILABLE
@@ -329,7 +339,9 @@ impl AppError {
             | PlanSeatsUsed { .. }
             | PlanAllowanceUsed { .. }
             | PlanExpired { .. }
-            | PlanNoAi => "forbidden",
+            | PlanNoAi
+            | PlanNoReceipts => "forbidden",
+            ReceiptNoText => "receipt_no_text",
             PlanConflict(_) => "conflict",
             Unavailable | EmailDisabled | AiDisabled | AiBusy | ExportBusy => "unavailable",
             PairingInvalid => "bad_request",
@@ -391,6 +403,7 @@ impl AppError {
                 json!({ "reason": "plan_expired", "expired_at": rfc3339(*expired_at) })
             }
             AppError::PlanNoAi => json!({ "reason": "plan_no_ai" }),
+            AppError::PlanNoReceipts => json!({ "reason": "plan_no_receipts" }),
             AppError::PairingInvalid => json!({ "reason": "pairing_invalid" }),
             AppError::NoPrinter => json!({ "reason": "no_printer" }),
             AppError::LabelTooSmall => json!({ "reason": "label_too_small" }),
@@ -845,6 +858,11 @@ mod tests {
                 "not_implemented",
             ),
             (
+                AppError::ReceiptNoText,
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "receipt_no_text",
+            ),
+            (
                 AppError::Internal(anyhow::anyhow!("boom")),
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "internal",
@@ -1134,6 +1152,12 @@ mod tests {
                 StatusCode::FORBIDDEN,
                 "forbidden",
                 json!({ "reason": "plan_no_ai" }),
+            ),
+            (
+                AppError::PlanNoReceipts,
+                StatusCode::FORBIDDEN,
+                "forbidden",
+                json!({ "reason": "plan_no_receipts" }),
             ),
         ];
         for (err, status, code, details) in cases {

@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use crate::items::purchase::{Purchase, PurchaseWrite};
 use crate::items::{queries, tags};
 
 /// One row of `items_view`.
@@ -63,6 +64,12 @@ pub struct ItemDto {
     pub created_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339")]
     pub updated_at: OffsetDateTime,
+    // What it cost and its warranty (#377); `null` when nobody recorded a purchase. Always sent,
+    // and declared optional for the reason `InventorySummary`'s numbering fields are: the clients
+    // build `ItemDto` values of their own in tests. A plain comment so the schema has no
+    // description of its own.
+    #[schema(required = false)]
+    pub purchase: Option<Purchase>,
 }
 
 impl From<ItemRow> for ItemDto {
@@ -110,6 +117,8 @@ impl From<ItemRow> for ItemDto {
             deleted_at: r.deleted_at,
             created_at: r.created_at,
             updated_at: r.updated_at,
+            // P1 (#377): published, never filled; P2 reads it off `items_view`.
+            purchase: None,
         }
     }
 }
@@ -193,6 +202,10 @@ pub struct CreateItem {
     /// `number_retired` unless the inventory reuses numbers.
     #[schema(min_length = 1, max_length = 64)]
     pub number: Option<String>,
+    /// The item's purchase (#377). Absent or `null`: none.
+    #[serde(default)]
+    #[schema(required = false)]
+    pub purchase: Option<PurchaseWrite>,
 }
 
 /// Spec section 9's tag rule and spec section 10's tag count, as one array schema.
@@ -363,6 +376,11 @@ pub struct UpdateItem {
     #[serde(default)]
     #[schema(value_type = Option<String>, nullable, required = false, min_length = 1, max_length = 64)]
     pub number: Patch<String>,
+    /// A value replaces the item's purchase as a whole (never merged), `null` deletes it, absent
+    /// leaves it (#377).
+    #[serde(default)]
+    #[schema(value_type = Option<PurchaseWrite>, nullable, required = false)]
+    pub purchase: Patch<PurchaseWrite>,
 }
 
 #[cfg(test)]

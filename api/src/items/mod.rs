@@ -5,6 +5,7 @@ pub mod lookup;
 pub mod model;
 pub mod numbers;
 pub mod placement;
+pub mod purchase;
 pub mod queries;
 pub mod tags;
 pub mod trash;

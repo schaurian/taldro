@@ -330,6 +330,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inventories/{inv}/ai/receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Read a receipt, an invoice or an order confirmation into lines to review. One AI action per
+         *     document; nothing is stored. */
+        post: operations["read_receipt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventories/{inv}/ai/threads": {
         parameters: {
             query?: never;
@@ -746,6 +764,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inventories/{inv}/receipts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Keep a receipt in this inventory, for a purchase to point at. */
+        post: operations["create_receipt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventories/{inv}/receipts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One stored receipt. */
+        get: operations["get_receipt"];
+        put?: never;
+        post?: never;
+        /** Delete a stored receipt. Purchases that pointed at it keep their details and lose the link. */
+        delete: operations["delete_receipt"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventories/{inv}/receipts/{id}/document": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The receipt's bytes. Served with `Content-Security-Policy: sandbox` and `nosniff`; a PDF as an
+         *     attachment (`receipt-<date>.pdf`), an image or text inline. */
+        get: operations["receipt_document"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventories/{inv}/search": {
         parameters: {
             query?: never;
@@ -1115,9 +1186,9 @@ export interface components {
             /** @description At most three, lowercase. */
             tags: string[];
         };
-        /** @description Which AI features this server has. Five booleans and nothing else: a client draws a button or
-         *     it does not, and nothing here says which provider or which model -- that is the operator's
-         *     business, and `generic` is the only part of it anyone needs. */
+        /** @description Which AI features this server has: booleans, and which receipt inputs ship. A client draws a
+         *     button or it does not, and nothing here says which provider or which model -- that is the
+         *     operator's business, and `generic` is the only part of it anyone needs. */
         AiInfo: {
             /** @description Whether "ask taldro" exists on this server: true exactly when a provider is configured.
              *     Not affected by `smart_search` -- ask with embeddings off is ask working, on a narrower
@@ -1136,6 +1207,14 @@ export interface components {
             find: boolean;
             /** @description Whether the apps should show the "generic model" label beside AI results. */
             generic: boolean;
+            /** @description Which receipt inputs ship, as the calibration measured them: a client offers exactly
+             *     these. Always sent, whether or not `receipts` is true. */
+            receipt_inputs?: components["schemas"]["ReceiptInputs"];
+            /** @description Whether `POST /inventories/{inv}/ai/receipt` reads receipts on this server: a provider is
+             *     configured and at least one input in `receipt_inputs` ships (#377). `false` until the
+             *     route is implemented. Declared optional so the clients' own fixtures still compile;
+             *     always sent. */
+            receipts?: boolean;
             /** @description Whether this server searches by meaning, so a client knows whether to draw the "by
              *     meaning" section beneath the word matches at all. Independent of `drafts` and `ask` once
              *     it is real: embeddings need no provider and nothing leaves the server.
@@ -1266,6 +1345,7 @@ export interface components {
             properties?: {
                 [key: string]: string;
             };
+            purchase?: null | components["schemas"]["PurchaseWrite"];
             /**
              * Format: int32
              * @description Defaults to 1 when absent; `null` is a 422.
@@ -1350,8 +1430,8 @@ export interface components {
              *     `unauthorized`, `invalid_credentials`, `forbidden`, `not_found`, `email_taken`,
              *     `tag_taken`, `number_retired`, `numbers_exhausted`, `cycle`, `last_owner`, `not_trashed`,
              *     `conflict`, `invite_expired`, `gone`, `payload_too_large`, `unsupported_media_type`,
-             *     `validation_failed`, `rate_limited`, `token_name_taken`, `timeout`, `unavailable`,
-             *     `not_implemented`, `bad_gateway`, `internal`. Each operation names the ones it can produce
+             *     `validation_failed`, `receipt_no_text`, `rate_limited`, `token_name_taken`, `timeout`,
+             *     `unavailable`, `not_implemented`, `bad_gateway`, `internal`. Each operation names the ones it can produce
              *     in its response descriptions; `internal`, `timeout` and `unavailable` are possible on any
              *     of them.
              * @example not_found
@@ -1362,8 +1442,8 @@ export interface components {
              *     `validation_failed`. It also carries `reason` for a `forbidden` (`registration_closed`,
              *     `token_read_only`, `session_required`, `ai_allowance_used`, `email_unverified`,
              *     `plan_item_limit`, `plan_items_exceeded`, `plan_seats_used`, `plan_allowance_used`,
-             *     `plan_expired`, `plan_no_ai`, `plan_key_signature`, `plan_key_unknown_version`,
-             *     `plan_key_not_yet_valid`), a `bad_request` (`plan_key_malformed`, `pairing_invalid`), a
+             *     `plan_expired`, `plan_no_ai`, `plan_no_receipts`, `plan_key_signature`,
+             *     `plan_key_unknown_version`, `plan_key_not_yet_valid`), a `bad_request` (`plan_key_malformed`, `pairing_invalid`), a
              *     `conflict` (`plan_key_claimed`, `plan_key_superseded`, `plan_instance_key`, `no_printer`,
              *     `label_too_small`, `media_unknown`, `print_queue_full`, `job_not_waiting`), an `unauthorized`
              *     (`token_expired`), a `gone` (`token_expired`, `token_used`), an `unavailable`
@@ -1503,6 +1583,12 @@ export interface components {
         InventorySummary: {
             /** Format: date-time */
             created_at: string;
+            /**
+             * Format: int32
+             * @description The warranty, in months, an item from a receipt gets when the receipt states none: 0
+             *     (none) to 120. 24 until owners can change it (#377).
+             */
+            default_warranty_months?: number;
             /** Format: uuid */
             id: string;
             /** Format: int64 */
@@ -1527,6 +1613,12 @@ export interface components {
          *     both. The numbering settings are optional on both: absent takes the default on create and
          *     leaves the setting as it is on update; `null` is a 422 naming the field. */
         InventoryWrite: {
+            /**
+             * Format: int32
+             * @description Owners only. The warranty a receipt's item gets when the receipt states none, in months:
+             *     0 (none) to 120, 24 by default (#377).
+             */
+            default_warranty_months?: number | null;
             /** @description Trimmed; no control characters. */
             name: string;
             /**
@@ -1598,6 +1690,7 @@ export interface components {
             properties: {
                 [key: string]: string;
             };
+            purchase?: null | components["schemas"]["Purchase"];
             /** Format: int32 */
             quantity: number;
             /** @description The item's tags. The number is not among them. */
@@ -1644,6 +1737,8 @@ export interface components {
          * @enum {string}
          */
         LabelContent: "qr_and_number" | "qr_only" | "number_only";
+        /** @enum {string} */
+        LineKind: "item" | "consumable" | "food" | "packaging" | "service" | "fee" | "deposit" | "voucher" | "discount";
         LoginRequest: {
             /** @description Verified, not validated: this route looks the address up rather than checking its shape,
              *     so one it cannot make sense of is the same 401 as a wrong password. No `format` and no
@@ -2014,6 +2109,66 @@ export interface components {
              *     without a public UI URL. */
             setup_url?: string | null;
         };
+        /** @description `ItemDto.purchase`. */
+        Purchase: {
+            /** @description ISO 4217, three capital letters; present whenever `price_minor` is. */
+            currency?: string | null;
+            /**
+             * Format: int64
+             * @description In minor units of `currency`.
+             */
+            price_minor?: number | null;
+            /**
+             * Format: date
+             * @description `YYYY-MM-DD`.
+             */
+            purchased_on?: string | null;
+            /**
+             * Format: uuid
+             * @description The stored receipt, in this inventory.
+             */
+            receipt_id?: string | null;
+            /** @description `/api/v1/inventories/{inv}/receipts/{id}/document`. Present for every reader; the document
+             *     itself answers editors and owners only, so a client shows it to them only. */
+            receipt_url?: string | null;
+            shop?: string | null;
+            warranty_source?: null | components["schemas"]["WarrantySource"];
+            /**
+             * Format: date
+             * @description `YYYY-MM-DD`; present exactly when `warranty_source` is.
+             */
+            warranty_until?: string | null;
+        };
+        /** @description The whole purchase: an object replaces the item's purchase, `null` in a PATCH deletes it, and
+         *     absent leaves it. Never merged field by field. */
+        PurchaseWrite: {
+            /** @description `^[A-Z]{3}$`; required with a price. */
+            currency?: string | null;
+            /**
+             * Format: int64
+             * @description 0 to 99 999 999 999, in minor units of `currency`.
+             */
+            price_minor?: number | null;
+            /**
+             * Format: date
+             * @description `YYYY-MM-DD`, from 1990-01-01 to tomorrow (UTC).
+             */
+            purchased_on?: string | null;
+            /**
+             * Format: uuid
+             * @description A receipt of this inventory (`POST receipts`); another inventory's is a 404.
+             */
+            receipt_id?: string | null;
+            /** @description Trimmed; empty is `null`; up to 120 characters. */
+            shop?: string | null;
+            warranty_source?: null | components["schemas"]["WarrantySource"];
+            /**
+             * Format: date
+             * @description `YYYY-MM-DD`, not before `purchased_on`, year at most 2100. Both or neither with
+             *     `warranty_source`.
+             */
+            warranty_until?: string | null;
+        };
         /** @description One CUPS queue and what is loaded in it. */
         QueueReport: {
             make_model?: string | null;
@@ -2025,6 +2180,169 @@ export interface components {
         QueuesReport: {
             /** @description At most 50. */
             queues: components["schemas"]["QueueReport"][];
+        };
+        /** @description A stored receipt. Editors and owners only; the bytes are at `document_url`. */
+        Receipt: {
+            /** Format: date-time */
+            created_at: string;
+            currency?: string | null;
+            /** @description `image`, `pdf` or `text`. */
+            document_kind: string;
+            /** @description `/api/v1/inventories/{inv}/receipts/{id}/document`. */
+            document_url: string;
+            /** Format: uuid */
+            id: string;
+            /** @description `image/jpeg`, `image/png`, `application/pdf` or `text/plain`. */
+            mime: string;
+            /**
+             * Format: date
+             * @description `YYYY-MM-DD`.
+             */
+            purchased_on?: string | null;
+            shop?: string | null;
+            /**
+             * Format: int32
+             * @description Bytes.
+             */
+            size: number;
+            /** Format: int64 */
+            total_minor?: number | null;
+        };
+        /** @description What a receipt reads as. Nothing is saved: the client writes the items it keeps, the
+         *     purchase on each, and (if it keeps the receipt) the document with `POST receipts`. */
+        ReceiptAnswer: {
+            /**
+             * Format: int32
+             * @description The AI actions this read spent: 1, whatever the document's length.
+             */
+            actions: number;
+            /** @description ISO 4217; `null` when the document does not say (a bare `$` is asked, not guessed). */
+            currency?: string | null;
+            document: components["schemas"]["ReceiptDocument"];
+            /** @description True when the apps should show the "generic model" label. */
+            generic: boolean;
+            /** @description In document order, at most `ai.receipt_inputs.max_lines`. */
+            lines: components["schemas"]["ReceiptLine"][];
+            /** @description The model id this came from, as configured. */
+            model: string;
+            /** @description The document had more lines than were read. */
+            more: boolean;
+            /**
+             * Format: date
+             * @description `YYYY-MM-DD`; `null` when the document's date was missing or not believable.
+             */
+            purchased_on?: string | null;
+            shop?: string | null;
+            /**
+             * Format: int64
+             * @description In minor units of `currency`.
+             */
+            total_minor?: number | null;
+            /** @description Whether the lines add up to the total, within one minor unit per line. */
+            totals_agree: boolean;
+        };
+        /** @description A document to keep: the receipt a purchase points at. The header fields are what the review
+         *     showed; all optional. */
+        ReceiptCreate: {
+            /** @description ISO 4217, three capital letters. */
+            currency?: string | null;
+            /**
+             * Format: date
+             * @description `YYYY-MM-DD`.
+             */
+            purchased_on?: string | null;
+            /** @description Up to 120 characters. */
+            shop?: string | null;
+            source: components["schemas"]["ReceiptSource"];
+            /**
+             * Format: int64
+             * @description In minor units of `currency`, at least 0.
+             */
+            total_minor?: number | null;
+        };
+        /** @enum {string} */
+        ReceiptDocument: "receipt" | "order" | "invoice" | "other";
+        /** @description Which inputs ship, as the calibration measured them (`ai/eval/results/2026-10-02-receipts.md`).
+         *     A client offers exactly these and nothing else; a source that does not ship is a 422 on
+         *     `source`. */
+        ReceiptInputs: {
+            /**
+             * Format: int32
+             * @description At most this many lines come back from one document; more set `more`.
+             */
+            max_lines: number;
+            /** @description Whether a PDF with a text layer is read. */
+            pdf: boolean;
+            /** @description `lines`: a photo is read line by line. `header`: only the shop, date, currency and total,
+             *     and only from an item (`item_id` required). `off`: photos are not read. */
+            photo: components["schemas"]["ReceiptPhotoMode"];
+            /** @description Whether pasted text (an order confirmation) is read. */
+            text: boolean;
+        };
+        /** @description One line of the review, as the client gets it. */
+        ReceiptLine: {
+            /** @description Whether the client attaches this line to `duplicate` (or the target) by default instead
+             *     of creating a new item. */
+            attach_default: boolean;
+            duplicate?: null | components["schemas"]["DuplicateMatch"];
+            kind: components["schemas"]["LineKind"];
+            /**
+             * Format: int64
+             * @description In minor units of the receipt's currency; negative for a discount.
+             */
+            line_total_minor?: number | null;
+            /** @description The thing's name in the document's language, abbreviations expanded, card, loyalty, IBAN
+             *     and e-mail shapes removed. */
+            name: string;
+            /** @description Offered as an item: `item` and `consumable` lines. */
+            offered: boolean;
+            /** @description `brand` and `model`, when printed. */
+            properties: {
+                [key: string]: string;
+            };
+            /** Format: int32 */
+            quantity: number;
+            /** @description Opened from an item (`item_id`): the line that is that item. At most one line. */
+            target: boolean;
+            /** @description Ticked by default: `item` lines. */
+            ticked: boolean;
+            /**
+             * Format: int64
+             * @description The line total divided by the quantity, in minor units of the receipt's currency.
+             */
+            unit_price_minor?: number | null;
+            warranty?: null | components["schemas"]["Warranty"];
+        };
+        /**
+         * @description How a photo of a receipt is read on this server, decided by the calibration (Decided
+         *     question 5). `Header`: the shop, date, currency and total only, for the item it was opened
+         *     from; `Off`: photos are not read at all.
+         * @enum {string}
+         */
+        ReceiptPhotoMode: "lines" | "header" | "off";
+        ReceiptRequest: {
+            /**
+             * Format: uuid
+             * @description The item the receipt was opened from: its line becomes the `target`.
+             */
+            item_id?: string | null;
+            /**
+             * Format: uuid
+             * @description Where new items from this receipt go; absent or `null` is the root.
+             */
+            parent_id?: string | null;
+            source: components["schemas"]["ReceiptSource"];
+        };
+        /** @description The document, tagged by `kind`: `image` carries `base64` (a JPEG or PNG, and the advisory `mime`), `pdf` carries `base64` (a PDF with a text layer, at most 5 MiB), `text` carries `text` (pasted, cut at 20 000 characters). A `kind` without its field is refused. */
+        ReceiptSource: {
+            /** @description Standard base64 of the image or the PDF; `image` and `pdf` only. */
+            base64?: string;
+            /** @enum {string} */
+            kind: "image" | "pdf" | "text";
+            /** @description Advisory only, `image` only; the server sniffs the bytes. */
+            mime?: string;
+            /** @description The pasted text; `text` only. */
+            text?: string;
         };
         RedeemRequest: {
             /** @description The key as it was mailed. Whitespace and line breaks anywhere in it are removed first:
@@ -2241,6 +2559,7 @@ export interface components {
             properties?: {
                 [key: string]: string;
             };
+            purchase?: null | components["schemas"]["PurchaseWrite"];
             /** Format: int32 */
             quantity?: number;
             /**
@@ -2278,6 +2597,20 @@ export interface components {
             /** @description The `token` query parameter of the link in the mail. */
             token: string;
         };
+        Warranty: {
+            source: components["schemas"]["WarrantySource"];
+            /**
+             * Format: date
+             * @description `YYYY-MM-DD`.
+             */
+            until: string;
+        };
+        /**
+         * @description Where a warranty end came from: stated on the `document`, the inventory's `default` term, or
+         *     set by hand (`manual`).
+         * @enum {string}
+         */
+        WarrantySource: "document" | "default" | "manual";
     };
     responses: never;
     parameters: never;
@@ -2336,6 +2669,7 @@ export type SchemaItemsPage = components['schemas']['ItemsPage'];
 export type SchemaJobResult = components['schemas']['JobResult'];
 export type SchemaJobState = components['schemas']['JobState'];
 export type SchemaLabelContent = components['schemas']['LabelContent'];
+export type SchemaLineKind = components['schemas']['LineKind'];
 export type SchemaLoginRequest = components['schemas']['LoginRequest'];
 export type SchemaLookupMatch = components['schemas']['LookupMatch'];
 export type SchemaLookupResponse = components['schemas']['LookupResponse'];
@@ -2371,8 +2705,19 @@ export type SchemaPrinter = components['schemas']['Printer'];
 export type SchemaPrinterAgent = components['schemas']['PrinterAgent'];
 export type SchemaPrinterPatch = components['schemas']['PrinterPatch'];
 export type SchemaPrintersView = components['schemas']['PrintersView'];
+export type SchemaPurchase = components['schemas']['Purchase'];
+export type SchemaPurchaseWrite = components['schemas']['PurchaseWrite'];
 export type SchemaQueueReport = components['schemas']['QueueReport'];
 export type SchemaQueuesReport = components['schemas']['QueuesReport'];
+export type SchemaReceipt = components['schemas']['Receipt'];
+export type SchemaReceiptAnswer = components['schemas']['ReceiptAnswer'];
+export type SchemaReceiptCreate = components['schemas']['ReceiptCreate'];
+export type SchemaReceiptDocument = components['schemas']['ReceiptDocument'];
+export type SchemaReceiptInputs = components['schemas']['ReceiptInputs'];
+export type SchemaReceiptLine = components['schemas']['ReceiptLine'];
+export type SchemaReceiptPhotoMode = components['schemas']['ReceiptPhotoMode'];
+export type SchemaReceiptRequest = components['schemas']['ReceiptRequest'];
+export type SchemaReceiptSource = components['schemas']['ReceiptSource'];
 export type SchemaRedeemRequest = components['schemas']['RedeemRequest'];
 export type SchemaRegisterRequest = components['schemas']['RegisterRequest'];
 export type SchemaRegisterResponse = components['schemas']['RegisterResponse'];
@@ -2397,6 +2742,8 @@ export type SchemaUpdateItem = components['schemas']['UpdateItem'];
 export type SchemaUpdateMeRequest = components['schemas']['UpdateMeRequest'];
 export type SchemaUserDto = components['schemas']['UserDto'];
 export type SchemaVerifyRequest = components['schemas']['VerifyRequest'];
+export type SchemaWarranty = components['schemas']['Warranty'];
+export type SchemaWarrantySource = components['schemas']['WarrantySource'];
 export type $defs = Record<string, never>;
 export interface operations {
     next_job: {
@@ -3137,7 +3484,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description validation_failed */
+            /** @description validation_failed; on default_warranty_months while this server does not store it yet (nothing is written) */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3421,7 +3768,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description validation_failed */
+            /** @description validation_failed; on default_warranty_months while this server does not store it yet (nothing is written) */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3737,6 +4084,135 @@ export interface operations {
                 headers: {
                     /** @description Seconds to wait before retrying */
                     "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description bad_gateway with details.reason ai_provider: the provider failed or did not answer; the reason is logged, never echoed */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unavailable: with details.reason ai_disabled no provider is configured on this server; with ai_busy the server's AI budget for today is used up; or the database is at capacity */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    read_receipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inv: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReceiptRequest"];
+            };
+        };
+        responses: {
+            /** @description The receipt's header and lines; nothing is saved until the client writes it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceiptAnswer"];
+                };
+            };
+            /** @description bad_request: the inventory id is not a UUID, the body is not valid JSON, or a base64 is not base64 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description forbidden: editor or owner required. details.reason: ai_allowance_used, email_unverified, plan_allowance_used (details.resets_at), plan_seats_used (details.seats, details.used), plan_expired (details.expired_at) or plan_no_ai, as on ai/draft; plan_no_receipts is reserved for a plan sold without the AI extras and is not answered today */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_found: no such inventory or item_id, or the caller is not a member */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description payload_too_large: the body, the image or the PDF exceeds its byte limit, or the image is over 8 000 000 pixels (width times height) */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unsupported_media_type: the image is not a PNG or JPEG */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description validation_failed: on source when its kind is not read on this server (ai.receipt_inputs), or the text is empty; on item_id when a photo needs one on this server (photo header mode). receipt_no_text: the PDF has no text layer (a scan), is over 10 pages, or could not be read; nothing is spent */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description rate_limited: more AI calls per minute than TALDRO_AI_DRAFTS_PER_MIN; details.retry_after_seconds says how long is left */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_implemented: published ahead of its implementation */
+            501: {
+                headers: {
                     [name: string]: unknown;
                 };
                 content: {
@@ -4457,7 +4933,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description validation_failed */
+            /** @description validation_failed; on purchase while this server does not store purchases yet (nothing is written) */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4674,7 +5150,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description validation_failed; on quantity_delta when it is sent with quantity, or when it would take the quantity outside 0 to 1000000 (nothing is written) */
+            /** @description validation_failed; on quantity_delta when it is sent with quantity, or when it would take the quantity outside 0 to 1000000; on purchase while this server does not store purchases yet (nothing is written) */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5974,6 +6450,306 @@ export interface operations {
             };
             /** @description conflict: details.reason media_unknown, label_too_small or print_queue_full */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    create_receipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inv: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReceiptCreate"];
+            };
+        };
+        responses: {
+            /** @description The stored receipt */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Receipt"];
+                };
+            };
+            /** @description bad_request: the inventory id is not a UUID, the body is not valid JSON, or a base64 is not base64 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description forbidden: editor or owner required; with details.reason plan_items_exceeded the inventory is over the covering plan's item limit and is read-only until the count is back under (details.limit, details.used) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_found: no such inventory, or the caller is not a member */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description payload_too_large: the body exceeds the byte limit, or the document is over 5 MiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unsupported_media_type: the image is not a PNG or JPEG, or the PDF is not a PDF */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description validation_failed: on source, shop, purchased_on, currency or total_minor */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_implemented: published ahead of its implementation */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_receipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inv: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The receipt */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Receipt"];
+                };
+            };
+            /** @description bad_request: a path segment is not a UUID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description forbidden: editor or owner required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_found: no such inventory or receipt, or the caller is not a member */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_implemented: published ahead of its implementation */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_receipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inv: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Receipt deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description bad_request: a path segment is not a UUID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description forbidden: editor or owner required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_found: no such inventory or receipt, or the caller is not a member */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_implemented: published ahead of its implementation */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    receipt_document: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inv: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The document: image/jpeg, image/png, application/pdf or text/plain */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": unknown;
+                };
+            };
+            /** @description bad_request: a path segment is not a UUID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description forbidden: editor or owner required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_found: no such inventory or receipt, or the caller is not a member */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_implemented: published ahead of its implementation */
+            501: {
                 headers: {
                     [name: string]: unknown;
                 };
