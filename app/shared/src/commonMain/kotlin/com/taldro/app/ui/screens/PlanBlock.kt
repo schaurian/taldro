@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.taldro.app.api.generated.models.PlanDto
 import com.taldro.app.plan.PlanCopy
+import com.taldro.app.platform.storePolicy
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.SECONDARY_TARGET_DP
 import kotlin.time.Clock
@@ -25,6 +26,7 @@ fun SettingsPlanBlock(
     plan: PlanDto,
     onOpen: () -> Unit,
     now: Instant = Clock.System.now(),
+    keyEntry: Boolean = storePolicy().planKeyEntry,
 ) {
     val view = PlanCopy.planView(plan, now)
     Text(view.about, Modifier.testTag(Tags.SETTINGS_PLAN_ABOUT), style = MaterialTheme.typography.titleMedium)
@@ -40,5 +42,5 @@ fun SettingsPlanBlock(
         onClick = onOpen,
         shape = MaterialTheme.shapes.medium,
         modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.SETTINGS_PLAN_OPEN),
-    ) { Text(PlanCopy.PLAN_CARD_LINK) }
+    ) { Text(if (keyEntry) PlanCopy.PLAN_CARD_LINK else PlanCopy.PLAN_CARD_LINK_NO_KEY) }
 }

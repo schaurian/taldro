@@ -2,7 +2,8 @@ appId: ${APP_ID}
 env:
   FORCE_NO_INDEX: "false"
 ---
-# Printing labels (spec "Printing"): the THREE entry points and the sheet preview behind each of them.
+# Printing labels (spec "Printing"): the THREE entry points and the sheet preview behind each of them, and on
+# iOS the print panel the Print control opens.
 #
 # What it does NOT do is check the PDF. The harness has no rasteriser and no zxing CLI, and adding either
 # would be a second decoder to keep honest; `LabelPdfTest` renders the real `LabelPdf` output at 300 dpi with
@@ -62,6 +63,29 @@ env:
 - assertVisible:
     id: "labels.print"
 - takeScreenshot: app/e2e/out/${RUN_ID}/print-labels-contents
+# iOS: Print opens the system print panel (UIPrintInteractionController over the shared sheet PDF), and Close
+# returns to the sheet. App Review rejects a control that does nothing, which is what this used to be. Android's
+# panel is the print spooler's own activity; LabelPdfTest covers what Android hands it.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          id: "labels.print"
+      # The panel's own rows, and its preview's page count: two labels are one A4 page of the shared PDF.
+      - extendedWaitUntil:
+          visible:
+            text: "Paper Size"
+          timeout: 15000
+      - assertVisible:
+          text: "Page 1 of 1"
+      - takeScreenshot: app/e2e/out/${RUN_ID}/print-labels-ios-panel
+      - tapOn:
+          text: "Close"
+      - extendedWaitUntil:
+          visible:
+            id: "labels.root"
+          timeout: 15000
 - tapOn:
     id: "labels.back"
 - extendedWaitUntil:

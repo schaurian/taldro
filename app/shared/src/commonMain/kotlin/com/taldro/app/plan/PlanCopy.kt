@@ -238,6 +238,9 @@ object PlanCopy {
     const val PLAN_CARD_TITLE: String = "Plan"
     const val PLAN_CARD_LINK: String = "Plan details and key"
 
+    /** App-only, iOS: the link without "and key", because the iOS plan screen has no key form (`StorePolicy`). */
+    const val PLAN_CARD_LINK_NO_KEY: String = "Plan details"
+
     /**
      * `GET /me/plan` as the lines the plan screen and the Settings group print.
      *

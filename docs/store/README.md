@@ -26,26 +26,28 @@ against its limit.
 The German listing says that the app's interface is English for now, because it is. No iPad screenshots: the app is
 iPhone only (`TARGETED_DEVICE_FAMILY: "1"` in `app/iosApp/project.yml`). The iOS texts differ from the Android ones in
 three places: no microphone (speech on iOS is not built: `SpeechRecogniser.ios.kt` is the unavailable one), labels
-only by "send to a label printer" or the web (iOS has no local printing, see the blockers), and "Tap Scan" for NFC,
+(the iOS text names a label printer and the web; it predates iOS printing, #527, and may take Play's wording), and
+"Tap Scan" for NFC,
 which iOS needs before every read. The App Store does not show release notes for a first version; the files are there
 for the second. The Play listing has no labels screenshot: the A4 preview with four tiny labels did not read at
 phone size.
 
 ## Before submitting: blockers and risks
 
-1. **iOS: the Print button does nothing** (`app/shared/src/iosMain/.../print/LabelPrinter.ios.kt` is an empty
-   `actual`). App Review rejects controls that do nothing (guideline 2.1). Hide **Print** on the Labels screen on iOS,
-   or build `UIPrintInteractionController` printing, before the first App Store submission. *Send to* a paired
-   printer works, because the server prints.
-2. **iOS: the plan key screen.** *Settings → Plan* says "Bought Home or Teams? The key arrives by mail. Paste it here",
-   which is a licence key that unlocks features bought outside the app: App Store guideline 3.1.1 forbids exactly
-   that. Plans are not on sale yet, so the simplest fix is to hide key entry (and that sentence) in the iOS build
-   until there is an answer (in-app purchase, or keys only redeemable on the web). Google Play's payments policy is
-   less strict about a key field with no link to a purchase, but the same sentence invites the question; consider
-   the same change on Android.
-3. **Play wants an app bundle**, signed with Play App Signing: CI builds an APK (`apk.yml`,
-   `:androidApp:assembleRelease`). Add `:androidApp:bundleRelease`, and when enrolling in Play App Signing upload the
-   existing release key as the app signing key, so APKs already installed from GitHub update from Play.
+1. ~~**iOS: the Print button does nothing.**~~ *Fixed (#527):* `LabelPrinter.ios.kt` hands the A4 sheet to
+   `UIPrintInteractionController`, drawn from the same `LabelDrawing` pages (commonMain) that Android's `LabelPdf`
+   replays, so both platforms print one geometry. Flow 19 opens the iOS print panel on the simulator.
+2. ~~**iOS: the plan key screen.**~~ *Fixed (#527):* the iOS build has no key form, no "Bought Home or Teams?" hint,
+   no **Remove key** and the Settings link reads "Plan details" (`StorePolicy`, guideline 3.1.1). A plan already
+   attached to the account still shows its status, seats, items, AI and keys. Android keeps key entry: Google Play's
+   payments policy lets an app give access to a subscription bought elsewhere as long as the app does not itself
+   sell it or steer users to buy outside Play (no price, link or buy instruction), and the hint names no price, link
+   or place to buy. The hosted billing spec's "apps show no price, no buy button, no link or instruction to buy"
+   holds on both.
+3. ~~**Play wants an app bundle.**~~ *Fixed (#527):* `apk.yml` builds `:androidApp:bundleRelease` beside the APK,
+   checks that both carry the same release certificate, and attaches `taldro-<version>.aab` to the release. When
+   enrolling in Play App Signing, upload the existing release key as the app signing key, so APKs already installed
+   from GitHub update from Play.
 4. **A personal Play developer account** must run a closed test with at least 12 testers for 14 days before it can
    publish to production. An organisation account (needs a D-U-N-S number) is exempt. Decide which one before
    creating the account.
@@ -53,13 +55,11 @@ phone size.
    §2), and both consoles reject a privacy URL that does not answer.
 6. **The self-host sentence** ("connect the app to a taldro server you run yourself") is true once the images are
    public (checklist §3). Submit after that, or drop the sentence.
-7. **iOS: no privacy manifest.** There is no `PrivacyInfo.xcprivacy`, and the app reads and writes `NSUserDefaults`
-   (`IosAppHost.kt`, `AiPreference.ios.kt`, `LastBaseUrl.ios.kt` and the other `*Preference.ios.kt`), a
-   "required reason" API. App Store submissions that use one without declaring it are refused (ITMS-91053). Add the
-   manifest to the app target with `NSPrivacyTracking` false, the collected data types of the App Privacy table
-   below, and `NSPrivacyAccessedAPICategoryUserDefaults` with reason `CA92.1`; then read the warnings mail of the
-   next TestFlight upload for any API the Kotlin and Compose frameworks add (file timestamps and system boot time
-   are the usual ones).
+7. ~~**iOS: no privacy manifest.**~~ *Fixed (#527):* `app/iosApp/taldro/PrivacyInfo.xcprivacy` declares
+   `NSPrivacyTracking` false, the App Privacy table below as collected data types, and the two required-reason API
+   categories the built binary imports (`nm -u` on the simulator build): UserDefaults (`CA92.1`) and file timestamps
+   (`stat`/`fstat`/`lstat` from the Kotlin/Native and Skia runtime, `C617.1`). It imports no system boot time, disk
+   space or keyboard API. Still read the warnings mail of the first TestFlight upload.
 
 ## URLs, category, contact
 

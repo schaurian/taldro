@@ -343,6 +343,15 @@ grep -qE '^ {16}name: taldro$' "$tmp/selfhost.ingress.yaml" \
 grep -qE '^ {16}name: taldro-ui$' "$tmp/selfhost.ui-ingress.yaml" \
   || { echo "chart-lint: the self-hosted UI Ingress does not point at the UI Service" >&2; exit 1; }
 
+# One tag for both images: the example tells a self hoster that `image.tag` names both, so the UI must follow
+# it, and an explicit `ui.image.tag` must still win.
+selfhost --set image.tag=v9.9.9 --show-only templates/ui-deployment.yaml \
+  | grep -qE '^ +image: "ghcr.io/schaurian/taldro-ui:v9.9.9"$' \
+  || { echo "chart-lint: the UI image does not follow image.tag" >&2; exit 1; }
+selfhost --set image.tag=v9.9.9 --set ui.image.tag=v8.8.8 --show-only templates/ui-deployment.yaml \
+  | grep -qE '^ +image: "ghcr.io/schaurian/taldro-ui:v8.8.8"$' \
+  || { echo "chart-lint: ui.image.tag no longer overrides image.tag" >&2; exit 1; }
+
 # `ui.enabled` with no key anywhere must be refused at render time, by name. The alternative is a
 # Deployment that applies cleanly and a pod that never starts.
 if err=$(helm template taldro "$CHART" -f deploy/helm/examples/selfhost.yaml \

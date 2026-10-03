@@ -14,7 +14,8 @@
 # The images are private today, so a pull needs a secret (`imagePullSecrets`) until they are not.
 # docs/self-hosting.md says what to do in the meantime.
 
-# CHANGE ME: a released tag, e.g. v0.12.0. It names both images and both must exist.
+# CHANGE ME: a released tag, e.g. v0.12.0. It names both images (the UI's `ui.image.tag` defaults to it)
+# and both must exist. Empty means the chart's own version, which is a released tag too.
 image:
   tag: ""
 
