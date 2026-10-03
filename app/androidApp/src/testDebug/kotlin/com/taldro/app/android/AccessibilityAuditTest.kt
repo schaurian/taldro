@@ -56,6 +56,7 @@ import com.taldro.app.ui.screens.FindPanel
 import com.taldro.app.ui.screens.HomeEmptyState
 import com.taldro.app.ui.screens.HomeList
 import com.taldro.app.ui.screens.HubScreen
+import com.taldro.app.ui.screens.InventoryPickSheet
 import com.taldro.app.ui.screens.ItemActionRow
 import com.taldro.app.ui.screens.ItemAddedLine
 import com.taldro.app.ui.screens.LabelsScreen
@@ -64,6 +65,10 @@ import com.taldro.app.ui.screens.MemberRow
 import com.taldro.app.ui.screens.PlanActions
 import com.taldro.app.ui.screens.PlanScreen
 import com.taldro.app.ui.screens.PropertyRow
+import com.taldro.app.ui.screens.PurchaseActions
+import com.taldro.app.ui.screens.PurchaseSection
+import com.taldro.app.ui.screens.ReceiptActions
+import com.taldro.app.ui.screens.ReceiptBody
 import com.taldro.app.ui.screens.RemoveControl
 import com.taldro.app.ui.screens.ScanStrip
 import com.taldro.app.ui.screens.ScopeSortRow
@@ -76,6 +81,7 @@ import com.taldro.app.ui.screens.ThreadsScreen
 import com.taldro.app.ui.screens.TokensActions
 import com.taldro.app.ui.screens.TokensBlock
 import com.taldro.app.ui.screens.TrashScreen
+import com.taldro.app.ui.screens.WarrantyBlock
 import com.taldro.app.ui.theme.TaldroTheme
 import com.taldro.app.vm.AddedLine
 import com.taldro.app.vm.AskUiState
@@ -305,6 +311,48 @@ class AccessibilityAuditTest(
             RemoveControl(onConfirm = {}, enabled = true)
             ItemPrintNote(PrintNote.Failed("Label not printed: out of labels"), onPrintAgain = {})
             ItemAddedLine(AddedLine(n = 2), name = "drill", onUndo = {})
+        }
+    }
+
+    /** #377: the receipt screen's choose stage and its review, whole, with their own lazy lists. */
+    @Test
+    fun receiptChoose() {
+        audit("receipt, choose", scroll = false) { ReceiptBody(ReceiptSamples.choose(), ReceiptActions()) }
+    }
+
+    @Test
+    fun receiptReview() {
+        audit("receipt, review", scroll = false) {
+            ReceiptBody(ReceiptSamples.review(totalsAgree = false).copy(showNotAdded = true), ReceiptActions())
+        }
+    }
+
+    /** #377: the Purchase section set and empty, the default warranty and the share target's picker. */
+    @Test
+    fun purchase() {
+        audit("purchase") {
+            PurchaseSection(ReceiptSamples.PURCHASE, true, true, false, null, 24, true, PurchaseActions())
+            PurchaseSection(null, true, true, false, null, 24, true, PurchaseActions())
+            WarrantyBlock(months = 24, canSave = true, onPick = {}, onSave = {})
+        }
+    }
+
+    @Test
+    fun sharePick() {
+        val at = Instant.parse("2026-10-01T00:00:00Z")
+        val choices =
+            listOf("Home", "Werkstatt").map {
+                com.taldro.app.api.generated.models.InventorySummary(
+                    createdAt = at,
+                    id = it,
+                    itemCount = 0,
+                    name = it,
+                    role = Role.EDITOR,
+                    updatedAt = at,
+                )
+            }
+        audit("share, which inventory", scroll = false) {
+            InventoryPickSheet(choices, preselected = "Home", onPick = {}, onCancel = {})
         }
     }
 

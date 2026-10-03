@@ -77,6 +77,7 @@ import com.taldro.app.vm.BrowseView
 import com.taldro.app.vm.BrowseViewModel
 import com.taldro.app.vm.PickMode
 import com.taldro.app.vm.PickSelection
+import com.taldro.app.vm.ReceiptCopy
 import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.foundation.lazy.grid.items as gridItems
 
@@ -118,6 +119,8 @@ fun BrowseScreen(
     /** `GET /server`'s `ai.drafts`: false composes no camera control in the create panel at all. */
     aiDrafts: Boolean = false,
     onDraftFromPhoto: () -> Unit = {},
+    /** #377: **AI add from receipt here**; null hides it (no `ai.receipts` on this server). */
+    onReceipt: (() -> Unit)? = null,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     NavigateOnEvent(vm, navigator, onOpenItem)
@@ -151,7 +154,7 @@ fun BrowseScreen(
             // A viewer outside a pick has nothing to put in the bar now that search lives above the list, and an
             // empty 88 dp band is the "void" the content-height bar was built to remove.
             if (state.error != null || state.pickMode != null || state.canShowCreate) {
-                BrowseBar(state, vm, aiDrafts, onDraftFromPhoto)
+                BrowseBar(state, vm, aiDrafts, onDraftFromPhoto, onReceipt)
             }
         }
     }
@@ -675,6 +678,7 @@ private fun BrowseBar(
     vm: BrowseViewModel,
     aiDrafts: Boolean,
     onDraftFromPhoto: () -> Unit,
+    onReceipt: (() -> Unit)?,
 ) {
     ThumbBar {
         state.error?.let { error ->
@@ -689,7 +693,7 @@ private fun BrowseBar(
         when {
             // The pick arm keeps precedence, so a pick never shows the create control.
             state.pickMode != null -> BrowsePickBar(state, vm::pickHere, vm::cancelPick)
-            state.creating -> CreatePanel(state, vm, aiDrafts, onDraftFromPhoto)
+            state.creating -> CreatePanel(state, vm, aiDrafts, onDraftFromPhoto, onReceipt)
             state.canShowCreate -> {
                 // The strongest workflow in the app, and before this it was reachable only from a text button
                 // near the bottom of Item's scroll. Only a real box can be stowed into.
@@ -732,6 +736,7 @@ private fun CreatePanel(
     vm: BrowseViewModel,
     aiDrafts: Boolean,
     onDraftFromPhoto: () -> Unit,
+    onReceipt: (() -> Unit)?,
 ) {
     TextButton(
         onClick = { vm.toggleCreate() },
@@ -766,6 +771,15 @@ private fun CreatePanel(
                 modifier = Modifier.size(SECONDARY_DP).testTag(Tags.BROWSE_CREATE_PHOTO),
             ) { Icon(TaldroIcons.Camera, contentDescription = AiCopy.ACTION) }
         }
+    }
+    // #377: a receipt's lines become items in THIS box. A full-width secondary under the row: the row already
+    // holds the field, the number and the camera, and a fourth icon there would be a guess at its meaning.
+    if (onReceipt != null) {
+        OutlinedButton(
+            onClick = onReceipt,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.fillMaxWidth().heightIn(min = SECONDARY_DP).testTag(Tags.RECEIPT_ENTRY_HERE),
+        ) { Text(ReceiptCopy.ENTRY_HERE) }
     }
     // Print label (#420): nothing at all while this inventory has no printer.
     PrintLabelSwitch(state = vm.printState.collectAsState().value, onToggle = vm::setPrintOn)

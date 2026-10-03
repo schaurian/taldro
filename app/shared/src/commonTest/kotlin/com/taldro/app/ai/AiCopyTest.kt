@@ -44,13 +44,13 @@ class AiCopyTest {
     @Test
     fun the_privacy_paragraph_names_the_provider_it_actually_is() {
         assertEquals(
-            "Photos and questions are sent to Anthropic to draft items and answer questions. " +
-                "Anthropic deletes them within 30 days and does not train on them. Provider: Anthropic.",
+            "Photos, receipts and questions are sent to Anthropic to draft items, read receipts and answer " +
+                "questions. Anthropic deletes them within 30 days and does not train on them. Provider: Anthropic.",
             AiCopy.privacy(generic = false),
         )
         assertEquals(
-            "Photos and questions are sent to your own AI endpoint to draft items and answer questions. " +
-                "What it keeps depends on that endpoint. Provider: your own endpoint.",
+            "Photos, receipts and questions are sent to your own AI endpoint to draft items, read receipts and " +
+                "answer questions. What it keeps depends on that endpoint. Provider: your own endpoint.",
             AiCopy.privacy(generic = true),
         )
     }

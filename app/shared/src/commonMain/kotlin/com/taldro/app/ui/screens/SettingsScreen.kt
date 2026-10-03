@@ -304,6 +304,17 @@ private fun InventoryBlock(
     // than one further down the page.
     BlockDivider()
     ExportRow(state, vm)
+    // #377, owners: BELOW the three links for the reason the export row is -- thirteen terms above them pushed
+    // "People" off the screen, and `BackTargetsTest` tapped nothing.
+    if (state.isOwner) {
+        BlockDivider()
+        WarrantyBlock(
+            months = state.warrantyMonths,
+            canSave = state.canSaveWarranty,
+            onPick = vm::setWarrantyMonths,
+            onSave = vm::saveWarranty,
+        )
+    }
     if (state.isOwner) BlockDivider()
     PrintersRow(isOwner = state.isOwner, url = vm.printersSetupUrl.collectAsState().value)
 }

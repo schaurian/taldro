@@ -3,6 +3,9 @@ package com.taldro.app.repo
 import com.taldro.app.api.generated.models.ImageWrite
 import com.taldro.app.api.generated.models.ImportSummary
 import com.taldro.app.api.generated.models.ItemDto
+import com.taldro.app.api.generated.models.PurchaseWrite
+import com.taldro.app.api.generated.models.ReceiptCreate
+import com.taldro.app.api.generated.models.ReceiptSource
 import com.taldro.app.api.generated.models.UpdateItem
 import com.taldro.app.net.ApiResult
 import com.taldro.app.net.TaldroClient
@@ -96,6 +99,31 @@ class ImportRepository(
     }
 
     override suspend fun wait(millis: Long) = delay(millis)
+
+    override suspend fun storeReceipt(
+        inventoryId: String,
+        source: ReceiptSource,
+    ): ApiResult<String> =
+        client.call { receipts.createReceipt(inventoryId, ReceiptCreate(source = source)) }.map { it.id }
+
+    /** The whole purchase through the generated PATCH: an object replaces it, which is the point here. */
+    override suspend fun attachReceipt(
+        inventoryId: String,
+        itemId: String,
+        purchase: PurchaseWrite,
+    ): ApiResult<Unit> {
+        val payload = patchBody(client.json, UpdateItem(purchase = purchase), emptySet())
+        return client
+            .raw(
+                {
+                    patch("inventories/$inventoryId/items/$itemId") {
+                        contentType(ContentType.Application.Json)
+                        setBody(payload)
+                    }
+                },
+                ItemDto.serializer(),
+            ).map { }
+    }
 
     private companion object {
         const val PAGE = 1_000L

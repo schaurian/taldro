@@ -22,8 +22,13 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.taldro.app.di.AppGraph
 import com.taldro.app.platform.SystemClock
+import com.taldro.app.platform.compressForUpload
 import com.taldro.app.scan.NfcTagIntents
 import com.taldro.app.ui.TaldroApp
+import com.taldro.app.vm.SharedReceipt
+import com.taldro.app.vm.sharedReceipt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val nfcStateReceiver =
@@ -66,7 +71,10 @@ class MainActivity : ComponentActivity() {
         // Intent back with a saved state, and its tag was offered the first time. A relaunch from Recents after
         // the user backed out hands it back with no saved state; NfcTagIntents drops that one by its
         // FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY.
-        if (savedInstanceState == null) offerLaunchedTag(intent)
+        if (savedInstanceState == null) {
+            offerLaunchedTag(intent)
+            offerSharedReceipt(intent)
+        }
         setContent {
             val choice by graph.preferences.theme.collectAsState()
             SystemBarsFollowTheTheme(dark = choice.isDark(systemDark = isSystemInDarkTheme()))
@@ -116,6 +124,31 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         offerLaunchedTag(intent)
+        offerSharedReceipt(intent)
+    }
+
+    /**
+     * The share target (#377): *Share → taldro → Read receipt (AI)* lands here through the `ReadReceipt` alias.
+     * The document is read off the main thread and within the client's limits, then waits in
+     * `AppGraph.receiptInbox` until a signed-in graph routes it -- after sign-in, if there was none. Nothing is
+     * sent from here.
+     */
+    private fun offerSharedReceipt(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_SEND) return
+        val context = applicationContext
+        graph.scope.launch(Dispatchers.IO) {
+            val input = ShareIntents.read(context, intent) ?: return@launch
+            val shared =
+                if (input.overLimit) {
+                    SharedReceipt.Refused
+                } else {
+                    sharedReceipt(
+                        input.bytes,
+                        input.text,
+                    ) { bytes, edge, quality -> compressForUpload(bytes, edge, quality) }
+                }
+            graph.receiptInbox.put(shared)
+        }
     }
 
     /**

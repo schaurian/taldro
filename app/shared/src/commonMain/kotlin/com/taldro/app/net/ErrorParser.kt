@@ -21,6 +21,9 @@ object ErrorParser {
     /** The `details.resource` value `api/openapi.json` enumerates for an inventory; read in this task (spec 6.8). */
     const val RESOURCE_INVENTORY: String = "inventory"
 
+    /** `422 receipt_no_text` (#377), carried as [TaldroError.Server.reason]. */
+    const val RECEIPT_NO_TEXT: String = "receipt_no_text"
+
     private const val GENERIC = "Something went wrong"
     private const val TIMED_OUT = "The server took too long"
     private const val MAX_CAUSE_DEPTH = 8
@@ -93,6 +96,9 @@ object ErrorParser {
             "gone" -> TaldroError.Gone(details.string("reason"), status, message, id)
             "token_name_taken" -> TaldroError.TokenNameTaken(status, message, id)
             "unavailable" -> TaldroError.Server(status, message, id, reason = details.string("reason"))
+            // #377: a PDF without a text layer (422). A `Server` with its own reason, so the receipt screen can
+            // say "photograph it" and every other screen keeps the API's sentence.
+            "receipt_no_text" -> TaldroError.Server(status, message, id, reason = RECEIPT_NO_TEXT)
             else -> TaldroError.Server(status, message, id)
         }
     }

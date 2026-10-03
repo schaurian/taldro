@@ -81,10 +81,12 @@ actual fun rememberFilePicker(): FilePicker {
         }
     return remember(context) {
         object : FilePicker {
-            override suspend fun open(mimeType: String): FileHandle? {
+            override suspend fun open(mimeType: String): FileHandle? = open(listOf(mimeType))
+
+            override suspend fun open(mimeTypes: List<String>): FileHandle? {
                 val answer = CompletableDeferred<Uri?>()
                 pending[0] = answer
-                launcher.launch(arrayOf(mimeType))
+                launcher.launch(mimeTypes.toTypedArray())
                 val uri = answer.await() ?: return null
                 return withContext(Dispatchers.IO) {
                     val (name, size) = describe(context, uri)

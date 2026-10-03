@@ -1,6 +1,7 @@
 package com.taldro.app.ai
 
 import com.taldro.app.api.generated.models.AiInfo
+import com.taldro.app.api.generated.models.ReceiptInputs
 
 /**
  * What `GET /api/v1/server` says this server's AI can do, as the app uses it. All four, now that slice 2
@@ -29,6 +30,14 @@ data class AiCapability(
      * guessed true would draw a button whose only possible answer is a 404.
      */
     val find: Boolean = false,
+    /**
+     * `ai.receipts` (#377): whether `POST …/ai/receipt` reads receipts here. Every receipt entry -- the capture
+     * mode, the item's **AI add receipt**, the box's **AI add from receipt here**, the share target -- hides
+     * while it is false, which it is on every server before the receipt API lands.
+     */
+    val receipts: Boolean = false,
+    /** `ai.receipt_inputs`: which sources the server reads; a client offers exactly these. */
+    val receiptInputs: ReceiptInputs? = null,
 ) {
     companion object {
         val NONE: AiCapability =
@@ -37,7 +46,15 @@ data class AiCapability(
 }
 
 fun AiInfo.toCapability(): AiCapability =
-    AiCapability(drafts = drafts, ask = ask, generic = generic, smartSearch = smartSearch, find = find)
+    AiCapability(
+        drafts = drafts,
+        ask = ask,
+        generic = generic,
+        smartSearch = smartSearch,
+        find = find,
+        receipts = receipts == true,
+        receiptInputs = receiptInputs,
+    )
 
 /**
  * The Settings switch, resolved against the server.

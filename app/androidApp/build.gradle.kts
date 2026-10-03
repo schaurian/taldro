@@ -124,6 +124,10 @@ dependencies {
     testDebugImplementation(libs.androidx.test.core.ktx)
     testDebugImplementation(libs.navigation.compose)
     testDebugImplementation(libs.lifecycle.viewmodel.compose)
+    // #377: the receipt samples in src/sharedTest build purchases and answers, whose dates are `LocalDate`s;
+    // `:shared` takes kotlinx-datetime as `implementation`, so it is not on a consumer's compile classpath.
+    testDebugImplementation(libs.kotlinx.datetime)
+    androidTestImplementation(libs.kotlinx.datetime)
 
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.ext.junit)

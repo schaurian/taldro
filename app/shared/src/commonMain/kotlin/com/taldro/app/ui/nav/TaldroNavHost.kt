@@ -4,7 +4,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -14,18 +18,23 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import com.taldro.app.auth.SessionNotice
+import com.taldro.app.auth.role
 import com.taldro.app.di.AppGraph
+import com.taldro.app.platform.rememberFilePicker
 import com.taldro.app.platform.rememberImageSource
 import com.taldro.app.ui.screens.AskScreen
 import com.taldro.app.ui.screens.BrowseScreen
 import com.taldro.app.ui.screens.DraftScreen
 import com.taldro.app.ui.screens.HubScreen
 import com.taldro.app.ui.screens.InventoriesScreen
+import com.taldro.app.ui.screens.InventoryPickSheet
 import com.taldro.app.ui.screens.ItemScreen
 import com.taldro.app.ui.screens.LabelsScreen
 import com.taldro.app.ui.screens.MembersScreen
 import com.taldro.app.ui.screens.PhotoScreen
 import com.taldro.app.ui.screens.PlanDestination
+import com.taldro.app.ui.screens.ReceiptScreen
 import com.taldro.app.ui.screens.ScanScreen
 import com.taldro.app.ui.screens.SettingsScreen
 import com.taldro.app.ui.screens.SignInScreen
@@ -34,6 +43,9 @@ import com.taldro.app.ui.screens.TrashScreen
 import com.taldro.app.vm.BrowseViewModel
 import com.taldro.app.vm.ItemViewModel
 import com.taldro.app.vm.PhotoViewModel
+import com.taldro.app.vm.ShareDecision
+import com.taldro.app.vm.routeShare
+import kotlinx.coroutines.launch
 
 @Composable
 fun SignInNavHost(graph: AppGraph) {
@@ -108,6 +120,8 @@ fun MainNavHost(
         }
     }
 
+    RouteSharedReceipts(graph, navigator)
+
     CompositionLocalProvider(LocalNavigator provides navigator) {
         NavHost(navController = nav, startDestination = ScanRoute) {
             // The name says Scan and the screen says Home, and that mismatch is deliberate: the route's
@@ -150,6 +164,10 @@ fun MainNavHost(
                     onOpenItem = navigator::pushItem,
                     aiDrafts = ai.drafts,
                     onDraftFromPhoto = { navigator.openDraft(route.parentId) },
+                    onReceipt =
+                        receiptEntry(
+                            ai.receipts,
+                        ) { navigator.openReceipt(ReceiptRoute(parentId = route.parentId)) },
                 )
             }
             composable<ItemRoute> { entry ->
@@ -162,6 +180,8 @@ fun MainNavHost(
                     codeScanner = graph.codeScanner,
                     debug = graph.debug,
                     added = route.added,
+                    aiReceipts = ai.receipts,
+                    picker = rememberFilePicker(),
                 )
             }
             composable<LabelsRoute> { entry ->
@@ -217,6 +237,12 @@ fun MainNavHost(
                     },
                     // **Open** goes OVER the form; Back returns to it, its view model kept on the back stack.
                     onOpenItem = navigator::pushItem,
+                    // #377: the form gives way to the receipt screen for the same place.
+                    onReceipt =
+                        receiptEntry(ai.receipts) {
+                            navigator.back()
+                            navigator.openReceipt(ReceiptRoute(parentId = route.parentId))
+                        },
                 )
             }
             composable<InventoriesRoute> {
@@ -295,6 +321,99 @@ fun MainNavHost(
                 val trash = viewModel { graph.trashViewModel() }
                 TrashScreen(vm = trash, onBack = { navigator.back() })
             }
+            composable<ReceiptRoute> { entry -> ReceiptDestination(graph, navigator, entry.toRoute()) }
         }
     }
+}
+
+/** #377: the entry when the server reads receipts, else nothing -- every receipt entry hides with `ai.receipts`. */
+private fun receiptEntry(
+    on: Boolean,
+    open: () -> Unit,
+): (() -> Unit)? = if (on) open else null
+
+/**
+ * #377: a receipt shared from another app waits in `ReceiptInbox` until this graph exists, then goes to the one
+ * writable inventory, or to the receipt screen asking which -- or is refused with nothing sent.
+ */
+@Composable
+private fun RouteSharedReceipts(
+    graph: AppGraph,
+    navigator: Navigator,
+) {
+    val shared by graph.receiptInbox.pending.collectAsStateWithLifecycle()
+    LaunchedEffect(shared) {
+        val pending = shared ?: return@LaunchedEffect
+        graph.capabilities.refresh()
+        val ai = graph.capabilities.ai.value
+        val inventories = graph.session.inventories.value
+        val decision = routeShare(pending, ai.receipts, ai.receiptInputs, inventories, graph.activeInventory.id)
+        when (decision) {
+            ShareDecision.Refuse -> {
+                graph.receiptInbox.clear()
+                navigator.popToScan()
+                graph.session.announce(SessionNotice.ReceiptRefused)
+            }
+            is ShareDecision.Open -> {
+                val id = decision.inventoryId
+                if (graph.activeInventory.id != id) graph.session.selectInventory(id)
+                navigator.openReceipt(ReceiptRoute(shared = true))
+            }
+            is ShareDecision.Pick -> navigator.openReceipt(ReceiptRoute(shared = true, pickInventory = true))
+        }
+    }
+}
+
+/** #377: the receipt screen, after **Which inventory?** when a share found several. */
+@Composable
+private fun ReceiptDestination(
+    graph: AppGraph,
+    navigator: Navigator,
+    route: ReceiptRoute,
+) {
+    // A share with several writable inventories asks which first (**Which inventory?**); the source
+    // stays in the inbox until the view model below takes it.
+    var choosing by rememberSaveable { mutableStateOf(route.pickInventory) }
+    val scope = rememberCoroutineScope()
+    if (choosing) {
+        val choices =
+            graph.session.inventories.value
+                .filter { it.role().canEdit }
+        InventoryPickSheet(
+            choices = choices,
+            preselected =
+                graph.activeInventory.id?.takeIf { id -> choices.any { it.id == id } }
+                    ?: choices.firstOrNull()?.id.orEmpty(),
+            onPick = { id ->
+                scope.launch {
+                    if (graph.activeInventory.id != id) graph.session.selectInventory(id)
+                    choosing = false
+                }
+            },
+            onCancel = {
+                graph.receiptInbox.clear()
+                navigator.back()
+            },
+        )
+        return
+    }
+    val vm =
+        viewModel(key = "receipt:${route.itemId}:${route.parentId}:${route.shared}") {
+            graph.receiptViewModel(
+                itemId = route.itemId,
+                parentId = route.parentId,
+                shared = if (route.shared) graph.receiptInbox.take() else null,
+            )
+        }
+    ReceiptScreen(
+        vm = vm,
+        picker = rememberFilePicker(),
+        onLeave = { navigator.back() },
+        onDone = navigator::replaceReceiptWith,
+        // The new-item form, at the place this screen was opened for; from an item, that item.
+        onByHand = { itemId, parentId ->
+            navigator.back()
+            if (itemId == null) navigator.openDraft(parentId)
+        },
+    )
 }

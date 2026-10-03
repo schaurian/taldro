@@ -20,6 +20,9 @@ enum class NullableField(
      * an EMPTY object — "leave it alone" — and clearing a number has to come through here.
      */
     NUMBER("number"),
+
+    /** #377: `purchase: null` deletes the item's purchase; an object replaces it whole; absent leaves it. */
+    PURCHASE("purchase"),
 }
 
 /**

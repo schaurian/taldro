@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.taldro.app.api.generated.models.ItemDto
 import com.taldro.app.api.generated.models.ItemsPage
 import com.taldro.app.api.generated.models.PathEntry
+import com.taldro.app.api.generated.models.PurchaseWrite
+import com.taldro.app.api.generated.models.ReceiptCreate
 import com.taldro.app.api.generated.models.UpdateItem
 import com.taldro.app.auth.ActiveInventory
 import com.taldro.app.auth.role
@@ -21,6 +23,7 @@ import com.taldro.app.platform.SystemClock
 import com.taldro.app.print.AutoPrint
 import com.taldro.app.print.PrintNote
 import com.taldro.app.repo.ItemRepository
+import com.taldro.app.repo.ReceiptRepository
 import com.taldro.app.repo.TrashRepository
 import com.taldro.app.repo.toItem
 import com.taldro.app.scan.BoxRef
@@ -103,6 +106,12 @@ data class ItemUiState(
     val fieldErrors: Map<String, String> = emptyMap(),
     /** #378: the line after **Add n to it** on a new-item form, with **Undo**; null when this visit has none. */
     val added: AddedLine? = null,
+    /** #377: a purchase write, an attach or a receipt open in flight. */
+    val purchaseBusy: Boolean = false,
+    /** #377: the Purchase section's own refusal, shown in the section and never as "this item is gone". */
+    val purchaseError: TaldroError? = null,
+    /** #377: the stored receipt, fetched for the viewer (an image or text; a PDF goes to the platform). */
+    val receiptView: ReceiptView? = null,
 ) {
     val trashed: Boolean get() = item?.deletedAt != null
 
@@ -142,6 +151,10 @@ class ItemViewModel(
     /** Null in hand-built test fixtures: no print note. */
     private val autoPrint: AutoPrint? = null,
     private val clock: AppClock = SystemClock,
+    /** #377: the stored receipt's routes; null in hand-built fixtures, which then offer no receipt. */
+    private val receipts: ReceiptRepository? = null,
+    /** #377: an attached photo is compressed like every photo; identity in tests. */
+    private val compress: suspend (ByteArray, Int, Int) -> ByteArray = { bytes, _, _ -> bytes },
 ) : ViewModel() {
     private val note = MutableStateFlow<PrintNote?>(null)
 
@@ -664,6 +677,112 @@ class ItemViewModel(
         }
     }
 
+    // --- the purchase (#377, Task 22) ---
+
+    /** The whole purchase, replaced (never merged); null deletes it. */
+    fun savePurchase(write: PurchaseWrite?) {
+        if (!_state.value.editable || _state.value.purchaseBusy) return
+        _state.update { it.copy(purchaseBusy = true, purchaseError = null) }
+        viewModelScope.launch {
+            when (val result = items.setPurchase(itemId, write)) {
+                is ApiResult.Ok -> _state.update { it.copy(item = result.value, purchaseBusy = false) }
+                is ApiResult.Err -> _state.update { it.copy(purchaseBusy = false, purchaseError = result.error) }
+            }
+        }
+    }
+
+    /**
+     * **Attach receipt**: a photo or a PDF stored as this item's receipt, with NO AI call -- `POST receipts`, then
+     * the purchase it already had with the new id. Free on every plan.
+     */
+    fun attachReceipt(bytes: ByteArray?) {
+        val repo = receipts ?: return
+        val inv = active.id ?: return
+        if (bytes == null || !_state.value.editable || _state.value.purchaseBusy) return
+        _state.update { it.copy(purchaseBusy = true, purchaseError = null) }
+        viewModelScope.launch {
+            val source = (sharedReceipt(bytes, null, compress) as? SharedReceipt.Ready)?.source
+            if (source == null) {
+                _state.update { it.copy(purchaseBusy = false, purchaseError = UNREADABLE) }
+                return@launch
+            }
+            val had = _state.value.item?.purchase
+            val body =
+                ReceiptCreate(
+                    source = source,
+                    shop = had?.shop,
+                    purchasedOn = had?.purchasedOn,
+                    currency = had?.currency,
+                )
+            val made =
+                when (val r = repo.store(inv, body)) {
+                    is ApiResult.Ok -> r.value
+                    is ApiResult.Err -> return@launch _state.update {
+                        it.copy(
+                            purchaseBusy = false,
+                            purchaseError = r.error,
+                        )
+                    }
+                }
+            when (val result = items.setPurchase(itemId, purchaseWriteOf(had).copy(receiptId = made.id))) {
+                is ApiResult.Ok -> _state.update { it.copy(item = result.value, purchaseBusy = false) }
+                is ApiResult.Err -> _state.update { it.copy(purchaseBusy = false, purchaseError = result.error) }
+            }
+        }
+    }
+
+    /** **Delete receipt**: the document goes, the purchase details stay (the server clears the reference). */
+    fun deleteReceipt() {
+        val repo = receipts ?: return
+        val inv = active.id ?: return
+        val id =
+            _state.value.item
+                ?.purchase
+                ?.receiptId ?: return
+        if (!_state.value.editable || _state.value.purchaseBusy) return
+        _state.update { it.copy(purchaseBusy = true, purchaseError = null) }
+        viewModelScope.launch {
+            when (val result = repo.delete(inv, id)) {
+                is ApiResult.Ok -> {
+                    fetch()
+                    _state.update { it.copy(purchaseBusy = false) }
+                }
+                is ApiResult.Err -> _state.update { it.copy(purchaseBusy = false, purchaseError = result.error) }
+            }
+        }
+    }
+
+    /** **Receipt**: the document's bytes for the viewer. Editors and owners only, here and on the server. */
+    fun openReceipt() {
+        val repo = receipts ?: return
+        val inv = active.id ?: return
+        val id =
+            _state.value.item
+                ?.purchase
+                ?.receiptId ?: return
+        if (!_state.value.canEdit || _state.value.purchaseBusy) return
+        _state.update { it.copy(purchaseBusy = true, purchaseError = null) }
+        viewModelScope.launch {
+            when (val result = repo.document(inv, id)) {
+                is ApiResult.Ok ->
+                    _state.update {
+                        it.copy(
+                            purchaseBusy = false,
+                            receiptView = ReceiptView.of(id, result.value),
+                        )
+                    }
+                is ApiResult.Err -> _state.update { it.copy(purchaseBusy = false, purchaseError = result.error) }
+            }
+        }
+    }
+
+    fun closeReceipt() = _state.update { it.copy(receiptView = null) }
+
+    /** The inventory's default warranty (#377), applied when a purchase date is entered and none is set. */
+    val defaultWarrantyMonths: Int get() =
+        active.current.value?.defaultWarrantyMonths
+            ?: ReceiptViewModel.DEFAULT_WARRANTY_MONTHS
+
     /**
      * 6.7: a 404 naming the item is "that item is gone"; a 404 naming the inventory was already reported to
      * `ActiveInventory` by the repository (6.8) and is only a banner here; 422 lands on the field nodes, and a
@@ -752,6 +871,9 @@ class ItemViewModel(
     }
 
     companion object {
+        /** A file that is neither a JPEG, a PNG nor a PDF, refused before anything is sent. */
+        private val UNREADABLE: TaldroError = TaldroError.UnsupportedMedia(null, ReceiptCopy.FAILED, null)
+
         /** How often the print note asks after its job (decided question 24). */
         const val POLL_MS = 5_000L
 
@@ -776,5 +898,26 @@ class ItemViewModel(
         const val PROPERTIES_FIELD = "properties"
         const val PROPERTY_NEEDS_A_KEY = "Give the property a name"
         const val QUANTITY_NEEDS_A_NUMBER = "Enter a whole number"
+    }
+}
+
+/** A stored receipt as the item screen shows it: an image drawn, text in a monospace block, a PDF handed off. */
+class ReceiptView(
+    val id: String,
+    val bytes: ByteArray,
+    val kind: Sniffed,
+) {
+    val mime: String get() =
+        when (kind) {
+            Sniffed.PDF -> "application/pdf"
+            Sniffed.IMAGE -> "image/jpeg"
+            Sniffed.OTHER -> "text/plain"
+        }
+
+    companion object {
+        fun of(
+            id: String,
+            bytes: ByteArray,
+        ): ReceiptView = ReceiptView(id, bytes, sniff(bytes))
     }
 }

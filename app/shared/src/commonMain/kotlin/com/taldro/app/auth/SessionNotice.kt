@@ -34,4 +34,10 @@ sealed interface SessionNotice {
         val items: Long,
         val tally: PhotoTally,
     ) : SessionNotice
+
+    /**
+     * A receipt shared to taldro that could not be read here (#377): no inventory this account can write to,
+     * a server that reads no receipts, or a document over the client's limits. Nothing was sent.
+     */
+    data object ReceiptRefused : SessionNotice
 }

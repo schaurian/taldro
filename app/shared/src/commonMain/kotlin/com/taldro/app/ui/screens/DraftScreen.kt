@@ -74,6 +74,7 @@ import com.taldro.app.vm.DraftViewModel
 import com.taldro.app.vm.PlaceCopy
 import com.taldro.app.vm.PlacePick
 import com.taldro.app.vm.PlacePickerState
+import com.taldro.app.vm.ReceiptCopy
 import com.taldro.app.vm.addCount
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -101,6 +102,8 @@ fun DraftScreen(
     onAdded: (String, Int) -> Unit = { _, _ -> },
     /** #378: **Open** on a row pushes the item over the form. */
     onOpenItem: (String) -> Unit = {},
+    /** #377: **Receipt (AI)**, the capture stage's third mode; null hides it (no `ai.receipts` here). */
+    onReceipt: (() -> Unit)? = null,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val cameraState = codeScanner?.state?.collectAsState()?.value
@@ -135,7 +138,7 @@ fun DraftScreen(
         ScreenHeader(title = "New item", backTag = Tags.DRAFT_BACK, onBack = onClose)
         when (state.stage) {
             DraftStage.Capturing ->
-                CaptureStage(codeScanner, imageSource, vm, scope, Modifier.weight(1f))
+                CaptureStage(codeScanner, imageSource, vm, scope, Modifier.weight(1f), onReceipt)
 
             DraftStage.Editing ->
                 state.placePicker?.let { picker ->
@@ -220,6 +223,7 @@ private fun CaptureStage(
     vm: DraftViewModel,
     scope: CoroutineScope,
     modifier: Modifier = Modifier,
+    onReceipt: (() -> Unit)? = null,
 ) {
     Box(modifier.fillMaxSize()) {
         // Composed for every camera state, as on the photo screen: `CameraPreview` owns the sole permission
@@ -253,6 +257,19 @@ private fun CaptureStage(
                         .heightIn(min = PRIMARY_TARGET_DP.dp)
                         .testTag(Tags.DRAFT_SHUTTER),
             ) { Text("Take photo") }
+        }
+        // #377: the third mode. Its own screen, because a receipt is read as a document, not drafted as a thing.
+        if (onReceipt != null) {
+            OutlinedButton(
+                onClick = onReceipt,
+                shape = MaterialTheme.shapes.medium,
+                modifier =
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(16.dp)
+                        .heightIn(min = SECONDARY_TARGET_DP.dp)
+                        .testTag(Tags.RECEIPT_ENTRY_MODE),
+            ) { Text(ReceiptCopy.MODE) }
         }
     }
 }

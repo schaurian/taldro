@@ -156,6 +156,25 @@ class Navigator(
         nav.navigate(DraftRoute(parentId = null, fromFind = true))
     }
 
+    /** #377: the receipt screen, from an item, a box, New item's capture stage or the share target. */
+    fun openReceipt(route: ReceiptRoute) {
+        nav.navigate(route)
+    }
+
+    /** #377: the receipt screen is done; it goes, and what it saved into opens in its place. */
+    fun replaceReceiptWith(
+        itemId: String?,
+        parentId: String?,
+    ) {
+        nav.popBackStack()
+        when {
+            // Opened from the item: popping the receipt screen already shows it.
+            itemId != null -> if (nav.currentBackStackEntry?.itemId() != itemId) nav.navigate(ItemRoute(itemId))
+            parentId != null -> openBrowse(BrowseRoute(parentId = parentId))
+            else -> popToScan()
+        }
+    }
+
     fun openInventories() {
         nav.navigate(InventoriesRoute)
     }

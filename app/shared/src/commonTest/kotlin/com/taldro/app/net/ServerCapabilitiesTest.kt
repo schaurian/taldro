@@ -2,6 +2,8 @@ package com.taldro.app.net
 
 import com.taldro.app.ai.AiCapability
 import com.taldro.app.ai.autoDraftEnabled
+import com.taldro.app.api.generated.models.ReceiptInputs
+import com.taldro.app.api.generated.models.ReceiptPhotoMode
 import com.taldro.app.api.generated.models.Registration
 import com.taldro.app.auth.AuthCapability
 import com.taldro.app.fake.TestGraph
@@ -161,7 +163,15 @@ class ServerCapabilitiesTest {
             sh.graph.capabilities.refresh()
             advanceUntilIdle()
             assertEquals(
-                AiCapability(drafts = true, ask = false, generic = true, smartSearch = false),
+                AiCapability(
+                    drafts = true,
+                    ask = false,
+                    generic = true,
+                    smartSearch = false,
+                    // #377: `ai.receipt_inputs` is always sent and read as it is; `receipts` follows the server.
+                    receipts = false,
+                    receiptInputs = ReceiptInputs(maxLines = 40, pdf = true, photo = ReceiptPhotoMode.OFF, text = true),
+                ),
                 sh.graph.capabilities.ai.value,
             )
         }

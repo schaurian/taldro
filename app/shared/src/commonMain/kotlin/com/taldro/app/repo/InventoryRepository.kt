@@ -152,6 +152,19 @@ class InventoryRepository(
         return client.call { inventories.updateInventory(inv, body) }.reportGone(inv)
     }
 
+    /**
+     * #377: the inventory's default warranty in months, 0 (none) to 120 -- owner only, on the same PATCH, with
+     * the name it requires and nothing else.
+     */
+    suspend fun setDefaultWarranty(
+        name: String,
+        months: Int,
+    ): ApiResult<InventorySummary> {
+        val inv = active.id ?: return ApiResult.Err(noActiveInventory())
+        val body = InventoryWrite(name = name.trim(), defaultWarrantyMonths = months)
+        return client.call { inventories.updateInventory(inv, body) }.reportGone(inv)
+    }
+
     /** `DELETE /inventories/{inv}` (4.8) — owner only; 204, and everything in it goes with it. */
     suspend fun delete(): ApiResult<Unit> {
         val inv = active.id ?: return ApiResult.Err(noActiveInventory())

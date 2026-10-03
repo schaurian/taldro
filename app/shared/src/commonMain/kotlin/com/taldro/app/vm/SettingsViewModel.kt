@@ -95,6 +95,10 @@ data class SettingsUiState(
     val seededNextNumber: Int = 0,
     val seededNumbersStayTaken: Boolean = true,
     val numberingBusy: Boolean = false,
+    /** #377: the inventory's default warranty in months (owners), seeded from the summary like numbering. */
+    val warrantyMonths: Int = ReceiptViewModel.DEFAULT_WARRANTY_MONTHS,
+    val seededWarrantyMonths: Int = ReceiptViewModel.DEFAULT_WARRANTY_MONTHS,
+    val warrantyBusy: Boolean = false,
     val deleteInventoryBusy: Boolean = false,
     /** 4.8: `DELETE /me` carries the current password, so the account section holds one of its own. */
     val deleteAccountPassword: String = "",
@@ -178,6 +182,9 @@ data class SettingsUiState(
 
     val canSaveNumbering: Boolean get() = isOwner && !numberingBusy && nextNumber != null && numberingDirty
 
+    /** #377: **Save default warranty** is live once the owner picked another term. */
+    val canSaveWarranty: Boolean get() = isOwner && !warrantyBusy && warrantyMonths != seededWarrantyMonths
+
     val busy: Boolean
         get() =
             displayNameBusy || passwordBusy || leaveBusy || signOutBusy ||
@@ -225,6 +232,7 @@ class SettingsViewModel(
     val printersSetupUrl: StateFlow<String?> = printersSetup.asStateFlow()
     private var displayNameTouched = false
     private var numberingTouched = false
+    private var warrantyTouched = false
 
     private val mutable =
         MutableStateFlow(
@@ -247,6 +255,7 @@ class SettingsViewModel(
         val numbering: Numbering,
         val nextNumber: Int,
         val reuseNumbers: Boolean,
+        val warranty: Int,
         val email: String,
         val verified: Boolean,
         val displayName: String,
@@ -274,6 +283,7 @@ class SettingsViewModel(
                     numbering = inventory?.numbering ?: Numbering.AUTO,
                     nextNumber = inventory?.nextNumber ?: 0,
                     reuseNumbers = inventory?.reuseNumbers ?: false,
+                    warranty = inventory?.defaultWarrantyMonths ?: ReceiptViewModel.DEFAULT_WARRANTY_MONTHS,
                     email = user?.email.orEmpty(),
                     // Absent reads as verified: the API always sends the field, and nagging because a
                     // response was missing one is worse than not nagging at all.
@@ -307,6 +317,8 @@ class SettingsViewModel(
                         seededNumberingAuto = ambient.numbering == Numbering.AUTO,
                         seededNextNumber = ambient.nextNumber,
                         seededNumbersStayTaken = !ambient.reuseNumbers,
+                        warrantyMonths = if (warrantyTouched) it.warrantyMonths else ambient.warranty,
+                        seededWarrantyMonths = ambient.warranty,
                     )
                 }
             }
@@ -653,6 +665,30 @@ class SettingsViewModel(
         }
     }
 
+    /** #377: one of `PurchaseCopy.TERMS`, owners only. */
+    fun setWarrantyMonths(months: Int) {
+        warrantyTouched = true
+        mutable.update { it.copy(warrantyMonths = months.coerceIn(0, MAX_WARRANTY_MONTHS)) }
+    }
+
+    /** #377: `PATCH /inventories/{inv}` with `default_warranty_months` alone (and the name it requires). */
+    fun saveWarranty() {
+        val state = mutable.value
+        val name = state.inventoryName ?: return
+        if (!state.canSaveWarranty) return
+        work.launch {
+            mutable.update { it.copy(warrantyBusy = true, error = null, errorMessage = null) }
+            when (val result = inventories.setDefaultWarranty(name, state.warrantyMonths)) {
+                is ApiResult.Ok -> {
+                    warrantyTouched = false
+                    session.refreshInventories()
+                    mutable.update { it.copy(warrantyBusy = false) }
+                }
+                is ApiResult.Err -> mutable.update { it.copy(warrantyBusy = false).withError(result.error) }
+            }
+        }
+    }
+
     /** `DELETE /inventories/{inv}` — everything in it goes too, so the control is a `HoldToConfirm` (4.8). */
     fun deleteInventory() {
         val inventoryId = active.id ?: return
@@ -835,6 +871,9 @@ class SettingsViewModel(
         }
 
     private companion object {
+        /** #377: the API's `default_warranty_months` ceiling. */
+        const val MAX_WARRANTY_MONTHS = 120
+
         /** The `details[].field` values Settings renders on a `settings.fieldError.<field>` node. */
         val MAPPED_FIELDS =
             setOf(

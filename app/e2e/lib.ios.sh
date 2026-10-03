@@ -20,7 +20,7 @@ IOS_APP_ID="com.taldro.app.debug"
 # differently on iOS lives in their `when: platform: iOS` blocks and in subflows/ios-back.yaml and
 # subflows/ios-settle.yaml; what the app needed is in #145's PRs (the Keychain read, the ad-hoc signed
 # simulator build, the tag field's Done).
-IOS_SKIP_FLOWS="${IOS_SKIP_FLOWS:-05,09,18,22,23,25}"
+IOS_SKIP_FLOWS="${IOS_SKIP_FLOWS:-05,09,18,22,23,25,26}"
 
 # The udid of the named simulator, or the empty string. `simctl create` is idempotent only in the
 # sense that a second call makes a SECOND device with the same name, so the lookup comes first.

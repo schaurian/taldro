@@ -143,3 +143,18 @@ object ThreadsRoute
  */
 @Serializable
 object PlanRoute
+
+/**
+ * Read a receipt (#377). [itemId]: opened from an item (its line attaches to it, D5); [parentId]: where new items
+ * go; [shared]: the source waits in `ReceiptInbox`, put there by the share target -- a flag and not the document,
+ * for the reason [DraftRoute.fromFind] gives: a route's arguments may be written to disk with the back stack, and
+ * a receipt is a card's last digits and somebody's address. Scan-inert through `scanContextOf`'s `else`.
+ */
+@Serializable
+data class ReceiptRoute(
+    val itemId: String? = null,
+    val parentId: String? = null,
+    val shared: Boolean = false,
+    /** The share target found several writable inventories: ask which before anything else. */
+    val pickInventory: Boolean = false,
+)

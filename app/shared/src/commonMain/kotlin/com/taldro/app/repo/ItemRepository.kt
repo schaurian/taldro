@@ -11,6 +11,7 @@ import com.taldro.app.api.generated.models.ItemDto
 import com.taldro.app.api.generated.models.ItemsPage
 import com.taldro.app.api.generated.models.PlacementAnswer
 import com.taldro.app.api.generated.models.PlacementRequest
+import com.taldro.app.api.generated.models.PurchaseWrite
 import com.taldro.app.api.generated.models.SearchResults
 import com.taldro.app.api.generated.models.UpdateItem
 import com.taldro.app.auth.ActiveInventory
@@ -255,6 +256,20 @@ class ItemRepository(
     ): ApiResult<ItemDto> =
         patch(id, UpdateItem(image = ImageWrite(base64 = Base64.Default.encode(jpeg), mime = "image/jpeg")))
 
+    /**
+     * #377: the item's purchase, replaced WHOLE (never merged, Decided question 9). [purchase] null deletes it,
+     * and that null has to travel as [NullableField.PURCHASE] for the reason [setNumber] gives.
+     */
+    suspend fun setPurchase(
+        id: String,
+        purchase: PurchaseWrite?,
+    ): ApiResult<ItemDto> =
+        if (purchase == null) {
+            patch(id, UpdateItem(), nulls = setOf(NullableField.PURCHASE))
+        } else {
+            patch(id, UpdateItem(purchase = purchase))
+        }
+
     suspend fun removeImage(id: String): ApiResult<ItemDto> =
         patch(id, UpdateItem(), nulls = setOf(NullableField.IMAGE))
 
@@ -409,4 +424,5 @@ fun ItemDetail.toItem(): ItemDto =
         image = image,
         number = number,
         parentId = parentId,
+        purchase = purchase,
     )
