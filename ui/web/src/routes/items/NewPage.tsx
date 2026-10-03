@@ -23,7 +23,7 @@ import { dropPhoto, peekPhoto } from '@/ai/photoHandoff'
 import { useAutoDraft } from '@/ai/prefs'
 import { useDraftFromPhoto, useMyAi } from '@/ai/useAi'
 import { useInventory } from '@/api/roles'
-import type { AiDraft, ImageWrite } from '@/api/types'
+import type { AiDraft, ImageWrite, PurchaseWrite } from '@/api/types'
 import { useAi } from '@/api/useServerInfo'
 import { EmptyState } from '@/components/EmptyState'
 import { ErrorBanner } from '@/components/ErrorBanner'
@@ -35,6 +35,8 @@ import { ItemNumberField } from '@/components/ItemNumber'
 import { PropertiesEditor } from '@/components/PropertiesEditor'
 import { TagInput } from '@/components/TagInput'
 import { useToast } from '@/components/Toasts'
+import { ButtonLink } from '@/components/links'
+import { PURCHASE_ADD, PURCHASE_TITLE, RECEIPT_ENTRY } from '@/routes/receipts/receiptCopy'
 import { counterNumber } from '@/lib/itemNumber'
 import { PrintSwitch } from '@/routes/printers/PrintSwitch'
 import { refusal } from '@/routes/printers/printCopy'
@@ -43,6 +45,9 @@ import { usePrintOnSave } from '@/routes/printers/printPrefs'
 import { reasonOf, useDefaultPrinter, usePrintItem } from '@/routes/printers/usePrinters'
 
 import { DuplicateHints } from './DuplicateHints'
+import { PurchaseFields } from './PurchaseSection'
+import { draftOf, isEmpty, writeOf } from './purchaseForm'
+import type { PurchaseDraft } from './purchaseForm'
 import { duplicateProbe, probeKey, visibleMatches } from './duplicateState'
 import { applySuggestion, choose, initialPlace, placementBody } from './place'
 import { PLACE_PICK_CONFIRM, PLACE_PICK_TITLE } from './placeCopy'
@@ -117,6 +122,11 @@ type NewPageProps = {
    * passes `false`, because its rows carry the server's own answer -- one hint source per row.
    */
   duplicates?: boolean
+  /**
+   * **Add by hand** from a receipt that could not be read (#377): the Purchase section opens,
+   * with whatever is known filled in.
+   */
+  purchase?: PurchaseWrite
 }
 
 /**
@@ -136,8 +146,20 @@ export function NewPage(props: NewPageProps) {
   return <NewItemForm {...props} />
 }
 
-function NewItemForm({ parent, tags, number, draft: handed, duplicates = true }: NewPageProps) {
+function NewItemForm({
+  parent,
+  tags,
+  number,
+  draft: handed,
+  duplicates = true,
+  purchase: handedPurchase,
+}: NewPageProps) {
   const { inventory, caps } = useInventory()
+  /** The Purchase section (#377): `null` is collapsed, and a collapsed one sends nothing. */
+  const [purchase, setPurchase] = useState<PurchaseDraft | null>(() =>
+    handedPurchase === undefined ? null : draftOf(handedPurchase),
+  )
+  const purchaseWrite = purchase === null || isEmpty(purchase) ? undefined : writeOf(purchase)
   const inv = inventory.id
   const create = useCreateItem(inv)
   const navigate = useNavigate()
@@ -328,39 +350,59 @@ function NewItemForm({ parent, tags, number, draft: handed, duplicates = true }:
             IS the top level, so it keeps the plain noun. */}
         {parent === undefined || parent === 'root' ? 'New item' : 'New item here'}
       </Title>
+      {/* Receipts (#377): the other way to add things, from what was bought. */}
+      {ai.receipts === true && caps.write ? (
+        <Group>
+          <ButtonLink
+            to="/inv/$inv/receipts/new"
+            params={{ inv }}
+            search={parent === undefined || parent === 'root' ? {} : { parent }}
+            variant="default"
+          >
+            {RECEIPT_ENTRY}
+          </ButtonLink>
+        </Group>
+      ) : null}
       <form
         noValidate
         onSubmit={(e) => {
           e.preventDefault()
-          create.mutate(buildCreateItem({ ...form, parentId: place.parentId }), {
-            onSuccess: (made) => {
-              toast(`${made.name} created.`)
-              // A second request: the save never depends on the printer (spec *Printing*), and a
-              // refusal is not the save's failure. `mutateAsync` rather than `mutate`'s callbacks:
-              // the form unmounts on the navigation below, and react-query drops a `mutate`
-              // callback whose observer is gone -- the note on the item would never be set.
-              if (printOn && defaultPrinter !== null) {
-                printItem
-                  .mutateAsync({ id: made.id })
-                  .then((r) =>
-                    setNote(made.id, {
-                      job: r.job.id,
-                      printer: r.job.printer_name,
-                      printerId: r.job.printer_id,
-                      sentAt: Date.now(),
-                    }),
-                  )
-                  .catch((e: unknown) => {
-                    toast(refusal(reasonOf(toApiError(e))), 'error')
-                  })
-              }
-              void navigate({
-                to: '/inv/$inv/items/$id',
-                params: { inv, id: made.id },
-                replace: true,
-              })
+          if (purchaseWrite === null) return
+          create.mutate(
+            {
+              ...buildCreateItem({ ...form, parentId: place.parentId }),
+              ...(purchaseWrite === undefined ? {} : { purchase: purchaseWrite }),
             },
-          })
+            {
+              onSuccess: (made) => {
+                toast(`${made.name} created.`)
+                // A second request: the save never depends on the printer (spec *Printing*), and a
+                // refusal is not the save's failure. `mutateAsync` rather than `mutate`'s callbacks:
+                // the form unmounts on the navigation below, and react-query drops a `mutate`
+                // callback whose observer is gone -- the note on the item would never be set.
+                if (printOn && defaultPrinter !== null) {
+                  printItem
+                    .mutateAsync({ id: made.id })
+                    .then((r) =>
+                      setNote(made.id, {
+                        job: r.job.id,
+                        printer: r.job.printer_name,
+                        printerId: r.job.printer_id,
+                        sentAt: Date.now(),
+                      }),
+                    )
+                    .catch((e: unknown) => {
+                      toast(refusal(reasonOf(toApiError(e))), 'error')
+                    })
+                }
+                void navigate({
+                  to: '/inv/$inv/items/$id',
+                  params: { inv, id: made.id },
+                  replace: true,
+                })
+              },
+            },
+          )
         }}
       >
         <Stack gap="md">
@@ -491,6 +533,28 @@ function NewItemForm({ parent, tags, number, draft: handed, duplicates = true }:
               errors={errors}
               drafted={marks}
             />
+            {/* What was bought (#377), inside Details: collapsed, a form with nothing typed
+                here sends nothing. */}
+            {purchase === null ? (
+              <Group>
+                <Button variant="default" onClick={() => setPurchase(draftOf(null))}>
+                  {PURCHASE_ADD}
+                </Button>
+              </Group>
+            ) : (
+              <Stack gap="sm">
+                <Title order={3} fz="md">
+                  {PURCHASE_TITLE}
+                </Title>
+                <PurchaseFields
+                  draft={purchase}
+                  onChange={setPurchase}
+                  months={inventory.default_warranty_months ?? 24}
+                  errors={errors}
+                  disabled={create.isPending}
+                />
+              </Stack>
+            )}
           </Section>
 
           <PrintSwitch inv={inv} disabled={create.isPending} />
@@ -498,7 +562,7 @@ function NewItemForm({ parent, tags, number, draft: handed, duplicates = true }:
           <Group>
             <Button
               type="submit"
-              disabled={create.isPending || form.name.trim() === ''}
+              disabled={create.isPending || form.name.trim() === '' || purchaseWrite === null}
               loading={create.isPending}
             >
               {create.isPending ? 'Creating…' : 'Create item'}

@@ -20,6 +20,8 @@ import {
   myAi,
   page,
   printersView,
+  receipt,
+  receiptAnswer,
   searchResults,
   serverInfo,
   teamsPlan,
@@ -282,6 +284,26 @@ export const handlers = [
   http.get(`${base}/inventories/:inv/ai/threads/:id`, () => HttpResponse.json(thread())),
   http.delete(
     `${base}/inventories/:inv/ai/threads/:id`,
+    () => new HttpResponse(null, { status: 204 }),
+  ),
+
+  // --- Receipt intake (#377) ---
+  // Off in `serverInfo()` like every AI feature; a test about receipts says so with
+  // `serverWithReceipts()`. The writes answer what P2's routes answer.
+  http.post(`${base}/inventories/:inv/ai/receipt`, () => HttpResponse.json(receiptAnswer())),
+  http.post(`${base}/inventories/:inv/receipts`, () =>
+    HttpResponse.json(receipt(), { status: 201 }),
+  ),
+  http.get(`${base}/inventories/:inv/receipts/:id`, () => HttpResponse.json(receipt())),
+  http.get(
+    `${base}/inventories/:inv/receipts/:id/document`,
+    () =>
+      new HttpResponse('Baumarkt Süd\nAkkuschrauber 89,99\nSumme 158,47', {
+        headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+      }),
+  ),
+  http.delete(
+    `${base}/inventories/:inv/receipts/:id`,
     () => new HttpResponse(null, { status: 204 }),
   ),
 

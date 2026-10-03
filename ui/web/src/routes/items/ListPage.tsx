@@ -26,6 +26,7 @@ import { ErrorBanner } from '@/components/ErrorBanner'
 import { ItemCard } from '@/components/ItemCard'
 import { SearchBox } from '@/components/SearchBox'
 import { AnchorLink, ButtonLink } from '@/components/links'
+import { RECEIPT_ENTRY_HERE } from '@/routes/receipts/receiptCopy'
 import { compareNumbers } from '@/lib/itemNumber'
 import { useDebounced } from '@/lib/useDebounced'
 import { useInfiniteItems } from '@/lib/useInfiniteItems'
@@ -378,6 +379,17 @@ export function ItemsView({
             search={levelId === null ? {} : { parent: levelId }}
           >
             {inLevel ? 'New item here' : 'New item'}
+          </ButtonLink>
+        ) : null}
+        {/* Inside a box only, and only where receipts are read (#377): the lines land here. */}
+        {caps.write && inLevel && levelId !== null && ai.receipts === true ? (
+          <ButtonLink
+            to="/inv/$inv/receipts/new"
+            params={{ inv }}
+            search={{ parent: levelId }}
+            variant="default"
+          >
+            {RECEIPT_ENTRY_HERE}
           </ButtonLink>
         ) : null}
       </Group>

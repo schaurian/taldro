@@ -30,6 +30,11 @@ import type {
   Printer,
   PrintersView,
   PrintJob,
+  Purchase,
+  Receipt,
+  ReceiptAnswer,
+  ReceiptInputs,
+  ReceiptLine,
   SearchHit,
   SearchResults,
   Role,
@@ -594,6 +599,125 @@ export function printJob(over: Partial<PrintJob> = {}): PrintJob {
     created_at: '2026-09-28T10:00:00Z',
     sent_at: null,
     finished_at: null,
+    ...over,
+  }
+}
+
+// --- Receipt intake (#377) ---
+
+/** What `ai.receipt_inputs` publishes since the calibration: no photos, PDFs and text. */
+export const RECEIPT_INPUTS: ReceiptInputs = { photo: 'off', pdf: true, text: true, max_lines: 40 }
+
+/** A server that reads receipts. `inputs` overrides what it reads. */
+export function serverWithReceipts(inputs: Partial<ReceiptInputs> = {}): ServerInfo {
+  return serverWithAi({ receipts: true, receipt_inputs: { ...RECEIPT_INPUTS, ...inputs } })
+}
+
+export const RECEIPT_ID = '88888888-8888-7888-8888-000000000001'
+
+export function receiptLine(over: Partial<ReceiptLine> = {}): ReceiptLine {
+  return {
+    name: 'Akkuschrauber',
+    kind: 'item',
+    quantity: 1,
+    line_total_minor: 8999,
+    unit_price_minor: 8999,
+    properties: {},
+    offered: true,
+    ticked: true,
+    target: false,
+    attach_default: false,
+    duplicate: null,
+    warranty: null,
+    ...over,
+  }
+}
+
+/**
+ * A German receipt: two items (the drill already in the garage, so it attaches by default), a
+ * consumable offered but not ticked, and food and a deposit that are not offered at all. The
+ * lines add up to 158,47 and the total says 158,47.
+ */
+export function receiptAnswer(over: Partial<ReceiptAnswer> = {}): ReceiptAnswer {
+  return {
+    document: 'receipt',
+    shop: 'Baumarkt Süd',
+    purchased_on: '2026-09-30',
+    currency: 'EUR',
+    total_minor: 15847,
+    totals_agree: true,
+    more: false,
+    actions: 1,
+    model: 'fake-receipt',
+    generic: false,
+    lines: [
+      receiptLine({
+        name: 'Akkuschrauber',
+        warranty: { until: '2029-09-30', source: 'document' },
+      }),
+      receiptLine({
+        name: 'Bohrmaschine',
+        quantity: 2,
+        line_total_minor: 13000,
+        unit_price_minor: 6500,
+        attach_default: true,
+        duplicate: dupMatch('name'),
+        warranty: { until: '2028-09-30', source: 'default' },
+      }),
+      receiptLine({
+        name: 'Schrauben 4x40',
+        kind: 'consumable',
+        line_total_minor: 499,
+        unit_price_minor: 499,
+        ticked: false,
+      }),
+      receiptLine({
+        name: 'Brezel',
+        kind: 'food',
+        line_total_minor: 99,
+        unit_price_minor: 99,
+        offered: false,
+        ticked: false,
+      }),
+      receiptLine({
+        name: 'Pfand',
+        kind: 'deposit',
+        line_total_minor: -6750,
+        unit_price_minor: -6750,
+        offered: false,
+        ticked: false,
+      }),
+    ],
+    ...over,
+  }
+}
+
+export function receipt(over: Partial<Receipt> = {}): Receipt {
+  return {
+    id: RECEIPT_ID,
+    document_kind: 'text',
+    mime: 'text/plain',
+    size: 120,
+    shop: 'Baumarkt Süd',
+    purchased_on: '2026-09-30',
+    currency: 'EUR',
+    total_minor: 15847,
+    created_at: '2026-10-01T00:00:00Z',
+    document_url: `/api/v1/inventories/${inventory.id}/receipts/${RECEIPT_ID}/document`,
+    ...over,
+  }
+}
+
+export function purchase(over: Partial<Purchase> = {}): Purchase {
+  return {
+    price_minor: 8999,
+    currency: 'EUR',
+    purchased_on: '2026-09-30',
+    shop: 'Baumarkt Süd',
+    warranty_until: '2028-09-30',
+    warranty_source: 'default',
+    receipt_id: null,
+    receipt_url: null,
     ...over,
   }
 }

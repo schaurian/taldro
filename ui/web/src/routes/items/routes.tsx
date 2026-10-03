@@ -124,12 +124,15 @@ export function itemRoutes<TParent extends AnyRoute>(parent: TParent) {
        * form as a prop like the other three.
        */
       const handed = useRouterState({ select: (s) => s.location.state.draft })
+      // **Add by hand** from a receipt that could not be read (#377).
+      const purchase = useRouterState({ select: (s) => s.location.state.receiptPurchase })
       return (
         <NewPage
           {...(from === undefined ? {} : { parent: from })}
           {...(tag === undefined ? {} : { tags: typeof tag === 'string' ? [tag] : tag })}
           {...(number === undefined ? {} : { number })}
           {...(handed === undefined ? {} : { draft: handed })}
+          {...(purchase === undefined ? {} : { purchase })}
         />
       )
     },

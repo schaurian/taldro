@@ -96,10 +96,10 @@ describe('privacyCopy', () => {
    */
   it('names the provider the server is actually configured with', () => {
     expect(privacyCopy(false)).toBe(
-      'Photos and questions are sent to Anthropic to draft items and answer questions. Anthropic deletes them within 30 days and does not train on them. Provider: Anthropic.',
+      'Photos, receipts and questions are sent to Anthropic to draft items, read receipts and answer questions. Anthropic deletes them within 30 days and does not train on them. Provider: Anthropic.',
     )
     expect(privacyCopy(true)).toBe(
-      'Photos and questions are sent to your own AI endpoint to draft items and answer questions. What it keeps depends on that endpoint. Provider: your own endpoint.',
+      'Photos, receipts and questions are sent to your own AI endpoint to draft items, read receipts and answer questions. What it keeps depends on that endpoint. Provider: your own endpoint.',
     )
   })
 })
@@ -394,11 +394,14 @@ describe('the naming rule: call AI if it is AI', () => {
    * failed on rather than "some label".
    * Mutation (MN1): drop the leading `AI ` from `DRAFT_ACTION` -> this fails naming
    * `draft.action`.
+   * Mutation (MW4): `'receipt.entry': 'Read a receipt'` in `receiptCopy.ts` -> this fails naming
+   * `receipt.entry`.
    */
   it('every control that spends an AI action says AI', () => {
     const entries = Object.entries(AI_SPENDING_CONTROLS)
-    // Five: the four of the naming rule, and the find surface's option (#342).
-    expect(entries.length).toBe(5)
+    // Twelve: the four of the naming rule, the find surface's option (#342) and the seven
+    // receipt controls (#377).
+    expect(entries.length).toBe(12)
     for (const [id, label] of entries) {
       expect(label, `${id} spends an AI action and must say so`).toMatch(/\bAI\b/)
     }
@@ -414,6 +417,13 @@ describe('the naming rule: call AI if it is AI', () => {
     expect(AI_SPENDING_CONTROLS['ask.entry']).toBe('Ask AI')
     expect(AI_SPENDING_CONTROLS['ask.send']).toBe('Ask AI')
     expect(AI_SPENDING_CONTROLS['find.option']).toBe('AI photo')
+    expect(AI_SPENDING_CONTROLS['receipt.entry']).toBe('AI read a receipt')
+    expect(AI_SPENDING_CONTROLS['receipt.entryItem']).toBe('AI add receipt')
+    expect(AI_SPENDING_CONTROLS['receipt.entryHere']).toBe('AI add from receipt here')
+    expect(AI_SPENDING_CONTROLS['receipt.mode']).toBe('Receipt (AI)')
+    expect(AI_SPENDING_CONTROLS['receipt.share']).toBe('Read receipt (AI)')
+    expect(AI_SPENDING_CONTROLS['receipt.read']).toBe('Read with AI')
+    expect(AI_SPENDING_CONTROLS['receipt.tryAgain']).toBe('Try again (AI)')
     expect(ASK_HEADING).toBe('Ask taldro')
   })
 
@@ -473,7 +483,7 @@ describe('the naming rule: call AI if it is AI', () => {
       }
     }
     // The AI calls the client can make, read out of the client.
-    expect([...posted].sort()).toEqual(['ai/ask', 'ai/draft', 'ai/find'])
+    expect([...posted].sort()).toEqual(['ai/ask', 'ai/draft', 'ai/find', 'ai/receipt'])
     // Every one of them is somebody's control, and every control spends on one of them.
     expect([...new Set(Object.values(AI_SPENDING_ENDPOINTS))].sort()).toEqual([...posted].sort())
     expect(Object.keys(AI_SPENDING_ENDPOINTS).sort()).toEqual(

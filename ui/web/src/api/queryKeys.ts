@@ -57,6 +57,13 @@ export const qk = {
   /** One job, for the note after a save. */
   printJob: (inv: string, job: string) => ['printJob', inv, job] as const,
   lookup: (inv: string | null, tag: string) => ['lookup', inv ?? '*', tag] as const,
+  /**
+   * A stored receipt's TEXT document (#377), for the `<pre>` on the item. Images are a plain
+   * `<img src>` and PDFs download, so text is the one kind read through the cache.
+   */
+  receiptText: (inv: string, id: string) => ['receiptText', inv, id] as const,
+  /** A stored receipt's metadata: its kind decides how **Receipt** opens it. */
+  receipt: (inv: string, id: string) => ['receipt', inv, id] as const,
 }
 
 /**
@@ -101,6 +108,9 @@ function contentKeys(inv: string): QueryKey[] {
     ['printers', inv],
     ['printerJobs', inv],
     ['printJob', inv],
+    // A stored receipt's text (#377): an editor's, removed with the inventory like the rest.
+    ['receiptText', inv],
+    ['receipt', inv],
     qk.trash(inv),
     qk.inventory(inv),
   ]

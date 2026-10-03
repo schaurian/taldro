@@ -36,9 +36,12 @@ import { AnchorLink, ButtonLink } from '@/components/links'
 import { normaliseCodePayload } from '@/lib/codePayload'
 import { formatDate, formatRelative } from '@/lib/format'
 import { useInfiniteItems } from '@/lib/useInfiniteItems'
+import { useAi } from '@/api/useServerInfo'
 import { PrintNote } from '@/routes/printers/PrintNote'
+import { RECEIPT_ENTRY_ITEM } from '@/routes/receipts/receiptCopy'
 
 import { AddedLine } from './DuplicateHints'
+import { PurchaseSection } from './PurchaseSection'
 import { useItemQuery, useTrashItem, useUpdateItem } from './useItem'
 
 /**
@@ -77,6 +80,7 @@ export function DetailPage({ id }: { id: string }) {
   const trash = useTrashItem(inv)
   const toast = useToast()
   const navigate = useNavigate()
+  const ai = useAi()
 
   const [form, setForm] = useState<ItemForm | null>(null)
   const [seeded, setSeeded] = useState<ItemDetail | null>(null)
@@ -254,6 +258,17 @@ export function DetailPage({ id }: { id: string }) {
             >
               Print label
             </ButtonLink>
+            {/* Receipts (#377): this item's receipt, read with AI; its line attaches here. */}
+            {ai.receipts === true ? (
+              <ButtonLink
+                to="/inv/$inv/receipts/new"
+                params={{ inv }}
+                search={{ item: id }}
+                variant="default"
+              >
+                {RECEIPT_ENTRY_ITEM}
+              </ButtonLink>
+            ) : null}
           </>
         ) : null}
       </Group>
@@ -393,6 +408,14 @@ export function DetailPage({ id }: { id: string }) {
           )}
         </Stack>
       </form>
+
+      {/* What was bought, and its receipt (#377). Free: no AI anywhere in it. */}
+      <PurchaseSection
+        inv={inv}
+        item={item}
+        canWrite={caps.write}
+        months={inventory.default_warranty_months ?? 24}
+      />
 
       <Paper component="section" withBorder radius="lg" p="md" bg="var(--taldro-surface)">
         <Stack gap="sm" align="flex-start">

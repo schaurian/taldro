@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { UseMutationResult, UseQueryResult } from '@tanstack/react-query'
+import { useRef } from 'react'
 
 import { api, unwrap, unwrapVoid } from '@/api/client'
 import type { ApiError } from '@/api/errors'
@@ -11,6 +12,8 @@ import type {
   FindAnswer,
   ImageWrite,
   MyAi,
+  ReceiptAnswer,
+  ReceiptRequest,
   SearchResults,
   Thread,
   Threads,
@@ -226,4 +229,50 @@ export function useDeleteThreads(inv: string): UseMutationResult<void, ApiError,
       await qc.invalidateQueries({ queryKey: qk.threads(inv) })
     },
   })
+}
+
+// --- Receipt intake (#377) ---
+
+/**
+ * `POST /inventories/{inv}/ai/receipt`: one document read, ONE AI action whatever its length.
+ * Nothing is written on the server but the ledger row; the review that comes back lives in the
+ * page's memory.
+ *
+ * A mutation, never retried and with `gcTime: 0`, for `useFindByPhoto`'s reasons: a retry is a
+ * second charge, and the answer carries what was printed on somebody's receipt. `abort` is
+ * **Back** while the provider is reading -- up to a minute -- and the page says what that costs.
+ */
+export function useReadReceipt(inv: string): {
+  read: UseMutationResult<ReceiptAnswer, ApiError, ReceiptRequest>
+  abort: () => void
+} {
+  const qc = useQueryClient()
+  const controller = useRef<AbortController | null>(null)
+  const read = useMutation<ReceiptAnswer, ApiError, ReceiptRequest>({
+    gcTime: 0,
+    retry: false,
+    mutationFn: (body) => {
+      controller.current = new AbortController()
+      return unwrap(
+        api.POST('/api/v1/inventories/{inv}/ai/receipt', {
+          params: { path: { inv } },
+          body,
+          signal: controller.current.signal,
+        }),
+      )
+    },
+    onError: async (e) => {
+      const reason = e.code === 'unavailable' ? e.objectDetail()?.['reason'] : undefined
+      if (reason === 'ai_disabled') await qc.invalidateQueries({ queryKey: qk.server() })
+    },
+    // Settled, not success: a read that failed or was stopped may still have been charged.
+    onSettled: async () => qc.invalidateQueries({ queryKey: qk.myAi() }),
+  })
+  return {
+    read,
+    abort: () => {
+      controller.current?.abort()
+      controller.current = null
+    },
+  }
 }

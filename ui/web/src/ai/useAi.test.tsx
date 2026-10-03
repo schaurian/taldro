@@ -9,6 +9,7 @@ import {
   useDraftFromPhoto,
   useFindByPhoto,
   useMyAi,
+  useReadReceipt,
   useSmartSearch,
 } from '@/ai/useAi'
 import { makeQueryClient } from '@/api/client'
@@ -22,6 +23,7 @@ import {
   findCandidate,
   inventory,
   myAi,
+  receiptAnswer,
   searchResults,
   serverWithAi,
 } from '../../test/fixtures'
@@ -386,5 +388,50 @@ describe('useFindByPhoto', () => {
     })
     await waitFor(() => expect(result.current.find.isError).toBe(true))
     await waitFor(() => expect(counts).toBe(2))
+  })
+})
+
+describe('useReadReceipt', () => {
+  /**
+   * One read is one POST with the source as given; the allowance is re-read after it, answered
+   * or not. Mutation: drop `onSettled` -> the second `/me/ai` read never happens.
+   */
+  it('posts the source once and re-reads the allowance', async () => {
+    const bodies: unknown[] = []
+    let allowanceReads = 0
+    server.use(
+      http.post(`${base}/inventories/:inv/ai/receipt`, async ({ request }) => {
+        bodies.push(await request.json())
+        return HttpResponse.json(receiptAnswer())
+      }),
+      http.get(`${base}/me/ai`, () => {
+        allowanceReads += 1
+        return HttpResponse.json(myAi())
+      }),
+    )
+    const { result } = renderHook(
+      () => ({ r: useReadReceipt(inventory.id), mine: useMyAi(true) }),
+      { wrapper },
+    )
+    await waitFor(() => expect(allowanceReads).toBe(1))
+    act(() => result.current.r.read.mutate({ source: { kind: 'text', text: 'Summe 12,00' } }))
+    await waitFor(() => expect(result.current.r.read.isSuccess).toBe(true))
+    expect(bodies).toEqual([{ source: { kind: 'text', text: 'Summe 12,00' } }])
+    await waitFor(() => expect(allowanceReads).toBe(2))
+  })
+
+  /** **Back** while reading: the request is aborted and the mutation fails, never succeeds. */
+  it('abort stops the request', async () => {
+    server.use(
+      http.post(`${base}/inventories/:inv/ai/receipt`, async () => {
+        await new Promise((r) => setTimeout(r, 2000))
+        return HttpResponse.json(receiptAnswer())
+      }),
+    )
+    const { result } = renderHook(() => useReadReceipt(inventory.id), { wrapper })
+    act(() => result.current.read.mutate({ source: { kind: 'text', text: 'x' } }))
+    await waitFor(() => expect(result.current.read.isPending).toBe(true))
+    act(() => result.current.abort())
+    await waitFor(() => expect(result.current.read.isError).toBe(true))
   })
 })

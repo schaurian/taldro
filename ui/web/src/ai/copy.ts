@@ -11,6 +11,7 @@ import {
   noActionsLeft,
   planRefusalLine,
 } from '@/plan/copy'
+import { RECEIPT_SPENDING_IDS, words as receiptWords } from '@/routes/receipts/receiptCopy'
 
 /**
  * Every user-visible word this slice puts on screen, in one module.
@@ -131,15 +132,19 @@ export function aiCounter(
  * somebody's own endpoint keeps, this screen cannot know.
  */
 export function privacyCopy(generic: boolean): string {
+  // Receipts (#377) joined the sentence: a receipt is sent to the same provider, and the
+  // paragraph has to say so before anybody reads one.
   if (generic) {
     return (
-      'Photos and questions are sent to your own AI endpoint to draft items and answer ' +
-      'questions. What it keeps depends on that endpoint. Provider: your own endpoint.'
+      'Photos, receipts and questions are sent to your own AI endpoint to draft items, read ' +
+      'receipts and answer questions. What it keeps depends on that endpoint. Provider: your ' +
+      'own endpoint.'
     )
   }
   return (
-    'Photos and questions are sent to Anthropic to draft items and answer questions. ' +
-    'Anthropic deletes them within 30 days and does not train on them. Provider: Anthropic.'
+    'Photos, receipts and questions are sent to Anthropic to draft items, read receipts and ' +
+    'answer questions. Anthropic deletes them within 30 days and does not train on them. ' +
+    'Provider: Anthropic.'
   )
 }
 
@@ -386,6 +391,8 @@ export const AI_SPENDING_CONTROLS: Readonly<Record<string, string>> = Object.fre
   'ask.entry': ASK_NAV,
   'ask.send': ASK_SEND,
   'find.option': FIND_OPTION,
+  // Receipts (#377): the seven controls of `routes/receipts/receiptCopy.ts` that spend.
+  ...Object.fromEntries(RECEIPT_SPENDING_IDS.map((id) => [id, receiptWords(id)])),
 })
 
 /**
@@ -406,4 +413,5 @@ export const AI_SPENDING_ENDPOINTS: Readonly<Record<string, string>> = Object.fr
   'ask.entry': 'ai/ask',
   'ask.send': 'ai/ask',
   'find.option': 'ai/find',
+  ...Object.fromEntries(RECEIPT_SPENDING_IDS.map((id) => [id, 'ai/receipt'])),
 })

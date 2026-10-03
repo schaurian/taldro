@@ -152,3 +152,25 @@ export type PrintJob = S['PrintJob']
 export type PrintJobs = S['PrintJobs']
 export type PrintRequest = S['PrintRequest']
 export type PrintQueued = S['PrintQueued']
+
+// --- Receipt intake (#377) ---
+
+/** One flat object `{kind, base64?, mime?, text?}`: the Kotlin generator cannot draw a oneOf. */
+export type ReceiptSource = S['ReceiptSource']
+export type ReceiptRequest = S['ReceiptRequest']
+/** What one read came back as. Nothing is written on the server but the `ai_usage` row. */
+export type ReceiptAnswer = S['ReceiptAnswer']
+export type ReceiptLine = S['ReceiptLine']
+export type ReceiptDocument = S['ReceiptDocument']
+export type LineKind = S['LineKind']
+/** Which inputs this server reads: a client offers exactly these. */
+export type ReceiptInputs = S['ReceiptInputs']
+export type ReceiptPhotoMode = S['ReceiptPhotoMode']
+export type Receipt = S['Receipt']
+export type ReceiptCreate = S['ReceiptCreate']
+/** On `ItemDto`. `receipt_url` is there for every reader; only editors and owners open it. */
+export type Purchase = S['Purchase']
+/** The whole purchase: an object replaces the row, `null` in a PATCH deletes it. */
+export type PurchaseWrite = S['PurchaseWrite']
+export type Warranty = S['Warranty']
+export type WarrantySource = S['WarrantySource']

@@ -74,7 +74,16 @@ const SERVER = {
   // photograph and hand it over under the real policy -- data: URLs for the preview, no object
   // URL anywhere, and nothing of the photograph in any storage the browser keeps. `drafts` stays
   // off so the account pages below are unchanged by this.
-  ai: { drafts: false, find: true, ask: false, generic: false, smart_search: false },
+  ai: {
+    drafts: false,
+    find: true,
+    ask: false,
+    generic: false,
+    smart_search: false,
+    // Receipts (#377): read a pasted order confirmation, save it, open a stored receipt.
+    receipts: true,
+    receipt_inputs: { photo: 'off', pdf: true, text: true, max_lines: 40 },
+  },
   plans: { mode: 'account' },
 }
 /** The one inventory the signed-in pass needs a scope for. */
@@ -164,6 +173,71 @@ const TEAMS = {
     },
   ],
 }
+/** Receipts (#377): one read, the stored receipt, and an item that already has one. */
+const RECEIPT_TEXT =
+  'Baumarkt Sued 2026-09-30 Akkuschrauber 89,99 EUR Summe 89,99 csp-smoke-receipt'
+const RECEIPT = {
+  id: '88888888-8888-7888-8888-000000000001',
+  document_kind: 'image',
+  mime: 'image/png',
+  size: 68,
+  shop: 'Baumarkt Sued',
+  purchased_on: '2026-09-30',
+  currency: 'EUR',
+  total_minor: 8999,
+  created_at: '2026-10-01T00:00:00Z',
+  document_url: `/api/v1/inventories/${INV.id}/receipts/88888888-8888-7888-8888-000000000001/document`,
+}
+const RECEIPT_ANSWER = {
+  document: 'order',
+  shop: 'Baumarkt Sued',
+  purchased_on: '2026-09-30',
+  currency: 'EUR',
+  total_minor: 8999,
+  totals_agree: true,
+  more: false,
+  actions: 1,
+  model: 'smoke',
+  generic: false,
+  lines: [
+    {
+      name: 'Akkuschrauber',
+      kind: 'item',
+      quantity: 1,
+      line_total_minor: 8999,
+      unit_price_minor: 8999,
+      properties: {},
+      offered: true,
+      ticked: true,
+      target: false,
+      attach_default: false,
+      duplicate: null,
+      warranty: { until: '2028-09-30', source: 'default' },
+    },
+  ],
+}
+const BOUGHT = {
+  ...DRILL,
+  id: '33333333-3333-7333-8333-000000000043',
+  name: 'Akkuschrauber',
+  purchase: {
+    price_minor: 8999,
+    currency: 'EUR',
+    purchased_on: '2026-09-30',
+    shop: 'Baumarkt Sued',
+    warranty_until: '2028-09-30',
+    warranty_source: 'default',
+    receipt_id: RECEIPT.id,
+    receipt_url: RECEIPT.document_url,
+  },
+}
+/** A one-pixel PNG: the stored receipt's bytes, served as the document route serves them. */
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64',
+)
+const RAW_API = new Map([[`GET ${RECEIPT.document_url}`, PNG]])
+
 const SIGNED_IN_API = new Map([
   ['GET /api/v1/me', ME],
   ['GET /api/v1/server', SERVER],
@@ -181,12 +255,19 @@ const SIGNED_IN_API = new Map([
   // The item screen **Open** opens: the item, and what is filed inside it.
   [`GET /api/v1/inventories/${INV.id}/items/${DRILL.id}`, { ...DRILL, path: [] }],
   [`GET /api/v1/inventories/${INV.id}/items`, { items: [], next_cursor: null }],
+  [`POST /api/v1/inventories/${INV.id}/ai/receipt`, RECEIPT_ANSWER],
+  [`POST /api/v1/inventories/${INV.id}/receipts`, RECEIPT],
+  [`POST /api/v1/inventories/${INV.id}/items`, BOUGHT],
+  [`GET /api/v1/inventories/${INV.id}/receipts/${RECEIPT.id}`, RECEIPT],
+  [`GET /api/v1/inventories/${INV.id}/items/${BOUGHT.id}`, { ...BOUGHT, path: [] }],
 ])
 const SIGNED_IN_PAGES = [
   '/account',
   '/account/plan',
   `/inv/${INV.id}/lookup`,
   `/inv/${INV.id}/items/new`,
+  `/inv/${INV.id}/receipts/new`,
+  `/inv/${INV.id}/items/${BOUGHT.id}`,
 ]
 
 let signedIn = false
@@ -198,6 +279,14 @@ function serve(csp) {
     const path = new URL(req.url, 'http://localhost').pathname
     res.setHeader('Content-Security-Policy', csp)
     if (path.startsWith('/api/v1')) {
+      const raw = signedIn ? RAW_API.get(`${req.method} ${path}`) : undefined
+      if (raw !== undefined) {
+        // The document route's own headers (Decided question 8): sandboxed, never sniffed.
+        res.setHeader('Content-Security-Policy', 'sandbox')
+        res.writeHead(200, { 'Content-Type': 'image/png', 'X-Content-Type-Options': 'nosniff' })
+        res.end(raw)
+        return
+      }
       const answer = signedIn ? SIGNED_IN_API.get(`${req.method} ${path}`) : undefined
       if (answer !== undefined) {
         res.writeHead(200, { 'Content-Type': 'application/json' })
@@ -530,6 +619,73 @@ async function duplicatesUnderPolicy(page, at) {
   await opened.close()
 }
 
+/**
+ * Receipts under the real policy (#377): paste an order confirmation, read it, save the line --
+ * and look for the pasted text everywhere the browser keeps anything but the two request bodies
+ * that carry it (the read, and the kept receipt).
+ */
+async function receiptUnderPolicy(page, at, logged, requests) {
+  await page.getByLabel('Paste the text').fill(RECEIPT_TEXT)
+  await page.getByRole('button', { name: 'Read with AI' }).click()
+  await page.getByRole('checkbox', { name: 'Add Akkuschrauber' }).waitFor({ timeout: 5000 })
+  await page.getByRole('button', { name: 'Save 1' }).click()
+  await page.waitForURL(/\/items\?parent=root|\/items$/, { timeout: 5000 })
+  const mark = 'csp-smoke-receipt'
+  const kept = await page.evaluate((needle) => {
+    const has = (v) => (typeof v === 'string' ? v : JSON.stringify(v ?? null)).includes(needle)
+    const web = (store) => {
+      for (let i = 0; i < store.length; i += 1) {
+        const k = store.key(i) ?? ''
+        if (has(k) || has(store.getItem(k) ?? '')) return true
+      }
+      return false
+    }
+    return {
+      localStorage: web(localStorage),
+      sessionStorage: web(sessionStorage),
+      cookie: has(document.cookie),
+      url: has(location.href),
+      history: has(history.state),
+      violations: window.__cspViolations ?? [],
+    }
+  }, mark)
+  const carriers = requests.filter((r) => r.body.includes(mark)).map((r) => r.line)
+  const allowed = new Set([
+    `POST /api/v1/inventories/${INV.id}/ai/receipt`,
+    `POST /api/v1/inventories/${INV.id}/receipts`,
+  ])
+  console.log(`the receipt: ${JSON.stringify({ ...kept, carriers })}`)
+  const reached = Object.entries(kept)
+    .filter(([k, v]) => k !== 'violations' && v === true)
+    .map(([k]) => k)
+  if (reached.length > 0) at(`the pasted receipt reached page storage: ${reached.join(', ')}`)
+  if (kept.violations.length > 0) {
+    at(`CSP violations fired during the receipt: ${[...new Set(kept.violations)].join(', ')}`)
+  }
+  const stray = carriers.filter((c) => !allowed.has(c))
+  if (stray.length > 0) at(`the pasted receipt reached another request: ${stray.join(', ')}`)
+  if (!carriers.includes(`POST /api/v1/inventories/${INV.id}/receipts`)) {
+    at('the kept receipt was never uploaded')
+  }
+  if (logged.some((t) => t.includes(mark))) at('the pasted receipt reached the console')
+}
+
+/** A stored image receipt opens in a plain `<img>` under `img-src`, no object URL. */
+async function storedReceiptUnderPolicy(page, at) {
+  await page.getByRole('button', { name: 'Receipt', exact: true }).click()
+  const img = page.getByRole('img', { name: 'Receipt' })
+  await img.waitFor({ timeout: 5000 })
+  const shown = await img.evaluate(async (el) => {
+    if (!el.complete) await new Promise((r) => el.addEventListener('load', r, { once: true }))
+    return { src: el.getAttribute('src'), width: el.naturalWidth }
+  })
+  const violations = await page.evaluate(() => window.__cspViolations ?? [])
+  console.log(`the stored receipt: ${JSON.stringify({ ...shown, violations })}`)
+  if (shown.width === 0) at('the stored receipt image did not render')
+  if (shown.src !== RECEIPT.document_url) at(`the receipt image src is ${shown.src}`)
+  if (violations.length > 0) at(`CSP violations around the receipt: ${violations.join(', ')}`)
+}
+
 const browser = await chromium.launch()
 
 async function visit(path, act) {
@@ -567,6 +723,8 @@ const ACTS = new Map([
   ['/account/plan', redeemAndLook],
   [`/inv/${INV.id}/lookup`, findUnderPolicy],
   [`/inv/${INV.id}/items/new`, duplicatesUnderPolicy],
+  [`/inv/${INV.id}/receipts/new`, receiptUnderPolicy],
+  [`/inv/${INV.id}/items/${BOUGHT.id}`, storedReceiptUnderPolicy],
 ])
 for (const path of SIGNED_IN_PAGES) {
   await visit(path, ACTS.get(path))

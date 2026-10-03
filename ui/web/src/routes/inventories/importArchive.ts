@@ -16,7 +16,8 @@ export const MAX_IMPORT_BYTES = 12_582_912
 
 export interface ExportManifest {
   format: 'taldro-export'
-  version: 1
+  /** 2 since #377: items may carry a purchase and the archive its receipts. */
+  version: 1 | 2
   exported_at: string
   inventory: { id: string; name: string }
   items: ManifestItem[]
@@ -101,7 +102,7 @@ function parseManifest(bytes: Uint8Array): ExportManifest {
   if (d['format'] !== 'taldro-export' || typeof version !== 'number' || version < 1) {
     throw refuse(copy.NOT_AN_EXPORT)
   }
-  if (version > 1) throw refuse(copy.TOO_NEW)
+  if (version > 2) throw refuse(copy.TOO_NEW)
   const exportedAt = d['exported_at']
   const inventory = d['inventory']
   const items = d['items']
@@ -116,7 +117,7 @@ function parseManifest(bytes: Uint8Array): ExportManifest {
   }
   return {
     format: 'taldro-export',
-    version: 1,
+    version: version === 2 ? 2 : 1,
     exported_at: exportedAt,
     inventory: { id, name },
     items,
