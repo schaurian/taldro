@@ -141,10 +141,24 @@ env:
 #    when a box holds more than the six cards the Inside block draws, and `e2e box A` holds two.
 - back
 # Maestro's iOS Back is a no-op; see subflows/ios-back.yaml.
+#
+# iOS: first all the way to the top of Item, at rest. Section 2 left Item scrolled to `item.printLabel`, and
+# ios-back's scroll UP stops as soon as `item.back` is in the hierarchy. Bisected on w7 (2026-10-03), flow 19
+# fails at `scan.root` both before and after #526, two ways: before it, the target came to rest fully visible
+# ([16,62][64,110]) but the tap landed while the list was still gliding and only stopped the glide; from #526 on
+# (Item's rows grew to 48 dp, which moved where that scroll stops), the target sits half under the status bar
+# ([16,38][64,69]) and the tap at (40, 53) goes to the status bar, never to the app. Item is a pushed screen, so a
+# swipe down only scrolls it; two reach the top from section 2's position, and the settle ends the fling.
 - runFlow:
     when:
       platform: iOS
-    file: subflows/ios-back.yaml
+    commands:
+      - swipe:
+          direction: DOWN
+      - swipe:
+          direction: DOWN
+      - runFlow: subflows/ios-settle.yaml
+      - runFlow: subflows/ios-back.yaml
 - extendedWaitUntil:
     visible:
       id: "scan.root"

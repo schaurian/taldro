@@ -15,5 +15,8 @@ appId: ${APP_ID}
       id: ".*\\.back"
     direction: UP
     timeout: 15000
+# A scroll is a swipe, and a tap on a list that is still gliding only stops the glide (subflows/ios-settle.yaml):
+# flow 19 tapped `item.back` fully on screen at [16,62][64,110] straight after this scroll and Item stayed open.
+- runFlow: ios-settle.yaml
 - tapOn:
     id: ".*\\.back"
