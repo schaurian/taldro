@@ -406,7 +406,7 @@ comment each:
 
 | Value | Default | What it is |
 |---|---|---|
-| `image.tag`, `ui.image.tag` | empty: the chart's `appVersion` | leave both empty, so the chart version picks both images and they move together |
+| `image.tag`, `ui.image.tag` | empty: the chart's `appVersion`; `ui.image.tag` follows `image.tag` | leave both empty, so the chart version picks both images and they move together; set only `image.tag` to pin both |
 | `config.publicUiUrl` | empty | the browser's address; the base of mail links and label QR codes |
 | `config.publicApiUrl` | empty | the API's public address, shown in the print agent's pairing command |
 | `ui.config.publicOrigin` | empty | must equal the UI's address exactly |

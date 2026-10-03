@@ -300,8 +300,8 @@ ui:
   image:
     repository: ghcr.io/schaurian/taldro-ui
     pullPolicy: IfNotPresent
-    # Defaults to the chart's appVersion, which both pipelines set to the exact image tag. The
-    # API and UI images always carry the same tag, so one appVersion drives both.
+    # Defaults to `image.tag`, then to the chart's appVersion, which both pipelines set to the exact
+    # image tag. The API and UI images always carry the same tag, so one setting drives both.
     tag: ""
   config:
     bind: "0.0.0.0:8080"

@@ -8,6 +8,8 @@ env:
 # `bad_request`; the real e2e key is accepted and the About line becomes the licensed one; over its three-item
 # limit the plan screen says the plan is read-only and shows the AI line; on Home, New item is refused as
 # `forbidden` with a way to the plan, which opens it; and Remove key… with the hold makes the account Free again.
+# That is the Android half (subflows/plan-key-redeem.yaml). On iOS the plan screen has no key form at all (App
+# Store guideline 3.1.1, StorePolicy): the flow opens it and asserts the form and its hint are absent.
 #
 # WHO: the plan account (subflows/sign-in-plan.yaml), never the throwaway user. seed.sh released every key it
 # held before this flow and releases it again at teardown; its inventory holds at least four items.
@@ -66,288 +68,26 @@ env:
       text: "Free, for personal use"
     timeout: 15000
 
-# 1. Not a key: the real 400, worded and coded.
-- scrollUntilVisible:
-    element:
-      id: "plan.end"
-    direction: DOWN
-    timeout: 20000
-- runFlow:
-    when:
-      platform: iOS
-    file: subflows/ios-settle.yaml
-- tapOn:
-    id: "plan.keyField"
-- inputText: "taldro-plan-v1.bm90.a2V5"
+# 1-4, Android: the key form, redeemed and removed against the real API (subflows/plan-key-redeem.yaml).
 - runFlow:
     when:
       platform: Android
-    commands:
-      - extendedWaitUntil:
-          visible:
-            id: "com.google.android.inputmethod.latin:id/.*"
-          timeout: 10000
-      - hideKeyboard
-      # And WAIT for it to be gone. `hideKeyboard` returns when the BACK has been sent, not when the window has
-      # left: the IME dismissal is animated, `imePadding()` moves the whole column while it runs, and Maestro
-      # measures a control once and then taps those coordinates. The first submit of this flow survived that --
-      # with a 24-character key the field is one line tall and the button barely moves -- and the second did not:
-      # after 527 characters the field is six lines tall, the button sits far lower, and the tap landed on
-      # nothing. Run 20260922T180546Z: `tapOn plan.keySubmit` COMPLETED, no request reached the API, and the
-      # screen still carried the previous refusal 30 s later. So the keyboard being GONE is the settled state
-      # every tap after it waits for (#333, applied to the IME and not only to the server).
-      - extendedWaitUntil:
-          notVisible:
-            id: "com.google.android.inputmethod.latin:id/.*"
-          timeout: 10000
-- assertVisible:
-    id: "plan.keyField"
-- scrollUntilVisible:
-    element:
-      id: "plan.end"
-    direction: DOWN
-    timeout: 20000
-- runFlow:
-    when:
-      platform: iOS
-    file: subflows/ios-settle.yaml
-- tapOn:
-    id: "plan.keySubmit"
-- extendedWaitUntil:
-    visible:
-      id: "plan.keyRefusalCode"
-      text: "bad_request"
-    timeout: 20000
-
-# 2. The real key, in a FIELD THAT WAS NEVER EDITED, because clearing this one by hand cannot be made
-# deterministic. `eraseText` deletes backwards from the caret, and the caret lands wherever the tap landed:
-# Maestro taps an element's centre, (540, 958) fell between the `V` and the `5` of `taldro-plan-v1.bm90.a2V5`,
-# and 64 backspaces then left that trailing `5` behind. The real key was inserted in front of it, the API read
-# `<key>5`, and it answered `bad_request plan_key_malformed` -- the same code and the same sentence as the
-# first submit, so the screen did not visibly change and the run looked like a tap that had missed. Measured in
-# run 20260922T180546Z and again in 20260922T183213Z.
-#
-# Leaving the screen and coming back is deterministic: `PlanViewModel` is built by `viewModel { }` inside
-# `composable<PlanRoute>`, so it is scoped to that back-stack entry and the whole `PlanUiState` -- the typed key
-# included -- goes when the entry is popped. The assertion under it is what says so.
-- assertNotVisible:
-    id: "com.google.android.inputmethod.latin:id/.*"
-- back
-# Maestro's iOS Back is a no-op; see subflows/ios-back.yaml.
-- runFlow:
-    when:
-      platform: iOS
-    file: subflows/ios-back.yaml
-- extendedWaitUntil:
-    visible:
-      id: "settings.root"
-    timeout: 10000
-- scrollUntilVisible:
-    element:
-      id: "settings.tokenCreate"
-    direction: DOWN
-    timeout: 60000
-- runFlow:
-    when:
-      platform: iOS
-    file: subflows/ios-settle.yaml
-- tapOn:
-    id: "settings.planOpen"
-- extendedWaitUntil:
-    visible:
-      id: "plan.about"
-      text: "Free, for personal use"
-    timeout: 15000
-# Nothing of the refused attempt survived the trip.
-- assertNotVisible:
-    id: "plan.keyRefusalCode"
-- scrollUntilVisible:
-    element:
-      id: "plan.end"
-    direction: DOWN
-    timeout: 20000
-- runFlow:
-    when:
-      platform: iOS
-    file: subflows/ios-settle.yaml
-- tapOn:
-    id: "plan.keyField"
-- inputText: ${E2E_PLAN_KEY}
-- runFlow:
-    when:
-      platform: Android
-    commands:
-      - extendedWaitUntil:
-          visible:
-            id: "com.google.android.inputmethod.latin:id/.*"
-          timeout: 10000
-      - hideKeyboard
-      # Gone, not merely sent: see the first of these blocks.
-      - extendedWaitUntil:
-          notVisible:
-            id: "com.google.android.inputmethod.latin:id/.*"
-          timeout: 10000
-- assertVisible:
-    id: "plan.keyField"
-- scrollUntilVisible:
-    element:
-      id: "plan.end"
-    direction: DOWN
-    timeout: 20000
-- runFlow:
-    when:
-      platform: iOS
-    file: subflows/ios-settle.yaml
-- tapOn:
-    id: "plan.keySubmit"
-# A `scrollUntilVisible` rather than an `extendedWaitUntil`, because the answer moves this line: a redemption
-# that lands adds Seats, AI and a key held ABOVE the key form, and the result line under it goes below the fold
-# on a page that fitted the screen a moment earlier. It waits exactly as `extendedWaitUntil` does -- it retries
-# until the timeout and fails if the line never appears -- and it can also reach it.
-- scrollUntilVisible:
-    element:
-      id: "plan.result"
-    direction: DOWN
-    timeout: 30000
-- assertVisible:
-    id: "plan.result"
-# The About line changed. Copy is asserted here because it IS the fact under test, as flow 17 asserts "Read-only".
-- scrollUntilVisible:
-    element:
-      id: "plan.about"
-    direction: UP
-    timeout: 20000
-- assertVisible:
-    id: "plan.about"
-    text: "Licensed to .* — Home, 1 seat"
-# Over the three-item limit: the read-only explanation. And the AI line (a yearly Home key: no "until").
-- assertVisible:
-    id: "plan.itemsWarning"
-- assertVisible:
-    id: "plan.ai"
-
-# 3. The item limit where the create is. Back to Home: plan -> Settings -> hub -> Home.
-- assertNotVisible:
-    id: "com.google.android.inputmethod.latin:id/.*"
-- back
-# Maestro's iOS Back is a no-op; see subflows/ios-back.yaml.
-- runFlow:
-    when:
-      platform: iOS
-    file: subflows/ios-back.yaml
-- extendedWaitUntil:
-    visible:
-      id: "settings.root"
-    timeout: 10000
-- back
-# Maestro's iOS Back is a no-op; see subflows/ios-back.yaml.
-- runFlow:
-    when:
-      platform: iOS
-    file: subflows/ios-back.yaml
-- extendedWaitUntil:
-    visible:
-      id: "hub.root"
-    timeout: 10000
-- back
-# Maestro's iOS Back is a no-op; see subflows/ios-back.yaml.
-- runFlow:
-    when:
-      platform: iOS
-    file: subflows/ios-back.yaml
-- extendedWaitUntil:
-    visible:
-      id: "scan.root"
-    timeout: 10000
-- tapOn:
-    id: "browse.create"
-- extendedWaitUntil:
-    visible:
-      id: "browse.createConfirm"
-    timeout: 10000
-- tapOn:
-    id: "browse.createName"
-- inputText: "e2e over the limit ${RUN_ID}"
-- runFlow:
-    when:
-      platform: Android
-    commands:
-      - extendedWaitUntil:
-          visible:
-            id: "com.google.android.inputmethod.latin:id/.*"
-          timeout: 10000
-      - hideKeyboard
-      # Gone, not merely sent: see the first of these blocks.
-      - extendedWaitUntil:
-          notVisible:
-            id: "com.google.android.inputmethod.latin:id/.*"
-          timeout: 10000
-# iOS closes the keyboard with the name field's own Done action (see subflows/sign-in.yaml); left up, it covers
-# Create and the tap below lands on a key (run ios-b4).
+    file: subflows/plan-key-redeem.yaml
+# iOS: App Store guideline 3.1.1 -- no key form and no hint that points to buying (StorePolicy). The anchor
+# under the form is still there, so scrolling to it walks past where the form would be.
 - runFlow:
     when:
       platform: iOS
     commands:
-      - pressKey: Enter
-- assertVisible:
-    id: "browse.createName"
-- tapOn:
-    id: "browse.createConfirm"
-- extendedWaitUntil:
-    visible:
-      id: "home.errorCode"
-      text: "forbidden"
-    timeout: 20000
-- assertNotVisible:
-    id: "home.errorRetry"
-- tapOn:
-    id: "home.errorPlan"
-- extendedWaitUntil:
-    visible:
-      id: "plan.root"
-    timeout: 15000
-
-# 4. Remove it again: Remove key… opens the row's confirmation, the hold releases. The anchor under both is the
-# key field, which the keys held stand above.
-# The scroll and the assert between the tap and the hold are not decoration: a hold that BEGINS within 300 ms of
-# the tap that opened the confirmation reads as the second half of a double tap, which with touch exploration on
-# is itself a confirmation -- so the two commands, each of which costs a hierarchy dump, keep them apart.
-- scrollUntilVisible:
-    element:
-      id: "plan.keyField"
-    direction: DOWN
-    timeout: 20000
-- runFlow:
-    when:
-      platform: iOS
-    file: subflows/ios-settle.yaml
-- tapOn:
-    id: "plan.heldRemove.0"
-- scrollUntilVisible:
-    element:
-      id: "plan.keyField"
-    direction: DOWN
-    timeout: 20000
-- assertVisible:
-    id: "plan.heldBody.0"
-- longPressOn:
-    id: "plan.heldConfirm.0"
-# The same, from the other side: the removal takes Seats, AI and the key held away, and the page shrinks under
-# whatever scroll position the hold left.
-- scrollUntilVisible:
-    element:
-      id: "plan.result"
-    direction: DOWN
-    timeout: 20000
-- assertVisible:
-    id: "plan.result"
-- scrollUntilVisible:
-    element:
-      id: "plan.about"
-    direction: UP
-    timeout: 20000
-- extendedWaitUntil:
-    visible:
-      id: "plan.about"
-      text: "Free, for personal use"
-    timeout: 20000
+      - scrollUntilVisible:
+          element:
+            id: "plan.end"
+          direction: DOWN
+          timeout: 20000
+      - assertNotVisible:
+          id: "plan.keyField"
+      - assertNotVisible:
+          id: "plan.keyHint"
+      - assertNotVisible:
+          id: "plan.keySubmit"
+      - takeScreenshot: app/e2e/out/${RUN_ID}/plan-no-key-ios

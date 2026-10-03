@@ -100,7 +100,7 @@ app.kubernetes.io/component: ui
 {{- end }}
 
 {{- define "taldro.ui.imageTag" -}}
-{{- .Values.ui.image.tag | default .Chart.AppVersion }}
+{{- .Values.ui.image.tag | default .Values.image.tag | default .Chart.AppVersion }}
 {{- end }}
 
 {{- define "taldro.ui.labels" -}}

@@ -41,6 +41,7 @@ import com.taldro.app.api.generated.models.HeldPlanDto
 import com.taldro.app.api.generated.models.PlanDto
 import com.taldro.app.plan.PlanCopy
 import com.taldro.app.plan.PlanView
+import com.taldro.app.platform.storePolicy
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.ErrorBanner
 import com.taldro.app.ui.components.HoldToConfirm
@@ -81,6 +82,7 @@ fun PlanScreen(
     actions: PlanActions,
     modifier: Modifier = Modifier,
     now: Instant = Clock.System.now(),
+    keyEntry: Boolean = storePolicy().planKeyEntry,
 ) {
     Column(
         modifier
@@ -113,7 +115,7 @@ fun PlanScreen(
                     onRetry = actions.onRetry,
                 )
             }
-            state.plan?.let { plan -> PlanBody(plan, state, actions, now) }
+            state.plan?.let { plan -> PlanBody(plan, state, actions, now, keyEntry) }
             Spacer(Modifier.fillMaxWidth().height(END_DP.dp).testTag(Tags.PLAN_END))
         }
     }
@@ -121,7 +123,8 @@ fun PlanScreen(
 
 /**
  * The sections of a plan that has been read, in the web page's order: About and status, Seats, Items, AI, the
- * keys held, the key form, and the one result line under it.
+ * keys held, the key form, and the one result line under it. Without [keyEntry] (iOS, see `StorePolicy`) the
+ * keys are listed but cannot be removed, and there is no key form.
  */
 @Composable
 private fun PlanBody(
@@ -129,6 +132,7 @@ private fun PlanBody(
     state: PlanUiState,
     actions: PlanActions,
     now: Instant,
+    keyEntry: Boolean,
 ) {
     val view = PlanCopy.planView(plan, now)
     AboutSection(view)
@@ -145,8 +149,8 @@ private fun PlanBody(
             view.aiNote?.let { Note(it, Tags.PLAN_AI_NOTE) }
         }
     }
-    HeldSection(plan, state, actions, now)
-    KeySection(plan, state, actions)
+    HeldSection(plan, state, actions, now, keyEntry)
+    if (keyEntry || !plan.redeemable) KeySection(plan, state, actions)
     state.result?.let {
         Text(
             it,
@@ -256,6 +260,7 @@ private fun HeldSection(
     state: PlanUiState,
     actions: PlanActions,
     now: Instant,
+    removable: Boolean,
 ) {
     if (plan.held.isEmpty()) return
     Section(PlanCopy.HELD_HEADING, Modifier.testTag(Tags.PLAN_HELD_LIST)) {
@@ -266,19 +271,21 @@ private fun HeldSection(
                     Modifier.testTag(Tags.planHeld(n)),
                     style = MaterialTheme.typography.bodyLarge,
                 )
-                if (state.confirmingKeyId == h.keyId) {
-                    RemoveConfirmation(n, h, state, actions)
-                } else {
-                    TextButton(
-                        onClick = { actions.onAskRemove(h.keyId) },
-                        enabled = state.removingKeyId == null,
-                        shape = MaterialTheme.shapes.medium,
-                        modifier =
-                            Modifier
-                                .heightIn(min = SECONDARY_TARGET_DP.dp)
-                                .semantics { contentDescription = PlanCopy.removeActionLabel(h) }
-                                .testTag(Tags.planHeldRemove(n)),
-                    ) { Text(PlanCopy.REMOVE_ACTION) }
+                when {
+                    // No Remove on iOS: a removed key could only be pasted back on the web (StorePolicy).
+                    !removable -> Unit
+                    state.confirmingKeyId == h.keyId -> RemoveConfirmation(n, h, state, actions)
+                    else ->
+                        TextButton(
+                            onClick = { actions.onAskRemove(h.keyId) },
+                            enabled = state.removingKeyId == null,
+                            shape = MaterialTheme.shapes.medium,
+                            modifier =
+                                Modifier
+                                    .heightIn(min = SECONDARY_TARGET_DP.dp)
+                                    .semantics { contentDescription = PlanCopy.removeActionLabel(h) }
+                                    .testTag(Tags.planHeldRemove(n)),
+                        ) { Text(PlanCopy.REMOVE_ACTION) }
                 }
             }
         }
