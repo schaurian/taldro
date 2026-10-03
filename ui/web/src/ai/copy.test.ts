@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest'
 
 import {
   AI_SPENDING_CONTROLS,
+  AI_FREE_ENDPOINTS,
   AI_SPENDING_ENDPOINTS,
   ALLOWANCE_USED,
+  ASK_ACTION_COPY,
   ASK_FAILED,
   ASK_HEADING,
   ASK_NAV,
@@ -464,33 +466,63 @@ describe('the naming rule: call AI if it is AI', () => {
    * fails (and the count above fails with it).
    */
   it('names a control for every AI call this client can make', () => {
-    // Every module of the SPA, as text. `?raw` through Vite's own glob rather than `node:fs`:
-    // this package types itself against `vite/client` alone and has no node types. A `query`
-    // glob is typed `unknown` (only the deprecated `as` form carries `KnownAsTypeMap`), so the
-    // values are narrowed here rather than asserted.
-    const sources = import.meta.glob('../**/*.{ts,tsx}', {
-      query: '?raw',
-      import: 'default',
-      eager: true,
-    })
-    expect(Object.keys(sources).length).toBeGreaterThan(50)
-    const posted = new Set<string>()
-    for (const src of Object.values(sources)) {
-      if (typeof src !== 'string') continue
-      for (const m of src.matchAll(/api\.POST\(\s*'([^']+)'/g)) {
-        const route = /\/(ai\/[a-z_]+)/.exec(m[1] ?? '')
-        if (route !== null) posted.add(route[1] as string)
-      }
-    }
-    // The AI calls the client can make, read out of the client.
-    expect([...posted].sort()).toEqual(['ai/ask', 'ai/draft', 'ai/find', 'ai/receipt'])
+    const posted = aiPosts()
+    // The AI calls the client can make that spend, read out of the client.
+    const spent = [...posted].filter((r) => !Object.values(AI_FREE_ENDPOINTS).includes(r)).sort()
+    expect(spent).toEqual(['ai/ask', 'ai/draft', 'ai/find', 'ai/receipt'])
     // Every one of them is somebody's control, and every control spends on one of them.
-    expect([...new Set(Object.values(AI_SPENDING_ENDPOINTS))].sort()).toEqual([...posted].sort())
+    expect([...new Set(Object.values(AI_SPENDING_ENDPOINTS))].sort()).toEqual(spent)
     expect(Object.keys(AI_SPENDING_ENDPOINTS).sort()).toEqual(
       Object.keys(AI_SPENDING_CONTROLS).sort(),
     )
   })
+
+  /**
+   * **MW4.** Acting on a proposal -- Do it, Cancel, Undo -- is a POST under `ai/` that spends
+   * nothing (spec D7), so it does not say AI. Each such POST must be NAMED free: a POST under
+   * `ai/` in neither map, or in both, is a control nobody decided about.
+   * Mutation: drop `'action.confirm'` from `AI_FREE_ENDPOINTS` -> the confirm route is in
+   * neither map and this goes red naming it.
+   */
+  it('every POST under ai/ is a spending control or a named free one', () => {
+    const posted = aiPosts()
+    const spending = new Set(Object.values(AI_SPENDING_ENDPOINTS))
+    const free = new Set(Object.values(AI_FREE_ENDPOINTS))
+    for (const route of posted) {
+      expect([route, spending.has(route) !== free.has(route)]).toEqual([route, true])
+    }
+    expect([...free].sort()).toEqual([
+      'ai/changes/{change}/undo',
+      'ai/proposals/{id}/cancel',
+      'ai/proposals/{id}/confirm',
+    ])
+    for (const route of free) expect(posted).toContain(route)
+  })
 })
+
+/**
+ * Every route under `ai/` this SPA POSTs to, relative to `/api/v1/inventories/{inv}/`, read out
+ * of its own modules as text. `?raw` through Vite's own glob rather than `node:fs`: this package
+ * types itself against `vite/client` alone and has no node types. A `query` glob is typed
+ * `unknown`, so the values are narrowed here rather than asserted.
+ */
+function aiPosts(): Set<string> {
+  const sources = import.meta.glob('../**/*.{ts,tsx}', {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  })
+  expect(Object.keys(sources).length).toBeGreaterThan(50)
+  const posted = new Set<string>()
+  for (const src of Object.values(sources)) {
+    if (typeof src !== 'string') continue
+    for (const m of src.matchAll(/api\.POST\(\s*'([^']+)'/g)) {
+      const route = /\/inventories\/\{inv\}\/(ai\/[^']+)$/.exec(m[1] ?? '')
+      if (route !== null) posted.add(route[1] as string)
+    }
+  }
+  return posted
+}
 
 describe('the find-by-photo wording (#342)', () => {
   /**
@@ -565,5 +597,64 @@ describe('the find-by-photo wording (#342)', () => {
       ASK_FAILED,
       FIND_FAILED,
     ])
+  })
+})
+
+describe('the ask actions wording (#460)', () => {
+  /**
+   * THE wording table of the proposal card, Decided question 12, spelled out so that the table,
+   * this test and Android's `AiCopy.kt` are three copies of one list a reviewer can put side by
+   * side. `AiCopyMappingTest` asserts the same ids against the same words.
+   * Mutation: change any `ask.action.*` string in `copy.ts` -> this fails naming its id.
+   */
+  it('says exactly the table, id for id', () => {
+    expect(ASK_ACTION_COPY).toEqual({
+      'ask.action.header': 'AI suggestion — nothing has changed yet',
+      'ask.action.move': 'Move Cordless drill (Garage › Shelf A) → Attic',
+      'ask.action.top': 'the top level',
+      'ask.action.moveContents': 'Move the 14 things in Box 3 (Basement) → Attic',
+      'ask.action.more': 'and 9 more',
+      'ask.action.set': 'Set AA batteries (Kitchen › Drawer) to 12 (now 20)',
+      'ask.action.take': 'Take 2 from AA batteries (now 20 → 18)',
+      'ask.action.add': 'Add 4 to AA batteries (now 20 → 24)',
+      'ask.action.addTag': 'Add tag camping to Tent',
+      'ask.action.removeTag': 'Remove tag camping from Tent',
+      'ask.action.rename': 'Rename Drill → Bosch cordless drill',
+      'ask.action.trash': 'Trash Old router (Office)',
+      'ask.action.trashBox': 'Trash Box 3 (Basement) and the 14 things in it',
+      'ask.action.which': 'Move which one? → Attic',
+      'ask.action.where': 'Move Cordless drill (Garage) → where?',
+      'ask.action.chip': 'Cordless drill · Garage › Shelf A',
+      'ask.action.blocked.notFound': 'No longer here — it is in the trash or gone.',
+      'ask.action.blocked.placeGone': 'Attic is no longer here.',
+      'ask.action.blocked.cycle': 'Box 3 is now inside Crate.',
+      'ask.action.blocked.tagTaken': "'camping' is on Sleeping bag.",
+      'ask.action.blocked.belowZero': 'That would go below zero.',
+      'ask.action.blocked.outOfRange': 'That would be more than 1,000,000.',
+      'ask.action.yields': "'camping' moves from Old tent, which is in the trash.",
+      'ask.action.doIt': 'Do it',
+      'ask.action.cancel': 'Cancel',
+      'ask.action.done': 'Done — 3 changes.',
+      'ask.action.undo': 'Undo',
+      'ask.action.undoing': 'Undoing…',
+      'ask.action.undone': 'Undone.',
+      'ask.action.undoneExcept': 'Undone, except:',
+      'ask.action.left.changedSince': 'Cordless drill — changed since',
+      'ask.action.left.tagTaken': 'Cordless drill — its tag is on another item now',
+      'ask.action.left.placeGone': 'Cordless drill — its old place is gone',
+      'ask.action.cancelled': 'Cancelled',
+      'ask.action.expired': 'Expired — ask again',
+      'ask.action.stale': 'Something changed since. Check and tap again.',
+      'ask.action.closed': 'This suggestion is closed.',
+      'ask.action.failed': 'Not done. Try again.',
+      'ask.action.speak': 'Tap Do it to confirm.',
+    })
+  })
+
+  /** Acting on a proposal spends nothing, so none of its controls says AI. */
+  it('does not say AI on a control that spends nothing', () => {
+    for (const id of ['ask.action.doIt', 'ask.action.cancel', 'ask.action.undo']) {
+      expect(ASK_ACTION_COPY[id]).not.toMatch(/\bAI\b/)
+    }
   })
 })

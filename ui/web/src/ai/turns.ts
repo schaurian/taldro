@@ -1,4 +1,4 @@
-import type { AskAnswer, AskItem, Thread } from '@/api/types'
+import type { AskAnswer, AskItem, ProposalView, Thread } from '@/api/types'
 
 /**
  * One line of a conversation, in the one shape the screen draws.
@@ -21,6 +21,15 @@ export interface Turn {
   body: string
   /** The items this turn's answer rests on. Always empty for a question. */
   items: AskItem[]
+  /**
+   * What this answer proposes to change (#460), from either shape -- a fresh answer or a turn read
+   * back -- so a reloaded conversation draws the same card. Absent when there is none.
+   */
+  proposal?: ProposalView
+}
+
+function withProposal(turn: Turn, proposal: ProposalView | null | undefined): Turn {
+  return proposal === null || proposal === undefined ? turn : { ...turn, proposal }
 }
 
 /** The question, echoed into the conversation the moment it is sent. */
@@ -30,7 +39,10 @@ export function questionTurn(seq: number, question: string): Turn {
 
 /** The answer to a question asked in this session, with everything it cited. */
 export function turnOfAnswer(seq: number, answer: AskAnswer): Turn {
-  return { id: `a${seq}`, role: 'taldro', body: answer.answer, items: answer.items }
+  return withProposal(
+    { id: `a${seq}`, role: 'taldro', body: answer.answer, items: answer.items },
+    answer.proposal,
+  )
 }
 
 /**
@@ -41,10 +53,17 @@ export function turnOfAnswer(seq: number, answer: AskAnswer): Turn {
  */
 export function turnsOfThread(thread: Thread | undefined): Turn[] {
   if (thread === undefined) return []
-  return thread.messages.map((m) => ({
-    id: m.id,
-    role: m.role === 'user' ? ('you' as const) : ('taldro' as const),
-    body: m.body,
-    items: m.items,
-  }))
+  return thread.messages.map((m) =>
+    withProposal(
+      {
+        id: m.id,
+        role: m.role === 'user' ? ('you' as const) : ('taldro' as const),
+        body: m.body,
+        items: m.items,
+      },
+      // A proposal belongs to the machine's turn; one on a turn labelled as the person's is not
+      // drawn, because its button would sit under the word "You".
+      m.role === 'user' ? null : m.proposal,
+    ),
+  )
 }

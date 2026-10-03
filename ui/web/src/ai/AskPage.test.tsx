@@ -1,9 +1,9 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HttpResponse, http } from 'msw'
 import { describe, expect, it } from 'vitest'
 
-import { ASK_SEND } from '@/ai/copy'
+import { ACTION_HEADER, ASK_SEND } from '@/ai/copy'
 import { AskPage } from '@/ai/AskPage'
 import { AI_LAPSED, actionsLeft, noActionsLeft } from '@/plan/copy'
 
@@ -12,6 +12,7 @@ import {
   askAnswer,
   inventory,
   myAi,
+  proposalView,
   serverWithAi,
   soon,
   thread,
@@ -366,5 +367,97 @@ describe('AskPage', () => {
     await renderWithRouter(<AskPage inv={inv} threadId={null} />)
     expect(await screen.findByText(noActionsLeft(resets))).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  // --- ask actions (#460) ---
+
+  /** The ask answers with a proposal; confirm is counted, and answers the done view. */
+  function withProposal() {
+    const calls = { asks: 0, confirms: 0 }
+    server.use(
+      http.post(`${base}/inventories/:inv/ai/ask`, () => {
+        calls.asks += 1
+        return HttpResponse.json(askAnswer({ proposal: proposalView() }))
+      }),
+      http.post(`${base}/inventories/:inv/ai/proposals/:id/confirm`, () => {
+        calls.confirms += 1
+        return HttpResponse.json(
+          proposalView({
+            state: 'confirmed',
+            change: {
+              change_id: '66666666-6666-7666-8666-666666666666',
+              count: 1,
+              undo_until: '2099-01-01T00:00:00Z',
+              left: [],
+            },
+          }),
+        )
+      }),
+    )
+    return calls
+  }
+
+  /**
+   * **MUST-RUN mutation MW1.** Nothing changes before the tap: an answer that carries a proposal
+   * draws the card and sends nothing until **Do it** is pressed -- through the real page, not a
+   * wrapper, so a mount-time effect anywhere on the way would be caught by the flush.
+   * Mutation: `ProposalCard` confirms in a `useEffect` on mount -> `confirms` reads 1 after the
+   * flush and the first count assertion fails.
+   */
+  it('an answer with a proposal sends no confirm until Do it is clicked', async () => {
+    withAsk()
+    const calls = withProposal()
+    await renderWithRouter(<AskPage inv={inv} threadId={withOpenThread()} />)
+    await ask('move the drill to the attic')
+    expect(await screen.findByText(ACTION_HEADER)).toBeInTheDocument()
+    await act(() => new Promise((r) => setTimeout(r, 50)))
+    expect(calls.confirms).toBe(0)
+    await userEvent.click(screen.getByRole('button', { name: 'Do it' }))
+    await waitFor(() => expect(calls.confirms).toBe(1))
+    expect(await screen.findByText('Done — 1 change.')).toBeInTheDocument()
+  })
+
+  /**
+   * MW5. Enter in the question box asks; it is never the card's default button.
+   * Mutation: render the card inside an ask `<form>` with Do it `type="submit"` -> Enter submits
+   * the form and `confirms` reads 1.
+   */
+  it('Enter in the question box asks and never confirms', async () => {
+    withAsk()
+    const calls = withProposal()
+    await renderWithRouter(<AskPage inv={inv} threadId={withOpenThread()} />)
+    await ask('move the drill to the attic')
+    expect(await screen.findByText(ACTION_HEADER)).toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('Your question'), 'and the charger{Enter}')
+    await waitFor(() => expect(calls.asks).toBe(2))
+    await act(() => new Promise((r) => setTimeout(r, 50)))
+    expect(calls.confirms).toBe(0)
+  })
+
+  /** The card is read back from the stored proposal: a reload draws it exactly as it ended. */
+  it('a reloaded thread draws the same card', async () => {
+    withAsk()
+    const done = proposalView({
+      state: 'confirmed',
+      change: {
+        change_id: '66666666-6666-7666-8666-666666666666',
+        count: 3,
+        undo_until: '2099-01-01T00:00:00Z',
+        left: [],
+      },
+    })
+    const t = thread()
+    server.use(
+      http.get(`${base}/inventories/:inv/ai/threads/:id`, () =>
+        HttpResponse.json({
+          ...t,
+          messages: t.messages.map((m) => (m.role === 'user' ? m : { ...m, proposal: done })),
+        }),
+      ),
+    )
+    await renderWithRouter(<AskPage inv={inv} threadId={t.id} />)
+    expect(await screen.findByText('Done — 3 changes.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument()
+    expect(screen.queryByText(ACTION_HEADER)).not.toBeInTheDocument()
   })
 })

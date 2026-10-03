@@ -3,6 +3,7 @@ import type {
   AiInfo,
   AllowanceDto,
   AskAnswer,
+  AskItem,
   CreatedTokenDto,
   DuplicateMatch,
   DuplicateSignal,
@@ -22,6 +23,7 @@ import type {
   Media,
   MemberDto,
   MyAi,
+  OpView,
   Placement,
   PlacementAnswer,
   PlacementBox,
@@ -30,6 +32,7 @@ import type {
   Printer,
   PrintersView,
   PrintJob,
+  ProposalView,
   Purchase,
   Receipt,
   ReceiptAnswer,
@@ -733,6 +736,53 @@ export function purchase(over: Partial<Purchase> = {}): Purchase {
     warranty_source: 'default',
     receipt_id: null,
     receipt_url: null,
+    ...over,
+  }
+}
+
+// --- ask actions (#460) ---
+
+export const PROPOSAL_ID = '55555555-5555-7555-8555-555555555555'
+export const CHANGE_ID = '66666666-6666-7666-8666-666666666666'
+export const ATTIC_ID = '77777777-7777-7777-8777-777777777777'
+
+/** An item as a proposal names it: id, name, and its path, root first. */
+export function askItem(id: string, name: string, ...path: string[]): AskItem {
+  return { id, name, path: path.map((p, i) => ({ id: `${id.slice(0, 8)}-p${i}`, name: p })) }
+}
+
+export const drill = askItem(DRILL_ID, 'Cordless drill', 'Garage', 'Shelf A')
+export const attic = askItem(ATTIC_ID, 'Attic')
+
+/** One op, a plain move of the drill to the attic unless told otherwise. */
+export function opView(over: Partial<OpView> = {}): OpView {
+  return {
+    index: 0,
+    op: 'move',
+    items: [drill],
+    choices: [],
+    to: attic,
+    to_top: false,
+    to_choices: [],
+    value: '',
+    amount: null,
+    now_quantity: null,
+    contents: [],
+    contents_count: 0,
+    blocked: null,
+    blocked_by: null,
+    yields_from: null,
+    ...over,
+  }
+}
+
+export function proposalView(over: Partial<ProposalView> = {}): ProposalView {
+  return {
+    id: PROPOSAL_ID,
+    state: 'proposed',
+    expires_at: '2099-01-01T00:30:00Z',
+    ops: [opView()],
+    change: null,
     ...over,
   }
 }
