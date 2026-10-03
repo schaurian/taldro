@@ -52,6 +52,8 @@ import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.COMPACT_TARGET_DP
 import com.taldro.app.ui.components.EmptyState
 import com.taldro.app.ui.components.PRIMARY_TARGET_DP
+import com.taldro.app.ui.components.ProposalCard
+import com.taldro.app.ui.components.ProposalCardActions
 import com.taldro.app.ui.components.SECONDARY_TARGET_DP
 import com.taldro.app.ui.components.ScreenHeader
 import com.taldro.app.ui.components.ThumbBar
@@ -60,7 +62,9 @@ import com.taldro.app.ui.theme.body
 import com.taldro.app.vm.AskEvent
 import com.taldro.app.vm.AskUiState
 import com.taldro.app.vm.AskViewModel
+import com.taldro.app.vm.ProposalCardState
 import kotlinx.coroutines.flow.Flow
+import kotlin.time.Clock
 
 /**
  * "Ask taldro" (spec "Ask taldro"): one conversation about one inventory.
@@ -99,6 +103,11 @@ fun AskScreen(
                 onNewConversation = vm::newConversation,
                 onThreads = onThreads,
                 onOpenItem = onOpenItem,
+                onPick = vm::pick,
+                onToggle = vm::toggle,
+                onDoIt = vm::doIt,
+                onCancel = vm::cancel,
+                onUndo = vm::undo,
             ),
         voice =
             VoiceState(
@@ -148,7 +157,23 @@ data class AskActions(
     val onNewConversation: () -> Unit,
     val onThreads: () -> Unit,
     val onOpenItem: (String) -> Unit,
-)
+    /** The proposal card's taps (#460), each with the id of the turn that carries the proposal. */
+    val onPick: (turnId: String, index: Int, itemId: String?, toId: String?) -> Unit = { _, _, _, _ -> },
+    val onToggle: (turnId: String, index: Int) -> Unit = { _, _ -> },
+    val onDoIt: (turnId: String) -> Unit = {},
+    val onCancel: (turnId: String) -> Unit = {},
+    val onUndo: (turnId: String) -> Unit = {},
+) {
+    fun proposal(turnId: String): ProposalCardActions =
+        ProposalCardActions(
+            onPick = { index, itemId, toId -> onPick(turnId, index, itemId, toId) },
+            onToggle = { index -> onToggle(turnId, index) },
+            onDoIt = { onDoIt(turnId) },
+            onCancel = { onCancel(turnId) },
+            onUndo = { onUndo(turnId) },
+            onOpenItem = onOpenItem,
+        )
+}
 
 /**
  * Everything about the microphone and the spoken answer, in one parameter with inert defaults.
@@ -215,6 +240,8 @@ fun AskScreen(
             onOpenItem = actions.onOpenItem,
             onStopSpeaking = voice.onStopSpeaking,
             modifier = Modifier.weight(1f).fillMaxWidth(),
+            cards = state.cards,
+            proposalActions = actions::proposal,
         )
         QuestionBar(state, actions, voice)
     }
@@ -245,6 +272,8 @@ fun Conversation(
     onOpenItem: (String) -> Unit,
     onStopSpeaking: () -> Unit,
     modifier: Modifier = Modifier,
+    cards: Map<String, ProposalCardState> = emptyMap(),
+    proposalActions: ((String) -> ProposalCardActions)? = null,
 ) {
     if (empty) {
         Box(modifier.padding(GUTTER_DP.dp), contentAlignment = Alignment.TopCenter) {
@@ -265,12 +294,27 @@ fun Conversation(
         verticalArrangement = Arrangement.spacedBy(GUTTER_DP.dp),
     ) {
         items(turns, key = { it.id }) { turn ->
-            TurnView(
-                turn = turn,
-                speaking = turn.id == speakingTurnId,
-                onOpenItem = onOpenItem,
-                onStopSpeaking = onStopSpeaking,
-            )
+            // One root per lazy item: the answer and, under it, what it proposes to change.
+            Column {
+                TurnView(
+                    turn = turn,
+                    speaking = turn.id == speakingTurnId,
+                    onOpenItem = onOpenItem,
+                    onStopSpeaking = onStopSpeaking,
+                )
+                val view = turn.proposal
+                if (view != null && proposalActions != null) {
+                    // When the card was drawn: Undo is offered until `undo_until`, as of then (the web's rule).
+                    val now = remember(view) { Clock.System.now() }
+                    ProposalCard(
+                        view = view,
+                        card = cards[turn.id] ?: ProposalCardState(),
+                        now = now,
+                        actions = proposalActions(turn.id),
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+            }
         }
         pending?.let { question ->
             item(key = PENDING_KEY) {

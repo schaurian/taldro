@@ -1,5 +1,6 @@
 package com.taldro.app.net
 
+import com.taldro.app.api.generated.models.ProposalView
 import com.taldro.app.plan.PlanCopy
 
 /** One failing field of a 422 `validation_failed`; `field` is what `<screen>.fieldError.<field>` is keyed by. */
@@ -296,6 +297,29 @@ sealed interface TaldroError {
                     503 -> "unavailable"
                     else -> "server"
                 }
+    }
+
+    /**
+     * `409 proposal_stale` (#460): something an AI proposal names changed since the ask, so nothing was written.
+     * [proposal] is `details.proposal`, the server's fresh view of it, which the card draws in place of the old
+     * one -- null only when the body did not carry a readable one.
+     */
+    data class ProposalStale(
+        val proposal: ProposalView?,
+        override val status: Int?,
+        override val message: String,
+        override val requestId: String?,
+    ) : TaldroError {
+        override val code: String get() = "proposal_stale"
+    }
+
+    /** `409 proposal_closed` (#460): the proposal is confirmed, cancelled or expired, or the undo is past. */
+    data class ProposalClosed(
+        override val status: Int?,
+        override val message: String,
+        override val requestId: String?,
+    ) : TaldroError {
+        override val code: String get() = "proposal_closed"
     }
 
     data class Network(

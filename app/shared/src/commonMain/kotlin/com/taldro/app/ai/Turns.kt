@@ -2,6 +2,7 @@ package com.taldro.app.ai
 
 import com.taldro.app.api.generated.models.AskAnswer
 import com.taldro.app.api.generated.models.AskItem
+import com.taldro.app.api.generated.models.ProposalView
 import com.taldro.app.api.generated.models.Thread as WireThread
 
 /** Who said a turn. The wire calls them `user` and `assistant`; a person reads "You" and "taldro". */
@@ -20,6 +21,11 @@ data class AskTurn(
     val role: TurnRole,
     val body: String,
     val items: List<AskItem>,
+    /**
+     * What this answer proposes to change (#460), as the server read it from the database. Only a taldro turn
+     * carries one; null is "nothing proposed", which is every answer to a viewer and every plain question.
+     */
+    val proposal: ProposalView? = null,
 )
 
 /**
@@ -42,7 +48,8 @@ fun questionTurn(
 fun turnOfAnswer(
     id: String,
     answer: AskAnswer,
-): AskTurn = AskTurn(id = id, role = TurnRole.TALDRO, body = answer.answer, items = answer.items)
+): AskTurn =
+    AskTurn(id = id, role = TurnRole.TALDRO, body = answer.answer, items = answer.items, proposal = answer.proposal)
 
 /**
  * A conversation read back. Since the coordinator's change to the contract a stored answer carries the same
@@ -60,6 +67,7 @@ fun turnsOfThread(thread: WireThread): List<AskTurn> =
             role = role,
             body = message.body,
             items = if (role == TurnRole.TALDRO) message.items else emptyList(),
+            proposal = if (role == TurnRole.TALDRO) message.proposal else null,
         )
     }
 

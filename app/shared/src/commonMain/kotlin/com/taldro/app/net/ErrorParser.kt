@@ -1,5 +1,6 @@
 package com.taldro.app.net
 
+import com.taldro.app.api.generated.models.ProposalView
 import io.ktor.client.network.sockets.ConnectTimeoutException
 import io.ktor.client.network.sockets.SocketTimeoutException
 import io.ktor.client.plugins.HttpRequestTimeoutException
@@ -95,6 +96,8 @@ object ErrorParser {
                 TaldroError.RateLimited(details.secondsUp("retry_after_seconds"), status, message, id)
             "gone" -> TaldroError.Gone(details.string("reason"), status, message, id)
             "token_name_taken" -> TaldroError.TokenNameTaken(status, message, id)
+            "proposal_stale" -> TaldroError.ProposalStale(details.proposal(), status, message, id)
+            "proposal_closed" -> TaldroError.ProposalClosed(status, message, id)
             "unavailable" -> TaldroError.Server(status, message, id, reason = details.string("reason"))
             // #377: a PDF without a text layer (422). A `Server` with its own reason, so the receipt screen can
             // say "photograph it" and every other screen keeps the API's sentence.
@@ -119,6 +122,12 @@ object ErrorParser {
             expiredAt = details.instant("expired_at"),
         )
     }
+
+    /** `details.proposal` of a `409 proposal_stale`, or null when it is missing or unreadable. */
+    private fun JsonElement?.proposal(): ProposalView? =
+        (this as? JsonObject)?.get("proposal")?.let {
+            runCatching { reader.decodeFromJsonElement(ProposalView.serializer(), it) }.getOrNull()
+        }
 
     /** RFC 3339 or null. A date the client cannot read is a sentence without a date, never a crash. */
     private fun JsonElement?.instant(name: String): Instant? =

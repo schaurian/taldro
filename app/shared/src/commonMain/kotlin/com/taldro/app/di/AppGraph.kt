@@ -15,6 +15,7 @@ import com.taldro.app.auth.TokenStore
 import com.taldro.app.auth.Verification
 import com.taldro.app.cache.ItemCache
 import com.taldro.app.cache.ListCache
+import com.taldro.app.cache.ListKeys
 import com.taldro.app.index.TagIndex
 import com.taldro.app.job.ControllerFactory
 import com.taldro.app.net.BaseUrl
@@ -151,7 +152,13 @@ class AppGraph(
     val capabilities: ServerCapabilities = ServerCapabilities(client, baseUrl.value)
 
     /** `POST …/ai/draft` and `GET /me/ai`; shared by Settings and the draft screen. */
-    val aiRepo: AiRepository = AiRepository(client, activeInventory)
+    val aiRepo: AiRepository =
+        AiRepository(client, activeInventory) { ids ->
+            // A lambda, read at call time: the caches below are built after this line.
+            ids.forEach { itemCache.invalidate(it) }
+            listCache.invalidate(ListKeys.CHILDREN)
+            index.refresh()
+        }
 
     /** `POST …/ai/find` (#342). Its own repository: one call, no retry, no cache -- see `FindRepository`. */
     val findRepo: FindRepository = FindRepository(client, activeInventory)
@@ -469,7 +476,7 @@ class AppGraph(
         )
 
     /** [threadId] is `AskRoute`'s argument: a conversation to open, or null for a fresh one. */
-    fun askViewModel(threadId: String?): AskViewModel = AskViewModel(threadId, aiRepo, capabilities, preferences)
+    fun askViewModel(threadId: String?): AskViewModel = AskViewModel(threadId, aiRepo, capabilities, preferences, clock)
 
     /** The conversations list (spec "Ask taldro"): per user AND per inventory. */
     fun threadsViewModel(): ThreadsViewModel = ThreadsViewModel(aiRepo, clock)

@@ -604,6 +604,28 @@ object Tags {
     const val ASK_NEW = "ask.new"
     const val ASK_THREADS = "ask.threads"
 
+    /** The proposal card under an answer (#460), its buttons, and its one outcome line (a polite live region). */
+    const val ASK_PROPOSAL = "ask.proposal"
+    const val ASK_PROPOSAL_DO_IT = "ask.proposal.doIt"
+    const val ASK_PROPOSAL_CANCEL = "ask.proposal.cancel"
+    const val ASK_PROPOSAL_UNDO = "ask.proposal.undo"
+    const val ASK_PROPOSAL_OUTCOME = "ask.proposal.outcome"
+
+    /** The check box row of op [index], drawn only when a proposal has several ops. */
+    fun askProposalOp(index: Int): String = "ask.proposal.op.$index"
+
+    /** The [n]th "which one?" chip of op [index]. */
+    fun askProposalChoice(
+        index: Int,
+        n: Int,
+    ): String = "ask.proposal.choice.$index.$n"
+
+    /** The [n]th "where?" chip of op [index]. */
+    fun askProposalWhere(
+        index: Int,
+        n: Int,
+    ): String = "ask.proposal.where.$index.$n"
+
     const val THREADS_ROOT = "threads.root"
     const val THREADS_BACK = "threads.back"
     const val THREADS_EMPTY = "threads.empty"
@@ -1272,6 +1294,11 @@ object Tags {
             ASK_SPEAK_STOP,
             ASK_NEW,
             ASK_THREADS,
+            ASK_PROPOSAL,
+            ASK_PROPOSAL_DO_IT,
+            ASK_PROPOSAL_CANCEL,
+            ASK_PROPOSAL_UNDO,
+            ASK_PROPOSAL_OUTCOME,
             THREADS_ROOT,
             THREADS_BACK,
             THREADS_EMPTY,
