@@ -1,7 +1,15 @@
 package com.taldro.app.vm
 
 import com.taldro.app.ai.AiCopy
+import com.taldro.app.ai.ProposalFixtures
+import com.taldro.app.ai.ProposalLines
 import com.taldro.app.ai.TurnRole
+import com.taldro.app.api.generated.models.Blocked
+import com.taldro.app.api.generated.models.LeftItem
+import com.taldro.app.api.generated.models.ProposalState
+import com.taldro.app.api.generated.models.ProposalView
+import com.taldro.app.api.generated.models.UndoLeft
+import com.taldro.app.api.generated.models.UndoResult
 import com.taldro.app.fake.TestGraph
 import com.taldro.app.fake.askAnswerBody
 import com.taldro.app.fake.askItemBody
@@ -14,12 +22,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -351,6 +363,274 @@ class AskViewModelTest {
             vm.send()
             advanceUntilIdle()
             assertEquals(emptyList(), g.askPaths())
+            g.close()
+        }
+
+    // --- the proposal card (#460) ---
+
+    private fun proposedAnswer(view: ProposalView = ProposalFixtures.view()): JsonObject =
+        JsonObject(
+            askAnswerBody("t-1", "I can move the drill to the attic.") + ("proposal" to ProposalFixtures.json(view)),
+        )
+
+    private val confirmed =
+        ProposalFixtures.view(state = ProposalState.CONFIRMED, change = ProposalFixtures.change())
+
+    private fun TestGraph.confirms(): Int = server.requests.count { it.path.endsWith("/confirm") }
+
+    private fun base(inv: String) = "/inventories/$inv/ai/proposals/${ProposalFixtures.PROPOSAL_ID}"
+
+    /** Asks one question answered with [view], and returns the id of the answer's turn. */
+    private suspend fun TestScope.askWithProposal(
+        g: TestGraph,
+        inv: String,
+        view: ProposalView = ProposalFixtures.view(),
+    ): Pair<AskViewModel, String> {
+        g.server.respond("POST", "/inventories/$inv/ai/ask", 200, proposedAnswer(view))
+        val vm = g.graph.askViewModel(null)
+        advanceUntilIdle()
+        vm.setTyped("move the drill to the attic")
+        vm.send()
+        advanceUntilIdle()
+        return vm to
+            vm.state.value.turns
+                .last()
+                .id
+    }
+
+    /**
+     * MUST-RUN MUTATION MD1. Nothing changes before the tap: an answer that carries a proposal draws a card and
+     * sends NOTHING, however long the scheduler runs; **Do it** sends exactly one confirm.
+     * Mutation: `AskViewModel` confirms when an answer with a proposal arrives -> the first count is 1.
+     */
+    @Test
+    fun an_answer_with_a_proposal_calls_no_confirm_until_doIt() =
+        runTest(dispatcher) {
+            val (g, inv) = rig(scheduler = testScheduler)
+            g.server.respond("POST", "${base(inv)}/confirm", 200, ProposalFixtures.json(confirmed))
+            val (vm, turn) = askWithProposal(g, inv)
+            advanceUntilIdle()
+            assertEquals(
+                ProposalState.PROPOSED,
+                vm.state.value.turns
+                    .last()
+                    .proposal
+                    ?.state,
+            )
+            assertEquals(0, g.confirms())
+            vm.doIt(turn)
+            advanceUntilIdle()
+            assertEquals(1, g.confirms())
+            val body =
+                g.server.requests
+                    .last { it.path.endsWith("/confirm") }
+                    .body!!
+                    .jsonObject
+            assertEquals("[]", body["skip"].toString())
+            assertEquals(
+                ProposalState.CONFIRMED,
+                vm.state.value.turns
+                    .last()
+                    .proposal
+                    ?.state,
+            )
+            assertNull(
+                vm.state.value
+                    .card(turn)
+                    .notice,
+            )
+            g.close()
+        }
+
+    /** Do it waits for the pick: no request until a chip is tapped, and the body then names it. */
+    @Test
+    fun do_it_with_choices_sends_nothing_until_a_pick() =
+        runTest(dispatcher) {
+            val (g, inv) = rig(scheduler = testScheduler)
+            g.server.respond("POST", "${base(inv)}/confirm", 200, ProposalFixtures.json(confirmed))
+            val choice =
+                ProposalFixtures.view(
+                    listOf(
+                        ProposalFixtures.op(
+                            items = emptyList(),
+                            choices = listOf(ProposalFixtures.drill, ProposalFixtures.drill2),
+                        ),
+                    ),
+                )
+            val (vm, turn) = askWithProposal(g, inv, choice)
+            vm.doIt(turn)
+            advanceUntilIdle()
+            assertEquals(0, g.confirms())
+            vm.pick(turn, 0, itemId = ProposalFixtures.drill2.id)
+            vm.doIt(turn)
+            advanceUntilIdle()
+            val pick =
+                g.server.requests
+                    .last {
+                        it.path.endsWith(
+                            "/confirm",
+                        )
+                    }.body!!
+                    .jsonObject["picks"]!!
+                    .jsonArray
+                    .single()
+            assertEquals(ProposalFixtures.drill2.id, pick.jsonObject["item_id"]!!.jsonPrimitive.content)
+            g.close()
+        }
+
+    /** `409 proposal_stale`: the fresh view the error carries replaces the card, with the stale line. */
+    @Test
+    fun a_stale_confirm_shows_the_fresh_view() =
+        runTest(dispatcher) {
+            val (g, inv) = rig(scheduler = testScheduler)
+            val fresh =
+                ProposalFixtures.view(listOf(ProposalFixtures.op().copy(blocked = Blocked.PLACE_GONE)))
+            g.server.fail(
+                "POST",
+                "${base(inv)}/confirm",
+                409,
+                "proposal_stale",
+                details = buildJsonObject { put("proposal", ProposalFixtures.json(fresh)) },
+            )
+            val (vm, turn) = askWithProposal(g, inv)
+            vm.doIt(turn)
+            advanceUntilIdle()
+            assertEquals(
+                fresh,
+                vm.state.value.turns
+                    .last()
+                    .proposal,
+            )
+            assertEquals(
+                AiCopy.ACTION_STALE,
+                vm.state.value
+                    .card(turn)
+                    .notice,
+            )
+            assertFalse(
+                vm.state.value
+                    .card(turn)
+                    .busy,
+            )
+            g.close()
+        }
+
+    /** `409 proposal_closed`: the proposal is read again and the closed line is shown. */
+    @Test
+    fun a_closed_confirm_reads_the_proposal_again() =
+        runTest(dispatcher) {
+            val (g, inv) = rig(scheduler = testScheduler)
+            val expired = ProposalFixtures.view(state = ProposalState.EXPIRED)
+            g.server.fail("POST", "${base(inv)}/confirm", 409, "proposal_closed")
+            g.server.respond("GET", base(inv), 200, ProposalFixtures.json(expired))
+            val (vm, turn) = askWithProposal(g, inv)
+            vm.doIt(turn)
+            advanceUntilIdle()
+            assertEquals(
+                ProposalState.EXPIRED,
+                vm.state.value.turns
+                    .last()
+                    .proposal
+                    ?.state,
+            )
+            assertEquals(
+                AiCopy.ACTION_CLOSED,
+                vm.state.value
+                    .card(turn)
+                    .notice,
+            )
+            g.close()
+        }
+
+    /** Any other failure leaves the card as it was, with the failed line, and Do it can be tapped again. */
+    @Test
+    fun another_failure_says_not_done() =
+        runTest(dispatcher) {
+            val (g, inv) = rig(scheduler = testScheduler)
+            g.server.fail("POST", "${base(inv)}/confirm", 502, "bad_gateway")
+            val (vm, turn) = askWithProposal(g, inv)
+            vm.doIt(turn)
+            advanceUntilIdle()
+            assertEquals(
+                ProposalState.PROPOSED,
+                vm.state.value.turns
+                    .last()
+                    .proposal
+                    ?.state,
+            )
+            assertEquals(
+                AiCopy.ACTION_FAILED,
+                vm.state.value
+                    .card(turn)
+                    .notice,
+            )
+            assertFalse(
+                vm.state.value
+                    .card(turn)
+                    .busy,
+            )
+            g.close()
+        }
+
+    /** Undo puts back what it can; what it left is named, and the card says "Undone, except:". */
+    @Test
+    fun undo_names_what_it_left() =
+        runTest(dispatcher) {
+            val (g, inv) = rig(scheduler = testScheduler)
+            g.server.respond("POST", "${base(inv)}/confirm", 200, ProposalFixtures.json(confirmed))
+            g.server.respond(
+                "POST",
+                "/inventories/$inv/ai/changes/${ProposalFixtures.CHANGE_ID}/undo",
+                200,
+                Json.encodeToJsonElement(
+                    UndoResult.serializer(),
+                    UndoResult(
+                        left = listOf(LeftItem(ProposalFixtures.drill, UndoLeft.CHANGED_SINCE)),
+                        undone = emptyList(),
+                    ),
+                ),
+            )
+            val (vm, turn) = askWithProposal(g, inv)
+            vm.doIt(turn)
+            advanceUntilIdle()
+            vm.undo(turn)
+            advanceUntilIdle()
+            val view =
+                vm.state.value.turns
+                    .last()
+                    .proposal!!
+            assertEquals(AiCopy.ACTION_UNDONE_EXCEPT, ProposalLines.stateLine(view))
+            assertEquals(
+                listOf("Cordless drill — changed since"),
+                ProposalLines.leftOf(view).map { ProposalLines.leftLine(it) },
+            )
+            g.close()
+        }
+
+    /** A conversation read back draws the card it ended with: confirmed, with its count. */
+    @Test
+    fun a_reloaded_thread_draws_the_confirmed_card() =
+        runTest(dispatcher) {
+            val (g, inv) = rig(scheduler = testScheduler)
+            val answer =
+                JsonObject(
+                    messageBody("m-2", "assistant", "I can move the drill.") +
+                        ("proposal" to ProposalFixtures.json(confirmed)),
+                )
+            g.server.respond(
+                "GET",
+                "/inventories/$inv/ai/threads/t-1",
+                200,
+                threadBody("t-1", "move the drill", listOf(messageBody("m-1", "user", "move the drill"), answer)),
+            )
+            val vm = g.graph.askViewModel("t-1")
+            advanceUntilIdle()
+            val view =
+                vm.state.value.turns
+                    .last()
+                    .proposal!!
+            assertEquals("Done — 1 change.", ProposalLines.stateLine(view))
+            assertEquals(0, g.confirms())
             g.close()
         }
 }

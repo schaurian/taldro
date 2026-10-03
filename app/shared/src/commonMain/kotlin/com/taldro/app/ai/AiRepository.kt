@@ -3,10 +3,13 @@ package com.taldro.app.ai
 import com.taldro.app.api.generated.models.AiDraft
 import com.taldro.app.api.generated.models.AskAnswer
 import com.taldro.app.api.generated.models.AskRequest
+import com.taldro.app.api.generated.models.ConfirmRequest
 import com.taldro.app.api.generated.models.DraftRequest
 import com.taldro.app.api.generated.models.ImageWrite
 import com.taldro.app.api.generated.models.MyAi
+import com.taldro.app.api.generated.models.ProposalView
 import com.taldro.app.api.generated.models.ThreadSummary
+import com.taldro.app.api.generated.models.UndoResult
 import com.taldro.app.auth.ActiveInventory
 import com.taldro.app.net.ApiResult
 import com.taldro.app.net.TaldroClient
@@ -17,17 +20,21 @@ import kotlin.io.encoding.ExperimentalEncodingApi
 import com.taldro.app.api.generated.models.Thread as WireThread
 
 /**
- * The two AI operations, over the generated client.
+ * The AI operations, over the generated client.
  *
- * It caches nothing and invalidates nothing, and that is the whole shape of it: neither a draft nor a
- * question is a write. No
- * item exists yet, no list is stale, no cache entry is wrong. Everything this returns is a suggestion the
- * person has not accepted, and the only thing that ever reaches the server afterwards is the `POST …/items`
- * the Add button makes.
+ * It caches nothing: neither a draft nor a question is a write, and everything those return is a suggestion
+ * the person has not accepted. The one exception is an Ask proposal's **Do it** and **Undo** (#460), which do
+ * write items on the server; those two hand the ids they touched to [afterWrite].
  */
 class AiRepository(
     private val client: TaldroClient,
     private val active: ActiveInventory,
+    /**
+     * Run after a confirm or an undo has WRITTEN items (#460), with the ids the proposal names, so the item
+     * caches, the listed levels and the tag index stop answering with what was there before. The graph wires
+     * it; nothing else in this class writes.
+     */
+    private val afterWrite: suspend (Set<String>) -> Unit = {},
 ) {
     /**
      * `POST /inventories/{inv}/ai/draft`, carrying the SAME compressed JPEG `ItemRepository.setImage` sends --
@@ -73,6 +80,50 @@ class AiRepository(
         val inv = active.id ?: return noInventory()
         return client.call { ai.deleteThreads(inv) }
     }
+
+    /** `GET …/ai/proposals/{id}`: a proposal read again, re-validated by the server (#460). */
+    suspend fun proposal(id: String): ApiResult<ProposalView> {
+        val inv = active.id ?: return noInventory()
+        return client.call { ai.getProposal(inv, id) }
+    }
+
+    /**
+     * `POST …/ai/proposals/{id}/confirm`: the ONE write an AI proposal makes, and only from **Do it**. The body
+     * carries which stored choice was picked and which ops are skipped -- never a value. Spends nothing.
+     */
+    suspend fun confirm(
+        id: String,
+        body: ConfirmRequest,
+    ): ApiResult<ProposalView> {
+        val inv = active.id ?: return noInventory()
+        val result = client.call { ai.confirmProposal(inv, id, body) }
+        if (result is ApiResult.Ok) afterWrite(idsOf(result.value))
+        return result
+    }
+
+    /** `POST …/ai/proposals/{id}/cancel`. Spends nothing and writes nothing. */
+    suspend fun cancel(id: String): ApiResult<Unit> {
+        val inv = active.id ?: return noInventory()
+        return client.call { ai.cancelProposal(inv, id) }
+    }
+
+    /** `POST …/ai/changes/{change}/undo`: puts back what a confirm wrote, as far as it still can. */
+    suspend fun undo(
+        changeId: String,
+        view: ProposalView,
+    ): ApiResult<UndoResult> {
+        val inv = active.id ?: return noInventory()
+        val result = client.call { ai.undoChange(inv, changeId) }
+        if (result is ApiResult.Ok) afterWrite(idsOf(view) + result.value.undone)
+        return result
+    }
+
+    /** Every item a proposal names: what a confirm or an undo may have written. */
+    private fun idsOf(view: ProposalView): Set<String> =
+        view.ops
+            .flatMap { op -> op.items + op.choices + op.contents + listOfNotNull(op.to) + op.toChoices }
+            .map { it.id }
+            .toSet()
 
     /** `GET /me/ai`: the caller's own allowance, asked before a photograph is taken and again after each draft. */
     suspend fun allowance(): ApiResult<MyAi> = client.call { ai.myAi() }

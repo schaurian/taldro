@@ -26,8 +26,11 @@ import com.taldro.app.api.generated.models.ItemDto
 import com.taldro.app.api.generated.models.LabelContent
 import com.taldro.app.api.generated.models.MemberDto
 import com.taldro.app.api.generated.models.MyAi
+import com.taldro.app.api.generated.models.OpKind
 import com.taldro.app.api.generated.models.PathEntry
+import com.taldro.app.api.generated.models.Pick
 import com.taldro.app.api.generated.models.Printer
+import com.taldro.app.api.generated.models.ProposalState
 import com.taldro.app.api.generated.models.Registration
 import com.taldro.app.api.generated.models.Role
 import com.taldro.app.api.generated.models.TokenDto
@@ -42,6 +45,8 @@ import com.taldro.app.print.SendToPanel
 import com.taldro.app.scan.ScanState
 import com.taldro.app.scan.ScannerState
 import com.taldro.app.ui.components.LocateLine
+import com.taldro.app.ui.components.ProposalCard
+import com.taldro.app.ui.components.ProposalCardActions
 import com.taldro.app.ui.components.ThumbBar
 import com.taldro.app.ui.nav.LocalOpenPlan
 import com.taldro.app.ui.screens.AskActions
@@ -97,6 +102,7 @@ import com.taldro.app.vm.LabelsUiState
 import com.taldro.app.vm.MembersUiState
 import com.taldro.app.vm.PickMode
 import com.taldro.app.vm.PlanUiState
+import com.taldro.app.vm.ProposalCardState
 import com.taldro.app.vm.SendState
 import com.taldro.app.vm.SettingsUiState
 import com.taldro.app.vm.SignInUiState
@@ -437,6 +443,36 @@ class AccessibilityAuditTest(
                         onThreads = {},
                         onOpenItem = {},
                     ),
+            )
+        }
+    }
+
+    /**
+     * The proposal card (#460): check box rows for several ops (`ToggleRow`), "which one?" chips as selectable
+     * radio buttons with their state, 48 dp targets, and Undo after a confirm.
+     */
+    @Test
+    fun askProposal() {
+        val f = ProposalCardFixtures
+        val actions = ProposalCardActions({ _, _, _ -> }, {}, {}, {}, {}, {})
+        audit("ask proposal") {
+            ProposalCard(
+                view =
+                    f.view(
+                        listOf(
+                            f.op(items = emptyList(), choices = listOf(f.drill, f.drill2)),
+                            f.op(index = 1, op = OpKind.TRASH, items = listOf(f.router), to = null),
+                        ),
+                    ),
+                card = ProposalCardState(picks = mapOf(0 to Pick(0, f.drill.id))),
+                now = f.now,
+                actions = actions,
+            )
+            ProposalCard(
+                view = f.view(state = ProposalState.CONFIRMED, change = f.change()),
+                card = ProposalCardState(),
+                now = f.now,
+                actions = actions,
             )
         }
     }

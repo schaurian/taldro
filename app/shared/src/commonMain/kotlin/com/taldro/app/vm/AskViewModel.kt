@@ -7,14 +7,20 @@ import com.taldro.app.ai.AiCounter
 import com.taldro.app.ai.AiRepository
 import com.taldro.app.ai.AiWhere
 import com.taldro.app.ai.AskTurn
+import com.taldro.app.ai.ProposalLines
 import com.taldro.app.ai.questionTurn
 import com.taldro.app.ai.turnOfAnswer
 import com.taldro.app.ai.turnsOfThread
 import com.taldro.app.api.generated.models.MyAi
+import com.taldro.app.api.generated.models.Pick
+import com.taldro.app.api.generated.models.ProposalState
+import com.taldro.app.api.generated.models.ProposalView
 import com.taldro.app.net.ApiResult
 import com.taldro.app.net.ServerCapabilities
 import com.taldro.app.net.TaldroError
+import com.taldro.app.platform.AppClock
 import com.taldro.app.platform.ScannerPreferences
+import com.taldro.app.platform.SystemClock
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -26,6 +32,21 @@ import kotlinx.coroutines.launch
 
 /** The contract's own cap (`ai::ask::QUESTION_MAX`). Above it the API answers `422`; this app never sends one. */
 const val QUESTION_MAX: Int = 2000
+
+/**
+ * The card's own state for one turn's proposal (#460): the picks and the unchecked ops are LOCAL until **Do it**
+ * -- nothing is sent on a pick or a toggle -- and [notice] is the one line a tap that did not work leaves.
+ */
+data class ProposalCardState(
+    val picks: Map<Int, Pick> = emptyMap(),
+    val unchecked: Set<Int> = emptySet(),
+    /** A confirm, cancel or undo is in flight: every control of the card is disabled. */
+    val busy: Boolean = false,
+    /** The request in flight is an undo, so **Undo** reads "Undoing…". */
+    val undoing: Boolean = false,
+    /** `ask.action.stale`, `.closed` or `.failed`; null after a tap that worked. */
+    val notice: String? = null,
+)
 
 data class AskUiState(
     /** `GET /server`'s `ai.ask`. False draws NOTHING about asking and sends nothing (must-run MA1). */
@@ -50,7 +71,11 @@ data class AskUiState(
     val myAi: MyAi? = null,
     /** A conversation opened from the list is being read back. */
     val loading: Boolean = false,
+    /** Each proposal card's local state, by the id of the turn that carries the proposal. */
+    val cards: Map<String, ProposalCardState> = emptyMap(),
 ) {
+    fun card(turnId: String): ProposalCardState = cards[turnId] ?: ProposalCardState()
+
     val sending: Boolean get() = pending != null
 
     val canSend: Boolean
@@ -96,6 +121,7 @@ class AskViewModel(
     private val ai: AiRepository,
     private val capabilities: ServerCapabilities,
     private val preferences: ScannerPreferences,
+    private val clock: AppClock = SystemClock,
 ) : ViewModel() {
     private val mutable = MutableStateFlow(AskUiState())
     val state: StateFlow<AskUiState> = mutable.asStateFlow()
@@ -145,7 +171,7 @@ class AskViewModel(
                         )
                     }
                     if (preferences.speakAnswers.value) {
-                        mutableEvents.tryEmit(AskEvent.Speak(answer.id, answer.body))
+                        mutableEvents.tryEmit(AskEvent.Speak(answer.id, spokenText(answer)))
                     }
                 }
 
@@ -169,9 +195,127 @@ class AskViewModel(
     fun newConversation() {
         mutableEvents.tryEmit(AskEvent.StopSpeaking)
         mutable.update {
-            it.copy(threadId = null, turns = emptyList(), pending = null, notice = null, noticeCode = null)
+            it.copy(
+                threadId = null,
+                turns = emptyList(),
+                pending = null,
+                notice = null,
+                noticeCode = null,
+                cards = emptyMap(),
+            )
         }
     }
+
+    // --- the proposal card (#460): nothing below runs except from a tap ---
+
+    /** Picks one of an op's stored choices: [itemId] for "which one?", [toId] for "where?". Local only. */
+    fun pick(
+        turnId: String,
+        index: Int,
+        itemId: String? = null,
+        toId: String? = null,
+    ) = updateCard(turnId) { card ->
+        val old = card.picks[index] ?: Pick(index = index)
+        val next = old.copy(itemId = itemId ?: old.itemId, toId = toId ?: old.toId)
+        card.copy(picks = card.picks + (index to next))
+    }
+
+    /** Checks or unchecks one op of a proposal with several. Local only. */
+    fun toggle(
+        turnId: String,
+        index: Int,
+    ) = updateCard(turnId) { card ->
+        card.copy(unchecked = if (index in card.unchecked) card.unchecked - index else card.unchecked + index)
+    }
+
+    /**
+     * **Do it**: the ONE place this app confirms a proposal. Never from an answer arriving, a reload or a pick
+     * (must-run MD1). The body is [ProposalLines.confirmBody]; the card then draws the server's answer.
+     */
+    fun doIt(turnId: String) {
+        val view = proposalOf(turnId) ?: return
+        val card = mutable.value.card(turnId)
+        if (card.busy || !ProposalLines.canConfirm(view, card.picks, card.unchecked)) return
+        val body = ProposalLines.confirmBody(view, card.picks, card.unchecked)
+        updateCard(turnId) { it.copy(busy = true, notice = null) }
+        viewModelScope.launch {
+            when (val result = ai.confirm(view.id, body)) {
+                is ApiResult.Ok -> settle(turnId, result.value, null)
+                is ApiResult.Err -> failed(turnId, view, result.error)
+            }
+        }
+    }
+
+    fun cancel(turnId: String) {
+        val view = proposalOf(turnId) ?: return
+        if (mutable.value.card(turnId).busy || view.state != ProposalState.PROPOSED) return
+        updateCard(turnId) { it.copy(busy = true, notice = null) }
+        viewModelScope.launch {
+            when (val result = ai.cancel(view.id)) {
+                is ApiResult.Ok -> settle(turnId, view.copy(state = ProposalState.CANCELLED), null)
+                is ApiResult.Err -> failed(turnId, view, result.error)
+            }
+        }
+    }
+
+    fun undo(turnId: String) {
+        val view = proposalOf(turnId) ?: return
+        val change = view.change ?: return
+        if (mutable.value.card(turnId).busy || !ProposalLines.canUndo(view, clock.now())) return
+        updateCard(turnId) { it.copy(busy = true, undoing = true, notice = null) }
+        viewModelScope.launch {
+            when (val result = ai.undo(change.changeId, view)) {
+                is ApiResult.Ok ->
+                    settle(
+                        turnId,
+                        view.copy(change = change.copy(undoneAt = clock.now(), left = result.value.left)),
+                        null,
+                    )
+                is ApiResult.Err -> failed(turnId, view, result.error)
+            }
+        }
+    }
+
+    /**
+     * The web's rule: stale -> the fresh view the 409 carries, and the stale line; closed -> the proposal read
+     * again, and the closed line; anything else -> the failed line, with the card as it was.
+     */
+    private suspend fun failed(
+        turnId: String,
+        view: ProposalView,
+        error: TaldroError,
+    ) {
+        when {
+            error is TaldroError.ProposalStale && error.proposal != null ->
+                settle(turnId, error.proposal, AiCopy.ACTION_STALE)
+            error is TaldroError.ProposalClosed -> {
+                val fresh = (ai.proposal(view.id) as? ApiResult.Ok)?.value ?: view
+                settle(turnId, fresh, AiCopy.ACTION_CLOSED)
+            }
+            else -> updateCard(turnId) { it.copy(busy = false, undoing = false, notice = AiCopy.ACTION_FAILED) }
+        }
+    }
+
+    private fun settle(
+        turnId: String,
+        view: ProposalView,
+        notice: String?,
+    ) = mutable.update { st ->
+        st.copy(
+            turns = st.turns.map { if (it.id == turnId) it.copy(proposal = view) else it },
+            cards = st.cards + (turnId to st.card(turnId).copy(busy = false, undoing = false, notice = notice)),
+        )
+    }
+
+    private fun proposalOf(turnId: String): ProposalView? =
+        mutable.value.turns
+            .firstOrNull { it.id == turnId }
+            ?.proposal
+
+    private fun updateCard(
+        turnId: String,
+        change: (ProposalCardState) -> ProposalCardState,
+    ) = mutable.update { st -> st.copy(cards = st.cards + (turnId to change(st.card(turnId)))) }
 
     private suspend fun loadThread(id: String) {
         mutable.update { it.copy(loading = true, notice = null, noticeCode = null) }
@@ -201,6 +345,17 @@ class AskViewModel(
             is ApiResult.Err -> Unit
         }
     }
+
+    /**
+     * What Speak answers reads: the answer, then -- only while its proposal is open -- "Tap Do it to confirm."
+     * Nothing is ever confirmed by voice (ruling D1); this line says where the decision is.
+     */
+    private fun spokenText(turn: AskTurn): String =
+        if (turn.proposal?.state == ProposalState.PROPOSED) {
+            "${turn.body} ${AiCopy.ACTION_TAP_TO_CONFIRM}"
+        } else {
+            turn.body
+        }
 
     private fun aiDisabled(error: TaldroError): Boolean =
         error is TaldroError.Server && error.status == SERVICE_UNAVAILABLE && error.reason == AI_DISABLED

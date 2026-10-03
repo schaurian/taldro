@@ -1,5 +1,7 @@
 package com.taldro.app.vm
 
+import com.taldro.app.ai.ProposalFixtures
+import com.taldro.app.api.generated.models.ProposalState
 import com.taldro.app.fake.TestGraph
 import com.taldro.app.fake.askAnswerBody
 import com.taldro.app.fake.myAiBody
@@ -16,6 +18,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.serialization.json.JsonObject
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -167,6 +170,39 @@ class AskSpeakTest {
             vm.newConversation()
             advanceUntilIdle()
             assertTrue(events.contains(AskEvent.StopSpeaking))
+            watching.cancel()
+            g.close()
+        }
+
+    /**
+     * An answer that carries an OPEN proposal is followed by "Tap Do it to confirm." -- and only then: nothing is
+     * confirmed by voice (ruling D1), so the spoken line says where the decision is.
+     * Mutation: append the line whatever the proposal's state -> the expired case fails.
+     */
+    @Test
+    fun the_speak_suffix_comes_only_with_a_proposed_proposal() =
+        runTest(dispatcher) {
+            val (g, inv) = rig(testScheduler)
+            g.graph.preferences.setSpeakAnswers(true)
+            val vm = g.graph.askViewModel(null)
+            val events = mutableListOf<AskEvent>()
+            val watching = CoroutineScope(dispatcher)
+            watching.launch { vm.events.collect { events += it } }
+            advanceUntilIdle()
+            for (state in listOf(ProposalState.PROPOSED, ProposalState.EXPIRED)) {
+                val body = askAnswerBody("t-1", "I can move the drill.")
+                g.server.respondOnce(
+                    "POST",
+                    "/inventories/$inv/ai/ask",
+                    200,
+                    JsonObject(body + ("proposal" to ProposalFixtures.json(ProposalFixtures.view(state = state)))),
+                )
+                vm.setTyped("move the drill")
+                vm.send()
+                advanceUntilIdle()
+            }
+            val spoken = events.filterIsInstance<AskEvent.Speak>().map { it.text }
+            assertEquals(listOf("I can move the drill. Tap Do it to confirm.", "I can move the drill."), spoken)
             watching.cancel()
             g.close()
         }

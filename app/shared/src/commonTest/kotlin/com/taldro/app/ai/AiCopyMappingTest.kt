@@ -1,5 +1,7 @@
 package com.taldro.app.ai
 
+import com.taldro.app.api.generated.models.OpKind
+import com.taldro.app.api.generated.models.PathEntry
 import com.taldro.app.net.TaldroError
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -242,4 +244,117 @@ class AiCopyMappingTest {
             TaldroError.Forbidden(403, "viewer", null),
         ).forEach { assertEquals(AiCopy.ASK_FAILED, AiCopy.noticeForAsk(it), it.code) }
     }
+
+    /**
+     * Ask actions (#460): THE wording table is the web's `ASK_ACTION_COPY` (`ui/web/src/ai/copy.ts`), and the
+     * right-hand side below is `copy.test.ts`'s "says exactly the table, id for id", copied value for value. The
+     * left-hand side renders each id through [AiCopy] with the web's own sample arguments.
+     * Mutation (MD4): change one `AiCopy` action string (e.g. `ACTION_UNDONE` to "Undone") -> this fails.
+     */
+    @Test
+    fun every_word_of_a_proposal_is_the_web_s_word() {
+        assertEquals(webActionSamples, androidActionSamples())
+        // The singular and plural forms and the path rule the samples do not reach.
+        assertEquals(
+            "Move the 1 thing in Box 3 (Basement) → Attic",
+            AiCopy.actionMoveContents(1, "Box 3", "Basement", "Attic"),
+        )
+        assertEquals("Trash Box 3 (Basement) and the 1 thing in it", AiCopy.actionTrashBox("Box 3", "Basement", 1))
+        assertEquals("Done — 1 change.", AiCopy.actionDone(1))
+        assertEquals("Move 14 things", AiCopy.actionDoIt(14, OpKind.MOVE))
+        assertEquals("Trash 2 things", AiCopy.actionDoIt(2, OpKind.TRASH))
+        assertEquals("Do 3 changes", AiCopy.actionDoIt(3, null))
+        assertEquals("top level", AiCopy.actionPath(emptyList()))
+        assertEquals("Garage › Shelf A", AiCopy.actionPath(listOf(PathEntry("g", "Garage"), PathEntry("s", "Shelf A"))))
+    }
+
+    /** Each id of the table rendered through [AiCopy] with the web's own sample arguments. */
+    private fun androidActionSamples(): Map<String, String> =
+        with(AiCopy) {
+            mapOf(
+                "ask.action.header" to ACTION_HEADER,
+                "ask.action.move" to actionMove("Cordless drill", "Garage › Shelf A", "Attic"),
+                "ask.action.top" to ACTION_TOP,
+                "ask.action.moveContents" to actionMoveContents(14, "Box 3", "Basement", "Attic"),
+                "ask.action.more" to actionMore(9),
+                "ask.action.set" to actionSet("AA batteries", "Kitchen › Drawer", 12, 20),
+                "ask.action.take" to actionTake(2, "AA batteries", 20),
+                "ask.action.add" to actionAdd(4, "AA batteries", 20),
+                "ask.action.addTag" to actionAddTag("camping", "Tent"),
+                "ask.action.removeTag" to actionRemoveTag("camping", "Tent"),
+                "ask.action.rename" to actionRename("Drill", "Bosch cordless drill"),
+                "ask.action.trash" to actionTrash("Old router", "Office"),
+                "ask.action.trashBox" to actionTrashBox("Box 3", "Basement", 14),
+                "ask.action.which" to actionWhich(OpKind.MOVE, null, "", "Attic"),
+                "ask.action.where" to actionWhere("Cordless drill", "Garage"),
+                "ask.action.chip" to actionChip("Cordless drill", "Garage › Shelf A"),
+                "ask.action.blocked.notFound" to BLOCKED_NOT_FOUND,
+                "ask.action.blocked.placeGone" to blockedPlaceGone("Attic"),
+                "ask.action.blocked.cycle" to blockedCycle("Box 3", "Crate"),
+                "ask.action.blocked.tagTaken" to blockedTagTaken("camping", "Sleeping bag"),
+                "ask.action.blocked.belowZero" to BLOCKED_BELOW_ZERO,
+                "ask.action.blocked.outOfRange" to BLOCKED_OUT_OF_RANGE,
+                "ask.action.yields" to actionYields("camping", "Old tent"),
+                "ask.action.doIt" to actionDoIt(1, null),
+                "ask.action.cancel" to ACTION_CANCEL,
+                "ask.action.done" to actionDone(3),
+                "ask.action.undo" to ACTION_UNDO,
+                "ask.action.undoing" to ACTION_UNDOING,
+                "ask.action.undone" to ACTION_UNDONE,
+                "ask.action.undoneExcept" to ACTION_UNDONE_EXCEPT,
+                "ask.action.left.changedSince" to leftChangedSince("Cordless drill"),
+                "ask.action.left.tagTaken" to leftTagTaken("Cordless drill"),
+                "ask.action.left.placeGone" to leftPlaceGone("Cordless drill"),
+                "ask.action.cancelled" to ACTION_CANCELLED,
+                "ask.action.expired" to ACTION_EXPIRED,
+                "ask.action.stale" to ACTION_STALE,
+                "ask.action.closed" to ACTION_CLOSED,
+                "ask.action.failed" to ACTION_FAILED,
+                "ask.action.speak" to ACTION_TAP_TO_CONFIRM,
+            )
+        }
+
+    /** `copy.test.ts`'s "says exactly the table, id for id", value for value. */
+    private val webActionSamples: Map<String, String> =
+        mapOf(
+            "ask.action.header" to "AI suggestion — nothing has changed yet",
+            "ask.action.move" to "Move Cordless drill (Garage › Shelf A) → Attic",
+            "ask.action.top" to "the top level",
+            "ask.action.moveContents" to "Move the 14 things in Box 3 (Basement) → Attic",
+            "ask.action.more" to "and 9 more",
+            "ask.action.set" to "Set AA batteries (Kitchen › Drawer) to 12 (now 20)",
+            "ask.action.take" to "Take 2 from AA batteries (now 20 → 18)",
+            "ask.action.add" to "Add 4 to AA batteries (now 20 → 24)",
+            "ask.action.addTag" to "Add tag camping to Tent",
+            "ask.action.removeTag" to "Remove tag camping from Tent",
+            "ask.action.rename" to "Rename Drill → Bosch cordless drill",
+            "ask.action.trash" to "Trash Old router (Office)",
+            "ask.action.trashBox" to "Trash Box 3 (Basement) and the 14 things in it",
+            "ask.action.which" to "Move which one? → Attic",
+            "ask.action.where" to "Move Cordless drill (Garage) → where?",
+            "ask.action.chip" to "Cordless drill · Garage › Shelf A",
+            "ask.action.blocked.notFound" to "No longer here — it is in the trash or gone.",
+            "ask.action.blocked.placeGone" to "Attic is no longer here.",
+            "ask.action.blocked.cycle" to "Box 3 is now inside Crate.",
+            "ask.action.blocked.tagTaken" to "'camping' is on Sleeping bag.",
+            "ask.action.blocked.belowZero" to "That would go below zero.",
+            "ask.action.blocked.outOfRange" to "That would be more than 1,000,000.",
+            "ask.action.yields" to "'camping' moves from Old tent, which is in the trash.",
+            "ask.action.doIt" to "Do it",
+            "ask.action.cancel" to "Cancel",
+            "ask.action.done" to "Done — 3 changes.",
+            "ask.action.undo" to "Undo",
+            "ask.action.undoing" to "Undoing…",
+            "ask.action.undone" to "Undone.",
+            "ask.action.undoneExcept" to "Undone, except:",
+            "ask.action.left.changedSince" to "Cordless drill — changed since",
+            "ask.action.left.tagTaken" to "Cordless drill — its tag is on another item now",
+            "ask.action.left.placeGone" to "Cordless drill — its old place is gone",
+            "ask.action.cancelled" to "Cancelled",
+            "ask.action.expired" to "Expired — ask again",
+            "ask.action.stale" to "Something changed since. Check and tap again.",
+            "ask.action.closed" to "This suggestion is closed.",
+            "ask.action.failed" to "Not done. Try again.",
+            "ask.action.speak" to "Tap Do it to confirm.",
+        )
 }

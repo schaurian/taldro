@@ -3,6 +3,8 @@ package com.taldro.app.ai
 import com.taldro.app.api.generated.models.AiAccess
 import com.taldro.app.api.generated.models.AiSeatDto
 import com.taldro.app.api.generated.models.MyAi
+import com.taldro.app.api.generated.models.OpKind
+import com.taldro.app.api.generated.models.PathEntry
 import com.taldro.app.api.generated.models.PlanName
 import com.taldro.app.api.generated.models.PlanStatus
 import com.taldro.app.net.TaldroError
@@ -339,6 +341,186 @@ object AiCopy {
                 error is TaldroError.Forbidden && error.reason == REASON_EMAIL_UNVERIFIED -> UNVERIFIED
                 else -> FIND_FAILED
             }
+
+    // --- Ask actions (#460): the card under an answer that carries a proposal ---
+    //
+    // THE wording table is the web's: `ui/web/src/ai/copy.ts`, section "Ask actions (#460)", ids `ask.action.*`.
+    // Every name below is the web's constant or function name, and every line is a function of the STRUCTURED
+    // fields the server read from the database -- never of the model's prose. `AiCopyMappingTest` holds
+    // [ASK_ACTION_COPY] against the web's `ASK_ACTION_COPY`, id for id and character for character.
+
+    const val ACTION_HEADER: String = "AI suggestion — nothing has changed yet"
+
+    /** `{to}` when the destination is the top of the inventory. */
+    const val ACTION_TOP: String = "the top level"
+
+    /** `{path}` of an item with no ancestors. */
+    const val ACTION_PATH_TOP: String = "top level"
+
+    /** An item's `{path}`: its ancestors, root first, joined with ` › `. */
+    fun actionPath(path: List<PathEntry>): String =
+        if (path.isEmpty()) ACTION_PATH_TOP else path.joinToString(" › ") { it.name }
+
+    fun actionMove(
+        item: String,
+        path: String,
+        to: String,
+    ): String = "Move $item ($path) → $to"
+
+    fun actionMoveContents(
+        n: Int,
+        box: String,
+        path: String,
+        to: String,
+    ): String = if (n == 1) "Move the 1 thing in $box ($path) → $to" else "Move the $n things in $box ($path) → $to"
+
+    fun actionMore(k: Int): String = "and $k more"
+
+    /** [now] is null when the op names several items (the server sends one quantity per op). */
+    fun actionSet(
+        item: String,
+        path: String,
+        n: Int,
+        now: Int?,
+    ): String = if (now == null) "Set $item ($path) to $n" else "Set $item ($path) to $n (now $now)"
+
+    fun actionTake(
+        k: Int,
+        item: String,
+        now: Int?,
+    ): String = if (now == null) "Take $k from $item" else "Take $k from $item (now $now → ${now - k})"
+
+    fun actionAdd(
+        k: Int,
+        item: String,
+        now: Int?,
+    ): String = if (now == null) "Add $k to $item" else "Add $k to $item (now $now → ${now + k})"
+
+    fun actionAddTag(
+        tag: String,
+        item: String,
+    ): String = "Add tag $tag to $item"
+
+    fun actionRemoveTag(
+        tag: String,
+        item: String,
+    ): String = "Remove tag $tag from $item"
+
+    fun actionRename(
+        item: String,
+        name: String,
+    ): String = "Rename $item → $name"
+
+    fun actionTrash(
+        item: String,
+        path: String,
+    ): String = "Trash $item ($path)"
+
+    fun actionTrashBox(
+        item: String,
+        path: String,
+        n: Int,
+    ): String =
+        if (n == 1) "Trash $item ($path) and the 1 thing in it" else "Trash $item ($path) and the $n things in it"
+
+    /**
+     * An op whose item is still to be picked: its line with the item replaced by "which one?". The spec's
+     * "which drill?" needs a noun the server does not have; the chips carry the names.
+     */
+    fun actionWhich(
+        op: OpKind,
+        amount: Int?,
+        value: String,
+        to: String,
+    ): String {
+        val n = amount ?: 0
+        return when (op) {
+            OpKind.MOVE -> "Move which one? → $to"
+            OpKind.MOVE_CONTENTS -> "Move the things in which one? → $to"
+            OpKind.SET_QUANTITY -> "Set which one to $n?"
+            OpKind.CHANGE_QUANTITY -> if (n < 0) "Take ${-n} from which one?" else "Add $n to which one?"
+            OpKind.ADD_TAG -> "Add tag $value to which one?"
+            OpKind.REMOVE_TAG -> "Remove tag $value from which one?"
+            OpKind.RENAME -> "Rename which one → $value?"
+            OpKind.TRASH -> "Trash which one?"
+        }
+    }
+
+    /** `{to}` of a move whose destination is still to be picked. */
+    const val ACTION_WHERE_TO: String = "where?"
+
+    fun actionWhere(
+        item: String,
+        path: String,
+    ): String = "Move $item ($path) → where?"
+
+    /** A choice chip: the name, and where it is. */
+    fun actionChip(
+        name: String,
+        path: String,
+    ): String = "$name · $path"
+
+    const val BLOCKED_NOT_FOUND: String = "No longer here — it is in the trash or gone."
+
+    fun blockedPlaceGone(to: String): String = "$to is no longer here."
+
+    fun blockedCycle(
+        to: String,
+        item: String,
+    ): String = "$to is now inside $item."
+
+    fun blockedTagTaken(
+        tag: String,
+        holder: String,
+    ): String = "'$tag' is on $holder."
+
+    const val BLOCKED_BELOW_ZERO: String = "That would go below zero."
+    const val BLOCKED_OUT_OF_RANGE: String = "That would be more than 1,000,000."
+
+    fun actionYields(
+        tag: String,
+        holder: String,
+    ): String = "'$tag' moves from $holder, which is in the trash."
+
+    /**
+     * The confirm button. [n] counts the items written: an op's items, a move of contents its contents, a trash
+     * 1 plus what is inside it. The count is in the label once it is more than one -- the card IS the
+     * confirmation, so it says how much it does. [every] is the web's `'move' | 'trash' | null`.
+     */
+    fun actionDoIt(
+        n: Int,
+        every: OpKind?,
+    ): String =
+        when {
+            n == 1 -> "Do it"
+            every == OpKind.MOVE -> "Move $n things"
+            every == OpKind.TRASH -> "Trash $n things"
+            else -> "Do $n changes"
+        }
+
+    const val ACTION_CANCEL: String = "Cancel"
+
+    fun actionDone(n: Int): String = if (n == 1) "Done — 1 change." else "Done — $n changes."
+
+    const val ACTION_UNDO: String = "Undo"
+    const val ACTION_UNDOING: String = "Undoing…"
+    const val ACTION_UNDONE: String = "Undone."
+    const val ACTION_UNDONE_EXCEPT: String = "Undone, except:"
+
+    fun leftChangedSince(name: String): String = "$name — changed since"
+
+    fun leftTagTaken(name: String): String = "$name — its tag is on another item now"
+
+    fun leftPlaceGone(name: String): String = "$name — its old place is gone"
+
+    const val ACTION_CANCELLED: String = "Cancelled"
+    const val ACTION_EXPIRED: String = "Expired — ask again"
+    const val ACTION_STALE: String = "Something changed since. Check and tap again."
+    const val ACTION_CLOSED: String = "This suggestion is closed."
+    const val ACTION_FAILED: String = "Not done. Try again."
+
+    /** Spoken after the prose when Speak answers is on and the answer carries a proposal. Android only. */
+    const val ACTION_TAP_TO_CONFIRM: String = "Tap Do it to confirm."
 
     // --- the naming rule: call AI if it's AI (owner, 2026-09-22) ---
 
