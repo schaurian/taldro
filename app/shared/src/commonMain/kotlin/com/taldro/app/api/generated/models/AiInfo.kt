@@ -15,19 +15,22 @@
 
 package com.taldro.app.api.generated.models
 
+import com.taldro.app.api.generated.models.ReceiptInputs
 
 import kotlinx.serialization.*
 import kotlinx.serialization.descriptors.*
 import kotlinx.serialization.encoding.*
 
 /**
- * Which AI features this server has. Five booleans and nothing else: a client draws a button or it does not, and nothing here says which provider or which model -- that is the operator's business, and `generic` is the only part of it anyone needs.
+ * Which AI features this server has: booleans, and which receipt inputs ship. A client draws a button or it does not, and nothing here says which provider or which model -- that is the operator's business, and `generic` is the only part of it anyone needs.
  *
  * @param ask Whether \"ask taldro\" exists on this server: true exactly when a provider is configured. Not affected by `smart_search` -- ask with embeddings off is ask working, on a narrower retrieval, and a client draws the same chat either way.
  * @param drafts Whether `POST /inventories/{inv}/ai/draft` exists on this server.
  * @param find Whether `POST /inventories/{inv}/ai/find` exists on this server: Look up's **AI photo** option, which drafts a photograph and matches the draft against this inventory (#342).  The same value as `drafts` today -- both are \"a provider is configured\" -- and a field of its own so the two can be gated apart without a client change. The Look up screen depends on `find` and the create form on `drafts`: the day anything gates one and not the other -- a plan that sells drafts only, a provider whose model cannot see, an operator switch -- must be a change in one server and not in three clients.
  * @param generic Whether the apps should show the \"generic model\" label beside AI results.
  * @param smartSearch Whether this server searches by meaning, so a client knows whether to draw the \"by meaning\" section beneath the word matches at all. Independent of `drafts` and `ask` once it is real: embeddings need no provider and nothing leaves the server.  It is `TALDRO_EMBEDDINGS` and nothing else: a server with no provider at all still searches by meaning, because embeddings are computed here and never leave.
+ * @param receiptInputs Which receipt inputs ship, as the calibration measured them: a client offers exactly these. Always sent, whether or not `receipts` is true.
+ * @param receipts Whether `POST /inventories/{inv}/ai/receipt` reads receipts on this server: a provider is configured and at least one input in `receipt_inputs` ships (#377). `false` until the route is implemented. Declared optional so the clients' own fixtures still compile; always sent.
  */
 @Serializable
 
@@ -46,7 +49,13 @@ data class AiInfo (
     @SerialName(value = "generic") @Required val generic: kotlin.Boolean,
 
     /* Whether this server searches by meaning, so a client knows whether to draw the \"by meaning\" section beneath the word matches at all. Independent of `drafts` and `ask` once it is real: embeddings need no provider and nothing leaves the server.  It is `TALDRO_EMBEDDINGS` and nothing else: a server with no provider at all still searches by meaning, because embeddings are computed here and never leave. */
-    @SerialName(value = "smart_search") @Required val smartSearch: kotlin.Boolean
+    @SerialName(value = "smart_search") @Required val smartSearch: kotlin.Boolean,
+
+    /* Which receipt inputs ship, as the calibration measured them: a client offers exactly these. Always sent, whether or not `receipts` is true. */
+    @SerialName(value = "receipt_inputs") val receiptInputs: ReceiptInputs? = null,
+
+    /* Whether `POST /inventories/{inv}/ai/receipt` reads receipts on this server: a provider is configured and at least one input in `receipt_inputs` ships (#377). `false` until the route is implemented. Declared optional so the clients' own fixtures still compile; always sent. */
+    @SerialName(value = "receipts") val receipts: kotlin.Boolean? = null
 
 ) {
 

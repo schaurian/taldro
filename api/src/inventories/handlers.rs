@@ -5,7 +5,7 @@ use serde::Deserialize;
 
 use crate::AppState;
 use crate::auth::extract::CurrentUser;
-use crate::error::{AppJson, AppResult, ErrorBody};
+use crate::error::{AppError, AppJson, AppResult, ErrorBody};
 use crate::inventories::extract::{Member, Owner, Viewer};
 use crate::inventories::model::{InventorySummary, Numbering, create_owned, summaries, summary};
 use crate::items::model::Patch;
@@ -35,6 +35,11 @@ pub struct InventoryWrite {
     #[serde(default)]
     #[schema(value_type = bool, required = false)]
     pub reuse_numbers: Patch<bool>,
+    /// Owners only. The warranty a receipt's item gets when the receipt states none, in months:
+    /// 0 (none) to 120, 24 by default (#377).
+    #[serde(default)]
+    #[schema(required = false, minimum = 0, maximum = 120)]
+    pub default_warranty_months: Option<i16>,
 }
 
 /// The numbering settings of an `InventoryWrite`, validated: `None` where the body left one out.
@@ -42,6 +47,19 @@ struct NumberingWrite {
     numbering: Option<Numbering>,
     next_number: Option<i32>,
     reuse_numbers: Option<bool>,
+}
+
+/// P1 of #377: `default_warranty_months` is published ahead of its column. A body carrying it is
+/// refused before anything is written, so nobody believes it was stored. A 422 and not a 501:
+/// these are core writes, and the fuzz job reads any 5xx on them as a crash (scripts/fuzz.sh).
+fn refuse_warranty_until_p2(req: &InventoryWrite) -> AppResult<()> {
+    match req.default_warranty_months {
+        Some(_) => Err(AppError::field(
+            "default_warranty_months",
+            "is not stored by this server yet",
+        )),
+        None => Ok(()),
+    }
 }
 
 fn validate_numbering(v: &mut Validator, req: InventoryWrite) -> NumberingWrite {
@@ -73,12 +91,13 @@ pub async fn list_inventories(
               (status = 400, description = "bad_request: the body is not valid JSON", body = ErrorBody),
               (status = 401, description = "unauthorized", body = ErrorBody),
               (status = 413, description = "payload_too_large", body = ErrorBody),
-              (status = 422, description = "validation_failed", body = ErrorBody)))]
+              (status = 422, description = "validation_failed; on default_warranty_months while this server does not store it yet (nothing is written)", body = ErrorBody)))]
 pub async fn create_inventory(
     State(state): State<AppState>,
     current: CurrentUser,
     AppJson(req): AppJson<InventoryWrite>,
 ) -> AppResult<(StatusCode, Json<InventorySummary>)> {
+    refuse_warranty_until_p2(&req)?;
     let mut v = Validator::new();
     let name = v.text("name", &req.name, 1, 100);
     let settings = validate_numbering(&mut v, req);
@@ -121,12 +140,13 @@ pub async fn get_inventory(
               (status = 403, description = "forbidden: owner required; with details.reason plan_items_exceeded the inventory is over the covering plan's item limit and is read-only until the count is back under", body = ErrorBody),
               (status = 404, description = "not_found: no such inventory, or the caller is not a member", body = ErrorBody),
               (status = 413, description = "payload_too_large", body = ErrorBody),
-              (status = 422, description = "validation_failed", body = ErrorBody)))]
+              (status = 422, description = "validation_failed; on default_warranty_months while this server does not store it yet (nothing is written)", body = ErrorBody)))]
 pub async fn update_inventory(
     State(state): State<AppState>,
     m: Member<Owner>,
     AppJson(req): AppJson<InventoryWrite>,
 ) -> AppResult<Json<InventorySummary>> {
+    refuse_warranty_until_p2(&req)?;
     let mut v = Validator::new();
     let name = v.text("name", &req.name, 1, 100);
     let settings = validate_numbering(&mut v, req);

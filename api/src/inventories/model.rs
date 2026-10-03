@@ -88,7 +88,14 @@ pub struct InventorySummary {
     /// it for a person to set again. The counter never goes back either way.
     #[schema(required = false)]
     pub reuse_numbers: bool,
+    /// The warranty, in months, an item from a receipt gets when the receipt states none: 0
+    /// (none) to 120. 24 until owners can change it (#377).
+    #[schema(required = false, minimum = 0, maximum = 120)]
+    pub default_warranty_months: i16,
 }
+
+/// The term every inventory has until the column lands (#377, P2): the spec's D7 default.
+const DEFAULT_WARRANTY_MONTHS: i16 = 24;
 
 /// The inventories one member can see, name-ordered; `only` narrows the result to a single one.
 ///
@@ -100,8 +107,9 @@ pub async fn summaries(
     user_id: Uuid,
     only: Option<Uuid>,
 ) -> AppResult<Vec<InventorySummary>> {
-    Ok(sqlx::query_as!(
-        InventorySummary,
+    // `query!` rather than `query_as!`: the same statement (and the same offline cache entry),
+    // mapped by hand while `default_warranty_months` has no column to read (#377, P1).
+    let rows = sqlx::query!(
         r#"
         select i.id, i.name, m.role as "role: Role", i.created_at, i.updated_at,
                (select count(*) from items x where x.inventory_id = i.id and x.deleted_at is null) as "item_count!",
@@ -115,7 +123,22 @@ pub async fn summaries(
         only
     )
     .fetch_all(exec)
-    .await?)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| InventorySummary {
+            id: r.id,
+            name: r.name,
+            role: r.role,
+            item_count: r.item_count,
+            created_at: r.created_at,
+            updated_at: r.updated_at,
+            numbering: r.numbering,
+            next_number: r.next_number,
+            reuse_numbers: r.reuse_numbers,
+            default_warranty_months: DEFAULT_WARRANTY_MONTHS,
+        })
+        .collect())
 }
 
 /// The inventory as seen by one member. `NotFound("inventory")` when the user is not a member.

@@ -49,6 +49,10 @@ async fn openapi_document_lists_every_route_with_security(pool: PgPool) {
         "/api/v1/inventories/{inv}/items/{id}/image",
         "/api/v1/inventories/{inv}/ai/draft",
         "/api/v1/inventories/{inv}/ai/find",
+        "/api/v1/inventories/{inv}/ai/receipt",
+        "/api/v1/inventories/{inv}/receipts",
+        "/api/v1/inventories/{inv}/receipts/{id}",
+        "/api/v1/inventories/{inv}/receipts/{id}/document",
         "/api/v1/inventories/{inv}/search",
         "/api/v1/inventories/{inv}/placement",
         "/api/v1/inventories/{inv}/duplicates",
@@ -91,7 +95,7 @@ async fn openapi_document_lists_every_route_with_security(pool: PgPool) {
 
 /// Spec section 11's code table, each code with the status it is sent with: the set a generated
 /// client branches on, so every one of them has to be readable from the document alone.
-const ERROR_CODES: [(&str, &str); 25] = [
+const ERROR_CODES: [(&str, &str); 26] = [
     ("bad_request", "400"),
     ("unauthorized", "401"),
     ("invalid_credentials", "401"),
@@ -113,6 +117,9 @@ const ERROR_CODES: [(&str, &str); 25] = [
     ("payload_too_large", "413"),
     ("unsupported_media_type", "415"),
     ("validation_failed", "422"),
+    // A receipt PDF with no text layer (#377): its own code, so a client can say "photograph it
+    // instead" rather than point at a field.
+    ("receipt_no_text", "422"),
     ("rate_limited", "429"),
     ("internal", "500"),
     // The 501 a route answers between the contract that publishes it and the PR that implements
@@ -136,7 +143,7 @@ const ON_ANY_OPERATION: [&str; 3] = ["timeout", "unavailable", "internal"];
 /// extractor rejects before the handler runs. That is the "unparsable path value" row of spec
 /// section 11 and it is now on their rows;
 /// `a_path_segment_that_is_not_utf8_is_a_documented_400` holds the behaviour to it.
-const RETURNS: [&str; 74] = [
+const RETURNS: [&str; 79] = [
     "GET    /server                               ",
     "POST   /auth/register                        bad_request forbidden not_found email_taken invite_expired payload_too_large validation_failed rate_limited",
     "POST   /auth/login                           bad_request invalid_credentials payload_too_large validation_failed",
@@ -182,6 +189,13 @@ const RETURNS: [&str; 74] = [
     "GET    /inventories/{inv}/items/{id}/image   bad_request unauthorized not_found",
     "POST   /inventories/{inv}/ai/draft           bad_request unauthorized forbidden not_found payload_too_large unsupported_media_type rate_limited bad_gateway",
     "POST   /inventories/{inv}/ai/find            bad_request unauthorized forbidden not_found payload_too_large unsupported_media_type rate_limited bad_gateway",
+    // Receipt intake (docs/superpowers/plans/2026-10-02-receipt-intake.md). P1 publishes these
+    // answering 501 after the role check; P2 implements them and takes the 501 out.
+    "POST   /inventories/{inv}/ai/receipt         bad_request unauthorized forbidden not_found payload_too_large unsupported_media_type validation_failed receipt_no_text rate_limited not_implemented bad_gateway",
+    "POST   /inventories/{inv}/receipts           bad_request unauthorized forbidden not_found payload_too_large unsupported_media_type validation_failed not_implemented",
+    "GET    /inventories/{inv}/receipts/{id}      bad_request unauthorized forbidden not_found not_implemented",
+    "GET    /inventories/{inv}/receipts/{id}/document bad_request unauthorized forbidden not_found not_implemented",
+    "DELETE /inventories/{inv}/receipts/{id}      bad_request unauthorized forbidden not_found not_implemented",
     "GET    /inventories/{inv}/search             bad_request unauthorized not_found validation_failed",
     "POST   /inventories/{inv}/placement          bad_request unauthorized forbidden not_found payload_too_large",
     // Duplicate detection (docs/superpowers/plans/2026-10-01-duplicate-detection.md). P1 published

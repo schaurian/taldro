@@ -25,6 +25,7 @@ import kotlinx.serialization.encoding.*
  * The body of both `POST /inventories` and `PATCH /inventories/{inv}`. `name` is required on both. The numbering settings are optional on both: absent takes the default on create and leaves the setting as it is on update; `null` is a 422 naming the field.
  *
  * @param name Trimmed; no control characters.
+ * @param defaultWarrantyMonths Owners only. The warranty a receipt's item gets when the receipt states none, in months: 0 (none) to 120, 24 by default (#377).
  * @param nextNumber Where the counter goes on from: 0 (the default) is `000-000`, 1 000 000 means no number is left. Any value is allowed; the counter skips every number the inventory already holds.
  * @param numbering `auto` (the default) numbers every item created without a number; `off` numbers nothing.
  * @param reuseNumbers `false` (the default) retires a purged item's number for good; `true` frees it for a person to set again. The counter never goes back either way.
@@ -35,6 +36,9 @@ data class InventoryWrite (
 
     /* Trimmed; no control characters. */
     @SerialName(value = "name") @Required val name: kotlin.String,
+
+    /* Owners only. The warranty a receipt's item gets when the receipt states none, in months: 0 (none) to 120, 24 by default (#377). */
+    @SerialName(value = "default_warranty_months") val defaultWarrantyMonths: kotlin.Int? = null,
 
     /* Where the counter goes on from: 0 (the default) is `000-000`, 1 000 000 means no number is left. Any value is allowed; the counter skips every number the inventory already holds. */
     @SerialName(value = "next_number") val nextNumber: kotlin.Int? = null,

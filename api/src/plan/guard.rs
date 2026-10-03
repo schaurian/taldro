@@ -60,6 +60,13 @@ pub const ROUTES: &[(&str, &str, Class)] = &[
     // ends in a save, a find ends in a list. Absent from this table it would default to `Create`
     // and a full inventory could no longer be searched by photograph at all.
     ("POST", "/api/v1/inventories/{inv}/ai/find", Class::Exit),
+    // Reading a receipt (#377) ends in creating items, as a draft does: a `Create`, so a full
+    // inventory is refused before an AI action is spent on lines that cannot be saved.
+    (
+        "POST",
+        "/api/v1/inventories/{inv}/ai/receipt",
+        Class::Create,
+    ),
     (
         "DELETE",
         "/api/v1/inventories/{inv}/ai/threads",
@@ -158,6 +165,14 @@ pub const ROUTES: &[(&str, &str, Class)] = &[
     (
         "DELETE",
         "/api/v1/inventories/{inv}/members/{user}",
+        Class::Exit,
+    ),
+    // Keeping a receipt adds no item: a `Write`, refused only over the limit. Deleting one is an
+    // exit, so an inventory over its limit can still remove a document it does not want kept.
+    ("POST", "/api/v1/inventories/{inv}/receipts", Class::Write),
+    (
+        "DELETE",
+        "/api/v1/inventories/{inv}/receipts/{id}",
         Class::Exit,
     ),
     ("DELETE", "/api/v1/inventories/{inv}/trash", Class::Exit),

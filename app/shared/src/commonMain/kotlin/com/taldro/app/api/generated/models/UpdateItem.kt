@@ -16,6 +16,7 @@
 package com.taldro.app.api.generated.models
 
 import com.taldro.app.api.generated.models.ImageWrite
+import com.taldro.app.api.generated.models.PurchaseWrite
 
 import kotlinx.serialization.*
 import kotlinx.serialization.descriptors.*
@@ -30,6 +31,7 @@ import kotlinx.serialization.encoding.*
  * @param number A value replaces the item's number with this custom one, under the rules `CreateItem` gives; the previous number is free again. `null` removes the number. Absent leaves it.
  * @param parentId `null` moves the item to the root.
  * @param properties A flat object of string keys to string values. Keys are trimmed, 1 to 64 characters, and reject control characters; values are up to 4096 characters, may be empty, and keep the control characters they are sent. At most 100 keys.
+ * @param purchase A value replaces the item's purchase as a whole (never merged), `null` deletes it, absent leaves it (#377).
  * @param quantity 
  * @param quantityDelta Added to the current quantity in the same statement, so two people adding at once both count. Not together with `quantity`. The result must stay within 0 to 1 000 000.
  * @param tags Trimmed and stored as sent, 1 to 128 characters each, no control characters, at most 100 per item. Unique per inventory, together with item numbers: a tag another live item holds as a tag or a number is a 409 `tag_taken`; one a trashed item holds moves to this item, and the trashed item keeps its place in the trash without it; the number of a purged item is a 409 `number_retired` unless the inventory reuses numbers. The item's own number is not a tag.
@@ -55,6 +57,9 @@ data class UpdateItem (
 
     /* A flat object of string keys to string values. Keys are trimmed, 1 to 64 characters, and reject control characters; values are up to 4096 characters, may be empty, and keep the control characters they are sent. At most 100 keys. */
     @SerialName(value = "properties") val properties: kotlin.collections.Map<kotlin.String, kotlin.String>? = null,
+
+    /* A value replaces the item's purchase as a whole (never merged), `null` deletes it, absent leaves it (#377). */
+    @SerialName(value = "purchase") val purchase: PurchaseWrite? = null,
 
     @SerialName(value = "quantity") val quantity: kotlin.Int? = null,
 

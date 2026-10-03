@@ -814,6 +814,7 @@ mod tests {
                 deleted_at: None,
                 created_at: at,
                 updated_at: at,
+                purchase: None,
             },
             path: ancestors
                 .iter()

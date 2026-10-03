@@ -23,6 +23,8 @@ import com.taldro.app.api.generated.models.ErrorBody
 import com.taldro.app.api.generated.models.FindAnswer
 import com.taldro.app.api.generated.models.FindRequest
 import com.taldro.app.api.generated.models.MyAi
+import com.taldro.app.api.generated.models.ReceiptAnswer
+import com.taldro.app.api.generated.models.ReceiptRequest
 import com.taldro.app.api.generated.models.Thread
 import com.taldro.app.api.generated.models.Threads
 
@@ -317,6 +319,40 @@ open class AiApi : ApiClient {
             localVariableAuthNames
         ).wrap()
     }
+
+
+    /**
+     * Read a receipt, an invoice or an order confirmation into lines to review. One AI action per document; nothing is stored.
+     * 
+     * @param inv 
+     * @param receiptRequest 
+     * @return ReceiptAnswer
+     */
+    @Suppress("UNCHECKED_CAST")
+    open suspend fun readReceipt(inv: kotlin.String, receiptRequest: ReceiptRequest): HttpResponse<ReceiptAnswer> {
+
+        val localVariableAuthNames = listOf<String>("bearer")
+
+        val localVariableBody = receiptRequest
+
+        val localVariableQuery = mutableMapOf<String, List<String>>()
+        val localVariableHeaders = mutableMapOf<String, String>()
+
+        val localVariableConfig = RequestConfig<kotlin.Any?>(
+            RequestMethod.POST,
+            "/api/v1/inventories/{inv}/ai/receipt".replace("{" + "inv" + "}", "$inv"),
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+        )
+
+        return jsonRequest(
+            localVariableConfig,
+            localVariableBody,
+            localVariableAuthNames
+        ).wrap()
+    }
+
 
 
 }

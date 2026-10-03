@@ -7,16 +7,21 @@
 //! document's decimal separator is decided from the total and the lines together, because a model
 //! converting `1.299,00` to minor units is a silent hundredfold error.
 //!
-//! R0 (the calibration) adds this module unrouted: `ai_eval --receipts` is its only caller until
-//! the contract (P1) lands.
+//! R0 (the calibration) added this module unrouted; P1 publishes the route, answering 501 until
+//! P2 implements it.
 
 use std::collections::BTreeMap;
 
+use axum::Json;
+use axum::extract::State;
 use serde::{Deserialize, Deserializer, Serialize};
 use time::{Date, Month};
 use uuid::Uuid;
 
+use crate::AppState;
 use crate::ai::provider::{AiError, Completion, Photo, Usage};
+use crate::error::{AppError, AppJson, AppResult, ErrorBody};
+use crate::inventories::extract::{Editor, Member};
 use crate::items::duplicates::DuplicateMatch;
 use crate::items::queries::{NAME_MAX, PROPERTY_VALUE_MAX};
 
@@ -32,7 +37,7 @@ pub const TEXT_MAX_CHARS: usize = 20_000;
 /// How a photo of a receipt is read on this server, decided by the calibration (Decided
 /// question 5). `Header`: the shop, date, currency and total only, for the item it was opened
 /// from; `Off`: photos are not read at all.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum ReceiptPhotoMode {
     Lines,
@@ -41,11 +46,18 @@ pub enum ReceiptPhotoMode {
 }
 
 /// Which inputs ship, as the calibration measured them (`ai/eval/results/2026-10-02-receipts.md`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+/// A client offers exactly these and nothing else; a source that does not ship is a 422 on
+/// `source`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct ReceiptInputs {
+    /// `lines`: a photo is read line by line. `header`: only the shop, date, currency and total,
+    /// and only from an item (`item_id` required). `off`: photos are not read.
     pub photo: ReceiptPhotoMode,
+    /// Whether a PDF with a text layer is read.
     pub pdf: bool,
+    /// Whether pasted text (an order confirmation) is read.
     pub text: bool,
+    /// At most this many lines come back from one document; more set `more`.
     pub max_lines: u16,
 }
 
@@ -169,7 +181,7 @@ pub fn request<'a>(
 // The normalised answer.
 // ---------------------------------------------------------------------------------------------
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum ReceiptDocument {
     Receipt,
@@ -178,7 +190,7 @@ pub enum ReceiptDocument {
     Other,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum LineKind {
     Item,
@@ -214,7 +226,9 @@ impl LineKind {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+/// Where a warranty end came from: stated on the `document`, the inventory's `default` term, or
+/// set by hand (`manual`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum WarrantySource {
     Document,
@@ -222,9 +236,11 @@ pub enum WarrantySource {
     Manual,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct Warranty {
+    /// `YYYY-MM-DD`.
     #[serde(with = "crate::validate::iso_date")]
+    #[schema(value_type = String, format = Date)]
     pub until: Date,
     pub source: WarrantySource,
 }
@@ -259,19 +275,30 @@ pub struct NormalLine {
 }
 
 /// One line of the review, as the client gets it.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, utoipa::ToSchema)]
 pub struct ReceiptLine {
+    /// The thing's name in the document's language, abbreviations expanded, card, loyalty, IBAN
+    /// and e-mail shapes removed.
     pub name: String,
+    /// `brand` and `model`, when printed.
     pub properties: BTreeMap<String, String>,
     pub quantity: i32,
+    /// The line total divided by the quantity, in minor units of the receipt's currency.
     pub unit_price_minor: Option<i64>,
+    /// In minor units of the receipt's currency; negative for a discount.
     pub line_total_minor: Option<i64>,
     pub kind: LineKind,
+    /// Offered as an item: `item` and `consumable` lines.
     pub offered: bool,
+    /// Ticked by default: `item` lines.
     pub ticked: bool,
     pub warranty: Option<Warranty>,
+    /// An item of this inventory that is the same thing; offered lines only.
     pub duplicate: Option<DuplicateMatch>,
+    /// Opened from an item (`item_id`): the line that is that item. At most one line.
     pub target: bool,
+    /// Whether the client attaches this line to `duplicate` (or the target) by default instead
+    /// of creating a new item.
     pub attach_default: bool,
 }
 
@@ -808,4 +835,131 @@ pub fn apply_target(lines: &mut [ReceiptLine], item_id: Option<Uuid>) {
             l.ticked = false;
         }
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The contract (P1): `POST /inventories/{inv}/ai/receipt`.
+// ---------------------------------------------------------------------------------------------
+
+/// The document a receipt is read from, or stored as, tagged by `kind`: `image` carries `base64`
+/// (and the advisory `mime`) as an item image does, `pdf` carries `base64`, `text` carries `text`.
+///
+/// Published as ONE object with `kind` and the three optional fields (`schema` below) rather than
+/// the `oneOf` the derive would write: the Kotlin multiplatform generator flattens a `oneOf` into
+/// a class whose every field is required and whose `kind` has one value, which no client can
+/// send. The server still reads it as this enum, so a `kind` without its field is refused.
+#[derive(Debug, Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum ReceiptSource {
+    Image(crate::items::model::ImageWrite),
+    Pdf { base64: String },
+    Text { text: String },
+}
+
+impl utoipa::PartialSchema for ReceiptSource {
+    fn schema() -> utoipa::openapi::RefOr<utoipa::openapi::schema::Schema> {
+        use utoipa::openapi::schema::{ObjectBuilder, Type};
+        let string = |description: &str| {
+            ObjectBuilder::new()
+                .schema_type(Type::String)
+                .description(Some(description))
+        };
+        ObjectBuilder::new()
+            .schema_type(Type::Object)
+            .description(Some(concat!(
+                "The document, tagged by `kind`: `image` carries `base64` (a JPEG or PNG, and ",
+                "the advisory `mime`), `pdf` carries `base64` (a PDF with a text layer, at most ",
+                "5 MiB), `text` carries `text` (pasted, cut at 20 000 characters). A `kind` ",
+                "without its field is refused."
+            )))
+            .property(
+                "kind",
+                ObjectBuilder::new()
+                    .schema_type(Type::String)
+                    .enum_values(Some(["image", "pdf", "text"])),
+            )
+            .required("kind")
+            .property(
+                "base64",
+                string("Standard base64 of the image or the PDF; `image` and `pdf` only."),
+            )
+            .property(
+                "mime",
+                string("Advisory only, `image` only; the server sniffs the bytes."),
+            )
+            .property("text", string("The pasted text; `text` only."))
+            .build()
+            .into()
+    }
+}
+
+impl utoipa::ToSchema for ReceiptSource {}
+
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
+pub struct ReceiptRequest {
+    pub source: ReceiptSource,
+    /// The item the receipt was opened from: its line becomes the `target`.
+    #[serde(default)]
+    #[schema(required = false)]
+    pub item_id: Option<Uuid>,
+    /// Where new items from this receipt go; absent or `null` is the root.
+    #[serde(default)]
+    #[schema(required = false)]
+    pub parent_id: Option<Uuid>,
+}
+
+/// What a receipt reads as. Nothing is saved: the client writes the items it keeps, the
+/// purchase on each, and (if it keeps the receipt) the document with `POST receipts`.
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct ReceiptAnswer {
+    pub document: ReceiptDocument,
+    pub shop: Option<String>,
+    /// `YYYY-MM-DD`; `null` when the document's date was missing or not believable.
+    #[serde(with = "crate::validate::iso_date::option")]
+    #[schema(value_type = Option<String>, format = Date)]
+    pub purchased_on: Option<Date>,
+    /// ISO 4217; `null` when the document does not say (a bare `$` is asked, not guessed).
+    pub currency: Option<String>,
+    /// In minor units of `currency`.
+    pub total_minor: Option<i64>,
+    /// Whether the lines add up to the total, within one minor unit per line.
+    pub totals_agree: bool,
+    /// In document order, at most `ai.receipt_inputs.max_lines`.
+    pub lines: Vec<ReceiptLine>,
+    /// The document had more lines than were read.
+    pub more: bool,
+    /// The AI actions this read spent: 1, whatever the document's length.
+    pub actions: u32,
+    /// The model id this came from, as configured.
+    pub model: String,
+    /// True when the apps should show the "generic model" label.
+    pub generic: bool,
+}
+
+/// Read a receipt, an invoice or an order confirmation into lines to review. One AI action per
+/// document; nothing is stored.
+#[utoipa::path(post, path = "/inventories/{inv}/ai/receipt", tag = "ai", security(("bearer" = [])),
+    params(("inv" = Uuid, Path)), request_body = ReceiptRequest,
+    responses((status = 200, description = "The receipt's header and lines; nothing is saved until the client writes it", body = ReceiptAnswer),
+              (status = 400, description = "bad_request: the inventory id is not a UUID, the body is not valid JSON, or a base64 is not base64", body = ErrorBody),
+              (status = 401, description = "unauthorized", body = ErrorBody),
+              (status = 403, description = "forbidden: editor or owner required. details.reason: ai_allowance_used, email_unverified, plan_allowance_used (details.resets_at), plan_seats_used (details.seats, details.used), plan_expired (details.expired_at) or plan_no_ai, as on ai/draft; plan_no_receipts is reserved for a plan sold without the AI extras and is not answered today", body = ErrorBody),
+              (status = 404, description = "not_found: no such inventory or item_id, or the caller is not a member", body = ErrorBody),
+              (status = 413, description = "payload_too_large: the body, the image or the PDF exceeds its byte limit, or the image is over 8 000 000 pixels (width times height)", body = ErrorBody),
+              (status = 415, description = "unsupported_media_type: the image is not a PNG or JPEG", body = ErrorBody),
+              (status = 422, description = "validation_failed: on source when its kind is not read on this server (ai.receipt_inputs), or the text is empty; on item_id when a photo needs one on this server (photo header mode). receipt_no_text: the PDF has no text layer (a scan), is over 10 pages, or could not be read; nothing is spent", body = ErrorBody),
+              (status = 429, description = "rate_limited: more AI calls per minute than TALDRO_AI_DRAFTS_PER_MIN; details.retry_after_seconds says how long is left", body = ErrorBody,
+               headers(("Retry-After" = u32, description = "Seconds to wait before retrying"))),
+              (status = 501, description = "not_implemented: published ahead of its implementation", body = ErrorBody),
+              (status = 502, description = "bad_gateway with details.reason ai_provider: the provider failed or did not answer; the reason is logged, never echoed", body = ErrorBody),
+              (status = 503, description = "unavailable: with details.reason ai_disabled no provider is configured on this server; with ai_busy the server's AI budget for today is used up; or the database is at capacity", body = ErrorBody,
+               headers(("Retry-After" = u32, description = "Seconds to wait before retrying")))))]
+pub async fn read_receipt(
+    State(_state): State<AppState>,
+    _m: Member<Editor>,
+    AppJson(_req): AppJson<ReceiptRequest>,
+) -> AppResult<Json<ReceiptAnswer>> {
+    // P1 of docs/superpowers/plans/2026-10-02-receipt-intake.md: the contract only. The 501 comes
+    // after the extractors, so the role and the body are checked as they will be for real.
+    Err(AppError::NotImplemented)
 }

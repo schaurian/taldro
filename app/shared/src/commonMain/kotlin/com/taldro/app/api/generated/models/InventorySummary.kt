@@ -31,6 +31,7 @@ import kotlinx.serialization.encoding.*
  * @param name 
  * @param role 
  * @param updatedAt 
+ * @param defaultWarrantyMonths The warranty, in months, an item from a receipt gets when the receipt states none: 0 (none) to 120. 24 until owners can change it (#377).
  * @param nextNumber The number the counter tries next: 0 is `000-000`, and 1 000 000 means every number is used. The counter skips any number the inventory already holds.
  * @param numbering `auto` numbers every item created without a number; `off` numbers nothing.
  * @param reuseNumbers `false`: a purged item's number is retired and stays taken for good. `true`: purging frees it for a person to set again. The counter never goes back either way.
@@ -50,6 +51,9 @@ data class InventorySummary (
     @SerialName(value = "role") @Required val role: Role,
 
     @SerialName(value = "updated_at") @Required val updatedAt: kotlinx.datetime.Instant,
+
+    /* The warranty, in months, an item from a receipt gets when the receipt states none: 0 (none) to 120. 24 until owners can change it (#377). */
+    @SerialName(value = "default_warranty_months") val defaultWarrantyMonths: kotlin.Int? = null,
 
     /* The number the counter tries next: 0 is `000-000`, and 1 000 000 means every number is used. The counter skips any number the inventory already holds. */
     @SerialName(value = "next_number") val nextNumber: kotlin.Int? = null,

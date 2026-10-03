@@ -3,6 +3,7 @@ use axum::extract::State;
 use serde::Serialize;
 
 use crate::AppState;
+use crate::ai::receipt::{self, ReceiptInputs};
 use crate::config::Registration;
 use crate::plan::dto::PlansInfo;
 
@@ -32,9 +33,9 @@ pub struct ServerInfo {
     pub plans: PlansInfo,
 }
 
-/// Which AI features this server has. Five booleans and nothing else: a client draws a button or
-/// it does not, and nothing here says which provider or which model -- that is the operator's
-/// business, and `generic` is the only part of it anyone needs.
+/// Which AI features this server has: booleans, and which receipt inputs ship. A client draws a
+/// button or it does not, and nothing here says which provider or which model -- that is the
+/// operator's business, and `generic` is the only part of it anyone needs.
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct AiInfo {
     /// Whether `POST /inventories/{inv}/ai/draft` exists on this server.
@@ -61,6 +62,16 @@ pub struct AiInfo {
     pub smart_search: bool,
     /// Whether the apps should show the "generic model" label beside AI results.
     pub generic: bool,
+    /// Whether `POST /inventories/{inv}/ai/receipt` reads receipts on this server: a provider is
+    /// configured and at least one input in `receipt_inputs` ships (#377). `false` until the
+    /// route is implemented. Declared optional so the clients' own fixtures still compile;
+    /// always sent.
+    #[schema(required = false)]
+    pub receipts: bool,
+    /// Which receipt inputs ship, as the calibration measured them: a client offers exactly
+    /// these. Always sent, whether or not `receipts` is true.
+    #[schema(required = false)]
+    pub receipt_inputs: ReceiptInputs,
 }
 
 /// The server's public settings: its version, its registration mode, whether it sends mail, and
@@ -78,6 +89,9 @@ pub async fn server_info(State(state): State<AppState>) -> Json<ServerInfo> {
             ask: state.ai.is_some(),
             smart_search: state.config.embeddings,
             generic: state.config.ai.as_ref().is_some_and(|ai| ai.generic),
+            // P1 of #377: the route answers 501 until P2, so no client may offer it yet.
+            receipts: false,
+            receipt_inputs: receipt::INPUTS,
         },
         plans: PlansInfo {
             mode: state.plans.mode(),
