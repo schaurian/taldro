@@ -5059,6 +5059,19 @@ mod tests {
         assert_eq!(n, 41);
     }
 
+    /// The question the absence gate ships is byte for byte the one measured here: system turn,
+    /// schema, user turn and output budget.
+    /// Mutation: change one word of `taldro::ai::find::VERIFY_SYSTEM` -> the first assertion fails.
+    #[test]
+    fn the_shipped_verification_is_the_measured_one() {
+        use taldro::ai::find;
+        assert_eq!(find::VERIFY_SYSTEM, VERIFY_SYSTEM);
+        assert_eq!(find::verify_schema().get(), verify_schema(false).get());
+        let names = vec!["Bohrmaschine".to_owned(), "Regal A".to_owned()];
+        assert_eq!(find::verify_user(&names), verify_user(&names, false));
+        assert_eq!(find::VERIFY_MAX_TOKENS, VERIFY_MAX_TOKENS);
+    }
+
     /// The fresh grade: "nothing" only counts for an absent thing, kept means the gated answer IS
     /// the shipped one, and any `sure` off the listed truths is wrong whatever made it.
     /// Mutation: `present_kept: truth.is_some() && gated == shipped` -> `... && gated != Verdict::Nothing`.

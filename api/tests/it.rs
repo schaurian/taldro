@@ -35,6 +35,7 @@ mod embed_model;
 mod export;
 mod fake_provider;
 mod find;
+mod find_absence;
 mod find_after_import;
 mod find_calibrate;
 mod find_contract;
