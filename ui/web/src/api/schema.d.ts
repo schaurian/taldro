@@ -202,6 +202,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/demo/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a demo: a guest account, a copy of the template inventory in `lang`, and a session that
+         *     ends with the guest. Only on a demo instance; everywhere else this path does not exist.
+         * @description The body is read after the demo check, not by an extractor before it: off demo every request
+         *     to this path -- a malformed one included -- gets the same `404` an unknown path gets, so a
+         *     production server does not reveal that the route exists.
+         */
+        post: operations["start_session"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventories": {
         parameters: {
             query?: never;
@@ -1478,6 +1501,39 @@ export interface components {
             /** @description Unbounded: verified, not validated; a wrong one is a 401. */
             password: string;
         };
+        /** @description `GET /server`'s `demo`: null off demo. */
+        DemoInfo: {
+            /**
+             * Format: int32
+             * @description How many AI actions a demo has (the taste's size); 0 on a demo without AI.
+             */
+            ai_actions: number;
+            /**
+             * Format: int32
+             * @description How long a demo lives, in minutes, counted from its start.
+             */
+            guest_minutes: number;
+        };
+        /**
+         * @description Which template inventory a demo starts from.
+         * @enum {string}
+         */
+        DemoLang: "en" | "de";
+        DemoSessionRequest: {
+            /** @description Which template: `en` ("Home") or `de` ("Zuhause"). The web UI itself stays English. */
+            lang: components["schemas"]["DemoLang"];
+        };
+        DemoSessionResponse: {
+            /**
+             * Format: date-time
+             * @description When the guest, its inventory and this session are deleted.
+             */
+            expires_at: string;
+            inventory: components["schemas"]["InventorySummary"];
+            /** @description The session. The UI proxy lifts it out and seals it into its cookie, as on login. */
+            token: string;
+            user: components["schemas"]["UserDto"];
+        };
         /** @description One photograph. The same `image` object item create and update take, so a client that already
          *     compresses a JPEG for an item sends exactly that. */
         DraftRequest: {
@@ -1539,13 +1595,14 @@ export interface components {
              *     `token_read_only`, `session_required`, `ai_allowance_used`, `email_unverified`,
              *     `plan_item_limit`, `plan_items_exceeded`, `plan_seats_used`, `plan_allowance_used`,
              *     `plan_expired`, `plan_no_ai`, `plan_no_receipts`, `plan_key_signature`,
-             *     `plan_key_unknown_version`, `plan_key_not_yet_valid`), a `bad_request` (`plan_key_malformed`, `pairing_invalid`), a
+             *     `plan_key_unknown_version`, `plan_key_not_yet_valid`, `demo_disabled`), a `bad_request` (`plan_key_malformed`, `pairing_invalid`), a
              *     `conflict` (`plan_key_claimed`, `plan_key_superseded`, `plan_instance_key`, `no_printer`,
              *     `label_too_small`, `media_unknown`, `print_queue_full`, `job_not_waiting`), an `unauthorized`
              *     (`token_expired`), a `gone` (`token_expired`, `token_used`), an `unavailable`
-             *     (`email_disabled`, `ai_disabled`, `ai_busy`, `export_busy`, `ai_actions_off`), a `bad_gateway` (`ai_provider`) and a
+             *     (`email_disabled`, `ai_disabled`, `ai_busy`, `export_busy`, `ai_actions_off`, `demo_full`,
+             *     `demo_busy`), a `bad_gateway` (`ai_provider`) and a
              *     `token_name_taken`; `proposal` (a `ProposalView`, as it is now) for `proposal_stale`; the numbers a plan refusal needs (`limit`, `used`, `adding`,
-             *     `seats`, `resets_at`, `expired_at`); and `retry_after_seconds` for `rate_limited`.
+             *     `seats`, `resets_at`, `expired_at`); and `retry_after_seconds` for `rate_limited` and `demo_full`.
              *     Free-form on purpose -- a schema that pinned it to an object would make the 422 body
              *     invalid. */
             details: unknown;
@@ -2598,6 +2655,7 @@ export interface components {
              *     no provider is configured, which is the mode a client shows no AI at all in;
              *     `smart_search` is independent of a provider and may be true beside them. */
             ai: components["schemas"]["AiInfo"];
+            demo?: null | components["schemas"]["DemoInfo"];
             /** @description Whether this server sends mail. "Forgot password?", "Resend verification" and "Change
              *     email" exist only when it does.
              *
@@ -2754,6 +2812,13 @@ export interface components {
         UserDto: {
             /** Format: date-time */
             created_at: string;
+            /**
+             * Format: date-time
+             * @description On a demo instance (`GET /server`'s `demo` is not null), when this guest account, its
+             *     inventory and its session are deleted; `null` for every other account. Always sent;
+             *     declared optional so the apps' own fixtures keep compiling (they ignore it).
+             */
+            demo_expires_at?: string | null;
             display_name: string;
             email: string;
             /**
@@ -2816,6 +2881,10 @@ export type SchemaCreateItem = components['schemas']['CreateItem'];
 export type SchemaCreateTokenRequest = components['schemas']['CreateTokenRequest'];
 export type SchemaCreatedTokenDto = components['schemas']['CreatedTokenDto'];
 export type SchemaDeleteMeRequest = components['schemas']['DeleteMeRequest'];
+export type SchemaDemoInfo = components['schemas']['DemoInfo'];
+export type SchemaDemoLang = components['schemas']['DemoLang'];
+export type SchemaDemoSessionRequest = components['schemas']['DemoSessionRequest'];
+export type SchemaDemoSessionResponse = components['schemas']['DemoSessionResponse'];
 export type SchemaDraftRequest = components['schemas']['DraftRequest'];
 export type SchemaDuplicateAnswer = components['schemas']['DuplicateAnswer'];
 export type SchemaDuplicateMatch = components['schemas']['DuplicateMatch'];
@@ -3585,6 +3654,88 @@ export interface operations {
             /** @description validation_failed */
             422: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    start_session: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DemoSessionRequest"];
+            };
+        };
+        responses: {
+            /** @description The guest, its inventory and its session */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemoSessionResponse"];
+                };
+            };
+            /** @description bad_request: the body is not valid JSON, or lang is not en or de */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_found: not a demo server */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description payload_too_large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description rate_limited: too many demos from this network; details.retry_after_seconds says when to try again */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_implemented: the contract is published and the implementation has not landed yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unavailable: with details.reason demo_full the day's demos (Europe/Berlin) are used, and Retry-After runs to the next Berlin midnight; with demo_busy as many demos are running as this server allows (Retry-After: 60); with no reason the database is at capacity */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {

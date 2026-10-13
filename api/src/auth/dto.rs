@@ -60,6 +60,12 @@ pub struct UserDto {
     #[serde(with = "time::serde::rfc3339::option")]
     #[schema(required = true)]
     pub email_verified_at: Option<OffsetDateTime>,
+    /// On a demo instance (`GET /server`'s `demo` is not null), when this guest account, its
+    /// inventory and its session are deleted; `null` for every other account. Always sent;
+    /// declared optional so the apps' own fixtures keep compiling (they ignore it).
+    #[serde(with = "time::serde::rfc3339::option")]
+    #[schema(required = false)]
+    pub demo_expires_at: Option<OffsetDateTime>,
 }
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]

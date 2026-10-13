@@ -70,6 +70,7 @@ async fn openapi_document_lists_every_route_with_security(pool: PgPool) {
         "/api/v1/inventories/{inv}/items/{id}/print",
         "/api/v1/agent/pair",
         "/api/v1/agent/jobs/next",
+        "/api/v1/demo/session",
     ] {
         assert!(paths.contains_key(p), "missing {p}");
     }
@@ -84,6 +85,8 @@ async fn openapi_document_lists_every_route_with_security(pool: PgPool) {
         ("get", "/api/v1/invites/{code}"),
         // A print agent pairs before it has a credential (label printers, decided question 3).
         ("post", "/api/v1/agent/pair"),
+        // A demo starts anonymously (demo spec D3); off demo the route is a 404.
+        ("post", "/api/v1/demo/session"),
     ];
     for (path, item) in paths {
         for (method, op) in item.as_object().unwrap() {
@@ -151,7 +154,7 @@ const ON_ANY_OPERATION: [&str; 3] = ["timeout", "unavailable", "internal"];
 /// extractor rejects before the handler runs. That is the "unparsable path value" row of spec
 /// section 11 and it is now on their rows;
 /// `a_path_segment_that_is_not_utf8_is_a_documented_400` holds the behaviour to it.
-const RETURNS: [&str; 83] = [
+const RETURNS: [&str; 84] = [
     "GET    /server                               ",
     "POST   /auth/register                        bad_request forbidden not_found email_taken invite_expired payload_too_large validation_failed rate_limited",
     "POST   /auth/login                           bad_request invalid_credentials payload_too_large validation_failed",
@@ -242,6 +245,9 @@ const RETURNS: [&str; 83] = [
     "PUT    /agent/printers                       bad_request unauthorized payload_too_large validation_failed",
     "GET    /agent/jobs/next                      bad_request unauthorized",
     "POST   /agent/jobs/{id}/result               bad_request unauthorized not_found payload_too_large",
+    // The demo (docs/superpowers/plans/2026-10-13-demo-instance.md). C publishes it answering 501;
+    // S implements it and takes the 501 out of the document.
+    "POST   /demo/session                         bad_request not_found payload_too_large rate_limited not_implemented",
 ];
 
 /// True when `text` carries `code` as a word of its own, not merely inside a longer one. The codes

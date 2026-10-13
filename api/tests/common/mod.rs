@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+pub mod demo;
 pub mod mailpit;
 pub mod plan;
 pub mod printing;

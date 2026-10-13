@@ -27,6 +27,7 @@ mod control_chars;
 mod credential_change;
 mod credential_race;
 mod db;
+mod demo_contract;
 mod duplicates;
 mod duplicates_calibrate;
 mod duplicates_contract;

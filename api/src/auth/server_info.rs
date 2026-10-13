@@ -5,6 +5,7 @@ use serde::Serialize;
 use crate::AppState;
 use crate::ai::receipt::{self, ReceiptInputs};
 use crate::config::Registration;
+use crate::demo::DemoInfo;
 use crate::plan::dto::PlansInfo;
 
 /// What a client needs before it has an account: which actions to offer at all.
@@ -31,6 +32,11 @@ pub struct ServerInfo {
     /// deployment, and the only plan fact a client may know before login.
     #[schema(required = false)]
     pub plans: PlansInfo,
+    /// `null` unless this is a demo instance (`TALDRO_DEMO=on`), where it says how long a demo
+    /// lives and how many AI actions it has. Always sent; declared optional so the apps' own
+    /// fixtures keep compiling (they ignore it).
+    #[schema(required = false)]
+    pub demo: Option<DemoInfo>,
 }
 
 /// Which AI features this server has: booleans, and which receipt inputs ship. A client draws a
@@ -97,5 +103,6 @@ pub async fn server_info(State(state): State<AppState>) -> Json<ServerInfo> {
         plans: PlansInfo {
             mode: state.plans.mode(),
         },
+        demo: DemoInfo::of(&state.config),
     })
 }

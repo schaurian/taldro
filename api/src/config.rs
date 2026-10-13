@@ -349,6 +349,20 @@ pub struct Config {
     /// `TALDRO_MAILBOX_HMAC_KEY` (base64, at least 32 bytes): the key of the mailbox hashes a
     /// removal keeps (`inventories::mailbox`). Unset, the database's own key is used.
     pub mailbox_hmac_key: Option<SecretBytes>,
+    /// `TALDRO_DEMO=on`: this is a demo instance (demo spec D2). `None` off demo, which is every
+    /// real deployment and `for_tests()`. See [`DemoConfig`] and `demo_config`.
+    pub demo: Option<DemoConfig>,
+}
+
+/// The start limits of a demo instance (demo spec D8), read only with `TALDRO_DEMO=on`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DemoConfig {
+    /// TALDRO_DEMO_STARTS_PER_HOUR, default 5: starts per network key per rolling hour.
+    pub starts_per_hour: u32,
+    /// TALDRO_DEMO_STARTS_PER_DAY, default 200: starts per Europe/Berlin day.
+    pub starts_per_day: u32,
+    /// TALDRO_DEMO_LIVE_GUESTS, default 25: guests alive at once.
+    pub live_guests: u32,
 }
 
 /// Key material whose `Debug` never prints it: `Config` is logged at boot.
@@ -874,6 +888,61 @@ fn plan_config(get: &impl Fn(&str) -> Option<String>) -> Result<PlanSettings, Co
     })
 }
 
+/// `TALDRO_DEMO` and its three limits (demo spec D2, D8). Read after mail, AI and plans, because
+/// a demo refuses to boot beside any of the three that would let an anonymous guest send mail
+/// (`TALDRO_SMTP_HOST`), hold a paid plan's allowance (`TALDRO_PLAN_KEY`) or spend AI without a
+/// per-account cap (any `TALDRO_AI_ACCESS` but `taste`). Unset or `off` is no demo.
+fn demo_config(
+    get: &impl Fn(&str) -> Option<String>,
+    smtp_set: bool,
+    plan_key_set: bool,
+    ai: Option<&AiConfig>,
+) -> Result<Option<DemoConfig>, ConfigError> {
+    match get("TALDRO_DEMO").as_deref().map(str::trim) {
+        None | Some("off") => return Ok(None),
+        Some("on") => {}
+        Some(other) => {
+            return Err(ConfigError::Invalid(
+                "TALDRO_DEMO",
+                format!("expected on or off, got {other}"),
+            ));
+        }
+    }
+    let positive = |key: &'static str, default: u32| -> Result<u32, ConfigError> {
+        let n: u32 = parse(get, key, default)?;
+        if n == 0 {
+            return Err(ConfigError::Invalid(key, "must be at least 1".to_owned()));
+        }
+        Ok(n)
+    };
+    let demo = DemoConfig {
+        starts_per_hour: positive("TALDRO_DEMO_STARTS_PER_HOUR", 5)?,
+        starts_per_day: positive("TALDRO_DEMO_STARTS_PER_DAY", 200)?,
+        live_guests: positive("TALDRO_DEMO_LIVE_GUESTS", 25)?,
+    };
+    if smtp_set {
+        return Err(ConfigError::Invalid(
+            "TALDRO_DEMO",
+            "a demo instance sends no mail: unset TALDRO_SMTP_HOST".into(),
+        ));
+    }
+    if plan_key_set {
+        return Err(ConfigError::Invalid(
+            "TALDRO_DEMO",
+            "a demo instance takes no plan key: unset TALDRO_PLAN_KEY".into(),
+        ));
+    }
+    if let Some(ai) = ai
+        && ai.access != AiAccess::Taste
+    {
+        return Err(ConfigError::Invalid(
+            "TALDRO_AI_ACCESS",
+            "a demo instance needs taste, or no AI at all".into(),
+        ));
+    }
+    Ok(Some(demo))
+}
+
 /// The AI block alone, read from the process environment: what `api/src/bin/ai_eval.rs` boots
 /// from, which has no database and needs no `DATABASE_URL` to measure a model.
 pub fn ai_from_env() -> Result<Option<AiConfig>, ConfigError> {
@@ -969,6 +1038,7 @@ impl Config {
         let ai = ai_config(&get)?;
         let plans = plan_config(&get)?;
         let mailbox_hmac_key = mailbox_hmac_key(&get)?;
+        let demo = demo_config(&get, mail.is_some(), plans.key.is_some(), ai.as_ref())?;
         Ok(Config {
             database_url,
             bind: parse(
@@ -1008,8 +1078,15 @@ impl Config {
             plan_key: plans.key,
             plan_pubkeys: plans.pubkeys,
             plan_redeem_limit: plans.redeem_limit,
-            free_items: crate::plan::FREE_ITEMS,
+            // A guest's inventory holds at most sixty items (demo spec D9), through the plan
+            // guard's existing refusal.
+            free_items: if demo.is_some() {
+                crate::demo::DEMO_ITEMS
+            } else {
+                crate::plan::FREE_ITEMS
+            },
             mailbox_hmac_key,
+            demo,
         })
     }
 
@@ -1093,6 +1170,8 @@ impl Config {
             free_items: crate::plan::FREE_ITEMS,
             // The database's own key, as on a server that never set one.
             mailbox_hmac_key: None,
+            // Not a demo: `tests/common/demo.rs` builds the demo configuration.
+            demo: None,
         }
     }
 
@@ -2163,5 +2242,140 @@ mod tests {
                 "{key}={value}"
             );
         }
+    }
+
+    // ---- Demo mode (docs/superpowers/specs/2026-10-13-demo-instance-design.md, D2) ----
+
+    const DB: (&str, &str) = ("DATABASE_URL", "postgres://x");
+
+    #[test]
+    fn demo_is_off_by_default() {
+        let c = Config::from_lookup(lookup(&[DB])).unwrap();
+        assert_eq!(c.demo, None);
+        assert_eq!(c.free_items, crate::plan::FREE_ITEMS);
+        let off = Config::from_lookup(lookup(&[DB, ("TALDRO_DEMO", "off")])).unwrap();
+        assert_eq!(off.demo, None);
+    }
+
+    #[test]
+    fn demo_on_reads_the_three_numbers() {
+        let c = Config::from_lookup(lookup(&[
+            DB,
+            ("TALDRO_DEMO", "on"),
+            ("TALDRO_DEMO_STARTS_PER_HOUR", "7"),
+        ]))
+        .unwrap();
+        assert_eq!(
+            c.demo,
+            Some(DemoConfig {
+                starts_per_hour: 7,
+                starts_per_day: 200,
+                live_guests: 25,
+            })
+        );
+        let zero = Config::from_lookup(lookup(&[
+            DB,
+            ("TALDRO_DEMO", "on"),
+            ("TALDRO_DEMO_LIVE_GUESTS", "0"),
+        ]))
+        .unwrap_err();
+        assert!(
+            matches!(zero, ConfigError::Invalid("TALDRO_DEMO_LIVE_GUESTS", _)),
+            "{zero}"
+        );
+    }
+
+    /// MC3. Mutation: delete the SMTP refusal in `demo_config` -> the config parses and the
+    /// `Err` match fails.
+    #[test]
+    fn demo_refuses_smtp() {
+        let err = Config::from_lookup(lookup(&[
+            DB,
+            ("TALDRO_DEMO", "on"),
+            ("TALDRO_SMTP_HOST", "smtp.example.com"),
+            ("TALDRO_SMTP_FROM", "taldro <noreply@example.com>"),
+            ("TALDRO_PUBLIC_UI_URL", "https://demo.example.com"),
+        ]))
+        .unwrap_err();
+        assert!(
+            matches!(err, ConfigError::Invalid("TALDRO_DEMO", _)),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn demo_refuses_a_plan_key() {
+        use crate::plan::key::Plan;
+        use crate::plan::testing::TestSigner;
+        let signer = TestSigner::new();
+        let trusted = signer.pubkeys_env();
+        let key = signer.sign(&signer.claims(Plan::Teams));
+        let err = Config::from_lookup(lookup(&[
+            DB,
+            ("TALDRO_DEMO", "on"),
+            ("TALDRO_PLAN_PUBKEYS", &trusted),
+            ("TALDRO_PLAN_KEY", &key),
+        ]))
+        .unwrap_err();
+        assert!(
+            matches!(err, ConfigError::Invalid("TALDRO_DEMO", _)),
+            "{err}"
+        );
+    }
+
+    /// MC1 (must-run). Mutation: delete the `access != Taste` refusal in `demo_config` -> the
+    /// config parses with `TALDRO_AI_ACCESS` unset (= `all`) and the `Err` match fails.
+    #[test]
+    fn demo_refuses_ai_access_all() {
+        let err = Config::from_lookup(lookup(&[
+            DB,
+            ("TALDRO_DEMO", "on"),
+            ("TALDRO_AI_PROVIDER", "anthropic"),
+            ("TALDRO_AI_API_KEY", "k"),
+        ]))
+        .unwrap_err();
+        assert!(
+            matches!(err, ConfigError::Invalid("TALDRO_AI_ACCESS", _)),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn demo_allows_taste() {
+        let c = Config::from_lookup(lookup(&[
+            DB,
+            ("TALDRO_DEMO", "on"),
+            ("TALDRO_AI_PROVIDER", "anthropic"),
+            ("TALDRO_AI_API_KEY", "k"),
+            ("TALDRO_AI_ACCESS", "taste"),
+            ("TALDRO_AI_TASTE_ACTIONS", "3"),
+        ]))
+        .unwrap();
+        assert!(c.demo.is_some());
+        assert_eq!(c.ai.as_ref().map(|a| a.access), Some(AiAccess::Taste));
+    }
+
+    #[test]
+    fn demo_allows_no_ai() {
+        let c = Config::from_lookup(lookup(&[DB, ("TALDRO_DEMO", "on")])).unwrap();
+        assert!(c.demo.is_some());
+        assert!(c.ai.is_none());
+    }
+
+    #[test]
+    fn demo_rejects_yes() {
+        let err = Config::from_lookup(lookup(&[DB, ("TALDRO_DEMO", "yes")])).unwrap_err();
+        assert!(
+            matches!(err, ConfigError::Invalid("TALDRO_DEMO", _)),
+            "{err}"
+        );
+    }
+
+    /// MC4. Mutation: `free_items: crate::plan::FREE_ITEMS` in the demo branch -> 2000, not 60.
+    #[test]
+    fn demo_sets_the_item_limit() {
+        let c = Config::from_lookup(lookup(&[DB, ("TALDRO_DEMO", "on")])).unwrap();
+        assert_eq!(c.free_items, 60);
+        assert_eq!(c.free_items, crate::demo::DEMO_ITEMS);
     }
 }

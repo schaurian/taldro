@@ -3,6 +3,7 @@ pub mod auth;
 pub mod capacity;
 pub mod config;
 pub mod db;
+pub mod demo;
 pub mod error;
 pub mod health_probe;
 pub mod images;
@@ -604,6 +605,7 @@ fn api_routes(image_body_limit: usize) -> OpenApiRouter<AppState> {
         .merge(receipts::routes(image_body_limit))
         .merge(plan::handlers::routes())
         .merge(printing::routes())
+        .merge(demo::routes())
 }
 
 async fn healthz() -> Json<Value> {
