@@ -63,4 +63,6 @@ class SessionParts(
     val scanner: ScannerPart? = null,
     /** #377: the receipt review cache (`ReceiptCache`), deleted on every sign-out. */
     val receiptCache: ClearablePart? = null,
+    /** The AI permission's cached answer (`AiConsent`): the account's, so it goes with the session. */
+    val aiConsent: ClearablePart? = null,
 )

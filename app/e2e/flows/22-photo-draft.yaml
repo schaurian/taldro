@@ -72,6 +72,8 @@ env:
     timeout: 20000
 - tapOn:
     id: "draft.shutter"
+- runFlow:
+    file: subflows/allow-ai.yaml
 # The switch defaults ON where the server has AI, and `clearState: true` left no stored choice, so the draft
 # starts by itself. 90 s: `TALDRO_AI_TIMEOUT` is 25 s per provider call, the emulator's own compression and
 # a hierarchy dump under load account for the rest.

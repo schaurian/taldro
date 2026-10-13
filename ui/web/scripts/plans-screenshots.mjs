@@ -168,7 +168,7 @@ const importTooBig = refused(
 
 // `GET /me/ai` in each state the counter has. Inside an inventory the screen asks
 // `?inventory=<id>` and the account card asks without it; `routeApi` answers the two separately.
-const tasteAi = { access: 'taste', taste_remaining: 12 }
+const tasteAi = { access: 'taste', taste_remaining: 12, ai_consent_at: '2026-10-01T09:00:00Z' }
 const allowance = {
   remaining: 1741,
   granted: 2400,

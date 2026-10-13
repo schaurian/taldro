@@ -165,6 +165,50 @@ object AiCopy {
                 "questions. Anthropic deletes them within 30 days and does not train on them. Provider: Anthropic."
         }
 
+    // --- the permission to send content to the AI provider (App Store 5.1.2(i)); word for word the web's ---
+
+    const val CONSENT_TITLE: String = "Allow AI features?"
+    const val CONSENT_ALLOW: String = "Allow"
+    const val CONSENT_NOT_NOW: String = "Not now"
+
+    /** Settings' switch: on is `ai_consent_at` set, off is every AI route answering 403. */
+    const val CONSENT_LABEL: String = "Allow AI features"
+    const val PRIVACY_POLICY: String = "Privacy policy"
+    const val PRIVACY_URL: String = "https://taldro.com/privacy"
+
+    /** **Allow** could not be saved: the dialog stays, and nothing is sent. */
+    const val CONSENT_FAILED: String = "That did not save. Nothing was sent; try again."
+
+    /** `403 ai_consent_required`: taken back elsewhere since this app read it. The next try asks. */
+    const val CONSENT_NEEDED: String = "AI is not allowed on this account. Try again to allow it."
+
+    /** The dialog's first sentence: WHAT is sent, for the action that asked. The web's `consentWhat`. */
+    fun consentWhat(
+        what: AiConsentFor,
+        generic: Boolean,
+    ): String {
+        val to = if (generic) "your own AI endpoint" else "Anthropic"
+        return when (what) {
+            AiConsentFor.DRAFT -> "To draft this item, taldro sends the photo to $to."
+            AiConsentFor.FIND -> "To look for it, taldro sends the photo and the names of some of your items to $to."
+            AiConsentFor.ASK -> "To answer, taldro sends your question and the items it may be about to $to."
+            AiConsentFor.RECEIPT -> "To read the receipt, taldro sends it to $to."
+        }
+    }
+
+    /** The dialog's second paragraph: who, what they keep, and that it can be taken back. The web's `consentWho`. */
+    fun consentWho(generic: Boolean): String {
+        val who =
+            if (generic) {
+                "This server is set up with its own AI endpoint; what it keeps depends on that endpoint."
+            } else {
+                "Anthropic is an AI provider in the USA. It deletes what it receives within 30 days and does not " +
+                    "train on it."
+            }
+        return "$who The same applies to every AI feature: drafts from photos, finding by photo, Ask taldro and " +
+            "reading receipts. Nothing is sent until you allow it, and you can turn it off again in Settings."
+    }
+
     /**
      * One line for every way a draft can fail.
      *
@@ -180,6 +224,7 @@ object AiCopy {
             ?: when {
                 error is TaldroError.Forbidden && error.reason == REASON_ALLOWANCE_USED -> EXHAUSTED
                 error is TaldroError.Forbidden && error.reason == REASON_EMAIL_UNVERIFIED -> UNVERIFIED
+                AiConsent.isConsentRefusal(error) -> CONSENT_NEEDED
                 else -> FAILED
             }
 
@@ -268,6 +313,7 @@ object AiCopy {
             ?: when {
                 error is TaldroError.Forbidden && error.reason == REASON_ALLOWANCE_USED -> EXHAUSTED
                 error is TaldroError.Forbidden && error.reason == REASON_EMAIL_UNVERIFIED -> UNVERIFIED
+                AiConsent.isConsentRefusal(error) -> CONSENT_NEEDED
                 else -> ASK_FAILED
             }
 
@@ -339,6 +385,7 @@ object AiCopy {
             ?: when {
                 error is TaldroError.Forbidden && error.reason == REASON_ALLOWANCE_USED -> EXHAUSTED
                 error is TaldroError.Forbidden && error.reason == REASON_EMAIL_UNVERIFIED -> UNVERIFIED
+                AiConsent.isConsentRefusal(error) -> CONSENT_NEEDED
                 else -> FIND_FAILED
             }
 

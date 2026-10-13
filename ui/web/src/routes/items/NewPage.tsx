@@ -21,6 +21,7 @@ import { acceptTag, applyDraft, cleared, edited } from '@/ai/draftState'
 import type { DraftState } from '@/ai/draftState'
 import { dropPhoto, peekPhoto } from '@/ai/photoHandoff'
 import { useAutoDraft } from '@/ai/prefs'
+import { useAiConsent } from '@/ai/consent'
 import { useDraftFromPhoto, useMyAi } from '@/ai/useAi'
 import { useInventory } from '@/api/roles'
 import type { AiDraft, ImageWrite, PurchaseWrite } from '@/api/types'
@@ -246,6 +247,7 @@ function NewItemForm({
   // be somebody else's, so that is the plan whose count stands beside the button.
   const mine = useMyAi(ai.drafts, inv)
   const draft = useDraftFromPhoto(inv)
+  const consent = useAiConsent()
   /**
    * Hidden rather than disabled for a viewer, which is this app's rule for every capability:
    * a viewer cannot create an item at all, so there is nothing here for a Draft button to do.
@@ -271,7 +273,12 @@ function NewItemForm({
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set())
   const dupRows = probe === null ? [] : visibleMatches(hint, probeKey(probe), dismissed)
 
-  const runDraft = (image: ImageWrite) => {
+  /**
+   * `auto` is the switch's draft. The permission is asked before EITHER sends anything (App Store
+   * 5.1.2(i)); on Not now the automatic one does nothing, and is not asked again on this form.
+   */
+  const runDraft = async (image: ImageWrite, auto = false) => {
+    if (!(await consent.ask('draft', { auto }))) return
     // A previous failure's line belongs to a previous attempt. Clearing it here is what makes
     // the retry read as a retry rather than as a second failure that arrived instantly.
     draft.reset()
@@ -409,6 +416,7 @@ function NewItemForm({
         }}
       >
         <Stack gap="md">
+          {consent.dialog}
           <ErrorBanner error={banner} />
 
           {/* The photo first, and for two reasons that are the same reason: it is the one thing
@@ -424,7 +432,7 @@ function NewItemForm({
                 // The automatic draft, and its three conditions: the server has AI, this reader
                 // may write, and this browser has not been told to stop. `counter.exhausted` is
                 // a refusal this screen can make itself -- the request could only 403.
-                if (canDraft && autoDraft && !counter.exhausted) runDraft(w)
+                if (canDraft && autoDraft && !counter.exhausted) void runDraft(w, true)
               }}
               onRemoved={() => update({ ...form, image: undefined })}
               disabled={create.isPending}
@@ -435,7 +443,7 @@ function NewItemForm({
                 onRun={
                   form.image === undefined || form.image === null
                     ? null
-                    : () => runDraft(form.image as ImageWrite)
+                    : () => void runDraft(form.image as ImageWrite)
                 }
                 running={draft.isPending}
                 runningLabel={DRAFTING}

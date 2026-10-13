@@ -372,8 +372,11 @@ export const aiDraft: AiDraft = {
 }
 
 /** `all` with no counter is the self-hosted default; a test that wants a counter passes one. */
+export const CONSENTED_AT = '2026-10-01T09:00:00Z'
+
+/** An account that has allowed AI (`ai_consent_at` set): every AI test but the consent ones. */
 export function myAi(over: Partial<MyAi> = {}): MyAi {
-  return { access: 'all', taste_remaining: null, ...over }
+  return { access: 'all', taste_remaining: null, ai_consent_at: CONSENTED_AT, ...over }
 }
 
 // --- AI slice 2 ---

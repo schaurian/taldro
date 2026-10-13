@@ -30,6 +30,7 @@ async fn openapi_document_lists_every_route_with_security(pool: PgPool) {
         "/api/v1/me/tokens",
         "/api/v1/me/tokens/{id}",
         "/api/v1/me/ai",
+        "/api/v1/me/ai-consent",
         "/api/v1/me/plan",
         "/api/v1/me/plan/redeem",
         "/api/v1/lookup/{tag}",
@@ -154,7 +155,7 @@ const ON_ANY_OPERATION: [&str; 3] = ["timeout", "unavailable", "internal"];
 /// extractor rejects before the handler runs. That is the "unparsable path value" row of spec
 /// section 11 and it is now on their rows;
 /// `a_path_segment_that_is_not_utf8_is_a_documented_400` holds the behaviour to it.
-const RETURNS: [&str; 84] = [
+const RETURNS: [&str; 86] = [
     "GET    /server                               ",
     "POST   /auth/register                        bad_request forbidden not_found email_taken invite_expired payload_too_large validation_failed rate_limited",
     "POST   /auth/login                           bad_request invalid_credentials payload_too_large validation_failed",
@@ -172,6 +173,8 @@ const RETURNS: [&str; 84] = [
     "POST   /me/tokens                            bad_request unauthorized forbidden token_name_taken payload_too_large validation_failed",
     "DELETE /me/tokens/{id}                       bad_request unauthorized not_found",
     "GET    /me/ai                                bad_request unauthorized not_found",
+    "PUT    /me/ai-consent                        unauthorized forbidden",
+    "DELETE /me/ai-consent                        unauthorized forbidden",
     "GET    /me/plan                              unauthorized",
     "POST   /me/plan/redeem                       bad_request unauthorized forbidden conflict payload_too_large rate_limited",
     "DELETE /me/plan                              bad_request unauthorized not_found conflict",

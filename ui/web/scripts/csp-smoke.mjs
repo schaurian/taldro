@@ -306,7 +306,10 @@ const SIGNED_IN_API = new Map([
   ['GET /api/v1/server', SERVER],
   ['GET /api/v1/inventories', [INV]],
   [`GET /api/v1/inventories/${INV.id}`, INV],
-  ['GET /api/v1/me/ai', { access: 'taste', taste_remaining: 12 }],
+  [
+    'GET /api/v1/me/ai',
+    { access: 'taste', taste_remaining: 12, ai_consent_at: '2026-10-01T09:00:00Z' },
+  ],
   [`POST /api/v1/inventories/${INV.id}/ai/find`, FIND_ANSWER],
   ['GET /api/v1/me/plan', FREE],
   ['POST /api/v1/me/plan/redeem', TEAMS],

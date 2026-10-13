@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useBlocker, useNavigate } from '@tanstack/react-router'
 import { useId, useRef, useState } from 'react'
 
+import { useAiConsent } from '@/ai/consent'
 import { useReadReceipt } from '@/ai/useAi'
 import { api, unwrap } from '@/api/client'
 import { toApiError } from '@/api/errors'
@@ -121,6 +122,7 @@ function ReceiptFlow({
   const navigate = useNavigate()
   const ids = useId()
   const { read, abort } = useReadReceipt(inv)
+  const consent = useAiConsent()
   const target = useItemQuery(inv, item ?? '')
 
   const [source, setSource] = useState<ReceiptSource | null>(null)
@@ -157,7 +159,10 @@ function ReceiptFlow({
       ? { id: item, name: target.data.name, path: target.data.path }
       : undefined
 
-  const runRead = (src: ReceiptSource) => {
+  const runRead = async (src: ReceiptSource) => {
+    // The permission first (App Store 5.1.2(i)): on Not now nothing is sent and the page stays
+    // where it was.
+    if (!(await consent.ask('receipt'))) return
     setPhase({ kind: 'reading' })
     read.reset()
     read.mutate(
@@ -352,6 +357,7 @@ function ReceiptFlow({
     return (
       <Stack gap="md" maw={720} mx="auto" w="100%">
         {title}
+        {consent.dialog}
         {noText ? (
           <Alert color="danger" variant="light" role="alert">
             {RECEIPT_NO_TEXT}
@@ -365,7 +371,7 @@ function ReceiptFlow({
         )}
         <Group>
           {failed && source !== null ? (
-            <Button onClick={() => runRead(source)}>{RECEIPT_TRY_AGAIN}</Button>
+            <Button onClick={() => void runRead(source)}>{RECEIPT_TRY_AGAIN}</Button>
           ) : null}
           {failed ? (
             <Button
@@ -517,6 +523,7 @@ function ReceiptFlow({
   return (
     <Stack gap="md" maw={720} mx="auto" w="100%">
       {title}
+      {consent.dialog}
       {phase.kind === 'choose' && phase.stopped ? (
         <Text role="status">{RECEIPT_STOPPED}</Text>
       ) : null}
@@ -563,7 +570,7 @@ function ReceiptFlow({
       </Text>
       <Text size="sm">{RECEIPT_PRIVACY}</Text>
       <Group>
-        <Button disabled={!canRead} onClick={() => source !== null && runRead(source)}>
+        <Button disabled={!canRead} onClick={() => source !== null && void runRead(source)}>
           {RECEIPT_READ}
         </Button>
       </Group>

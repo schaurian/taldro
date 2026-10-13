@@ -180,7 +180,9 @@ function routeApi(page, jobState) {
       return route.fulfill({ json: { tag: 'tt-k7pm3qxa2b4c6d8e', created: false } })
     if (path.endsWith('/server')) return route.fulfill({ json: serverInfo })
     if (path.endsWith('/me/ai'))
-      return route.fulfill({ json: { access: 'all', taste_remaining: null } })
+      return route.fulfill({
+        json: { access: 'all', taste_remaining: null, ai_consent_at: '2026-10-01T09:00:00Z' },
+      })
     if (path.endsWith('/me/tokens')) return route.fulfill({ json: [] })
     if (path.endsWith('/me')) return route.fulfill({ json: me })
     if (path.endsWith(`/inventories/${inv.id}`)) return route.fulfill({ json: inv })

@@ -205,6 +205,10 @@ async fn a_deleted_guest_still_counts_toward_the_ai_day(pool: PgPool) {
     let app = App::with_ai_config(pool.clone(), demo_ai_config(3, 2));
     template::ensure_all(&app.state).await.unwrap();
     let a = guest(&app, "203.0.113.1", "en").await;
+    // Guests are asked like any account before their first AI action (App Store 5.1.2(i)).
+    app.req("PUT", "/api/v1/me/ai-consent", Some(&a.token), None)
+        .await
+        .expect(StatusCode::NO_CONTENT);
     let draft = |g: &Guest| format!("/inventories/{}/ai/draft", g.inventory_id);
     for _ in 0..2 {
         app.post(&draft(&a), &a.token, photo_body())
@@ -213,6 +217,9 @@ async fn a_deleted_guest_still_counts_toward_the_ai_day(pool: PgPool) {
     }
     assert!(sweep::delete_guest(&pool, a.user_id).await.unwrap());
     let b = guest(&app, "203.0.113.2", "en").await;
+    app.req("PUT", "/api/v1/me/ai-consent", Some(&b.token), None)
+        .await
+        .expect(StatusCode::NO_CONTENT);
     let res = app.post(&draft(&b), &b.token, photo_body()).await;
     assert_eq!(
         res.status,

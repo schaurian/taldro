@@ -1,5 +1,7 @@
 package com.taldro.app.repo
 
+import com.taldro.app.ai.AiConsent
+import com.taldro.app.ai.AiConsentFor
 import com.taldro.app.api.generated.models.FindAnswer
 import com.taldro.app.api.generated.models.FindRequest
 import com.taldro.app.api.generated.models.ImageWrite
@@ -25,6 +27,8 @@ import kotlin.io.encoding.ExperimentalEncodingApi
 class FindRepository(
     private val client: TaldroClient,
     private val active: ActiveInventory,
+    /** Asked before the photograph is sent (App Store 5.1.2(i)). */
+    private val consent: AiConsent,
 ) {
     /**
      * [jpeg] is the compressed photograph, the SAME bytes `ItemRepository.setImage` and `AiRepository.draft`
@@ -33,8 +37,9 @@ class FindRepository(
     @OptIn(ExperimentalEncodingApi::class)
     suspend fun find(jpeg: ByteArray): ApiResult<FindAnswer> {
         val inv = active.id ?: return ApiResult.Err(TaldroError.BadRequest(null, "No inventory is selected", null))
+        if (!consent.ensure(AiConsentFor.FIND)) return ApiResult.Err(AiConsent.declined)
         val body = FindRequest(image = ImageWrite(base64 = Base64.Default.encode(jpeg), mime = JPEG))
-        return client.call { ai.find(inv, body) }
+        return client.call { ai.find(inv, body) }.also { if (it is ApiResult.Err) consent.observe(it.error) }
     }
 
     private companion object {

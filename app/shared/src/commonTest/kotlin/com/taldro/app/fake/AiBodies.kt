@@ -123,6 +123,9 @@ fun messageBody(
         put("created_at", JsonPrimitive(at))
     }
 
+/** When the fixture account allowed AI. */
+const val CONSENTED_AT: String = "2026-10-01T09:00:00Z"
+
 /**
  * `GET /me/ai`. `taste_remaining` absent is "no counter applies to you", never "none left". The plan fields
  * (#186) are optional in the contract and absent unless a test names them, so every older caller is unchanged.
@@ -135,9 +138,12 @@ fun myAiBody(
     planStatus: String? = null,
     allowance: JsonObject? = null,
     seat: JsonObject? = null,
+    /** Set unless a test is about the permission (App Store 5.1.2(i)): every other AI test has said yes. */
+    aiConsentAt: String? = CONSENTED_AT,
 ): JsonObject =
     buildJsonObject {
         put("access", JsonPrimitive(access))
+        put("ai_consent_at", aiConsentAt?.let { JsonPrimitive(it) } ?: JsonNull)
         tasteRemaining?.let { put("taste_remaining", JsonPrimitive(it)) }
         plan?.let { put("plan", JsonPrimitive(it)) }
         planStatus?.let { put("plan_status", JsonPrimitive(it)) }

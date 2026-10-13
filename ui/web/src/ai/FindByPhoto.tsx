@@ -26,6 +26,7 @@ import {
 import type { AiCounter } from './copy'
 import { findState } from './findState'
 import { handPhoto } from './photoHandoff'
+import { useAiConsent } from './consent'
 import { useFindByPhoto } from './useAi'
 
 /**
@@ -118,6 +119,7 @@ export function FindByPhoto({
   const [photo, setPhoto] = useState<ImageWrite | null>(null)
   const [showOthers, setShowOthers] = useState(false)
   const find = useFindByPhoto(inv)
+  const consent = useAiConsent()
   const answer = find.data
   const state = answer === undefined ? null : findState(answer)
   /**
@@ -128,8 +130,10 @@ export function FindByPhoto({
    */
   const plan = find.error === null ? null : planRefusalLine(find.error, 'ai')
 
-  const run = () => {
+  const run = async () => {
     if (photo === null) return
+    // The permission first (App Store 5.1.2(i)): on Not now the photo stays here and goes nowhere.
+    if (!(await consent.ask('find'))) return
     // A previous failure's line belongs to a previous attempt, and so does a previous answer.
     find.reset()
     setShowOthers(false)
@@ -138,6 +142,7 @@ export function FindByPhoto({
 
   return (
     <Stack gap="sm" data-testid="find.surface">
+      {consent.dialog}
       <ImagePicker
         alt={FIND_PHOTO_ALT}
         framed={false}
@@ -158,7 +163,7 @@ export function FindByPhoto({
 
       <AiAction
         label={FIND_OPTION}
-        onRun={photo === null ? null : run}
+        onRun={photo === null ? null : () => void run()}
         running={find.isPending}
         runningLabel={FIND_WORKING}
         // The plan's refusal is drawn below, in the plan's own words; handing it here too

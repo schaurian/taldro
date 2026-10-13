@@ -3,7 +3,15 @@ import type { ReactNode } from 'react'
 
 import { useAi } from '@/api/useServerInfo'
 
-import { AI_CARD_TITLE, AUTO_DRAFT_LABEL, GENERIC_MODEL, aiCounter, privacyCopy } from './copy'
+import { useSetAiConsent } from './consent'
+import {
+  AI_CARD_TITLE,
+  AI_CONSENT_LABEL,
+  AUTO_DRAFT_LABEL,
+  GENERIC_MODEL,
+  aiCounter,
+  privacyCopy,
+} from './copy'
 import { useAutoDraft } from './prefs'
 import { useMyAi } from './useAi'
 
@@ -21,6 +29,7 @@ export function AiSettings(): ReactNode {
   const ai = useAi()
   const [autoDraft, setAutoDraft] = useAutoDraft()
   const mine = useMyAi(ai.drafts || ai.ask)
+  const setConsent = useSetAiConsent()
 
   // The card is about AI on this account, and since slice 2 its counter is the allowance a
   // QUESTION spends too. A server that answers questions and drafts nothing still has an
@@ -46,6 +55,18 @@ export function AiSettings(): ReactNode {
             </Text>
           ) : null}
         </Group>
+
+        {/* The permission to send anything to the provider (App Store 5.1.2(i)): the same thing
+            the dialog asks, given or taken back here. Off is every AI route answering 403, so it
+            is drawn only once `GET /me/ai` has said which it is -- never a guessed "off". */}
+        {mine.data === undefined ? null : (
+          <Switch
+            checked={(mine.data.ai_consent_at ?? null) !== null}
+            disabled={setConsent.isPending}
+            onChange={(e) => setConsent.mutate(e.currentTarget.checked)}
+            label={AI_CONSENT_LABEL}
+          />
+        )}
 
         {/* The switch is about photographs and only about photographs, so it belongs to
             `drafts` alone -- an ask-only server has nothing for it to turn on. */}

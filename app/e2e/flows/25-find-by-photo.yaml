@@ -64,6 +64,8 @@ env:
     timeout: 20000
 - tapOn:
     id: "find.action"
+- runFlow:
+    file: subflows/allow-ai.yaml
 # 90 s: TALDRO_AI_TIMEOUT is 25 s, plus the emulator's own compression and a hierarchy dump under load --
 # the same budget flow 22 arrived at.
 - extendedWaitUntil:

@@ -73,6 +73,7 @@ class DraftPlacementTest {
             200,
             buildJsonObject {
                 put("access", JsonPrimitive("all"))
+                put("ai_consent_at", JsonPrimitive(com.taldro.app.fake.CONSENTED_AT))
                 put("taste_remaining", JsonNull)
             },
         )

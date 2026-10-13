@@ -84,7 +84,9 @@ function routeApi(page) {
       return route.fulfill({ json: { printers: [], agents: [], setup_url: null } })
     if (path.endsWith('/server')) return route.fulfill({ json: serverInfo })
     if (path.endsWith('/me/ai'))
-      return route.fulfill({ json: { access: 'taste', taste_remaining: 12 } })
+      return route.fulfill({
+        json: { access: 'taste', taste_remaining: 12, ai_consent_at: '2026-10-01T09:00:00Z' },
+      })
     if (path.endsWith('/me/tokens')) return route.fulfill({ json: [] })
     if (path.endsWith('/me')) return route.fulfill({ json: me })
     if (path.endsWith(`/inventories/${inv.id}`)) return route.fulfill({ json: inv })

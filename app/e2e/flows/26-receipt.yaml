@@ -66,6 +66,8 @@ env:
       - hideKeyboard
 - tapOn:
     id: "receipt.read"
+- runFlow:
+    file: subflows/allow-ai.yaml
 # One provider call under the 70 s route deadline, plus a hierarchy dump under load.
 - extendedWaitUntil:
     visible:

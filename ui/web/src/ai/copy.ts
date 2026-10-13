@@ -148,6 +148,57 @@ export function privacyCopy(generic: boolean): string {
   )
 }
 
+// --- Permission to send content to the AI provider (App Store 5.1.2(i)) ---
+
+/** What the person was about to do when they were asked: it decides what the dialog says is sent. */
+export type AiConsentFor = 'draft' | 'find' | 'ask' | 'receipt'
+
+export const AI_CONSENT_TITLE = 'Allow AI features?'
+export const AI_CONSENT_ALLOW = 'Allow'
+export const AI_CONSENT_NOT_NOW = 'Not now'
+/** The account card's switch: on is `ai_consent_at` set, off is every AI route answering 403. */
+export const AI_CONSENT_LABEL = 'Allow AI features'
+export const PRIVACY_POLICY = 'Privacy policy'
+export const PRIVACY_URL = 'https://taldro.com/privacy'
+/** `403 forbidden`, `details.reason = "ai_consent_required"`: revoked elsewhere since this page read it. */
+export const AI_CONSENT_NEEDED = 'AI is not allowed on this account. Try again to allow it.'
+
+/**
+ * The dialog's first sentence: WHAT is sent, for the action that asked. Each names the content
+ * the API actually sends for that action -- a find sends a sample of item names with the photo,
+ * an ask sends the items it found for the question.
+ */
+export function consentWhat(what: AiConsentFor, generic: boolean): string {
+  const to = generic ? 'your own AI endpoint' : 'Anthropic'
+  switch (what) {
+    case 'draft':
+      return `To draft this item, taldro sends the photo to ${to}.`
+    case 'find':
+      return `To look for it, taldro sends the photo and the names of some of your items to ${to}.`
+    case 'ask':
+      return `To answer, taldro sends your question and the items it may be about to ${to}.`
+    case 'receipt':
+      return `To read the receipt, taldro sends it to ${to}.`
+  }
+}
+
+/**
+ * The dialog's second paragraph: who that is, what they keep, and that it covers every AI
+ * feature and can be taken back. Anthropic's terms as `privacyCopy` cites them; an operator's own
+ * endpoint is not something this screen can speak for.
+ */
+export function consentWho(generic: boolean): string {
+  const who = generic
+    ? 'This server is set up with its own AI endpoint; what it keeps depends on that endpoint.'
+    : 'Anthropic is an AI provider in the USA. It deletes what it receives within 30 days and ' +
+      'does not train on it.'
+  return (
+    `${who} The same applies to every AI feature: drafts from photos, finding by photo, ` +
+    'Ask taldro and reading receipts. Nothing is sent until you allow it, and you can turn it ' +
+    'off again under Account.'
+  )
+}
+
 // --- the new-item form (owner, 2026-09-22: "make it look better") ---
 
 /**
@@ -334,6 +385,7 @@ function answerableRefusal(error: ApiError): string | null {
     const reason = error.objectDetail()?.['reason']
     if (reason === 'ai_allowance_used') return ALLOWANCE_USED
     if (reason === 'email_unverified') return EMAIL_UNVERIFIED
+    if (reason === 'ai_consent_required') return AI_CONSENT_NEEDED
   }
   return null
 }

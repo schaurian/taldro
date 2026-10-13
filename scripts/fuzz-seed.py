@@ -129,6 +129,9 @@ def main() -> None:
     base, token, out_dir, login_email, login_password = sys.argv[1:6]
     os.makedirs(out_dir, exist_ok=True)
     api = Api(base, token)
+    # The owner allows AI first (App Store 5.1.2(i)): every AI route answers 403 ai_consent_required
+    # until it has, and the proposals below need a real ask.
+    api.call("PUT", "/me/ai-consent", expect=204)
 
     def inventory(name: str) -> str:
         return api.call("POST", "/inventories", {"name": name}, expect=201)["id"]
