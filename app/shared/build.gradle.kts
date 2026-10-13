@@ -79,10 +79,11 @@ kotlin {
             implementation(libs.androidx.activity.compose)
             // Dispatchers.Main: NfcTagScanner touches the NfcAdapter on the main thread.
             implementation(libs.kotlinx.coroutines.android)
-            // The camera (task 12): CameraX preview, analysis and ImageCapture, ML Kit QR decoding, and the
-            // AndroidX ExifInterface compressForUpload reads the capture's orientation with.
+            // The camera (task 12): CameraX preview, analysis and ImageCapture, zxing decoding on the device (no
+            // Google ML Kit: nothing about a scan reaches Google), and the AndroidX ExifInterface
+            // compressForUpload reads the capture's orientation with.
             implementation(libs.bundles.camerax)
-            implementation(libs.mlkit.barcode.scanning)
+            implementation(libs.zxing.core)
             implementation(libs.androidx.exifinterface)
         }
         iosMain.dependencies {

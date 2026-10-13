@@ -4,7 +4,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * The QR seam (spec 7.2). Only the interface lands in this task: `CameraPreview` and `MlKitCodeScanner` are task 12's,
+ * The QR seam (spec 7.2). Only the interface lands in this task: `CameraPreview` and `ZxingCodeScanner` are task 12's,
  * and an `expect` composable without its `actual` would not compile here.
  */
 interface CodeScanner {

@@ -32,6 +32,6 @@ YOUR SERVER OR OURS
 Sign in to taldro's server at taldro.com, hosted in Germany. Accounts there are by invitation for now. Or connect the app to a taldro server you run yourself: on your own server, AI is off unless you configure it.
 
 PRIVACY
-No ads, no tracking, no analytics of its own. The barcode scanner is Google's ML Kit, which sends Google diagnostics about the scanner with an ID for this installation; not your codes, photos or inventory. The app uses the camera only for photos and codes, NFC only to read tags, and the microphone only while you speak a question; speech is recognised on the phone. You can delete your account in the app.
+No ads, no tracking, no analytics. The code scanner runs entirely on the device; nothing about a scan goes to Google or anyone else. The app uses the camera only for photos and codes, NFC only to read tags, and the microphone only while you speak a question; speech is recognised on the phone. You can delete your account in the app.
 
 Also on the web at ui.taldro.com. The app is in English; what you write into it can be in any language.

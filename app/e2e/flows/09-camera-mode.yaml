@@ -5,7 +5,7 @@ env:
   FORCE_NO_INDEX: "false"
 ---
 # Scan -> camera mode -> back to Idle (spec 4.3). The only flow that drives the real camera pipeline:
-# the permission handshake, CameraX binding the preview AND the ML Kit analysis use case, and releasing
+# the permission handshake, CameraX binding the preview AND the zxing analysis use case, and releasing
 # both on Close. It is the regression test for the crash that binding a second `ImageAnalysis` caused.
 #
 # It does NOT assert a decode, and cannot. `seed.sh` renders the `e2e qr` fixture's tag as a poster and the

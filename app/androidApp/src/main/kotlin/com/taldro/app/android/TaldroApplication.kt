@@ -19,8 +19,8 @@ import com.taldro.app.platform.printPreference
 import com.taldro.app.platform.receiptFiles
 import com.taldro.app.platform.speakPreference
 import com.taldro.app.platform.themePreference
-import com.taldro.app.scan.MlKitCodeScanner
 import com.taldro.app.scan.NfcTagScanner
+import com.taldro.app.scan.ZxingCodeScanner
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -45,7 +45,7 @@ class TaldroApplication : Application() {
      * A property of the Application and not something `graph()` builds: a launch whose `Extras` differ gets a
      * new graph, and every one of those graphs must share this one scanner.
      */
-    val code: MlKitCodeScanner by lazy { MlKitCodeScanner(this, { foregroundActivity }) }
+    val code: ZxingCodeScanner by lazy { ZxingCodeScanner(this, { foregroundActivity }) }
 
     override fun onCreate() {
         super.onCreate()

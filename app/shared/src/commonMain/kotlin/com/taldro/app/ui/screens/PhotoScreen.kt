@@ -79,7 +79,7 @@ fun PhotoScreen(
         }
     }
     // The permission is asked for on entry and answered by CameraPreview's launcher. The request goes into
-    // MlKitCodeScanner's BUFFERED channel, so it waits there until that collector starts on the same frame.
+    // ZxingCodeScanner's BUFFERED channel, so it waits there until that collector starts on the same frame.
     LaunchedEffect(codeScanner, cameraState, state.capturing) {
         if (state.capturing && cameraState == CodeScannerState.PermissionRequired) {
             codeScanner?.requestPermission()

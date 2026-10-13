@@ -50,13 +50,13 @@ import platform.darwin.NSObject
 import platform.darwin.dispatch_get_main_queue
 
 /**
- * Every format `MlKitCodeScanner` reads (#144), which is also the widest list AVFoundation offers for a
+ * Every format `ZxingCodeScanner` reads (#144), which is also the widest list AVFoundation offers for a
  * machine-readable-code output. It is a list rather than a set because `setMetadataObjectTypes` throws on
  * a duplicate and on a type the connected device does not support; the caller intersects it with
  * `availableMetadataObjectTypes` before it is set, which is what keeps an older device working.
  *
  * UPC-A has no AVFoundation type: iOS reports a UPC-A as an EAN-13 with a leading zero, which is the same
- * payload Android's ML Kit hands back for it, so nothing downstream can tell the two platforms apart.
+ * payload Android's zxing decoder hands back for it, so nothing downstream can tell the two platforms apart.
  */
 internal val CODE_FORMATS: List<String> =
     // `listOfNotNull`: the bindings type every `AVMetadataObjectType` global as nullable. None of them is
@@ -80,7 +80,7 @@ internal val CODE_FORMATS: List<String> =
     )
 
 /**
- * The debug overlay's readout (`scan.cameraFormat`), in the same words `MlKitCodeScanner.formatName`
+ * The debug overlay's readout (`scan.cameraFormat`), in the same words `ZxingCodeScanner.formatName`
  * uses — a developer comparing the two phones on one label has to read one vocabulary, not two.
  */
 internal fun formatName(type: String?): String =
@@ -116,7 +116,7 @@ internal fun dedupe(
 private const val DEDUPE_MS = 1500L
 
 /**
- * `AVCaptureSession` + `AVCaptureMetadataOutput` (spec 7.5). The iOS twin of `MlKitCodeScanner`: the same
+ * `AVCaptureSession` + `AVCaptureMetadataOutput` (spec 7.5). The iOS twin of `ZxingCodeScanner`: the same
  * five states, the same dedupe window, the same "collecting binds, cancelling releases" contract on
  * [codes], and the same raw payload — normalisation is `CodePayload`'s, in `ScanPipeline.accept`, so a
  * printed label reads identically whichever phone saw it. The preview layer lives in `CameraPreview.ios.kt`
