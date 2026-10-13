@@ -1,4 +1,5 @@
 import { createRoute, useNavigate } from '@tanstack/react-router'
+import type { ReactNode } from 'react'
 
 import { ForgotPage } from '@/auth/ForgotPage'
 import { InvitePage } from '@/auth/InvitePage'
@@ -7,6 +8,9 @@ import { ResetPage } from '@/auth/ResetPage'
 import { VerifyPage } from '@/auth/VerifyPage'
 import { RegisterPage } from '@/auth/RegisterPage'
 import { SignInPage } from '@/auth/SignInPage'
+import { DemoEnded } from '@/demo/DemoEnded'
+import { DemoLanding } from '@/demo/DemoLanding'
+import { useDemo } from '@/demo/useDemo'
 import { rootRoute } from '@/routes/registry'
 
 /**
@@ -48,19 +52,34 @@ export function validateNext(search: Record<string, unknown>): { next?: string }
   return { next: path }
 }
 
+/**
+ * `/signin`'s search: `?next=` (see `validateNext`) and the demo's `?ended=1`, which is `'1'` or
+ * absent. The router JSON-parses search values, so `ended=1` in a typed URL arrives as the number
+ * 1 and `client.ts`'s full-page `assign` arrives that way too; both mean the same.
+ */
+export function validateSignIn(search: Record<string, unknown>): { next?: string; ended?: '1' } {
+  const ended = search.ended === '1' || search.ended === 1
+  return { ...validateNext(search), ...(ended ? { ended: '1' as const } : {}) }
+}
+
 export const signInRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/signin',
-  validateSearch: validateNext,
-  component: function SignIn() {
+  validateSearch: validateSignIn,
+  component: function SignIn(): ReactNode {
     const navigate = useNavigate()
+    const demo = useDemo()
+    const search = signInRoute.useSearch()
+    // A demo instance has no sign-in at all (spec D13): its front door is the landing, and a demo
+    // that just ended says so first.
+    if (demo !== null) return validateSignIn(search).ended === '1' ? <DemoEnded /> : <DemoLanding />
     // Validated twice, and the second time is the one that bites. A match's search in TanStack
     // Router is its parent's raw search merged with what `validateSearch` returned, so a
     // validator can rewrite a key but cannot remove one: the root match carries the untouched
     // `?next=` and `{}` from `validateNext` does not delete it again. The route declaration
     // above is therefore only the type; the guard has to run on the value actually navigated
     // to, which is this one. `src/router.navigation.test.tsx` pins both halves.
-    const { next } = validateNext(signInRoute.useSearch())
+    const { next } = validateNext(search)
     return (
       <SignInPage
         onSignedIn={() => {
@@ -88,9 +107,10 @@ export const registerRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/register',
   validateSearch: validateInvite,
-  component: function Register() {
+  component: function Register(): ReactNode {
     const { invite } = validateInvite(registerRoute.useSearch())
     const navigate = useNavigate()
+    if (useDemo() !== null) return <DemoLanding />
     return (
       <RegisterPage
         {...(invite === undefined ? {} : { initialInviteCode: invite })}
@@ -107,8 +127,9 @@ export const inviteRoute = createRoute({
   // `$code` is a single path segment, so TanStack Router percent-decodes it for us and a code
   // containing a `/` could not have been a valid code in the first place.
   path: '/invite/$code',
-  component: function Invite() {
+  component: function Invite(): ReactNode {
     const { code } = inviteRoute.useParams()
+    if (useDemo() !== null) return <DemoLanding />
     return <InvitePage code={code} />
   },
 })

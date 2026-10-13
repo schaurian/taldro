@@ -3,6 +3,7 @@ import { useState } from 'react'
 import type { ReactNode } from 'react'
 
 import { useToast } from '@/components/Toasts'
+import { DemoLock } from '@/demo/DemoLock'
 
 import {
   KEY_DESCRIPTION,
@@ -86,13 +87,15 @@ export function KeyForm({ hint }: { hint: string }): ReactNode {
           </Text>
         ) : null}
         <Group>
-          <Button
-            type="submit"
-            disabled={typed === '' || redeem.isPending}
-            loading={redeem.isPending}
-          >
-            {redeem.isPending ? KEY_SUBMITTING : KEY_SUBMIT}
-          </Button>
+          <DemoLock>
+            <Button
+              type="submit"
+              disabled={typed === '' || redeem.isPending}
+              loading={redeem.isPending}
+            >
+              {redeem.isPending ? KEY_SUBMITTING : KEY_SUBMIT}
+            </Button>
+          </DemoLock>
         </Group>
       </Stack>
     </form>

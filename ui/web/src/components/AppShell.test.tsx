@@ -7,7 +7,7 @@ import { InventoryContext, caps } from '@/api/roles'
 import type { Role } from '@/api/types'
 import { AppShell } from '@/components/AppShell'
 
-import { inventory, serverWithAi } from '../../test/fixtures'
+import { demoServer, guest, inventory, serverWithAi } from '../../test/fixtures'
 import { base } from '../../test/handlers'
 import { mountAt } from '../../test/mountAt'
 import { renderWithRouter } from '../../test/renderWithRouter'
@@ -107,5 +107,28 @@ describe('AppShell', () => {
       'href',
       `/inv/${inventory.id}/ask`,
     )
+  })
+
+  it('puts the demo banner first on a demo and nothing off it', async () => {
+    server.use(
+      http.get(`${base}/server`, () => HttpResponse.json(demoServer({ ai_actions: 0 }))),
+      http.get(`${base}/me`, () =>
+        HttpResponse.json(guest(new Date(Date.now() + 10 * 60_000).toISOString())),
+      ),
+    )
+    await mountShell('owner')
+    const strip = await screen.findByRole('region', { name: 'Demo' })
+    // 10 or 11: the test setup's clock and msw's answer are not the same instant.
+    expect(strip).toHaveTextContent(/^Demo · 1[01] min left/)
+    // Above the screen's own content, which is where the verification banner sits.
+    expect(strip.compareDocumentPosition(screen.getByText('a screen'))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
+  })
+
+  it('has no demo banner off demo', async () => {
+    await mountShell('owner')
+    expect(screen.getByText('a screen')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Demo' })).toBeNull()
   })
 })

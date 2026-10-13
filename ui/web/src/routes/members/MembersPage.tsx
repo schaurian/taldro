@@ -9,6 +9,7 @@ import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { DangerZone } from '@/components/DangerZone'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { formatDate } from '@/lib/format'
+import { DemoLock } from '@/demo/DemoLock'
 
 import { useLeaveInventory, useMembers, useRemoveMember, useUpdateMember } from './useMembers'
 
@@ -127,30 +128,34 @@ export function MembersPage({ onLeft }: { onLeft: () => void }) {
               </div>
               {caps.admin ? (
                 <Group gap="xs" wrap="wrap" align="center">
-                  <NativeSelect
-                    id={`role-${m.user_id}`}
-                    aria-label={`Role of ${m.display_name}`}
-                    size="sm"
-                    w={120}
-                    value={m.role}
-                    disabled={update.isPending}
-                    data={ROLES}
-                    onChange={(e) =>
-                      update.mutate({ user: m.user_id, role: e.target.value as Role })
-                    }
-                  />
+                  <DemoLock>
+                    <NativeSelect
+                      id={`role-${m.user_id}`}
+                      aria-label={`Role of ${m.display_name}`}
+                      size="sm"
+                      w={120}
+                      value={m.role}
+                      disabled={update.isPending}
+                      data={ROLES}
+                      onChange={(e) =>
+                        update.mutate({ user: m.user_id, role: e.target.value as Role })
+                      }
+                    />
+                  </DemoLock>
                   {/* Removing yourself is "leave", which every role gets below. Offering both on
                       your own row is two buttons doing the same thing with different wording. */}
                   {m.user_id === meId ? null : (
-                    <Button
-                      type="button"
-                      variant="light"
-                      color="danger"
-                      size="compact-md"
-                      onClick={() => setRemoving(m)}
-                    >
-                      Remove {m.display_name}
-                    </Button>
+                    <DemoLock>
+                      <Button
+                        type="button"
+                        variant="light"
+                        color="danger"
+                        size="compact-md"
+                        onClick={() => setRemoving(m)}
+                      >
+                        Remove {m.display_name}
+                      </Button>
+                    </DemoLock>
                   )}
                 </Group>
               ) : (
@@ -166,9 +171,11 @@ export function MembersPage({ onLeft }: { onLeft: () => void }) {
       {meId === undefined ? null : (
         <DangerZone title="Leave">
           <Text>You lose access to every item, photo and tag in {inventory.name}.</Text>
-          <Button type="button" color="danger" onClick={() => setLeaving(true)}>
-            Leave this inventory
-          </Button>
+          <DemoLock>
+            <Button type="button" color="danger" onClick={() => setLeaving(true)}>
+              Leave this inventory
+            </Button>
+          </DemoLock>
         </DangerZone>
       )}
 

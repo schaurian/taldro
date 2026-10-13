@@ -4,6 +4,7 @@ import createClient from 'openapi-fetch'
 import { ApiError, fromResponse, isRetryable, toApiError } from './errors'
 import { qk } from './queryKeys'
 import type { paths } from './schema'
+import type { ServerInfo } from './types'
 
 /**
  * Same-origin, always. The UI container proxies /api/v1/** and injects the bearer from the
@@ -52,10 +53,23 @@ export async function unwrapVoid(p: Promise<FetchLike>): Promise<void> {
   if (!r.response.ok) throw fromResponse(r.error ?? r.data, r.response)
 }
 
-/** A full load of the sign-in page, keeping where the reader was as `?next=`. */
-function goToSignIn(): void {
-  const { pathname, search, hash } = window.location
-  window.location.assign(`/signin?next=${encodeURIComponent(pathname + search + hash)}`)
+/**
+ * Where a lost session goes. Ordinarily the sign-in page, keeping where the reader was as
+ * `?next=`. On a demo instance (the cached `GET /server` has a `demo`) a lost session is a demo
+ * whose 30 minutes are up -- the guest is deleted and there is nothing to sign back in to -- so it
+ * goes to the ended screen instead (spec D13).
+ */
+export function signInHref(
+  qc: QueryClient,
+  { pathname, search, hash }: Pick<Location, 'pathname' | 'search' | 'hash'> = window.location,
+): string {
+  if (qc.getQueryData<ServerInfo>(qk.server())?.demo != null) return '/signin?ended=1'
+  return `/signin?next=${encodeURIComponent(pathname + search + hash)}`
+}
+
+/** A full load of `signInHref`. */
+function goToSignIn(qc: QueryClient): void {
+  window.location.assign(signInHref(qc))
 }
 
 /**
@@ -65,12 +79,14 @@ function goToSignIn(): void {
  * `/me` and every screen just shows errors until a reload. Only while `/me` holds a user: the
  * signed-out pages meet 401s by design and must not bounce.
  */
-export function makeQueryClient(onSessionLost: () => void = goToSignIn): QueryClient {
+export function makeQueryClient(
+  onSessionLost: (qc: QueryClient) => void = goToSignIn,
+): QueryClient {
   const lost = (error: unknown): void => {
     if (toApiError(error).code !== 'unauthorized') return
     if (qc.getQueryData(qk.me()) == null) return
     qc.setQueryData(qk.me(), null)
-    onSessionLost()
+    onSessionLost(qc)
   }
   const qc: QueryClient = new QueryClient({
     queryCache: new QueryCache({ onError: lost }),

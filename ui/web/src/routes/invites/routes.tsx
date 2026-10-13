@@ -1,6 +1,7 @@
 import type { AnyRoute } from '@tanstack/react-router'
 import { createRoute } from '@tanstack/react-router'
 
+import { DemoGate } from '@/demo/DemoLock'
 import { InvitesPage } from '@/routes/invites/InvitesPage'
 
 /**
@@ -15,7 +16,12 @@ export function inventoryInviteRoutes<TParent extends AnyRoute>(parent: TParent)
     createRoute({
       getParentRoute: () => parent,
       path: '/invites',
-      component: InvitesPage,
+      // A demo shares nothing (spec D7): listing, creating and revoking invites all refuse there.
+      component: () => (
+        <DemoGate>
+          <InvitesPage />
+        </DemoGate>
+      ),
     }),
   ] as const
 }

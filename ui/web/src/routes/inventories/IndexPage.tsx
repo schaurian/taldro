@@ -16,6 +16,7 @@ import { EmptyState } from '@/components/EmptyState'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { fieldError, useFieldErrors } from '@/components/FieldErrors'
 import { AnchorLink } from '@/components/links'
+import { DemoLock } from '@/demo/DemoLock'
 
 import { ImportPanel } from './ImportPanel'
 import { useCreateInventory, useInventories } from './useInventories'
@@ -98,13 +99,15 @@ export function IndexPage() {
               />
             </div>
             <Group>
-              <Button
-                type="submit"
-                disabled={create.isPending || name.trim() === ''}
-                loading={create.isPending}
-              >
-                {create.isPending ? 'Creating…' : 'Create'}
-              </Button>
+              <DemoLock>
+                <Button
+                  type="submit"
+                  disabled={create.isPending || name.trim() === ''}
+                  loading={create.isPending}
+                >
+                  {create.isPending ? 'Creating…' : 'Create'}
+                </Button>
+              </DemoLock>
             </Group>
           </Stack>
         </form>

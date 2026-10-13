@@ -282,3 +282,83 @@ async fn logout_revokes_the_session_token_upstream() {
     let out = seen.last().expect("the logout request");
     assert_eq!(out.headers[header::AUTHORIZATION], "Bearer tal_secret");
 }
+
+const DEMO_OK: &str = r#"{"token":"tld_x","user":{"id":"u","email":"guest-u@demo.invalid","display_name":"Demo guest","created_at":"2026-10-13T10:00:00Z","demo_expires_at":"2026-10-13T10:30:00Z"},"inventory":{"id":"i","name":"Zuhause","role":"owner","item_count":38,"created_at":"2026-10-13T10:00:00Z","updated_at":"2026-10-13T10:00:00Z"},"expires_at":"2026-10-13T10:30:00Z"}"#;
+
+fn demo_session(query: &str, origin: Option<&str>) -> Request<Body> {
+    let mut b = Request::builder()
+        .method("POST")
+        .uri(format!("/api/v1/demo/session{query}"))
+        .header("content-type", "application/json");
+    if let Some(o) = origin {
+        b = b.header("origin", o);
+    }
+    b.body(Body::from(r#"{"lang":"de"}"#)).expect("request")
+}
+
+#[tokio::test]
+async fn demo_session_is_sealed_into_the_cookie() {
+    // Spec D13: a demo guest's token is a session like any other and must never reach
+    // JavaScript. Without the proxy's route line the wildcard forwards this blind and the body
+    // carries `token` -- which is exactly what the first assertion catches.
+    let h = harness().await;
+    Mock::given(method("POST"))
+        .and(path("/api/v1/demo/session"))
+        .and(query_param_is_missing("remember"))
+        .respond_with(ResponseTemplate::new(201).set_body_raw(DEMO_OK, "application/json"))
+        .mount(&h.upstream)
+        .await;
+
+    let (status, headers, body) = send(
+        &h.app,
+        demo_session("?remember=0", Some("https://ui.example")),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::CREATED);
+    let text = String::from_utf8_lossy(&body);
+    let json: serde_json::Value = serde_json::from_str(&text).expect("json");
+    assert!(
+        json.get("token").is_none(),
+        "the demo token reached the browser: {text}"
+    );
+    assert!(!text.contains("tld_x"), "the demo token leaked: {text}");
+    assert!(
+        text.contains(r#""name":"Zuhause""#),
+        "the inventory was lost: {text}"
+    );
+    assert!(
+        text.contains(r#""expires_at":"2026-10-13T10:30:00Z""#),
+        "the expiry was lost: {text}"
+    );
+
+    let cookie = set_cookie(&headers);
+    assert!(cookie.starts_with(&format!("{COOKIE_NAME}=")));
+    assert!(cookie.contains("HttpOnly"));
+    assert!(
+        !cookie.contains("Max-Age"),
+        "a demo is a tab-lifetime cookie: {cookie}"
+    );
+    assert!(
+        !cookie.contains("tld_x"),
+        "the cookie is not sealed: {cookie}"
+    );
+}
+
+#[tokio::test]
+async fn demo_session_needs_the_origin() {
+    // Inside the same route_layer as login: an anonymous POST that creates an account is the
+    // CSRF case the Origin check exists for, so no Origin is refused before upstream sees it.
+    let h = harness().await;
+    let (status, headers, body) = send(&h.app, demo_session("?remember=0", None)).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert!(String::from_utf8_lossy(&body).contains(r#""code":"forbidden""#));
+    assert!(!headers.contains_key(header::SET_COOKIE));
+    assert!(
+        h.upstream
+            .received_requests()
+            .await
+            .expect("requests")
+            .is_empty()
+    );
+}

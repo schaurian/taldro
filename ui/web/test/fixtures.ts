@@ -47,6 +47,8 @@ import type {
   TokenDto,
   TrashEntry,
   UserDto,
+  DemoInfo,
+  DemoSessionResponse,
 } from '@/api/types'
 
 export const user: UserDto = {
@@ -262,6 +264,48 @@ export function serverInfo(over: Partial<ServerInfo> = {}): ServerInfo {
       generic: false,
       actions: false,
     },
+    // Not a demo: every real server sends the key, and null is what prod sends (spec D12).
+    demo: null,
+    ...over,
+  }
+}
+
+// --- the demo (spec D13) ---
+
+/** A demo instance: 30-minute guests with a taste of 3 AI actions, unless a test says otherwise. */
+export function demoServer(over: Partial<DemoInfo> = {}): ServerInfo {
+  return serverInfo({
+    registration: 'invite',
+    email: false,
+    demo: { guest_minutes: 30, ai_actions: 3, ...over },
+  })
+}
+
+/** A demo guest whose account, inventory and session end at `expiresAt`. */
+export function guest(expiresAt: string, over: Partial<UserDto> = {}): UserDto {
+  return {
+    ...user,
+    email: 'guest-0199@demo.invalid',
+    display_name: 'Demo guest',
+    demo_expires_at: expiresAt,
+    ...over,
+  }
+}
+
+/** `POST /demo/session` as the browser sees it: the proxy has already lifted `token` out. */
+export function demoSession(
+  expiresAt = '2026-10-13T10:30:00Z',
+  over: Partial<Omit<DemoSessionResponse, 'token'>> = {},
+): Omit<DemoSessionResponse, 'token'> {
+  return {
+    user: guest(expiresAt),
+    inventory: {
+      ...inventory,
+      id: '0199dead-0000-7000-8000-000000000001',
+      name: 'Home',
+      item_count: 38,
+    },
+    expires_at: expiresAt,
     ...over,
   }
 }

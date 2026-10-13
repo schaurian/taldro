@@ -1,3 +1,5 @@
+import { BUSY_NOW, FULL_TODAY, NOT_IN_DEMO, TOO_MANY } from '@/demo/demoCopy'
+
 import type { ErrorBody, FieldErrorDto } from './types'
 
 export const ERROR_CODES = [
@@ -205,4 +207,26 @@ export function isRetryable(e: ApiError): boolean {
     e.code === 'bad_gateway' ||
     e.code === 'internal'
   )
+}
+
+/**
+ * The demo's sentences for its refusals (spec D7, D8), or `null` when the error is not one of
+ * them. Branches on the code, then on `details.reason`, never on the status:
+ *
+ *   `forbidden` + `demo_disabled`   any blocked operation  -> NOT_IN_DEMO
+ *   `unavailable` + `demo_full`     the day's starts used  -> FULL_TODAY
+ *   `unavailable` + `demo_busy`     the live cap           -> BUSY_NOW
+ *   `rate_limited`                  only when `startingDemo`: the per-network limit -> TOO_MANY
+ *
+ * `rate_limited` needs the context because the code alone does not say which limit answered: the
+ * mail cooldown and the per-IP limit use it too, and "you have started several demos" under a
+ * Resend button would be a lie. The landing passes `startingDemo: true`; nothing else does.
+ */
+export function demoMessage(e: ApiError, startingDemo = false): string | null {
+  const reason = e.objectDetail()?.['reason']
+  if (e.code === 'forbidden' && reason === 'demo_disabled') return NOT_IN_DEMO
+  if (e.code === 'unavailable' && reason === 'demo_full') return FULL_TODAY
+  if (e.code === 'unavailable' && reason === 'demo_busy') return BUSY_NOW
+  if (e.code === 'rate_limited' && startingDemo) return TOO_MANY
+  return null
 }

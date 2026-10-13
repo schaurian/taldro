@@ -45,6 +45,10 @@ export type RegisterResponse = S['RegisterResponse']
 
 /** What a client is allowed to know before it has an account: `GET /api/v1/server`. */
 export type ServerInfo = S['ServerInfo']
+/** `GET /server`'s `demo`: null off demo (spec D12). */
+export type DemoInfo = S['DemoInfo']
+export type DemoLang = S['DemoLang']
+export type DemoSessionResponse = S['DemoSessionResponse']
 export type Registration = S['Registration'] // 'open' | 'invite'
 export type TokenKind = S['TokenKind'] // 'session' | 'api'
 /** The only response that ever carries a token secret. It is never stored anywhere. */

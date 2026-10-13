@@ -15,6 +15,7 @@ import { useToast } from '@/components/Toasts'
 import { AnchorLink } from '@/components/links'
 import { PlanCard } from '@/plan/PlanCard'
 import { EmailCard } from '@/routes/account/EmailCard'
+import { DemoLock } from '@/demo/DemoLock'
 import { useInventories } from '@/routes/inventories/useInventories'
 
 import { useChangePassword, useDeleteMe, useUpdateMe } from './useAccount'
@@ -271,13 +272,15 @@ export function AccountPage({ onDeleted }: { onDeleted: () => void }) {
             </div>
 
             <Group>
-              <Button
-                type="submit"
-                disabled={changePassword.isPending}
-                loading={changePassword.isPending}
-              >
-                {changePassword.isPending ? 'Changing…' : 'Change password'}
-              </Button>
+              <DemoLock>
+                <Button
+                  type="submit"
+                  disabled={changePassword.isPending}
+                  loading={changePassword.isPending}
+                >
+                  {changePassword.isPending ? 'Changing…' : 'Change password'}
+                </Button>
+              </DemoLock>
             </Group>
             {/* What a password change does and does not do, because the difference matters: it
                 revokes every OTHER token and keeps this one, so it does not evict whoever is on
@@ -311,9 +314,11 @@ export function AccountPage({ onDeleted }: { onDeleted: () => void }) {
           Deletion is refused while you are the only owner of an inventory: make somebody else an
           owner there, or delete that inventory, first.
         </Text>
-        <Button type="button" color="danger" onClick={() => setDeleting(true)}>
-          Delete my account
-        </Button>
+        <DemoLock>
+          <Button type="button" color="danger" onClick={() => setDeleting(true)}>
+            Delete my account
+          </Button>
+        </DemoLock>
       </DangerZone>
 
       <LegalLinks />

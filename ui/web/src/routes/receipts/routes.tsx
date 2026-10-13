@@ -1,6 +1,8 @@
 import type { AnyRoute } from '@tanstack/react-router'
 import { createRoute } from '@tanstack/react-router'
 
+import { DemoGate } from '@/demo/DemoLock'
+
 import { ReceiptPage } from './ReceiptPage'
 
 /**
@@ -28,11 +30,14 @@ export function receiptRoutes<TParent extends AnyRoute>(parent: TParent) {
     validateSearch: validateReceiptSearch,
     component: function NewReceipt() {
       const { item, parent: at } = validateReceiptSearch(receiptNewRoute.useSearch())
+      // A demo reads no receipts (spec D7): the AI read and the stored document both refuse.
       return (
-        <ReceiptPage
-          {...(item === undefined ? {} : { item })}
-          {...(at === undefined ? {} : { parent: at })}
-        />
+        <DemoGate>
+          <ReceiptPage
+            {...(item === undefined ? {} : { item })}
+            {...(at === undefined ? {} : { parent: at })}
+          />
+        </DemoGate>
       )
     },
   })
