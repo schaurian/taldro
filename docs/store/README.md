@@ -80,7 +80,13 @@ everything the user puts into an inventory (names, descriptions, properties, pho
 days after last use), a usage entry per AI action (no content), and the server's access log (IP address, user
 agent, the requested path, which includes search terms; 31 days). Photos and questions go to Anthropic only when an
 AI feature is used; Anthropic is a processor, deletes within 30 days and does not train on them. Speech is recognised
-on the phone (Android); no audio is sent. No analytics, advertising or crash-reporting SDK is in the app. All traffic
+on the phone (Android); no audio is sent. No analytics, advertising or crash-reporting SDK is in the app, **but** the
+Android barcode scanner is Google ML Kit (`com.google.mlkit:barcode-scanning`, bundled model), and ML Kit sends
+Google device and app information, a per-installation identifier, performance metrics, error codes and API
+configuration "for diagnostics and usage analytics", over HTTPS, not passed on to third parties
+(https://developers.google.com/ml-kit/android-data-disclosure). It does not send the barcode content or the
+image. The Data safety answers below declare it for as long as the build links ML Kit; a switch to zxing removes
+the two rows marked *ML Kit*. The iOS app does not use ML Kit. All traffic
 is HTTPS. None of this applies when the app is connected to someone else's server; both forms describe taldro's own.
 
 ### Google Play: Data safety form
@@ -90,7 +96,8 @@ is HTTPS. None of this applies when the app is connected to someone else's serve
 - Do you provide a way for users to request that their data is deleted? **Yes** (in the app and at
   `https://ui.taldro.com/account`; the user can also delete single things, inventories and conversations).
 - **Shared** with third parties: **none**. Anthropic receives photos and questions as a service provider acting on
-  taldro's behalf, which Play does not count as sharing.
+  taldro's behalf, which Play does not count as sharing; ML Kit's diagnostics go to Google as the SDK provider and
+  are declared as collected, not shared (Google's own disclosure: not transferred to third parties).
 
 | Data type | Collected | Required? | Purposes | Processed ephemerally? |
 |---|---|---|---|---|
@@ -101,8 +108,10 @@ is HTTPS. None of this applies when the app is connected to someone else's serve
 | App activity → Other user-generated content (items, descriptions, Ask taldro questions) | Yes | Required | App functionality | No |
 | App activity → In-app search history (search terms in the 31-day access log) | Yes | Optional | App functionality, Fraud prevention, security and compliance | No |
 | App activity → Other actions (one usage entry per AI action, no content) | Yes | Optional | App functionality | No |
+| Device or other IDs (*ML Kit*: per-installation ID) | Yes | Required | Analytics | No |
+| App info and performance → Diagnostics, Other app performance data (*ML Kit*: error codes, performance metrics, device and app information) | Yes | Required | Analytics | No |
 | Audio | **No** (recognised on the device) | | | |
-| Location, Contacts, Financial info, Health, Messages, Calendar, Web browsing, Device or other IDs, App info and performance (crash logs, diagnostics) | **No** | | | |
+| Location, Contacts, Financial info, Health, Messages, Calendar, Web browsing, App info and performance → Crash logs | **No** | | | |
 
 ### Apple: App Privacy ("nutrition labels")
 
@@ -220,6 +229,13 @@ Each run spends a few AI actions on staging (Ask taldro, and find by photo on An
 ## What the owner does in each console
 
 **Google Play Console**
+
+*State on 2026-10-13:* the developer account exists (personal, "Florian Schauer", id `5782344056993046797`, signed
+in as the owner's Google account; it already has Schautrack in production). No `com.taldro.app` app exists yet,
+and there is no Play service account for taldro (Schautrack's lives only in that repo's GitHub secrets), so nothing
+uploads to Play automatically: the `.aab` attached to each release by `apk.yml` is uploaded by hand. The
+privacy-policy URL is not reachable yet: `taldro.com` answers 401 (preview basic auth) and `/privacy` is the
+placeholder. The privacy policy must also name ML Kit (see Data safety) before the Data safety form is submitted.
 
 1. Create the developer account (organisation, or personal plus the 12-tester closed test, see blocker 4) and the
    app: name *taldro: Home Inventory*, default language English (US), app, free.
