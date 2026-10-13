@@ -1,5 +1,60 @@
 # Changelog
 
+## [0.19.0](https://github.com/schaurian/taldro/compare/v0.18.0...v0.19.0) (2026-10-13)
+
+
+### Features
+
+* **api:** actions from Ask taldro — propose, confirm, undo ([#460](https://github.com/schaurian/taldro/issues/460) A1) ([#547](https://github.com/schaurian/taldro/issues/547)) ([2369893](https://github.com/schaurian/taldro/commit/2369893dc03c1596e7651abfde5ee77e39a8bdec))
+* **api:** AI deadlines follow TALDRO_AI_TIMEOUT, TALDRO_AI_EXTRA_BODY for local models ([#379](https://github.com/schaurian/taldro/issues/379)) ([#528](https://github.com/schaurian/taldro/issues/528)) ([28117ef](https://github.com/schaurian/taldro/commit/28117efc3fc5ffaaae72ae4da44801937f82ad39))
+* **api:** demo mode contract ([#561](https://github.com/schaurian/taldro/issues/561)) ([0bb44e0](https://github.com/schaurian/taldro/commit/0bb44e08e769033238fbd7034479e00f39dd76d1))
+* **api:** demo template inventories and their copy ([#564](https://github.com/schaurian/taldro/issues/564)) ([406e517](https://github.com/schaurian/taldro/commit/406e517d4c4c2c2db4435a6188db1eae4a504e83))
+* **api:** find's absence gate turns a rejected maybe into nothing ([#408](https://github.com/schaurian/taldro/issues/408)) ([#536](https://github.com/schaurian/taldro/issues/536)) ([4341a90](https://github.com/schaurian/taldro/commit/4341a90255eca41945fd61cec30e7c0a86d560ea))
+* **api:** receipt intake — purchases, stored receipts, the AI route, export v2 ([#377](https://github.com/schaurian/taldro/issues/377) P2) ([#541](https://github.com/schaurian/taldro/issues/541)) ([dc19e3e](https://github.com/schaurian/taldro/commit/dc19e3ec8bd687b642efdd265479bc77b4d28d5d))
+* **api:** receipt intake contract ([#377](https://github.com/schaurian/taldro/issues/377) P1) ([#487](https://github.com/schaurian/taldro/issues/487)) ([c0e3008](https://github.com/schaurian/taldro/commit/c0e30085a77719394a766238ee1efb64e1180fc1))
+* **api:** the ask actions contract ([#531](https://github.com/schaurian/taldro/issues/531)) ([d954d72](https://github.com/schaurian/taldro/commit/d954d72f396a482f582b2d29af0e1f87b8d36188))
+* **app:** Do it — act on an AI proposal from Ask taldro ([#548](https://github.com/schaurian/taldro/issues/548)) ([24ce023](https://github.com/schaurian/taldro/commit/24ce0235ca7fcb2bb5d10caa5c764c1dbcb4e972))
+* **app:** duplicate hints on the draft screen ([#378](https://github.com/schaurian/taldro/issues/378), P4) ([#457](https://github.com/schaurian/taldro/issues/457)) ([bab0fdb](https://github.com/schaurian/taldro/commit/bab0fdbd4fbd74cde6441a9b0bceffd46a5eb397))
+* **app:** Home's quick-create suggests where the item goes ([#374](https://github.com/schaurian/taldro/issues/374)) ([#468](https://github.com/schaurian/taldro/issues/468)) ([8833b16](https://github.com/schaurian/taldro/commit/8833b16cf48739adb32baa0a26ecbd07f04553bc))
+* **app:** receipt intake on Android, share target included ([#377](https://github.com/schaurian/taldro/issues/377) P4) ([#543](https://github.com/schaurian/taldro/issues/543)) ([7ce6337](https://github.com/schaurian/taldro/commit/7ce6337f84923055f3b358cdee0d5d52968a0696))
+* **app:** scan codes with zxing on the device instead of Google ML Kit ([#560](https://github.com/schaurian/taldro/issues/560)) ([50b7d63](https://github.com/schaurian/taldro/commit/50b7d63c14d4eb8a07aa59ce6309b7e706a069ce))
+* **eval:** ask actions evaluation gate (E0, [#460](https://github.com/schaurian/taldro/issues/460)) ([#479](https://github.com/schaurian/taldro/issues/479)) ([8ac0100](https://github.com/schaurian/taldro/commit/8ac0100efbdb1039bbea522aa37ba3dee0217411))
+* **ui:** Do it — act on an AI proposal from Ask taldro ([#545](https://github.com/schaurian/taldro/issues/545)) ([ddca2ad](https://github.com/schaurian/taldro/commit/ddca2ade159e757a07eb3dcff3d655d2a4a04172))
+* **ui:** receipt intake on the web ([#377](https://github.com/schaurian/taldro/issues/377) P3) ([#539](https://github.com/schaurian/taldro/issues/539)) ([6c62f91](https://github.com/schaurian/taldro/commit/6c62f9172b70b58a3e225cbdccc872ef324aedc4))
+
+
+### Bug Fixes
+
+* **api,app,web:** removed members cannot rejoin on an old invite, viewers see no addresses ([#491](https://github.com/schaurian/taldro/issues/491)) ([3e1640b](https://github.com/schaurian/taldro/commit/3e1640b840d882ea83e6620350de486d28b020d0))
+* **api,chart:** strip photo metadata on store, serve /metrics on its own port ([#482](https://github.com/schaurian/taldro/issues/482)) ([99974ce](https://github.com/schaurian/taldro/commit/99974cee2f1dcfeb9b14d23b16ac48bf42ef247f))
+* **api:** pairing refuses an empty code before the limiter; fuzz print_item without the availability check ([#540](https://github.com/schaurian/taldro/issues/540)) ([b0920a3](https://github.com/schaurian/taldro/commit/b0920a3e24b78b9bc7bec498357f41dae35cbe71))
+* **api:** rate-limit login, expire sessions, /64 mail limits, invite before insert ([#481](https://github.com/schaurian/taldro/issues/481)) ([002cd8e](https://github.com/schaurian/taldro/commit/002cd8e3dca68d3d42a3c3a0af032c0898b681ee))
+* **api:** removals survive account deletion; the invite preview refuses a removed member ([#535](https://github.com/schaurian/taldro/issues/535)) ([316ed34](https://github.com/schaurian/taldro/commit/316ed34cdf38a837dc338f3eeb0438a77ec31713))
+* **app,web:** remove every in-app hint that plans can be bought ([#557](https://github.com/schaurian/taldro/issues/557)) ([1871ff2](https://github.com/schaurian/taldro/commit/1871ff29c1f90f4802ffedc11909d7ebe4e9714d))
+* **app:** accessibility audit — names, targets, headings, live regions, contrast, 200 % text ([#526](https://github.com/schaurian/taldro/issues/526)) ([3ac0208](https://github.com/schaurian/taldro/commit/3ac0208535715802d8ad36067ecccaa9899d6ff7))
+* **app:** the iOS test build compiles again ([#546](https://github.com/schaurian/taldro/issues/546)) ([#554](https://github.com/schaurian/taldro/issues/554)) ([b078835](https://github.com/schaurian/taldro/commit/b07883509315074f8178d54b048d159e9e2b2ad3))
+* **app:** web parity — labels, send to, print again, sorts, placement fallback ([#529](https://github.com/schaurian/taldro/issues/529)) ([032fd3b](https://github.com/schaurian/taldro/commit/032fd3bdec630d4194e9584a73f09cb591673cba))
+* **deps:** update dependency androidx.exifinterface:exifinterface to v1.4.2 ([#505](https://github.com/schaurian/taldro/issues/505)) ([fd2b46d](https://github.com/schaurian/taldro/commit/fd2b46d2538673339f1ea7b777d6189e18ec4eb0))
+* **deps:** update dependency com.google.zxing:core to v3.5.4 ([#506](https://github.com/schaurian/taldro/issues/506)) ([90d68f4](https://github.com/schaurian/taldro/commit/90d68f465cc22faa901f9131c128291d03f9e2ef))
+* **deps:** update dependency org.jetbrains.androidx.navigation:navigation-compose to v2.9.2 ([#507](https://github.com/schaurian/taldro/issues/507)) ([d4a19d3](https://github.com/schaurian/taldro/commit/d4a19d3e15a849c167982fcfa0ce51754d488aa5))
+* **deps:** update dependency org.robolectric:robolectric to v4.17 ([#523](https://github.com/schaurian/taldro/issues/523)) ([455a227](https://github.com/schaurian/taldro/commit/455a227920677734fbb413fe06dc1acbf680d51e))
+* **e2e:** import fixture accepts export v2; flows 07 and 25 match 0.19.0 ([#552](https://github.com/schaurian/taldro/issues/552)) ([617092b](https://github.com/schaurian/taldro/commit/617092b192fe4e58132aab32b2222006e374f314))
+* **e2e:** iOS flow 19 reaches Item's back at rest before section 3 ([#542](https://github.com/schaurian/taldro/issues/542)) ([16b5562](https://github.com/schaurian/taldro/commit/16b5562d972ec0453cce155d731c0b097a068aaa))
+* **e2e:** prune every run's stale e2e-* inventories after 6 h ([#490](https://github.com/schaurian/taldro/issues/490)) ([35b3770](https://github.com/schaurian/taldro/commit/35b3770c7513f9285d10157c8ec0676123606213))
+* **e2e:** reset font scale, density and nav mode before every Android run ([#532](https://github.com/schaurian/taldro/issues/532)) ([5389952](https://github.com/schaurian/taldro/commit/538995276abdb1285b67103304aa40d43e109241))
+* **e2e:** settle iOS flings fully and re-run flows that lost the simulator driver ([#476](https://github.com/schaurian/taldro/issues/476)) ([c25039e](https://github.com/schaurian/taldro/commit/c25039ea3c15a97791df4e5acf0793b9158b47c9))
+* **ios:** print labels, no plan key entry, privacy manifest; Play bundle and chart UI tag ([#533](https://github.com/schaurian/taldro/issues/533)) ([9e74586](https://github.com/schaurian/taldro/commit/9e7458662d4223202add3142e7b113a07ba646b5))
+* **web,app:** say what the AI provider keeps instead of claiming nothing is stored ([#474](https://github.com/schaurian/taldro/issues/474)) ([bc6685f](https://github.com/schaurian/taldro/commit/bc6685f95886bac7ef95861faeb761e2f60424ea))
+* **web:** accessibility audit, its fixes and a CI step ([#486](https://github.com/schaurian/taldro/issues/486)) ([0b800fc](https://github.com/schaurian/taldro/commit/0b800fcbc8ad0c9325de349b39b0ec7ede72c8ea))
+* **web:** new-item-shots answers /printers from fixtures ([#467](https://github.com/schaurian/taldro/issues/467)) ([db40bb1](https://github.com/schaurian/taldro/commit/db40bb1df132c588c5e522a80395701050ea1160))
+* **web:** patch dev-only brace-expansion and esbuild advisories ([#489](https://github.com/schaurian/taldro/issues/489)) ([95e7789](https://github.com/schaurian/taldro/commit/95e77894ec4c9ec77509053d66b21fe6c7e6805e))
+* **web:** switch thumbs at 3:1 in the dark scheme ([#464](https://github.com/schaurian/taldro/issues/464)) ([affc11e](https://github.com/schaurian/taldro/commit/affc11e39df3866ce0ab6bbed346014bc0fcbed8))
+
+
+### Performance
+
+* **api:** one forward pass and one statement per duplicate batch ([#475](https://github.com/schaurian/taldro/issues/475)) ([486dbb7](https://github.com/schaurian/taldro/commit/486dbb7a256f13ff272ab03ba7bca6eba3b59bda))
+
 ## [0.18.0](https://github.com/schaurian/taldro/compare/v0.17.2...v0.18.0) (2026-10-02)
 
 
