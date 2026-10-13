@@ -1,10 +1,11 @@
-# Impressum (template)
+# Impressum
 
-*Template of 2026-10-02 for issue #188, per § 5 DDG (Digitale-Dienste-Gesetz, which replaced § 5 TMG on
-2024-05-14) and § 18 Abs. 2 MStV. Not legal advice. Fill in every `[[OWNER: …]]`; delete a line that does not
-apply (marked "if any"), never leave a placeholder on the published page. The Impressum must be reachable from
-every page in one click: on taldro.com a footer link "Impressum", and the web app and the apps should link to the
-same page.*
+*Filled in on 2026-10-13 for issue #188, per § 5 DDG (Digitale-Dienste-Gesetz, which replaced § 5 TMG on
+2024-05-14) and § 18 Abs. 2 MStV. Not legal advice. The published page is <https://taldro.com/impressum>
+(`clusters/main-ha/apps/taldro-site/site/impressum.html` in the k8s repo; `/imprint` redirects to it); this file
+and that page say the same thing, so change both together. The provider details are the same as on the sibling
+project schautrack's Impressum. Every page of taldro.com links to it from the footer; the web app and the apps
+should link to the same page.*
 
 ---
 
@@ -12,70 +13,49 @@ same page.*
 
 **Angaben gemäß § 5 DDG**
 
-`[[OWNER: full name of the natural person, or the company name with its legal form, e.g. "Max Mustermann" or
-"Mustermann GmbH"]]`
-`[[OWNER: for a sole trader with a trade name, both: "Max Mustermann, taldro"]]`
-`[[OWNER: street and house number (a summonable address; no P.O. box)]]`
-`[[OWNER: postcode and city]]`
+Florian Schauer
+Sudetenring 50
+94234 Viechtach
 Deutschland
-
-`[[OWNER: for a company only: "Vertreten durch: <managing director(s)>"]]`
 
 **Kontakt**
 
-E-Mail: `[[OWNER: contact address, e.g. taldro@schauer.to]]`
-Telefon: `[[OWNER: a phone number, or a second fast and direct means of contact such as a contact form; the
-case law (EuGH C-298/07) accepts an alternative to the phone, but an email address alone is not enough]]`
+E-Mail: taldro@schauer.to
 
-**Registereintrag** *(if any)*
+**Verantwortlich für den Inhalt gemäß § 18 Abs. 2 MStV**
 
-`[[OWNER: register court and number, e.g. "Amtsgericht Musterstadt, HRB 12345"]]`
-
-**Umsatzsteuer-ID** *(if any)*
-
-Umsatzsteuer-Identifikationsnummer gemäß § 27a Umsatzsteuergesetz: `[[OWNER: DE…]]`
-
-`[[OWNER: a Kleinunternehmer (§ 19 UStG) without a VAT ID deletes this block; a Wirtschafts-
-Identifikationsnummer (§ 139c AO), once assigned, is listed here instead or as well]]`
-
-**Verantwortlich für den Inhalt nach § 18 Abs. 2 MStV**
-
-`[[OWNER: name and address of the person responsible for editorial content (the site, a blog, release notes);
-usually the same person as above]]`
+Florian Schauer
+Sudetenring 50
+94234 Viechtach
+Deutschland
 
 **Verbraucherstreitbeilegung**
 
 Wir sind nicht bereit und nicht verpflichtet, an Streitbeilegungsverfahren vor einer
-Verbraucherschlichtungsstelle teilzunehmen.
-
-`[[OWNER: keep this sentence once taldro sells to consumers (Home plan) and has a website or terms (§ 36 VSBG;
-required from more than 10 employees, but the "not willing" statement is harmless and common for everyone).
-Do NOT add the old EU ODR platform link: the platform was shut down on 2025-07-20 and the duty to link it ended
-with it]]`
+Verbraucherschlichtungsstelle teilzunehmen (§ 36 VSBG).
 
 ---
 
 ## Imprint (English courtesy translation)
 
-*Optional. The German Impressum above is the one the law requires.*
+*The German Impressum above is the one the law requires.*
 
-**Information pursuant to § 5 DDG**
-
-`[[OWNER: same name, address, contact, register and VAT details as above]]`
-
-**Responsible for content pursuant to § 18(2) MStV:** `[[OWNER: as above]]`
+**Information pursuant to § 5 DDG and responsible for content pursuant to § 18(2) MStV:** Florian Schauer,
+Sudetenring 50, 94234 Viechtach, Germany. Email: taldro@schauer.to.
 
 **Consumer dispute resolution:** we are neither willing nor obliged to take part in dispute resolution
-proceedings before a consumer arbitration board.
+proceedings before a consumer arbitration board (§ 36 VSBG).
 
 ---
 
-## Not part of the page: what the owner decides first
+## Not part of the page: still open before paid plans are sold
 
-1. **Who is the provider**: the owner as a natural person (sole trader, *Einzelunternehmer*) or a company. The
-   pricing doc lists the legal entity as open (issue #189); the Impressum names whoever signs the contracts and
-   takes the money, so it follows that decision.
-2. **VAT status**: regular VAT with a USt-IdNr., or Kleinunternehmer. A merchant of record (pricing doc,
-   "Selling") is the seller to the customer, but taldro.com still needs its own Impressum.
-3. **The address**: it is published; a home address is the default for a sole trader. A virtual office address
-   is acceptable only if mail is actually received and handled there.
+1. **A second direct means of contact.** Besides email, § 5 DDG asks for a fast, direct second channel, usually
+   a phone number (EuGH C-298/07 accepts an alternative such as a contact form). schautrack's Impressum lists
+   none either; add a `Telefon:` line under **Kontakt** on both the page and here once one is decided.
+2. **Provider and VAT status.** The page names the owner as a natural person, as schautrack does. If taldro is
+   sold through a company, or with a USt-IdNr. (§ 27a UStG) or a register entry, add those blocks
+   (`Vertreten durch`, `Registereintrag`, `Umsatzsteuer-ID`) here and on the page. A Kleinunternehmer (§ 19 UStG)
+   without a VAT ID lists none. The legal entity is still open in issue #189.
+3. **Do not add the EU ODR platform link**: the platform was shut down on 2025-07-20 and the duty to link it
+   ended with it.
