@@ -52,7 +52,7 @@ object AiCopy {
      * sentences when slice 2's chat landed. A client that still said "drafts" would be telling somebody
      * whose questions used the allowance up that their drafts had run out.
      */
-    const val EXHAUSTED: String = "Your free AI actions are used up."
+    const val EXHAUSTED: String = "Your AI actions are used up."
     const val UNVERIFIED: String = "Confirm your email address to use AI."
 
     /** Shown wherever an AI result is, when the operator configured a provider that is not Anthropic. */
@@ -99,7 +99,7 @@ object AiCopy {
      * one ledger, and `GET /me/ai`'s `taste_remaining` counts down by one for either. Slice 1 called this
      * `counter`; the name said draft screen and the number never was one.
      */
-    fun aiActionsLeft(left: Long): String = if (left == 1L) "1 free AI action left" else "$left free AI actions left"
+    fun aiActionsLeft(left: Long): String = if (left == 1L) "1 AI action left" else "$left AI actions left"
 
     // --- Plans and capacity (#186): what stands where the taste counter stood ---
 

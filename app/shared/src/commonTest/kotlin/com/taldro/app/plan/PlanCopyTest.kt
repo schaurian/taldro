@@ -90,12 +90,12 @@ class PlanCopyTest {
                 seats = SeatsDto(counts = SeatCount.MEMBERS, of = 0, used = 12),
             )
         assertEquals("Licensed to Acme GmbH — Enterprise", PlanCopy.planView(enterprise, NOW).about)
-        assertEquals("Active. Renews on 1 Oct 2027.", PlanCopy.planView(teamsPlan(), NOW).status)
+        assertEquals("Active until 1 Oct 2027.", PlanCopy.planView(teamsPlan(), NOW).status)
     }
 
     /** In grace nothing changes, and the line says until when (spec, *Expiry and grace*). */
     @Test
-    fun adds_the_grace_to_the_line_and_says_the_plan_renews_when_the_invoice_is_paid() {
+    fun adds_the_grace_to_the_line_and_names_no_invoice_or_payment() {
         val grace =
             teamsPlan().copy(
                 status = PlanStatus.GRACE,
@@ -105,7 +105,7 @@ class PlanCopyTest {
         val v = PlanCopy.planView(grace, NOW)
         assertEquals("Licensed to Acme GmbH — Teams, 8 seats — expired, grace until 15 Oct", v.about)
         assertEquals(
-            "Your plan expired on 1 Oct; it renews when the invoice is paid. Nothing changes until 15 Oct.",
+            "Your plan expired on 1 Oct. Nothing changes until 15 Oct.",
             v.status,
         )
     }
@@ -412,7 +412,7 @@ class PlanCopyTest {
         assertEquals(PlanCopy.SEATS_REGISTER_REFUSED, PlanCopy.planRefusalLine(seats, PlanContext.REGISTER, NOW))
         assertEquals(
             "Every seat on this inventory’s plan is taken (8 of 8). Make someone a viewer or remove them to free a " +
-                "seat, or add seats to the plan.",
+                "seat.",
             PlanCopy.planRefusalLine(seats, PlanContext.PROMOTE, NOW),
         )
         assertEquals(PlanCopy.SEATS_REFUSED, PlanCopy.planRefusalLine(seats, PlanContext.NONE, NOW))
@@ -437,7 +437,7 @@ class PlanCopyTest {
             PlanCopy.planRefusalLine(refused(PlanReason.ALLOWANCE_USED), PlanContext.AI, NOW),
         )
         assertEquals(
-            "The plan that paid for AI here expired on 1 Oct, so AI is paused.",
+            "The plan that covered AI here expired on 1 Oct, so AI is paused.",
             PlanCopy.planRefusalLine(
                 refused(PlanReason.EXPIRED, expiredAt = "2026-10-01T12:00:00Z"),
                 PlanContext.AI,
@@ -519,5 +519,47 @@ class PlanCopyTest {
         assertEquals("the API said this", (over as TaldroError.PlanRefused).apiMessage)
         assertEquals(PlanCopy.SEATS_REFUSED, refused(PlanReason.SEATS_USED, seats = 8, used = 8).message)
         assertEquals("forbidden", over.code)
+    }
+
+    /**
+     * Nothing in the app may invite buying (owner, 2026-10-13; App Store guideline 3.1.1, Play payments policy):
+     * purchasing a plan is not possible yet. The key hints, the status lines, the seat and AI lines and the taste
+     * counter are checked against the words that point at a purchase. The web's `copy.test.ts` checks every export.
+     * Mutation: restore KEY_HINT_FREE to "Bought Home or Teams? The key arrives by mail. ..." -> this test names it.
+     */
+    @Test
+    fun says_nothing_that_invites_buying() {
+        val buying =
+            Regex(
+                "\\b(buy|bought|purchas\\w*|invoices?|price[sd]?|pricing|upgrade\\w*|checkout|paid|pay|renew\\w*|" +
+                    "subscri\\w*|free AI)\\b|€",
+                RegexOption.IGNORE_CASE,
+            )
+        val lines =
+            listOf(
+                PlanCopy.KEY_HEADING,
+                PlanCopy.KEY_DESCRIPTION,
+                PlanCopy.KEY_HINT_FREE,
+                PlanCopy.KEY_HINT_RENEWAL,
+                PlanCopy.KEY_MALFORMED,
+                PlanCopy.KEY_CLAIMED,
+                PlanCopy.KEY_REMOVED,
+                PlanCopy.SEATS_MEMBERS_NOTE,
+                PlanCopy.AI_LAPSED,
+                PlanCopy.AI_LAPSED_ACCOUNT,
+                PlanCopy.AI_NOT_INCLUDED,
+                PlanCopy.AI_UNLIMITED,
+                PlanCopy.PLAN_UNAVAILABLE,
+                PlanCopy.activeStatus(at("2027-10-01T12:00:00Z"), NOW),
+                PlanCopy.graceStatus(at("2026-10-01T12:00:00Z"), at("2026-10-15T12:00:00Z"), NOW),
+                PlanCopy.aiExpired(at("2026-10-01T12:00:00Z"), NOW),
+                PlanCopy.seatsPromoteRefused(8, 8),
+                com.taldro.app.ai.AiCopy.EXHAUSTED,
+                com.taldro.app.ai.AiCopy
+                    .aiActionsLeft(1),
+                com.taldro.app.ai.AiCopy
+                    .aiActionsLeft(25),
+            )
+        assertEquals(emptyList(), lines.filter { buying.containsMatchIn(it) })
     }
 }

@@ -65,15 +65,15 @@ class DraftActionTest {
      * The shape of the block: the action first, filled and at the primary target, and everything it has to say
      * underneath it as one quiet line. Before this the two notes came FIRST and the action came last.
      * Mutation: drop the `NOTE_SEPARATOR` span -> the joined line reads
-     * `12 free AI actions leftgeneric model` and `assertEquals` fails.
+     * `12 AI actions leftgeneric model` and `assertEquals` fails.
      */
     @Test
     fun the_action_is_one_control_with_its_notes_underneath() {
-        show(AiCounter("12 free AI actions left", exhausted = false), generic = true)
+        show(AiCounter("12 AI actions left", exhausted = false), generic = true)
 
         compose.onNodeWithTag(Tags.DRAFT_ACTION).assertIsDisplayed().assertTextEquals(AiCopy.ACTION)
         compose.onNodeWithTag(Tags.DRAFT_ACTION).assertIsEnabled().assertHeightIsAtLeast(56.dp)
-        assertEquals("12 free AI actions left · generic model", textUnder(Tags.DRAFT_ACTION_NOTES))
+        assertEquals("12 AI actions left · generic model", textUnder(Tags.DRAFT_ACTION_NOTES))
         // Both spans are still their own nodes: flow 22 and `DraftFormTest` read them by these tags.
         compose.onNodeWithTag(Tags.DRAFT_COUNTER, useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithTag(Tags.DRAFT_GENERIC, useUnmergedTree = true).assertIsDisplayed()
@@ -82,8 +82,8 @@ class DraftActionTest {
     /** A server pointed at Anthropic says nothing about the model, so the line is the counter alone. */
     @Test
     fun the_note_is_the_counter_alone_on_a_server_with_no_note_to_make() {
-        show(AiCounter("1 free AI action left", exhausted = false), generic = false)
-        assertEquals("1 free AI action left", textUnder(Tags.DRAFT_ACTION_NOTES))
+        show(AiCounter("1 AI action left", exhausted = false), generic = false)
+        assertEquals("1 AI action left", textUnder(Tags.DRAFT_ACTION_NOTES))
     }
 
     /**
@@ -124,7 +124,7 @@ class DraftActionTest {
      */
     @Test
     fun while_it_runs_the_label_is_the_progress() {
-        show(AiCounter("2 free AI actions left", exhausted = false), drafting = true)
+        show(AiCounter("2 AI actions left", exhausted = false), drafting = true)
         compose.onNodeWithTag(Tags.DRAFT_ACTION).assertTextEquals(AiCopy.PROGRESS).assertIsNotEnabled()
     }
 

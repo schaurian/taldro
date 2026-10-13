@@ -58,7 +58,7 @@ export function AiSettings(): ReactNode {
         ) : null}
 
         {/* `null` is "no counter" -- an `all` server, or an address the operator exempted -- and
-            is not zero. A line reading "0 free AI actions left" to somebody with unlimited use
+            is not zero. A line reading "0 AI actions left" to somebody with unlimited use
             would be worse than no line. */}
         {counter.text === null ? null : (
           <Text size="sm" c="dimmed">

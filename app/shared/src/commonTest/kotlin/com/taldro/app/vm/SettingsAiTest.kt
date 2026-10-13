@@ -141,7 +141,7 @@ class SettingsAiTest {
             assertTrue(state.aiDrafts)
             assertTrue(state.autoDraft)
             assertTrue(state.aiGeneric)
-            assertEquals("3 free AI actions left", state.aiCounter)
+            assertEquals("3 AI actions left", state.aiCounter)
             assertTrue(state.aiPrivacy.endsWith("Provider: your own endpoint."), state.aiPrivacy)
             sh.close()
         }

@@ -112,11 +112,11 @@ describe('the About line', () => {
       planView(teams({ plan: 'enterprise', seats: { of: 0, used: 12, counts: 'members' } }), NOW)
         .about,
     ).toBe('Licensed to Acme GmbH — Enterprise')
-    expect(planView(teams(), NOW).status).toBe('Active. Renews on 1 Oct 2027.')
+    expect(planView(teams(), NOW).status).toBe('Active until 1 Oct 2027.')
   })
 
   /** In grace nothing changes, and the line says until when (spec, *Expiry and grace*). */
-  it('adds the grace to the line, and says the plan renews when the invoice is paid', () => {
+  it('adds the grace to the line, and names no invoice or payment', () => {
     const v = planView(
       teams({
         status: 'grace',
@@ -126,9 +126,7 @@ describe('the About line', () => {
       NOW,
     )
     expect(v.about).toBe('Licensed to Acme GmbH — Teams, 8 seats — expired, grace until 15 Oct')
-    expect(v.status).toBe(
-      'Your plan expired on 1 Oct; it renews when the invoice is paid. Nothing changes until 15 Oct.',
-    )
+    expect(v.status).toBe('Your plan expired on 1 Oct. Nothing changes until 15 Oct.')
   })
 
   /**
@@ -400,7 +398,7 @@ describe('planRefusalLine', () => {
     expect(planRefusalLine(seats, 'join', NOW)).toBe(SEATS_JOIN_REFUSED)
     expect(planRefusalLine(seats, 'register', NOW)).toBe(SEATS_REGISTER_REFUSED)
     expect(planRefusalLine(seats, 'promote', NOW)).toBe(
-      'Every seat on this inventory’s plan is taken (8 of 8). Make someone a viewer or remove them to free a seat, or add seats to the plan.',
+      'Every seat on this inventory’s plan is taken (8 of 8). Make someone a viewer or remove them to free a seat.',
     )
     expect(planRefusalLine(seats, null, NOW)).toBe(SEATS_REFUSED)
   })
@@ -423,7 +421,7 @@ describe('planRefusalLine', () => {
         'ai',
         NOW,
       ),
-    ).toBe('The plan that paid for AI here expired on 1 Oct, so AI is paused.')
+    ).toBe('The plan that covered AI here expired on 1 Oct, so AI is paused.')
     expect(planRefusalLine(ai({ reason: 'plan_no_ai' }), 'ai', NOW)).toBe(AI_NOT_INCLUDED)
     expect(planRefusalLine(ai({ reason: 'ai_allowance_used' }), 'ai', NOW)).toBeNull()
     expect(
@@ -488,5 +486,45 @@ describe('the table as a whole', () => {
     for (const w of words) {
       expect(w).not.toMatch(/plan_|_key|not_yet|ai_users|\b40[0-9]\b|\b50[0-9]\b/)
     }
+  })
+})
+
+/**
+ * Nothing in the app may invite buying (owner, 2026-10-13; App Store guideline 3.1.1, Play payments
+ * policy): purchasing a plan is not possible yet. Every fixed string of the plan and AI wording,
+ * every wording table, and the dated lines that used to name a renewal, an invoice or adding seats,
+ * are checked against the words that point at a purchase.
+ * Mutation: restore KEY_HINT_FREE to "Bought Home or Teams? The key arrives by mail. …" -> this
+ * test names it.
+ */
+describe('no wording that invites buying', () => {
+  const BUYING =
+    /\b(buy|bought|purchas\w*|invoices?|price[sd]?|pricing|upgrade\w*|checkout|paid|pay|renew\w*|renewal|subscri\w*|free AI)\b|€/i
+
+  function texts(module: Record<string, unknown>): string[] {
+    return Object.values(module).flatMap((v) => {
+      if (typeof v === 'string') return [v]
+      if (v && typeof v === 'object' && !Array.isArray(v)) {
+        return Object.values(v).filter((x): x is string => typeof x === 'string')
+      }
+      return []
+    })
+  }
+
+  it('says nothing about buying, invoices, prices, renewals or a free tier of AI', async () => {
+    const plan = await import('./copy')
+    const ai = await import('@/ai/copy')
+    const lines = [
+      ...texts(plan),
+      ...texts(ai),
+      plan.activeStatus('2027-10-01T12:00:00Z', NOW),
+      plan.graceStatus('2026-10-01T12:00:00Z', '2026-10-15T12:00:00Z', NOW),
+      plan.aiExpired('2026-10-01T12:00:00Z', NOW),
+      plan.seatsPromoteRefused(8, 8),
+      ai.aiActionsLeft(1),
+      ai.aiActionsLeft(25),
+    ]
+    expect(lines.length).toBeGreaterThan(60)
+    expect(lines.filter((l) => BUYING.test(l))).toEqual([])
   })
 })

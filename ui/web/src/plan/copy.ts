@@ -62,13 +62,13 @@ export function notYetValidNote(
 // --- the status line ---
 
 export function activeStatus(expiresAt: string, now: Date = new Date()): string {
-  return `Active. Renews on ${formatDate(expiresAt, now)}.`
+  return `Active until ${formatDate(expiresAt, now)}.`
 }
 
 /** The spec's own sentence for the grace, and the date the grace ends. */
 export function graceStatus(expiresAt: string, graceUntil: string, now: Date = new Date()): string {
   return (
-    `Your plan expired on ${formatDate(expiresAt, now)}; it renews when the invoice is paid. ` +
+    `Your plan expired on ${formatDate(expiresAt, now)}. ` +
     `Nothing changes until ${formatDate(graceUntil, now)}.`
   )
 }
@@ -88,7 +88,7 @@ export function notYetValidStatus(startsAt: string, now: Date = new Date()): str
 // --- seats ---
 
 export const SEATS_HEADING = 'Seats'
-export const SEATS_MEMBERS_NOTE = 'A seat is a member who can edit. Viewers are free.'
+export const SEATS_MEMBERS_NOTE = 'A seat is a member who can edit. Viewers do not take a seat.'
 export const THIS_MONTH = 'this month'
 
 export function membersSeats(used: number, of: number): string {
@@ -150,7 +150,7 @@ export const AI_HEADING = 'AI'
 export const AI_UNLIMITED = 'AI actions are not counted on this plan.'
 export const AI_POOLED = 'Shared by everyone on this plan.'
 export const AI_PER_PERSON = 'Each person on this plan has their own.'
-export const AI_LAPSED = 'The plan that paid for AI here has expired, so AI is paused.'
+export const AI_LAPSED = 'The plan that covered AI here has expired, so AI is paused.'
 export const AI_LAPSED_ACCOUNT = 'Your plan has expired, so AI is paused.'
 export const AI_SEATS_TAKEN = 'Every AI seat on this plan is taken by someone else.'
 export const AI_NOT_INCLUDED = 'The plan covering this inventory does not include AI.'
@@ -170,7 +170,7 @@ export function noActionsLeft(resetsAt: string | null, now: Date = new Date()): 
 }
 
 export function aiExpired(expiredAt: string, now: Date = new Date()): string {
-  return `The plan that paid for AI here expired on ${formatDate(expiredAt, now)}, so AI is paused.`
+  return `The plan that covered AI here expired on ${formatDate(expiredAt, now)}, so AI is paused.`
 }
 
 // --- the plan page, as lines ---
@@ -322,7 +322,7 @@ export function itemsImportRefused(adding: number, limit: number, used: number):
 export function seatsPromoteRefused(seats: number, used: number): string {
   return (
     `Every seat on this inventory’s plan is taken (${formatCount(used)} of ${formatCount(seats)}). ` +
-    'Make someone a viewer or remove them to free a seat, or add seats to the plan.'
+    'Make someone a viewer or remove them to free a seat.'
   )
 }
 
@@ -401,10 +401,9 @@ export const KEY_DESCRIPTION = 'Paste the key from your mail. Spaces and line br
 export const KEY_PLACEHOLDER = 'taldro-plan-v1.…'
 export const KEY_SUBMIT = 'Use this key'
 export const KEY_SUBMITTING = 'Checking the key…'
-export const KEY_HINT_FREE =
-  'Bought Home or Teams? The key arrives by mail. Paste it here to use the plan on this account.'
+export const KEY_HINT_FREE = 'Have a plan key? Enter it here to use its plan on this account.'
 export const KEY_HINT_RENEWAL =
-  'A renewal arrives as a new key. Paste it here and it takes over from the one it renews.'
+  'Have a newer key for the same plan? Paste it here and it takes over from the current one.'
 export const KEY_ACCEPTED = 'Plan key accepted.'
 export const INSTANCE_NOTE =
   'This server’s plan is set by its operator and covers every account here. There is no key to enter.'

@@ -210,7 +210,7 @@ class FindViewModelTest {
             assertEquals(1, handed)
             assertNull(vm.state.value.answer, "the next find opens on a camera, not on this answer")
             assertNull(vm.state.value.photo, "and holds no photograph")
-            assertEquals("3 free AI actions left", vm.state.value.counter.text)
+            assertEquals("3 AI actions left", vm.state.value.counter.text)
 
             val draft = g.graph.draftViewModel(parentId = null, fromFind = true)
             advanceUntilIdle()
@@ -309,7 +309,7 @@ class FindViewModelTest {
             advanceUntilIdle()
 
             assertEquals(g.active.id, g.server.lastRequest("GET", "/me/ai").query["inventory"])
-            assertEquals("12 free AI actions left", vm.state.value.counter.text)
+            assertEquals("12 AI actions left", vm.state.value.counter.text)
 
             g.server.respond("GET", "/me/ai", 200, myAiBody(tasteRemaining = 0))
             g.server.fail("POST", findPath(g), 502, "server", "upstream is unhappy")
@@ -318,7 +318,7 @@ class FindViewModelTest {
             vm.findNow()
             advanceUntilIdle()
 
-            assertEquals("0 free AI actions left", vm.state.value.counter.text)
+            assertEquals("0 AI actions left", vm.state.value.counter.text)
             assertTrue(vm.state.value.counter.exhausted, "the next action could only be refused")
             assertTrue(!vm.state.value.canFindNow, "so the action is not offered")
             g.close()
@@ -351,7 +351,7 @@ class FindViewModelTest {
             advanceUntilIdle()
 
             assertTrue(vm.state.value.canWrite, "the owner may create from a find in their own inventory")
-            assertEquals("3 free AI actions left", vm.state.value.counter.text)
+            assertEquals("3 AI actions left", vm.state.value.counter.text)
             g.close()
         }
 
@@ -372,7 +372,7 @@ class FindViewModelTest {
 
             assertNull(vm.state.value.answer)
             assertNull(vm.state.value.photo)
-            assertEquals("3 free AI actions left", vm.state.value.counter.text)
+            assertEquals("3 AI actions left", vm.state.value.counter.text)
             g.close()
         }
 

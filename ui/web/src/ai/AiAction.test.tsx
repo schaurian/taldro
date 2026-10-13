@@ -35,7 +35,7 @@ describe('AiAction', () => {
     render(
       <AiAction
         {...props({
-          counter: { text: '12 free AI actions left', exhausted: false, alert: null },
+          counter: { text: '12 AI actions left', exhausted: false, alert: null },
           generic: true,
         })}
       />,
@@ -44,7 +44,7 @@ describe('AiAction', () => {
     expect(button).toBeEnabled()
     expect(button.textContent).toBe(DRAFT_ACTION)
     const notes = screen.getByTestId('new.aiAction-notes')
-    expect(notes.textContent).toContain('12 free AI actions left')
+    expect(notes.textContent).toContain('12 AI actions left')
     expect(notes.textContent).toContain(GENERIC_MODEL)
   })
 
@@ -132,14 +132,14 @@ describe('AiAction', () => {
       <AiAction
         {...props({
           counter: {
-            text: '0 free AI actions left',
+            text: '0 AI actions left',
             exhausted: true,
-            alert: 'Your free AI actions are used up.',
+            alert: 'Your AI actions are used up.',
           },
         })}
       />,
     )
-    expect(screen.getByRole('alert')).toHaveTextContent('Your free AI actions are used up.')
+    expect(screen.getByRole('alert')).toHaveTextContent('Your AI actions are used up.')
     expect(screen.getByRole('button', { name: DRAFT_ACTION })).toBeDisabled()
   })
 

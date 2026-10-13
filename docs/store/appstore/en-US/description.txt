@@ -26,7 +26,7 @@ OPTIONAL AI FEATURES
 - Find by photo: photograph something and taldro looks for it in your inventory.
 - Ask taldro: ask a question in your own words, such as "where are the Christmas lights?", and get an answer from your inventory.
 AI can be wrong. Check its suggestions and answers; taldro shows the things an answer is based on.
-On taldro's server, the photos and questions you use with these features are sent to Anthropic, which deletes them within 30 days and does not train on them. AI runs only when you use one of these features, and drafts from photos can be switched off. On taldro's server, every account with a confirmed email address gets 25 AI actions to try them.
+On taldro's server, the photos and questions you use with these features are sent to Anthropic, which deletes them within 30 days and does not train on them. AI runs only when you use one of these features, and drafts from photos can be switched off. On taldro's server, every account with a confirmed email address gets 25 AI actions.
 
 YOUR SERVER OR OURS
 Sign in to taldro's server at taldro.com, hosted in Germany. Accounts there are by invitation for now. Or connect the app to a taldro server you run yourself: on your own server, AI is off unless you configure it.

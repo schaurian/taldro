@@ -44,7 +44,7 @@ export const DRAFT_FAILED = 'No draft this time'
  * `403 forbidden`, `details.reason = "ai_allowance_used"`. One allowance covers drafts AND
  * questions -- one question is one AI action -- so the sentence names neither.
  */
-export const ALLOWANCE_USED = 'Your free AI actions are used up.'
+export const ALLOWANCE_USED = 'Your AI actions are used up.'
 /** `403 forbidden`, `details.reason = "email_unverified"`. Same reason: one address, all of AI. */
 export const EMAIL_UNVERIFIED = 'Confirm your email address to use AI.'
 /**
@@ -61,7 +61,7 @@ export const GENERIC_MODEL = 'generic model'
  * Singular and plural are two sentences, not a suffix.
  */
 export function aiActionsLeft(n: number): string {
-  return n === 1 ? '1 free AI action left' : `${n} free AI actions left`
+  return n === 1 ? '1 AI action left' : `${n} AI actions left`
 }
 
 // --- Plans and capacity (#186): what stands where the taste counter stood ---

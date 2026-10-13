@@ -37,13 +37,15 @@ phone size.
 1. ~~**iOS: the Print button does nothing.**~~ *Fixed (#527):* `LabelPrinter.ios.kt` hands the A4 sheet to
    `UIPrintInteractionController`, drawn from the same `LabelDrawing` pages (commonMain) that Android's `LabelPdf`
    replays, so both platforms print one geometry. Flow 19 opens the iOS print panel on the simulator.
-2. ~~**iOS: the plan key screen.**~~ *Fixed (#527):* the iOS build has no key form, no "Bought Home or Teams?" hint,
+2. ~~**iOS: the plan key screen.**~~ *Fixed (#527):* the iOS build has no key form, no key hint,
    no **Remove key** and the Settings link reads "Plan details" (`StorePolicy`, guideline 3.1.1). A plan already
    attached to the account still shows its status, seats, items, AI and keys. Android keeps key entry: Google Play's
    payments policy lets an app give access to a subscription bought elsewhere as long as the app does not itself
    sell it or steer users to buy outside Play (no price, link or buy instruction), and the hint names no price, link
    or place to buy. The hosted billing spec's "apps show no price, no buy button, no link or instruction to buy"
-   holds on both.
+   holds on both. Since 2026-10-13 no text in the apps or on the web mentions buying at all (owner: purchasing is
+   not possible yet): the hint reads "Have a plan key? Enter it here…", and no line names an invoice, a renewal
+   payment, a "free" allowance or adding seats. `PlanCopyTest` and `ui/web/src/plan/copy.test.ts` pin that.
 3. ~~**Play wants an app bundle.**~~ *Fixed (#527):* `apk.yml` builds `:androidApp:bundleRelease` beside the APK,
    checks that both carry the same release certificate, and attaches `taldro-<version>.aab` to the release. When
    enrolling in Play App Signing, upload the existing release key as the app signing key, so APKs already installed
