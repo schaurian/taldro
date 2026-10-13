@@ -60,7 +60,9 @@ main:focus {
    is still pending or has failed, which is BEFORE `MantineProvider` exists — so they cannot use
    a Mantine component and must not read a `--mantine-*` variable either: those live in the style
    element the provider renders, and there is no provider yet. Plain values only, and a colour
-   pair that is legible on whatever the browser painted, in either scheme. */
+   pair that is legible on whatever the browser painted, in either scheme. The two pairs are the
+   `onSurface` and `onSurfaceVariant` anchors of `theme.ts`, light then dark; `theme.test.ts`
+   holds them to it, since a plain value here cannot read the anchor itself. */
 .boot {
   min-height: 60vh;
   display: flex;
@@ -86,5 +88,5 @@ main:focus {
 .bootDetail {
   margin: 0;
   font-size: 15px;
-  color: light-dark(#5a5249, #b6ada1);
+  color: light-dark(#554d44, #b8afa3);
 }

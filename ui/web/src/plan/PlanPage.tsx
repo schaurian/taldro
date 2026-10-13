@@ -108,7 +108,7 @@ export function PlanPage(): ReactNode {
               <Progress.Root size="md">
                 <Progress.Section
                   value={view.itemsPercent}
-                  color={view.itemsWarning === null ? 'teal' : 'pending'}
+                  color={view.itemsWarning === null ? 'brand' : 'pending'}
                   aria-label={ITEMS_BAR_LABEL}
                 />
               </Progress.Root>

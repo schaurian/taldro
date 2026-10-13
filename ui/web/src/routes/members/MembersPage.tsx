@@ -116,7 +116,7 @@ export function MembersPage({ onLeft }: { onLeft: () => void }) {
                 <Group gap="xs">
                   <Text fw={600}>{m.display_name}</Text>
                   {m.user_id === meId ? (
-                    <Badge size="sm" variant="light" color="teal" tt="none">
+                    <Badge size="sm" variant="light" color="brand" tt="none">
                       you
                     </Badge>
                   ) : null}

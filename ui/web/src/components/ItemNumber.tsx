@@ -28,14 +28,15 @@ export const tabularNums = { fontVariantNumeric: 'tabular-nums' } as const
  * The number beside the item's name. Nothing at all when the item has none — an empty badge, or
  * one reading `№ —`, would make "not numbered" look like a number.
  *
- * Outlined rather than the tags' filled teal: the two sit within a few centimetres of each other
- * on the detail screen and mean different things, and a number that reads as one more tag is
- * exactly the confusion the API's own wording works to avoid.
+ * Outlined kraft rather than the tags' filled kraft (the decorative M3 tertiary, never a state):
+ * the two sit within a few centimetres of each other on the detail screen and mean different
+ * things, and a number that reads as one more tag is exactly the confusion the API's own wording
+ * works to avoid.
  */
 export function ItemNumberBadge({ number }: { number: string | null | undefined }) {
   if (number == null || number === '') return null
   return (
-    <Badge size="lg" variant="outline" color="teal" radius="sm" tt="none">
+    <Badge size="lg" variant="outline" color="kraft" radius="sm" tt="none">
       <VisuallyHidden>Number </VisuallyHidden>
       <Text span ff="monospace" fz="sm" style={tabularNums}>
         № {number}

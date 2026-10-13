@@ -78,7 +78,7 @@ export function TokensPage({ onSignedOut }: { onSignedOut: () => void }) {
                 <Group gap="xs">
                   <Text fw={600}>{t.name}</Text>
                   {t.current ? (
-                    <Badge size="sm" variant="light" color="teal" tt="none">
+                    <Badge size="sm" variant="light" color="brand" tt="none">
                       {BADGE_THIS_DEVICE}
                     </Badge>
                   ) : null}

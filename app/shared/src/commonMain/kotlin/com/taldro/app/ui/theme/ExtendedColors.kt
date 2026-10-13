@@ -16,9 +16,11 @@ import androidx.compose.ui.graphics.Color
  *  - [trashed] is `pending` (pending / expiring / caution)
  *  - [refused] is `danger` (destructive / refused / error), the same hexes as the M3 `error` role
  *
- * [unknown] has no entry in the contract — the web UI has no fourth state — so it is derived from the `teal` ramp at
- * those same indices, which makes it the brand colour. Teal is the only hue the contract leaves unspent, and this
- * state sits as a fourth dot beside the other three on the Scan screen, so it has to be legibly none of them.
+ * [unknown] has no entry in the contract — the web UI has no fourth state — so it IS the scheme's primary role and its
+ * container pair, read from [LightColors] / [DarkColors] rather than copied, so a palette change cannot leave it
+ * behind. The brand teal is the only hue the contract leaves unspent on state (kraft is decorative and never a
+ * state), and this sits as a fourth dot beside the other three on the Scan screen, so it has to be legibly none of
+ * them.
  */
 @Immutable
 @Suppress("LongParameterList")
@@ -51,10 +53,10 @@ val LightExtendedColors: ExtendedColors =
         onTrashed = Color(0xFFFFFFFF),
         trashedContainer = Color(0xFFFFE2A8), // pending[1]
         onTrashedContainer = Color(0xFF3A2600), // pending[9]
-        unknown = Color(0xFF0F6E77), // derived: teal[7]
-        onUnknown = Color(0xFFFFFFFF),
-        unknownContainer = Color(0xFFB8ECF0), // derived: the doc's light primaryContainer
-        onUnknownContainer = Color(0xFF00373C), // derived: the doc's light onPrimaryContainer
+        unknown = LightColors.primary,
+        onUnknown = LightColors.onPrimary,
+        unknownContainer = LightColors.primaryContainer,
+        onUnknownContainer = LightColors.onPrimaryContainer,
         refused = Color(0xFFA4212B), // danger[7]
         onRefused = Color(0xFFFFFFFF),
         refusedContainer = Color(0xFFFFDAD8), // danger[1]
@@ -71,10 +73,10 @@ val DarkExtendedColors: ExtendedColors =
         onTrashed = Color(0xFF3A2600), // pending[9]
         trashedContainer = Color(0xFF6A4400), // pending[8]
         onTrashedContainer = Color(0xFFFFE2A8), // pending[1]
-        unknown = Color(0xFF3FB8C4), // derived: teal[4]
-        onUnknown = Color(0xFF00363B), // derived: the doc's dark onPrimary
-        unknownContainer = Color(0xFF0B545C), // derived: the doc's dark primaryContainer
-        onUnknownContainer = Color(0xFFB8ECF0), // derived: the doc's dark onPrimaryContainer
+        unknown = DarkColors.primary,
+        onUnknown = DarkColors.onPrimary,
+        unknownContainer = DarkColors.primaryContainer,
+        onUnknownContainer = DarkColors.onPrimaryContainer,
         refused = Color(0xFFF2796F), // danger[4]
         onRefused = Color(0xFF5F000B), // the doc's dark onError
         refusedContainer = Color(0xFF8B1A24), // the doc's dark destructive container

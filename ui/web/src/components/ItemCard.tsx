@@ -59,7 +59,7 @@ export function ItemCard({
           <Group component="ul" gap={4} p={0} style={{ listStyle: 'none' }}>
             {item.tags.slice(0, 2).map((t) => (
               <li key={t}>
-                <Badge variant="light" color="teal" radius="sm" size="sm" tt="none">
+                <Badge variant="light" color="kraft" radius="sm" size="sm" tt="none">
                   <Text span ff="monospace" fz="xs">
                     {t}
                   </Text>

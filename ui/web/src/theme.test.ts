@@ -56,7 +56,7 @@ function over(fg: string, alpha: number, bg: string): string {
   )
 }
 
-const palettes = ['teal', 'ok', 'pending', 'danger'] as const
+const palettes = ['brand', 'kraft', 'ok', 'pending', 'danger'] as const
 const darkSurfaces = [anchors.dark.background, anchors.dark.surface, anchors.dark.surfaceVariant]
 
 describe('the theme in the dark scheme', () => {
@@ -66,7 +66,7 @@ describe('the theme in the dark scheme', () => {
    * subtle and light Button read as plain text in dark mode.
    *
    * MUST-RUN mutation (W1): remove `...darkVariantText(resolved)` from `cssVariablesResolver` ->
-   * Mantine's `var(--mantine-color-teal-0)` wins and this fails.
+   * Mantine's `var(--mantine-color-brand-0)` wins and this fails.
    */
   it('gives subtle, light and outline controls the accent, not shade 0', () => {
     const { dark } = effective()
@@ -76,9 +76,9 @@ describe('the theme in the dark scheme', () => {
     }
     // Mantine's own palettes (a `color="red"` control) get the same treatment.
     expect(dark['--mantine-color-red-light-color']).toBe('var(--mantine-color-red-3)')
-    // The primary colour's alias, which a Button with no `color` reads, follows teal's.
+    // The primary colour's alias, which a Button with no `color` reads, follows brand's.
     expect(dark['--mantine-primary-color-light-color']).toBe(
-      'var(--mantine-color-teal-light-color)',
+      'var(--mantine-color-brand-light-color)',
     )
   })
 
@@ -92,7 +92,7 @@ describe('the theme in the dark scheme', () => {
         expect(light[key], key).toBe(stock[key])
       }
     }
-    expect(light['--mantine-color-teal-light-color']).toBe('var(--mantine-color-teal-7)')
+    expect(light['--mantine-color-brand-light-color']).toBe('var(--mantine-color-brand-7)')
   })
 
   /**
@@ -134,7 +134,7 @@ describe('filled controls', () => {
   /**
    * WCAG AA for normal text: a filled Button, Badge or ActionIcon is text on the palette's filled
    * shade, at rest and on hover, for this theme's palettes AND Mantine's stock ones. White on the
-   * dark scheme's teal 4 was 2.4:1.
+   * dark scheme's brand 4 is 2.1:1.
    *
    * MUST-RUN mutation (F1): remove `...darkFilledText(resolved)` from `cssVariablesResolver` ->
    * the dark text variable is undefined (or, with the resolver also reverted, white on shade 4)
@@ -158,8 +158,8 @@ describe('filled controls', () => {
   })
 
   it('names the primary palette when a Button has no colour of its own', () => {
-    const v = theme.variantColorResolver?.({ color: 'teal', theme: merged, variant: 'filled' })
-    expect(v?.color).toBe('var(--taldro-on-filled-teal)')
+    const v = theme.variantColorResolver?.({ color: 'brand', theme: merged, variant: 'filled' })
+    expect(v?.color).toBe('var(--taldro-on-filled-brand)')
     expect(resolve(v?.color ?? '', effective().dark)).toBe(anchors.dark.onPrimary)
   })
 
@@ -198,8 +198,8 @@ describe('filled controls', () => {
       checkbox?.(merged, { color: 'danger' }, undefined).root?.['--checkbox-icon-color'],
     ]
     expect(cases).toEqual([
-      'var(--taldro-on-filled-teal)',
-      'var(--taldro-on-filled-teal)',
+      'var(--taldro-on-filled-brand)',
+      'var(--taldro-on-filled-brand)',
       'var(--taldro-on-filled-danger)',
     ])
     for (const c of cases) {
@@ -215,10 +215,10 @@ describe('filled controls', () => {
 
   it('keeps Mantine’s answer for an explicit shade, a raw colour and autoContrast', () => {
     for (const input of [
-      { color: 'teal.7', variant: 'filled' },
+      { color: 'brand.7', variant: 'filled' },
       { color: '#123456', variant: 'filled' },
-      { color: 'teal', variant: 'filled', autoContrast: true },
-      { color: 'teal', variant: 'light' },
+      { color: 'brand', variant: 'filled', autoContrast: true },
+      { color: 'brand', variant: 'light' },
     ]) {
       expect(theme.variantColorResolver?.({ ...input, theme: merged })).toEqual(
         defaultVariantColorsResolver({ ...input, theme: merged }),
@@ -235,12 +235,12 @@ describe('a checked Switch', () => {
 
   /**
    * WCAG 1.4.11 (3:1 for a UI component): the white thumb against the checked track, which is
-   * also the thumb indicator dot against the thumb. White on the dark accent, teal 4, is 2.4:1.
+   * also the thumb indicator dot against the thumb. White on the dark accent, brand 4, is 2.1:1.
    *
    * MUST-RUN mutation (S1): remove `...darkSwitchTrack(resolved)` from `cssVariablesResolver` ->
    * the track variable is undefined in the dark scheme and this fails.
    * MUST-RUN mutation (S2): remove the `vars` from `Switch` in the theme -> the track is Mantine's
-   * `--mantine-primary-color-filled` (teal 4, 2.4:1) and this fails.
+   * `--mantine-primary-color-filled` (brand 4, 2.1:1) and this fails.
    */
   it('carries its white thumb at 3:1 or better in the dark scheme', () => {
     const { dark } = effective()
@@ -258,13 +258,13 @@ describe('a checked Switch', () => {
       const fill = resolve(track ?? '', dark)
       expect(contrastRatio('#ffffff', fill), `${color}: white on ${fill}`).toBeGreaterThanOrEqual(3)
     }
-    // As close to the accent as the rule allows: teal 5, not a darker shade than it needs.
+    // As close to the accent as the rule allows: brand 5, not a darker shade than it needs.
     expect(resolve(vars?.(merged, {}, undefined).root?.['--switch-color'] ?? '', dark)).toBe(
-      '#22a0ad',
+      '#3aa2ad',
     )
   })
 
-  /** The light scheme keeps Mantine's own track, the filled shade (white on teal 7 is 6.0:1). */
+  /** The light scheme keeps Mantine's own track, the filled shade (white on brand 7 is 6.5:1). */
   it('leaves the light scheme on the filled shade', () => {
     const { light } = effective()
     for (const name of allPalettes) {
@@ -274,7 +274,7 @@ describe('a checked Switch', () => {
       )
     }
     // An explicit shade or a raw colour keeps Mantine's answer.
-    expect(vars?.(merged, { color: 'teal.7' }, undefined).root).toEqual({})
+    expect(vars?.(merged, { color: 'brand.7' }, undefined).root).toEqual({})
     expect(vars?.(merged, { color: '#123456' }, undefined).root).toEqual({})
   })
 })

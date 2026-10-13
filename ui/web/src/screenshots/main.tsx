@@ -13,6 +13,8 @@ import { createRoot } from 'react-dom/client'
 import '@mantine/core/styles.css'
 import '@/styles/reset.css'
 import '@/styles/components.css'
+import '@/styles/labels.css'
+import '@/styles/brand.css'
 
 import { qk } from '@/api/queryKeys'
 import { InventoryContext, caps } from '@/api/roles'

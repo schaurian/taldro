@@ -18,8 +18,8 @@ import { DRAFTED, draftedClear } from './copy'
  * size of its own word, with the dismiss inside it, cannot.
  *
  * A WORD and a dismiss, never a tint: status in this app is never carried by colour alone. The
- * badge is the same teal `variant="light"` chip the tag editor already uses, so the form has one
- * chip language rather than two.
+ * badge is the tag editor's `variant="light"` chip shape in the `brand` accent rather than the tags'
+ * decorative kraft: one chip language on the form, and a drafted mark that does not read as a tag.
  */
 export function draftedChip(
   marks: ReadonlySet<string>,
@@ -34,7 +34,7 @@ export function draftedChip(
       <Badge
         size="md"
         variant="light"
-        color="teal"
+        color="brand"
         radius="sm"
         tt="none"
         pr={2}
