@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.20.0](https://github.com/schaurian/taldro/compare/v0.19.0...v0.20.0) (2026-10-13)
+
+
+### Features
+
+* **api:** demo sessions, expiry at 30 minutes and the nightly reset ([#572](https://github.com/schaurian/taldro/issues/572)) ([f1c0261](https://github.com/schaurian/taldro/commit/f1c026163e7e389981725206d7ae7673090f9899))
+* **api:** keep AI usage records 12 months, then anonymous monthly totals ([#558](https://github.com/schaurian/taldro/issues/558)) ([cfa7ff5](https://github.com/schaurian/taldro/commit/cfa7ff5912344c47fa56619cd25fa6ba8b12fa18))
+* **api:** the demo refuses accounts, tokens, sharing, printing, import, export and receipts ([#563](https://github.com/schaurian/taldro/issues/563)) ([a4a4cdb](https://github.com/schaurian/taldro/commit/a4a4cdb5fa586618ac2e7f2660c8d101d548341c))
+* **app,web:** tidewater palette, brand/kraft palettes, tokens instead of literals ([#562](https://github.com/schaurian/taldro/issues/562)) ([7684ad2](https://github.com/schaurian/taldro/commit/7684ad2aa4ce98e4c92bfaf00ef5043a6676835d))
+* ask for permission before sending content to the AI provider ([#565](https://github.com/schaurian/taldro/issues/565)) ([f6423df](https://github.com/schaurian/taldro/commit/f6423df876b0a4863be1e4e87aa85fb4689b71d3))
+* **ui,app:** link Impressum and privacy policy; robots.txt on the UI host ([#551](https://github.com/schaurian/taldro/issues/551)) ([625c65f](https://github.com/schaurian/taldro/commit/625c65ffdfc07ff9ffada2aac9ba36c8e978bf70))
+* **ui:** the demo in the web UI: landing, banner, ended screen, greyed-out controls ([#568](https://github.com/schaurian/taldro/issues/568)) ([1d78f0a](https://github.com/schaurian/taldro/commit/1d78f0adf37da2d89100b6b99eb292068b760b62))
+
 ## [0.19.0](https://github.com/schaurian/taldro/compare/v0.18.0...v0.19.0) (2026-10-13)
 
 
