@@ -96,10 +96,14 @@ env:
     when:
       platform: Android
     commands:
+      # `containsDescendants`, not `containsChild`: since 2026-10-03 (first failing nightly, c0e30085) the
+      # name is no longer a DIRECT child of the tagged chip in the Android tree -- the chip on screen named
+      # box A (debug screenshot, run 20261013T151754Z) while `containsChild` failed three runs out of three,
+      # and this form passed. Still scoped to the chip's own subtree, so the list behind the scrim cannot match.
       - assertVisible:
           id: "resolve.parent"
-          containsChild:
-            text: ".*e2e box A.*"
+          containsDescendants:
+            - text: ".*e2e box A.*"
 # iOS: the same assertion on the node iOS has. Compose's iOS accessibility tree folds the chip's Text into the
 # chip, so `resolve.parent` carries "e2e box A" as its own label and has no child to filter on (run ios-b2 failed
 # on the Android form with the chip on screen). `id` + `text` there matches that one node, and a probe with box
