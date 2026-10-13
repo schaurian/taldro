@@ -51,6 +51,16 @@ config:
   # (the web UI's proxy never passes their credential on), and the Printers page shows it in the
   # pairing command. Optional: without it the page shows `<api url>`.
   publicApiUrl: ""
+  # Demo mode (spec D2 of docs/superpowers/specs/2026-10-13-demo-instance-design.md): true renders
+  # TALDRO_DEMO=on, a public instance of anonymous 30-minute guests. The binary then refuses to
+  # boot with smtp.host, a plan key, or AI on any access but `taste`. The other three TALDRO_DEMO_*
+  # values keep the binary's defaults (5 starts per network per hour, 200 per day, 25 live guests)
+  # unless set through demoLimits; each is rendered only when set, and only with demo on.
+  demo: false
+  demoLimits:
+    startsPerHour: ""
+    startsPerDay: ""
+    liveGuests: ""
   smtp:
     # Empty switches every mail feature off (design 2026-09-16, "Email disabled").
     host: ""

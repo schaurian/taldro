@@ -257,7 +257,8 @@ async fn a_missing_item_rebuilds(pool: PgPool) {
 #[sqlx::test]
 async fn a_copy_equals_the_template(pool: PgPool) {
     let app = App::with_config(pool.clone(), demo_config());
-    let s = bootstrap(&app).await;
+    // Registered off demo: a demo instance refuses registration (demo_block).
+    let s = bootstrap(&App::new(pool.clone())).await;
     template::ensure(&app.state, DemoLang::En).await.unwrap();
     let tpl = template_of(&pool, "en").await;
     let inv = copy(&app, tpl, s.user_id).await;
@@ -300,7 +301,8 @@ async fn a_copy_equals_the_template(pool: PgPool) {
 #[sqlx::test]
 async fn editing_a_copy_leaves_the_template_alone(pool: PgPool) {
     let app = App::with_config(pool.clone(), demo_config());
-    let s = bootstrap(&app).await;
+    // Registered off demo: a demo instance refuses registration (demo_block).
+    let s = bootstrap(&App::new(pool.clone())).await;
     template::ensure(&app.state, DemoLang::En).await.unwrap();
     let tpl = template_of(&pool, "en").await;
     let items_before = items_of(&pool, tpl).await;
@@ -354,7 +356,8 @@ async fn editing_a_copy_leaves_the_template_alone(pool: PgPool) {
 #[sqlx::test]
 async fn the_copy_is_fast(pool: PgPool) {
     let app = App::with_config(pool.clone(), demo_config());
-    let s = bootstrap(&app).await;
+    // Registered off demo: a demo instance refuses registration (demo_block).
+    let s = bootstrap(&App::new(pool.clone())).await;
     template::ensure(&app.state, DemoLang::De).await.unwrap();
     let tpl = template_of(&pool, "de").await;
     let started = Instant::now();
