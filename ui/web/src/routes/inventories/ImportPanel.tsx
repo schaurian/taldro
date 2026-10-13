@@ -9,6 +9,8 @@ import { useToast } from '@/components/Toasts'
 import { PlanNotice } from '@/plan/PlanNotice'
 import { offersPlanLink } from '@/plan/copy'
 import { receiptImportMissed } from '@/routes/receipts/receiptCopy'
+import { DemoLock } from '@/demo/DemoLock'
+import { useDemo } from '@/demo/useDemo'
 
 import { ImportRefusal, readExport, zipManifest } from './importArchive'
 import type { ExportFile } from './importArchive'
@@ -62,6 +64,7 @@ export function ImportPanel() {
 }
 
 function Panel({ user }: { user: string }) {
+  const demo = useDemo() !== null
   const navigate = useNavigate()
   const toast = useToast()
   const post = useImportInventory()
@@ -251,15 +254,18 @@ function Panel({ user }: { user: string }) {
             a keyboard -- to reach. A real input, clipped rather than hidden, labelled by the
             visible button. */}
         <div className="fileInputWrap">
-          <Button component="label" htmlFor="importFile" variant="default" disabled={working}>
-            {copy.PICK}
-          </Button>
+          <DemoLock>
+            <Button component="label" htmlFor="importFile" variant="default" disabled={working}>
+              {copy.PICK}
+            </Button>
+          </DemoLock>
           <input
             id="importFile"
             className="fileInput"
             type="file"
             accept=".zip,application/zip"
-            disabled={working}
+            // A demo imports nothing (spec D7); the label above carries the reason.
+            disabled={working || demo}
             onChange={(e) => {
               setFile(e.target.files?.[0] ?? null)
               setWrongFile(false)

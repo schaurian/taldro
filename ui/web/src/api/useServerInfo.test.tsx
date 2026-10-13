@@ -36,6 +36,7 @@ describe('useServerInfo', () => {
         generic: false,
         actions: false,
       },
+      demo: null,
     })
   })
 })

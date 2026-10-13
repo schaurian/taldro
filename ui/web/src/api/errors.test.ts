@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { ApiError, ERROR_CODES, fromResponse, isRetryable, toApiError } from './errors'
+import { ApiError, ERROR_CODES, demoMessage, fromResponse, isRetryable, toApiError } from './errors'
+import { BUSY_NOW, FULL_TODAY, NOT_IN_DEMO, TOO_MANY } from '@/demo/demoCopy'
 
 function res(status: number, headers: Record<string, string> = {}): Response {
   return new Response(null, { status, headers })
@@ -231,5 +232,35 @@ describe('the plans 409', () => {
     expect(e.code).toBe('conflict')
     expect(e.objectDetail()).toEqual({ reason: 'plan_key_claimed' })
     expect(isRetryable(e)).toBe(false)
+  })
+})
+
+describe('demoMessage', () => {
+  it('maps the three demo reasons to their sentences', () => {
+    expect(
+      demoMessage(fromResponse(envelope('forbidden', { reason: 'demo_disabled' }), res(403))),
+    ).toBe(NOT_IN_DEMO)
+    expect(
+      demoMessage(fromResponse(envelope('unavailable', { reason: 'demo_full' }), res(503))),
+    ).toBe(FULL_TODAY)
+    expect(
+      demoMessage(fromResponse(envelope('unavailable', { reason: 'demo_busy' }), res(503))),
+    ).toBe(BUSY_NOW)
+  })
+
+  it('says too many only for the demo start', () => {
+    const limited = fromResponse(envelope('rate_limited', { retry_after_seconds: 60 }), res(429))
+    expect(demoMessage(limited, true)).toBe(TOO_MANY)
+    expect(demoMessage(limited)).toBeNull()
+  })
+
+  it('leaves every other error alone', () => {
+    expect(
+      demoMessage(fromResponse(envelope('forbidden', { reason: 'ai_allowance_used' }), res(403))),
+    ).toBeNull()
+    expect(demoMessage(fromResponse(envelope('unavailable'), res(503)))).toBeNull()
+    expect(
+      demoMessage(fromResponse(envelope('forbidden', { reason: 'demo_full' }), res(403))),
+    ).toBeNull()
   })
 })

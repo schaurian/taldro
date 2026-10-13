@@ -43,6 +43,7 @@ import { refusal } from '@/routes/printers/printCopy'
 import { setNote } from '@/routes/printers/printNotes'
 import { usePrintOnSave } from '@/routes/printers/printPrefs'
 import { reasonOf, useDefaultPrinter, usePrintItem } from '@/routes/printers/usePrinters'
+import { DemoLock } from '@/demo/DemoLock'
 
 import { DuplicateHints } from './DuplicateHints'
 import { PurchaseFields } from './PurchaseSection'
@@ -353,14 +354,16 @@ function NewItemForm({
       {/* Receipts (#377): the other way to add things, from what was bought. */}
       {ai.receipts === true && caps.write ? (
         <Group>
-          <ButtonLink
-            to="/inv/$inv/receipts/new"
-            params={{ inv }}
-            search={parent === undefined || parent === 'root' ? {} : { parent }}
-            variant="default"
-          >
-            {RECEIPT_ENTRY}
-          </ButtonLink>
+          <DemoLock>
+            <ButtonLink
+              to="/inv/$inv/receipts/new"
+              params={{ inv }}
+              search={parent === undefined || parent === 'root' ? {} : { parent }}
+              variant="default"
+            >
+              {RECEIPT_ENTRY}
+            </ButtonLink>
+          </DemoLock>
         </Group>
       ) : null}
       <form

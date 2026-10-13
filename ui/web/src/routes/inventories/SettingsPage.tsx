@@ -21,6 +21,8 @@ import { useToast } from '@/components/Toasts'
 import { AnchorLink } from '@/components/links'
 import { COUNTER_EXHAUSTED, counterNumber } from '@/lib/itemNumber'
 import { PRINTERS_TITLE } from '@/routes/printers/printCopy'
+import { DemoLock } from '@/demo/DemoLock'
+import { useDemo } from '@/demo/useDemo'
 import {
   PURCHASE_DEFAULT_HINT,
   PURCHASE_DEFAULT_WARRANTY,
@@ -45,6 +47,7 @@ import { useDeleteInventory, useRenameInventory, useUpdateInventory } from './us
  * same tab that would replace the page you were on.
  */
 function ExportPanel({ inventoryId }: { inventoryId: string }) {
+  const demo = useDemo() !== null
   return (
     <Paper withBorder radius="lg" p="md" bg="var(--taldro-surface)" maw={480}>
       <Stack gap="sm">
@@ -55,13 +58,21 @@ function ExportPanel({ inventoryId }: { inventoryId: string }) {
           Everything in this inventory as one zip file: items, photos, numbers, trash.
         </Text>
         <Group>
-          <Anchor
-            href={`/api/v1/inventories/${inventoryId}/export`}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Export inventory
-          </Anchor>
+          {/* A demo exports nothing (spec D7). A link has no disabled state, so the demo gets a
+              button that has one, in the same words. */}
+          {demo ? (
+            <DemoLock>
+              <Button variant="default">Export inventory</Button>
+            </DemoLock>
+          ) : (
+            <Anchor
+              href={`/api/v1/inventories/${inventoryId}/export`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Export inventory
+            </Anchor>
+          )}
         </Group>
       </Stack>
     </Paper>
@@ -308,9 +319,11 @@ export function SettingsPage({ onDeleted }: { onDeleted: () => void }) {
           cannot be undone and the trash does not hold it.
         </Text>
         <Group>
-          <Button type="button" color="danger" onClick={() => setConfirming(true)}>
-            Delete this inventory and everything in it
-          </Button>
+          <DemoLock>
+            <Button type="button" color="danger" onClick={() => setConfirming(true)}>
+              Delete this inventory and everything in it
+            </Button>
+          </DemoLock>
         </Group>
       </DangerZone>
 

@@ -4,6 +4,7 @@ import { createRoute, useNavigate } from '@tanstack/react-router'
 import { useSignOut } from '@/auth/useSession'
 import { PlanPage } from '@/plan/PlanPage'
 import { AccountPage } from '@/routes/account/AccountPage'
+import { DemoGate } from '@/demo/DemoLock'
 import { TokensPage } from '@/routes/account/TokensPage'
 
 /**
@@ -53,13 +54,16 @@ function Account() {
 function Tokens() {
   const navigate = useNavigate()
   const signOut = useSignOut()
+  // A demo guest has no tokens to list, mint or revoke (spec D7).
   return (
-    <TokensPage
-      onSignedOut={() => {
-        signOut.mutate(undefined, {
-          onSettled: () => void navigate({ to: '/signin', search: {}, replace: true }),
-        })
-      }}
-    />
+    <DemoGate>
+      <TokensPage
+        onSignedOut={() => {
+          signOut.mutate(undefined, {
+            onSettled: () => void navigate({ to: '/signin', search: {}, replace: true }),
+          })
+        }}
+      />
+    </DemoGate>
   )
 }

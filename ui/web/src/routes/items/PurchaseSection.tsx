@@ -46,6 +46,8 @@ import {
 } from '@/routes/receipts/receiptCopy'
 import { purchaseWriteOf } from '@/routes/receipts/receiptState'
 import { formatDay } from '@/routes/receipts/warranty'
+import { DemoLock } from '@/demo/DemoLock'
+import { useDemo } from '@/demo/useDemo'
 
 import { draftOf, withDate, withWarranty, writeOf } from './purchaseForm'
 import type { PurchaseDraft } from './purchaseForm'
@@ -145,6 +147,7 @@ export function PurchaseSection({
   months: number
 }) {
   const qc = useQueryClient()
+  const demo = useDemo() !== null
   const p = item.purchase ?? null
   const [editing, setEditing] = useState<PurchaseDraft | null>(null)
   const [deleting, setDeleting] = useState(false)
@@ -283,15 +286,19 @@ export function PurchaseSection({
         ) : null}
         {canWrite && receiptId === null ? (
           <div className="fileInputWrap">
-            <Button component="label" htmlFor={attachInput} variant="default" disabled={busy}>
-              {PURCHASE_ATTACH}
-            </Button>
+            <DemoLock>
+              <Button component="label" htmlFor={attachInput} variant="default" disabled={busy}>
+                {PURCHASE_ATTACH}
+              </Button>
+            </DemoLock>
             <input
               id={attachInput}
               className="fileInput"
               type="file"
               accept={RECEIPT_ACCEPT}
-              disabled={busy}
+              // The label above is the visible control; the input is what a click opens, so a
+              // demo (spec D7: no receipts) disables both.
+              disabled={busy || demo}
               onChange={(e) => {
                 const f = e.currentTarget.files?.[0]
                 if (f !== undefined) attach.mutate(f)

@@ -39,6 +39,7 @@ import { useInfiniteItems } from '@/lib/useInfiniteItems'
 import { useAi } from '@/api/useServerInfo'
 import { PrintNote } from '@/routes/printers/PrintNote'
 import { RECEIPT_ENTRY_ITEM } from '@/routes/receipts/receiptCopy'
+import { DemoLock } from '@/demo/DemoLock'
 
 import { AddedLine } from './DuplicateHints'
 import { PurchaseSection } from './PurchaseSection'
@@ -260,14 +261,16 @@ export function DetailPage({ id }: { id: string }) {
             </ButtonLink>
             {/* Receipts (#377): this item's receipt, read with AI; its line attaches here. */}
             {ai.receipts === true ? (
-              <ButtonLink
-                to="/inv/$inv/receipts/new"
-                params={{ inv }}
-                search={{ item: id }}
-                variant="default"
-              >
-                {RECEIPT_ENTRY_ITEM}
-              </ButtonLink>
+              <DemoLock>
+                <ButtonLink
+                  to="/inv/$inv/receipts/new"
+                  params={{ inv }}
+                  search={{ item: id }}
+                  variant="default"
+                >
+                  {RECEIPT_ENTRY_ITEM}
+                </ButtonLink>
+              </DemoLock>
             ) : null}
           </>
         ) : null}

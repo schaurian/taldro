@@ -30,6 +30,7 @@ import { RECEIPT_ENTRY_HERE } from '@/routes/receipts/receiptCopy'
 import { compareNumbers } from '@/lib/itemNumber'
 import { useDebounced } from '@/lib/useDebounced'
 import { useInfiniteItems } from '@/lib/useInfiniteItems'
+import { DemoLock } from '@/demo/DemoLock'
 
 export type SortKey = 'server' | 'name' | 'number' | 'quantity' | 'updated'
 
@@ -383,14 +384,16 @@ export function ItemsView({
         ) : null}
         {/* Inside a box only, and only where receipts are read (#377): the lines land here. */}
         {caps.write && inLevel && levelId !== null && ai.receipts === true ? (
-          <ButtonLink
-            to="/inv/$inv/receipts/new"
-            params={{ inv }}
-            search={{ parent: levelId }}
-            variant="default"
-          >
-            {RECEIPT_ENTRY_HERE}
-          </ButtonLink>
+          <DemoLock>
+            <ButtonLink
+              to="/inv/$inv/receipts/new"
+              params={{ inv }}
+              search={{ parent: levelId }}
+              variant="default"
+            >
+              {RECEIPT_ENTRY_HERE}
+            </ButtonLink>
+          </DemoLock>
         ) : null}
       </Group>
 

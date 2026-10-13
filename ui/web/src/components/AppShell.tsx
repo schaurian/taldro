@@ -9,6 +9,7 @@ import { InventoryContext } from '@/api/roles'
 import { useAi } from '@/api/useServerInfo'
 import { useSession, useSignOut } from '@/auth/useSession'
 import { AnchorLink, NavLinkLink } from '@/components/links'
+import { DemoBanner } from '@/demo/DemoBanner'
 
 import { InventorySwitcher } from './InventorySwitcher'
 import { BrandMark } from './BrandMark'
@@ -236,6 +237,10 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <MantineAppShell.Main id="main" tabIndex={-1} ref={main}>
         <Box maw={1100} mx="auto">
+          {/* First on every signed-in screen, above the verification banner the layout puts at
+              the top of `children`: on a demo it is the one thing that is always true. Null off
+              demo and for anybody who is not a guest. */}
+          <DemoBanner />
           {children}
         </Box>
       </MantineAppShell.Main>

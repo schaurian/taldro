@@ -41,7 +41,7 @@ impl FromRef<AppState> for Key {
 }
 
 pub fn router(state: AppState) -> Router {
-    // The three auth routes are static and therefore match ahead of the wildcard (matchit
+    // The auth routes (and the demo's session start) are static and therefore match ahead of the wildcard (matchit
     // prefers a literal segment). A GET to one of them is a 405 rather than falling through,
     // which is what the API answers for it too.
     //
@@ -51,6 +51,10 @@ pub fn router(state: AppState) -> Router {
     let api = Router::new()
         .route("/api/v1/auth/login", post(auth::auth_exchange))
         .route("/api/v1/auth/register", post(auth::auth_exchange))
+        // A demo instance's only way in (spec D13): the guest's session token is sealed into the
+        // cookie exactly as login's is, so it never reaches JavaScript. Off demo the API answers
+        // 404 here and `auth_exchange` passes that through untouched.
+        .route("/api/v1/demo/session", post(auth::auth_exchange))
         .route("/api/v1/auth/logout", post(auth::logout))
         .route("/api/v1", any(proxy::authed))
         .route("/api/v1/", any(proxy::authed))

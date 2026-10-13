@@ -4,6 +4,7 @@ import type { UseMutationResult, UseQueryResult } from '@tanstack/react-query'
 import { api, unwrap, unwrapVoid } from '@/api/client'
 import type { ApiError } from '@/api/errors'
 import { qk } from '@/api/queryKeys'
+import { useDemo, useDemoPending } from '@/demo/useDemo'
 import type {
   Pairing,
   Printer,
@@ -22,11 +23,16 @@ export function reasonOf(e: ApiError | null | undefined): string | null {
 }
 
 export function usePrinters(inv: string): UseQueryResult<PrintersView, ApiError> {
+  // A demo has no printers and refuses the list (spec D7): never asked there, so the item
+  // screens' send-to panel and the New item switch read "no printer" and draw nothing.
+  const demo = useDemo() !== null
+  const pending = useDemoPending()
   return useQuery<PrintersView, ApiError>({
     queryKey: qk.printers(inv),
     queryFn: () =>
       unwrap(api.GET('/api/v1/inventories/{inv}/printers', { params: { path: { inv } } })),
     staleTime: 30_000,
+    enabled: !pending && !demo,
   })
 }
 

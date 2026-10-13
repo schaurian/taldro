@@ -5,6 +5,7 @@ import {
   aiDraft,
   askAnswer,
   createdToken,
+  demoSession,
   envelope,
   freePlan,
   imageInfo,
@@ -238,6 +239,8 @@ export const handlers = [
   // one that matters most: from this task on, the sign-in page, the register page, the account
   // page and the signed-in shell all ask for it on mount.
   http.get(`${base}/server`, () => HttpResponse.json(serverInfo())),
+  // Only a demo instance answers this; a test about the landing says what it answers.
+  http.post(`${base}/demo/session`, () => HttpResponse.json(demoSession(), { status: 201 })),
   // 202 whatever the address is -- the API answers alike for a known, an unknown and an
   // unparseable one, and so does this.
   http.post(`${base}/auth/forgot`, () => new HttpResponse(null, { status: 202 })),
