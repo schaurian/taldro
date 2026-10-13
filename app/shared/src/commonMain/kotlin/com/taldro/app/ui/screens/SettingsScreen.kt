@@ -59,6 +59,7 @@ import com.taldro.app.print.PrintCopy
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.ErrorLine
 import com.taldro.app.ui.components.HoldToConfirm
+import com.taldro.app.ui.components.LegalLinks
 import com.taldro.app.ui.components.PRIMARY_TARGET_DP
 import com.taldro.app.ui.components.SECONDARY_TARGET_DP
 import com.taldro.app.ui.components.ScreenHeader
@@ -731,6 +732,7 @@ private fun AboutBlock(
     AboutRow("Connected to", state.baseUrl, Tags.SETTINGS_BASE_URL)
     AboutRow("Version", state.version, Tags.SETTINGS_VERSION)
     planAbout?.let { AboutRow(PlanCopy.PLAN_CARD_TITLE, it, Tags.SETTINGS_ABOUT_PLAN) }
+    LegalLinks()
 }
 
 @Composable

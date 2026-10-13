@@ -19,6 +19,14 @@ env:
     timeout: 10000
 - assertVisible:
     id: "settings.inventoryName"
+# About carries the privacy policy and the Impressum (Play Store: reachable in-app). At the bottom of the
+# scroll, so scroll to it; tapping would leave the app for the browser, so the unit test owns the URLs.
+- scrollUntilVisible:
+    element:
+      id: "legal.privacy"
+    direction: DOWN
+- assertVisible:
+    id: "legal.impressum"
 - tapOn:
     id: "settings.signOut"
 - assertVisible:

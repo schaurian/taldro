@@ -10,6 +10,7 @@ import { AccountPage } from '@/routes/account/AccountPage'
 
 import { envelope, inventory, serverInfo, token, unverified, user } from '../../../test/fixtures'
 import { base } from '../../../test/handlers'
+import { expectLegalLinks } from '../../../test/legal'
 import { renderWithRouter } from '../../../test/renderWithRouter'
 import { server } from '../../../test/server'
 
@@ -397,5 +398,10 @@ describe('parity with the Android account block', () => {
     await screen.findByRole('button', { name: 'Save name' })
     expect(screen.queryByRole('switch')).not.toBeInTheDocument()
     expect(screen.queryByText(/Photos and questions are sent to/i)).not.toBeInTheDocument()
+  })
+
+  it('links the Impressum and the privacy policy', async () => {
+    await mountAccount()
+    expectLegalLinks()
   })
 })

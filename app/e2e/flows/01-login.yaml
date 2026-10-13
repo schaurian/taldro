@@ -13,6 +13,17 @@ env:
     visible:
       id: "signin.root"
     timeout: 15000
+# The privacy policy and the Impressum, before any account exists (Play Store).
+- scrollUntilVisible:
+    element:
+      id: "legal.privacy"
+    direction: DOWN
+- assertVisible:
+    id: "legal.impressum"
+- scrollUntilVisible:
+    element:
+      id: "signin.email"
+    direction: UP
 - tapOn:
     id: "signin.email"
 - inputText: ${E2E_EMAIL}

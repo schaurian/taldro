@@ -8,6 +8,7 @@ import { SignInPage } from '@/auth/SignInPage'
 
 import { envelope, serverInfo } from '../../test/fixtures'
 import { base } from '../../test/handlers'
+import { expectLegalLinks } from '../../test/legal'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { server } from '../../test/server'
 
@@ -197,5 +198,10 @@ describe('SignInPage', () => {
     expect(shape()).toEqual(before)
     expect([...column.children].indexOf(button)).toBe(indexBefore)
     expect(screen.getByTestId('forgot-place')).toBe(place)
+  })
+
+  it('links the Impressum and the privacy policy', async () => {
+    await wrap(<SignInPage onSignedIn={() => {}} />)
+    expectLegalLinks()
   })
 })

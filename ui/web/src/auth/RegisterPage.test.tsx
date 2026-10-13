@@ -7,6 +7,7 @@ import { RegisterPage } from '@/auth/RegisterPage'
 import { SEATS_REGISTER_REFUSED } from '@/plan/copy'
 import { INVITE_CODE, envelope, inventory, serverInfo, user } from '../../test/fixtures'
 import { base } from '../../test/handlers'
+import { expectLegalLinks } from '../../test/legal'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { server } from '../../test/server'
 
@@ -263,5 +264,10 @@ describe('RegisterPage', () => {
     await userEvent.click(screen.getByRole('button', { name: /create account/i }))
     expect(await screen.findByRole('alert')).toHaveTextContent(SEATS_REGISTER_REFUSED)
     expect(onRegistered).not.toHaveBeenCalled()
+  })
+
+  it('links the Impressum and the privacy policy', async () => {
+    await renderWithRouter(<RegisterPage onRegistered={() => {}} />)
+    expectLegalLinks()
   })
 })
