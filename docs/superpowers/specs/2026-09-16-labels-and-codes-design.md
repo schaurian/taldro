@@ -12,7 +12,8 @@ renderer on both clients and a web route.
 - **Label:** 25 × 25 mm square, QR with quiet zone, the item number underneath, the name in one small line.
 
 ## Scanning
-- Android: `MlKitCodeScanner` (currently `FORMAT_QR_CODE` only) → `FORMAT_ALL_FORMATS`. iOS later:
+- Android: `ZxingCodeScanner` reads every format below with zxing on the device (it was ML Kit's
+  `FORMAT_ALL_FORMATS` until the owner dropped ML Kit on 2026-10-13; UPC-A reads as its 13-digit EAN-13, as on iOS). iOS later:
   `AVCaptureMetadataOutput` with the equivalent list.
 - **Payload normalisation**, one function in the shared module (`scan/CodePayload.kt`), used by camera and NFC:
   1. trim; 2. if it is a taldro link (`<any of the configured public UI origins>/t/<tag>`) → `tag`; 3. if it is any

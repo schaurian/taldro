@@ -12,11 +12,6 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.lifecycle.awaitInstance
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
-import com.google.mlkit.vision.barcode.BarcodeScanner
-import com.google.mlkit.vision.barcode.BarcodeScannerOptions
-import com.google.mlkit.vision.barcode.BarcodeScanning
-import com.google.mlkit.vision.barcode.common.Barcode
-import com.google.mlkit.vision.common.InputImage
 import com.taldro.app.platform.AppClock
 import com.taldro.app.platform.SystemClock
 import kotlinx.coroutines.CompletableDeferred
@@ -30,14 +25,16 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.withContext
+import java.util.concurrent.Executors
 
 /**
- * CameraX preview + analysis bound to ML Kit, every format it can decode (spec "Scanning"). One instance
+ * CameraX preview + analysis decoded by zxing on the device, every format the spec lists (spec "Scanning";
+ * [ZxingFrameDecoder]). No Google ML Kit and no Play services: nothing about a scan leaves the phone. One instance
  * per process, built by `TaldroApplication`; `CameraPreview` binds the preview use case through it and
  * answers its permission requests, `CameraPanel` collects [codes], and `AndroidImageSource` binds an
  * `ImageCapture` beside it.
  */
-class MlKitCodeScanner(
+class ZxingCodeScanner(
     private val context: Context,
     private val lifecycleOwnerProvider: () -> LifecycleOwner?,
     private val clock: AppClock = SystemClock,
@@ -156,13 +153,14 @@ class MlKitCodeScanner(
                     .Builder()
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                     .build()
-            val barcodes =
-                BarcodeScanning.getClient(
-                    BarcodeScannerOptions.Builder().setBarcodeFormats(FORMATS).build(),
-                )
+            // zxing decodes synchronously, so the analyzer runs on a thread of its own, never on main: with
+            // KEEP_ONLY_LATEST CameraX drops the frames that arrive while one decodes, which is what keeps a
+            // low-end phone's preview smooth. One decoder per collection, touched only from that thread.
+            val executor = Executors.newSingleThreadExecutor()
+            val decoder = ZxingFrameDecoder()
             val lastSeen = HashMap<String, Long>()
-            useCase.setAnalyzer(ContextCompat.getMainExecutor(context)) { proxy ->
-                analyse(proxy, barcodes, lastSeen) { trySend(it) }
+            useCase.setAnalyzer(executor) { proxy ->
+                analyse(proxy, decoder, lastSeen) { trySend(it) }
             }
             val bound =
                 withContext(Dispatchers.Main) {
@@ -177,14 +175,14 @@ class MlKitCodeScanner(
                 }
             if (!bound) {
                 useCase.clearAnalyzer()
-                barcodes.close()
+                executor.shutdown()
                 withContext(Dispatchers.Main) { if (analysis === useCase) analysis = null }
                 close()
                 return@callbackFlow
             }
             awaitClose {
                 useCase.clearAnalyzer()
-                barcodes.close()
+                executor.shutdown()
                 ContextCompat.getMainExecutor(context).execute {
                     if (analysis === useCase) analysis = null
                     cameraProvider.unbind(useCase)
@@ -194,29 +192,22 @@ class MlKitCodeScanner(
 
     private fun analyse(
         proxy: ImageProxy,
-        barcodes: BarcodeScanner,
+        decoder: ZxingFrameDecoder,
         lastSeen: MutableMap<String, Long>,
         emit: (ScannedTag) -> Unit,
     ) {
-        val image = proxy.image
-        if (image == null) {
-            proxy.close()
-            return
+        val code =
+            proxy.use {
+                val luma = it.planes[0]
+                decoder.decode(luma.buffer, it.width, it.height, luma.rowStride, it.imageInfo.rotationDegrees)
+            } ?: return
+        val at = clock.now()
+        val now = at.toEpochMilliseconds()
+        if (now - (lastSeen[code.value] ?: 0L) >= DEDUPE_MS) {
+            lastSeen[code.value] = now
+            formatFlow.value = code.format
+            emit(ScannedTag(code.value, ScanSource.QR, at))
         }
-        barcodes
-            .process(InputImage.fromMediaImage(image, proxy.imageInfo.rotationDegrees))
-            .addOnSuccessListener { found ->
-                val at = clock.now()
-                val now = at.toEpochMilliseconds()
-                found.forEach { code ->
-                    val value = code.rawValue
-                    if (value != null && now - (lastSeen[value] ?: 0L) >= DEDUPE_MS) {
-                        lastSeen[value] = now
-                        formatFlow.value = formatName(code.format)
-                        emit(ScannedTag(value, ScanSource.QR, at))
-                    }
-                }
-            }.addOnCompleteListener { proxy.close() }
     }
 
     private fun hasCamera(): Boolean = context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
@@ -228,31 +219,5 @@ class MlKitCodeScanner(
     companion object {
         /** Spec 7.2: at most one emission per payload per 1500 ms. */
         const val DEDUPE_MS = 1500L
-
-        /**
-         * Every format the spec lists — QR, Data Matrix, Aztec, PDF417, EAN-8/13, UPC-A/E, Code 39/93/128, ITF,
-         * Codabar — which is exactly ML Kit's `FORMAT_ALL_FORMATS`. Naming the list instead would be the same set
-         * written twice and a format silently dropped the day ML Kit adds one.
-         */
-        const val FORMATS: Int = Barcode.FORMAT_ALL_FORMATS
-
-        @Suppress("CyclomaticComplexMethod")
-        fun formatName(format: Int): String =
-            when (format) {
-                Barcode.FORMAT_QR_CODE -> "QR"
-                Barcode.FORMAT_DATA_MATRIX -> "Data Matrix"
-                Barcode.FORMAT_AZTEC -> "Aztec"
-                Barcode.FORMAT_PDF417 -> "PDF417"
-                Barcode.FORMAT_EAN_13 -> "EAN-13"
-                Barcode.FORMAT_EAN_8 -> "EAN-8"
-                Barcode.FORMAT_UPC_A -> "UPC-A"
-                Barcode.FORMAT_UPC_E -> "UPC-E"
-                Barcode.FORMAT_CODE_39 -> "Code 39"
-                Barcode.FORMAT_CODE_93 -> "Code 93"
-                Barcode.FORMAT_CODE_128 -> "Code 128"
-                Barcode.FORMAT_ITF -> "ITF"
-                Barcode.FORMAT_CODABAR -> "Codabar"
-                else -> "unknown"
-            }
     }
 }

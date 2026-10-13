@@ -601,8 +601,8 @@ jobs:
         run: ./gradlew --no-daemon :shared:compileCommonMainKotlinMetadata
       - name: iosMain compiles for the Apple targets
         run: ./gradlew --no-daemon :shared:compileKotlinIosArm64 :shared:compileKotlinIosSimulatorArm64
-      - name: Debug APK and release manifest guard
-        run: ./gradlew --no-daemon :androidApp:assembleDebug :androidApp:verifyReleaseManifest
+      - name: Debug APK, release manifest and no-Google-services guards
+        run: ./gradlew --no-daemon :androidApp:assembleDebug :androidApp:verifyReleaseManifest :androidApp:verifyNoGoogleServices
       # Nothing else in this job reaches the androidTest source set, so a rename in Tags or a changed screen
       # would break SmokeTest (and task 14's TestTagAuditTest) and stay green here. Compiling it needs no emulator.
       - name: Instrumented tests compile

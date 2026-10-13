@@ -66,7 +66,7 @@ class AvFoundationCodeScannerTest {
         assertEquals("unknown", formatName("org.example.notACode"))
     }
 
-    /** Spec 7.2: at most one emission per payload per 1500 ms, the same window MlKitCodeScanner uses. */
+    /** Spec 7.2: at most one emission per payload per 1500 ms, the same window ZxingCodeScanner uses. */
     @Test
     fun thePayloadDedupeIsFifteenHundredMillis() {
         val seen = mutableMapOf<String, Long>()

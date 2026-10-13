@@ -75,7 +75,7 @@ Non-goals for v1:
 | Generated client | openapi-generator-cli, generator `kotlin`, `library=multiplatform`, `serializationLibrary=kotlinx_serialization` | 7.15.0 |
 | Images | Coil 3: `coil-compose`, `coil-network-ktor3`, `coil-network-cache-control` | 3.3.0 |
 | Camera | CameraX `camera-core`, `camera-camera2`, `camera-lifecycle`, `camera-view` | 1.5.0 |
-| Barcodes | ML Kit `com.google.mlkit:barcode-scanning` | 17.3.0 |
+| Barcodes | zxing `com.google.zxing:core`, on the device (no ML Kit, Play services or Firebase; owner decision 2026-10-13) | 3.5.4 |
 | Token storage | `androidx.datastore:datastore-preferences-core` (commonMain), `datastore-preferences` (Android) plus `AndroidKeyStore` AES-256-GCM | 1.1.7 |
 | Activity | `androidx.activity:activity-compose` | 1.10.1 |
 | Tests | `kotlin-test`, `kotlinx-coroutines-test`, Turbine 1.2.1, Robolectric 4.15, `androidx.compose.ui:ui-test-junit4`, Maestro 1.41 | as listed |
@@ -2297,10 +2297,12 @@ interface CodeScanner {
 expect fun openAppSystemSettings()
 ```
 
-Android: `MlKitCodeScanner(context, lifecycleOwnerProvider)` binds CameraX
-`Preview` and `ImageAnalysis` (`STRATEGY_KEEP_ONLY_LATEST`, back camera) to
-ML Kit `BarcodeScanning` with `FORMAT_QR_CODE` only, emitting
-`barcode.rawValue` verbatim with `ScanSource.QR`. `CameraPreview.android.kt`
+Android: `ZxingCodeScanner(context, lifecycleOwnerProvider)` binds CameraX
+`Preview` and `ImageAnalysis` (`STRATEGY_KEEP_ONLY_LATEST`, back camera, the
+analyzer on its own thread) to `ZxingFrameDecoder` — zxing on the Y plane,
+every format the labels spec lists, entirely on the device (owner decision
+2026-10-13: no Google ML Kit) — emitting the decoded text verbatim with
+`ScanSource.QR`. `CameraPreview.android.kt`
 is an `AndroidView` over `PreviewView` (`COMPATIBLE` mode, so it renders under
 the emulator's swiftshader). Permission goes through
 `ActivityResultContracts.RequestPermission` from a `rememberLauncher` inside
@@ -2458,7 +2460,7 @@ app/
       platform/PlatformContext.kt  Haptics.android.kt  HttpEngine.android.kt  ImageCompress.android.kt
                ImageSource.android.kt  KeepScreenOn.android.kt  SystemSettings.android.kt
       auth/TokenStore.android.kt       DataStore + AndroidKeyStore envelope
-      scan/NfcTagScanner.kt  MlKitCodeScanner.kt  CameraPreview.android.kt
+      scan/NfcTagScanner.kt  ZxingCodeScanner.kt  CameraPreview.android.kt
     src/iosMain/                       empty in v1; the targets are declared so it compiles
     src/commonTest/kotlin/com/taldro/app/
       fake/FakeTaldroServer.kt         Ktor MockEngine handler with an in-memory inventory model

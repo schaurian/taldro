@@ -2,14 +2,14 @@ appId: ${APP_ID}
 env:
   FORCE_NO_INDEX: "false"
 ---
-# A product barcode is a tag like any other (spec "Decisions"): `MlKitCodeScanner.FORMATS` is ML Kit's
-# `FORMAT_ALL_FORMATS`, so an EAN-13 off a tin reaches the resolve sheet and can start an item.
+# A product barcode is a tag like any other (spec "Decisions"): `ZxingFrameDecoder.FORMATS` reads every
+# format the spec lists, so an EAN-13 off a tin reaches the resolve sheet and can start an item.
 #
 # The payload goes through the debug injector for the reason flow 09 writes out at :5-13 —
 # `Toren1BD.posters` fixes the virtual scene's poster where the default camera does not look, and there is no
 # headless way to aim the scene camera. `seed.sh` still renders the barcode poster for an interactive run.
-# What the CAMERA itself can read is pinned by `MlKitAllFormatsTest`, which encodes a real EAN-13 with zxing
-# and decodes it through the app's own scanner options, on this emulator, in step 2 of this same run.
+# What the CAMERA itself can read is pinned by `ZxingFrameDecoderTest`, which encodes one code of every format
+# with zxing's writers and decodes it through the app's own decoder, from frames shaped like CameraX's.
 - runFlow: subflows/sign-in.yaml
 - openLink: "taldro-debug://scan?tag=${E2E_TAG_EAN}&source=QR&delay_ms=2000"
 - extendedWaitUntil:

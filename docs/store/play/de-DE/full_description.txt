@@ -32,6 +32,6 @@ DEIN SERVER ODER UNSERER
 Melde dich auf taldros Server unter taldro.com an, gehostet in Deutschland. Konten gibt es dort zurzeit nur auf Einladung. Oder verbinde die App mit einem taldro-Server, den du selbst betreibst: Dort ist KI aus, solange du sie nicht einrichtest.
 
 DATENSCHUTZ
-Keine Werbung, kein Tracking, keine eigene Analyse. Der Barcode-Scanner ist Googles ML Kit; es schickt Google Diagnosedaten über den Scanner mit einer ID dieser Installation, nicht deine Codes, Fotos oder dein Inventar. Die App nutzt die Kamera nur für Fotos und Codes, NFC nur zum Lesen von Tags und das Mikrofon nur, während du eine Frage sprichst; die Sprache wird auf dem Handy erkannt. Dein Konto kannst du in der App löschen.
+Keine Werbung, kein Tracking, keine Analyse. Der Code-Scanner läuft vollständig auf dem Gerät; nichts über einen Scan geht an Google oder sonst jemanden. Die App nutzt die Kamera nur für Fotos und Codes, NFC nur zum Lesen von Tags und das Mikrofon nur, während du eine Frage sprichst; die Sprache wird auf dem Handy erkannt. Dein Konto kannst du in der App löschen.
 
 Auch im Browser unter ui.taldro.com. Die App-Oberfläche ist derzeit auf Englisch; was du einträgst, kann in jeder Sprache sein.

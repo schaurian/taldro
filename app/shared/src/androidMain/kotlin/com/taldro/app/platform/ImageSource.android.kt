@@ -28,7 +28,7 @@ import kotlin.coroutines.resumeWithException
 
 /**
  * `capture()` binds its own `ImageCapture` use case to the process-singleton `ProcessCameraProvider` and to
- * **the host Activity** — the very `LifecycleOwner` `TaldroApplication` hands `MlKitCodeScanner`, so the
+ * **the host Activity** — the very `LifecycleOwner` `TaldroApplication` hands `ZxingCodeScanner`, so the
  * use case joins the `LifecycleCamera` the preview is already bound to and `Photo` takes the picture
  * through the open CameraX session (spec 7.2). `LocalLifecycleOwner` must not be used here: inside a
  * `NavHost` destination it is the `NavBackStackEntry`, a second owner, and CameraX keeps at most one

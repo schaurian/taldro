@@ -348,7 +348,7 @@ which is why migrations must be additive.
 
 - **A scanner seam.** `interface TagScanner` exposing a flow of scanned tag
   ids, with an Android implementation over the NFC adapter, and
-  `interface CodeScanner` over CameraX plus ML Kit for QR. Both are the seam
+  `interface CodeScanner` over CameraX plus zxing (on the device) for QR. Both are the seam
   for iOS later.
 - **Debug scan injection.** The debug build registers a broadcast receiver
   on action `com.taldro.app.debug.SCAN` with a string extra `tag`. Receiving

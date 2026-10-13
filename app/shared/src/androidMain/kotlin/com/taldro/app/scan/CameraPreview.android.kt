@@ -21,21 +21,21 @@ actual fun CameraPreview(
     scanner: CodeScanner,
     modifier: Modifier,
 ) {
-    val mlKit = scanner as? MlKitCodeScanner
-    if (mlKit == null) {
+    val camera = scanner as? ZxingCodeScanner
+    if (camera == null) {
         Box(modifier)
         return
     }
     val context = LocalContext.current
-    val state by mlKit.state.collectAsStateWithLifecycle()
+    val state by camera.state.collectAsStateWithLifecycle()
     val launcher =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            mlKit.onPermissionResult(granted)
+            camera.onPermissionResult(granted)
         }
     // Spec 7.2: the permission request lives here, so it works whatever panel is drawn over the surface.
-    LaunchedEffect(mlKit) {
-        mlKit.refreshState()
-        mlKit.permissionRequests.receiveAsFlow().collect {
+    LaunchedEffect(camera) {
+        camera.refreshState()
+        camera.permissionRequests.receiveAsFlow().collect {
             launcher.launch(Manifest.permission.CAMERA)
         }
     }
@@ -54,10 +54,10 @@ actual fun CameraPreview(
             }
         }
     LaunchedEffect(previewView, state) {
-        mlKit.bindPreview(previewView.surfaceProvider)
+        camera.bindPreview(previewView.surfaceProvider)
     }
-    DisposableEffect(mlKit) {
-        onDispose { mlKit.unbindPreview() }
+    DisposableEffect(camera) {
+        onDispose { camera.unbindPreview() }
     }
     AndroidView(factory = { previewView }, modifier = modifier)
 }

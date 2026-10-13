@@ -1,4 +1,7 @@
 import com.android.build.api.artifact.SingleArtifact
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.result.ResolvedComponentResult
+import org.gradle.api.artifacts.result.ResolvedDependencyResult
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.util.Base64
 
@@ -138,15 +141,16 @@ dependencies {
     androidTestImplementation(libs.lifecycle.viewmodel.compose)
     // SmokeApi's canned engine: no earlier task puts ktor-client-mock on the instrumented configuration.
     androidTestImplementation(libs.ktor.client.mock)
-    // MlKitAllFormatsTest ENCODES with zxing and decodes with ML Kit, so neither side of the test is
-    // checked against its own output. The decoder itself has to be on this configuration too: `:shared`
-    // takes ML Kit as `implementation`, so it is not on a consumer's compile classpath.
+    // LabelPdfTest decodes the rendered label's QR codes with zxing; `:shared` takes zxing as `implementation`,
+    // so it is not on a consumer's compile classpath.
     androidTestImplementation(libs.zxing.core)
-    androidTestImplementation(libs.mlkit.barcode.scanning)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
 
-/** Fails when the merged release manifest carries anything only the debug build may have (spec 9.1). */
+/**
+ * Fails when the merged release manifest carries anything only the debug build may have (spec 9.1), or a Google
+ * services component (owner decision 2026-10-13).
+ */
 abstract class VerifyReleaseManifest : DefaultTask() {
     @get:InputFile
     abstract val mergedManifest: RegularFileProperty
@@ -160,11 +164,57 @@ abstract class VerifyReleaseManifest : DefaultTask() {
         val text = manifest.readText()
         val leaks = forbidden.get().filter { text.contains(it) }
         if (leaks.isNotEmpty()) {
-            throw GradleException("Release manifest $manifest contains debug-only entries: $leaks")
+            throw GradleException("Release manifest $manifest contains forbidden entries: $leaks")
         }
         logger.lifecycle("verifyReleaseManifest: ${manifest.name} is clean")
     }
 }
+
+/**
+ * Fails when the release build links Google ML Kit, Play services, Firebase or Google's telemetry transport (owner
+ * decision 2026-10-13): those report device data to Google, and the store listing promises a scanner that runs
+ * entirely on the device. Reads the RESOLVED graph, so a transitive arrival fails it as surely as a direct one.
+ */
+abstract class VerifyNoGoogleServices : DefaultTask() {
+    @get:Input
+    abstract val modules: ListProperty<String>
+
+    @get:Input
+    abstract val forbidden: ListProperty<String>
+
+    @TaskAction
+    fun verify() {
+        val leaks = modules.get().filter { module -> forbidden.get().any { module.startsWith(it) } }
+        if (leaks.isNotEmpty()) {
+            throw GradleException("The release runtime classpath links Google services: $leaks")
+        }
+        logger.lifecycle("verifyNoGoogleServices: ${modules.get().size} modules, none from Google services")
+    }
+}
+
+/** Every module in the resolved graph under [root], as `group:name:version`. */
+fun moduleCoordinates(root: ResolvedComponentResult): List<String> {
+    val seen = LinkedHashSet<ResolvedComponentResult>()
+    val queue = ArrayDeque(listOf(root))
+    while (queue.isNotEmpty()) {
+        val component = queue.removeFirst()
+        if (!seen.add(component)) continue
+        component.dependencies
+            .filterIsInstance<ResolvedDependencyResult>()
+            .forEach { queue.addLast(it.selected) }
+    }
+    return seen.mapNotNull { (it.id as? ModuleComponentIdentifier)?.displayName }.sorted()
+}
+
+/** The group prefixes [VerifyNoGoogleServices] and the release-manifest check refuse. */
+val googleServices =
+    listOf(
+        "com.google.mlkit",
+        "com.google.android.gms",
+        "com.google.firebase",
+        "com.google.android.datatransport",
+        "com.google.android.odml",
+    )
 
 androidComponents {
     onVariants(selector().withBuildType("release")) { variant ->
@@ -174,11 +224,25 @@ androidComponents {
                 // Wrapped: `.editorconfig` sets max_line_length = 120 and ktlint checks this file
                 // (:androidApp:ktlintKotlinScriptCheck); max-line-length is not auto-correctable in a string literal.
                 description =
-                    "Fails when the merged release manifest contains the debug scan receiver " +
-                    "or the taldro-debug scheme"
+                    "Fails when the merged release manifest contains the debug scan receiver, " +
+                    "the taldro-debug scheme or a Google services component"
                 mergedManifest.set(variant.artifacts.get(SingleArtifact.MERGED_MANIFEST))
-                forbidden.set(listOf("com.taldro.app.debug.SCAN", "taldro-debug"))
+                forbidden.set(listOf("com.taldro.app.debug.SCAN", "taldro-debug") + googleServices)
             }
-        tasks.matching { it.name == "assembleRelease" || it.name == "check" }.configureEach { dependsOn(verify) }
+        val noGoogle =
+            tasks.register<VerifyNoGoogleServices>("verifyNoGoogleServices") {
+                group = "verification"
+                description = "Fails when the release runtime classpath resolves any Google services module"
+                modules.set(
+                    configurations.named("releaseRuntimeClasspath").flatMap { classpath ->
+                        classpath.incoming.resolutionResult.rootComponent
+                            .map(::moduleCoordinates)
+                    },
+                )
+                forbidden.set(googleServices)
+            }
+        tasks.matching { it.name == "assembleRelease" || it.name == "check" }.configureEach {
+            dependsOn(verify, noGoogle)
+        }
     }
 }
