@@ -360,6 +360,37 @@ open class AiApi : ApiClient {
 
 
     /**
+     * Allow taldro to send this account&#39;s photos, questions and receipts to the AI provider.
+     * Idempotent: a second grant keeps the first one&#39;s time, which is when the person said yes.
+     * @return void
+     */
+    open suspend fun grantAiConsent(): HttpResponse<Unit> {
+
+        val localVariableAuthNames = listOf<String>("bearer")
+
+        val localVariableBody = 
+            io.ktor.client.utils.EmptyContent
+
+        val localVariableQuery = mutableMapOf<String, List<String>>()
+        val localVariableHeaders = mutableMapOf<String, String>()
+
+        val localVariableConfig = RequestConfig<kotlin.Any?>(
+            RequestMethod.PUT,
+            "/api/v1/me/ai-consent",
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+        )
+
+        return request(
+            localVariableConfig,
+            localVariableBody,
+            localVariableAuthNames
+        ).wrap()
+    }
+
+
+    /**
      * The caller&#39;s ask threads in this inventory, most recently touched first.
      * 
      * @param inv 
@@ -458,6 +489,37 @@ open class AiApi : ApiClient {
         ).wrap()
     }
 
+
+
+    /**
+     * Take the permission back. Every AI route answers &#x60;403 ai_consent_required&#x60; from the next request on; nothing already sent is recalled (the provider&#39;s own retention applies to it).
+     * 
+     * @return void
+     */
+    open suspend fun revokeAiConsent(): HttpResponse<Unit> {
+
+        val localVariableAuthNames = listOf<String>("bearer")
+
+        val localVariableBody = 
+            io.ktor.client.utils.EmptyContent
+
+        val localVariableQuery = mutableMapOf<String, List<String>>()
+        val localVariableHeaders = mutableMapOf<String, String>()
+
+        val localVariableConfig = RequestConfig<kotlin.Any?>(
+            RequestMethod.DELETE,
+            "/api/v1/me/ai-consent",
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+        )
+
+        return request(
+            localVariableConfig,
+            localVariableBody,
+            localVariableAuthNames
+        ).wrap()
+    }
 
 
     /**

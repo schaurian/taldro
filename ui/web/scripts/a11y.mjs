@@ -317,7 +317,11 @@ const I = `/api/v1/inventories/${INV}`
 const API = [
   ['GET', /^\/api\/v1\/me$/, ME],
   ['GET', /^\/api\/v1\/server$/, SERVER],
-  ['GET', /^\/api\/v1\/me\/ai$/, { access: 'all', taste_remaining: null }],
+  [
+    'GET',
+    /^\/api\/v1\/me\/ai$/,
+    { access: 'all', taste_remaining: null, ai_consent_at: '2026-10-01T09:00:00Z' },
+  ],
   ['GET', /^\/api\/v1\/me\/plan$/, PLAN],
   [
     'GET',

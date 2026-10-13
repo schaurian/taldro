@@ -105,7 +105,9 @@ function routeApi(page, { failDraft }) {
     }
     if (path.endsWith('/server')) return route.fulfill({ json: serverInfo })
     if (path.endsWith('/me/ai'))
-      return route.fulfill({ json: { access: 'taste', taste_remaining: 12 } })
+      return route.fulfill({
+        json: { access: 'taste', taste_remaining: 12, ai_consent_at: '2026-10-01T09:00:00Z' },
+      })
     if (path.endsWith('/me/plan')) return route.fulfill({ json: plan })
     if (path.endsWith('/me/tokens')) return route.fulfill({ json: [] })
     if (path.endsWith('/me')) return route.fulfill({ json: me })

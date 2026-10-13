@@ -195,6 +195,10 @@ pub async fn reserve(
     kind: Kind,
 ) -> AppResult<Reservation> {
     let (ai, provider) = state.ai().ok_or(AppError::AiDisabled)?;
+    // The person's permission first (App Store 5.1.2(i)): every provider call is reserved here,
+    // so this is the one check that no route, old or new, can forget. Before any row and before
+    // any allowance is read -- a refusal here spends nothing and sends nothing.
+    crate::ai::consent::require(&state.pool, user_id).await?;
     let id = Uuid::now_v7();
     if ai.access == AiAccess::All {
         if kind.is_extra() && !crate::plan::extras::extras_allowed(None) {

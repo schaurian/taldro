@@ -202,6 +202,11 @@ Die Funktionen laufen nur, wenn Sie sie auslösen (beim Entwurf aus einem Foto: 
 solange die Automatik eingeschaltet ist). Bitte senden Sie keine Fotos oder Fragen mit Inhalten, die kein
 Dritter sehen soll, etwa Dokumente mit personenbezogenen Daten anderer Menschen.
 
+Bevor eine KI-Funktion zum ersten Mal etwas sendet, fragt taldro, ob es das darf, und sagt, was an wen geht.
+Bis Sie es erlauben, wird nichts an Anthropic gesendet, auch nicht vom automatischen Entwurf. Sie können die
+Erlaubnis jederzeit in den Einstellungen („Allow AI features") zurücknehmen. Diese Abfrage ist die Art, wie die
+Apps Sie entscheiden lassen; an der Rechtsgrundlage in Abschnitt 9.4 ändert sie nichts.
+
 #### 9.2 Empfänger
 
 Anbieter ist **Anthropic Ireland, Limited**, Dublin, Irland, über die kommerzielle Programmierschnittstelle
@@ -588,6 +593,11 @@ however, sent as described.
 The features run only when you trigger them (for drafts from a photo: by choosing the photo while the automatic
 draft is switched on). Please do not send photos or questions containing anything no third party should
 see, such as documents with personal data of other people.
+
+Before any AI feature sends anything for the first time, taldro asks whether it may, and says what is sent and to
+whom. Until you allow it, nothing is sent to Anthropic, also not by the automatic draft. You can take the
+permission back in the settings ("Allow AI features") at any time. This question is how the apps let you decide;
+it does not change the legal basis in section 9.4.
 
 #### 9.2 Recipient
 

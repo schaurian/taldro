@@ -1495,7 +1495,7 @@
             }
           },
           "403": {
-            "description": "forbidden. details.reason: ai_allowance_used, the account has spent its free AI actions; email_unverified, the address is not confirmed and this server grants the taste to confirmed accounts only; plan_allowance_used (details.resets_at), plan_seats_used (details.seats, details.used), plan_expired (details.expired_at) or plan_no_ai, from the plan that pays for AI in this inventory",
+            "description": "forbidden. details.reason: ai_consent_required, the account has not allowed AI (PUT /me/ai-consent); ai_allowance_used, the account has spent its free AI actions; email_unverified, the address is not confirmed and this server grants the taste to confirmed accounts only; plan_allowance_used (details.resets_at), plan_seats_used (details.seats, details.used), plan_expired (details.expired_at) or plan_no_ai, from the plan that pays for AI in this inventory",
             "content": {
               "application/json": {
                 "schema": {
@@ -1779,7 +1779,7 @@
             }
           },
           "403": {
-            "description": "forbidden: editor or owner required. details.reason: ai_allowance_used, the account has spent its free AI actions; email_unverified, the address is not confirmed and this server grants the taste to confirmed accounts only; plan_items_exceeded, the covering plan is at its item limit so the draft could not be saved; plan_allowance_used (details.resets_at), plan_seats_used (details.seats, details.used), plan_expired (details.expired_at) or plan_no_ai, from the plan that pays for AI in this inventory",
+            "description": "forbidden: editor or owner required. details.reason: ai_consent_required, the account has not allowed AI (PUT /me/ai-consent); ai_allowance_used, the account has spent its free AI actions; email_unverified, the address is not confirmed and this server grants the taste to confirmed accounts only; plan_items_exceeded, the covering plan is at its item limit so the draft could not be saved; plan_allowance_used (details.resets_at), plan_seats_used (details.seats, details.used), plan_expired (details.expired_at) or plan_no_ai, from the plan that pays for AI in this inventory",
             "content": {
               "application/json": {
                 "schema": {
@@ -1937,7 +1937,7 @@
             }
           },
           "403": {
-            "description": "forbidden. details.reason: ai_allowance_used, the account has spent its free AI actions; email_unverified, the address is not confirmed and this server grants the taste to confirmed accounts only; plan_allowance_used (details.resets_at), plan_seats_used (details.seats, details.used), plan_expired (details.expired_at) or plan_no_ai, from the plan that pays for AI in this inventory. NEVER plan_items_exceeded: finding what you already have works at the item limit, and that refusal belongs where the create is",
+            "description": "forbidden. details.reason: ai_consent_required, the account has not allowed AI (PUT /me/ai-consent); ai_allowance_used, the account has spent its free AI actions; email_unverified, the address is not confirmed and this server grants the taste to confirmed accounts only; plan_allowance_used (details.resets_at), plan_seats_used (details.seats, details.used), plan_expired (details.expired_at) or plan_no_ai, from the plan that pays for AI in this inventory. NEVER plan_items_exceeded: finding what you already have works at the item limit, and that refusal belongs where the create is",
             "content": {
               "application/json": {
                 "schema": {
@@ -2475,7 +2475,7 @@
             }
           },
           "403": {
-            "description": "forbidden: editor or owner required. details.reason: ai_allowance_used, email_unverified, plan_allowance_used (details.resets_at), plan_seats_used (details.seats, details.used), plan_expired (details.expired_at) or plan_no_ai, as on ai/draft; plan_no_receipts is reserved for a plan sold without the AI extras and is not answered today",
+            "description": "forbidden: editor or owner required. details.reason: ai_consent_required, ai_allowance_used, email_unverified, plan_allowance_used (details.resets_at), plan_seats_used (details.seats, details.used), plan_expired (details.expired_at) or plan_no_ai, as on ai/draft; plan_no_receipts is reserved for a plan sold without the AI extras and is not answered today",
             "content": {
               "application/json": {
                 "schema": {
@@ -6886,6 +6886,83 @@
         ]
       }
     },
+    "/api/v1/me/ai-consent": {
+      "put": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Allow taldro to send this account's photos, questions and receipts to the AI provider.",
+        "description": "Idempotent: a second grant keeps the first one's time, which is when the person said yes.",
+        "operationId": "grant_ai_consent",
+        "responses": {
+          "204": {
+            "description": "Granted; GET /me/ai shows when"
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden: details.reason token_read_only",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Take the permission back. Every AI route answers `403 ai_consent_required` from the next\nrequest on; nothing already sent is recalled (the provider's own retention applies to it).",
+        "operationId": "revoke_ai_consent",
+        "responses": {
+          "204": {
+            "description": "Revoked"
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden: details.reason token_read_only",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/me/email": {
       "post": {
         "tags": [
@@ -8498,7 +8575,7 @@
             "example": "not_found"
           },
           "details": {
-            "description": "Whatever the code carries, `null` when it carries nothing: an object for `not_found`,\n`tag_taken`, `number_retired` and `last_owner`, an array of `FieldError` for\n`validation_failed`. It also carries `reason` for a `forbidden` (`registration_closed`,\n`token_read_only`, `session_required`, `ai_allowance_used`, `email_unverified`,\n`plan_item_limit`, `plan_items_exceeded`, `plan_seats_used`, `plan_allowance_used`,\n`plan_expired`, `plan_no_ai`, `plan_no_receipts`, `plan_key_signature`,\n`plan_key_unknown_version`, `plan_key_not_yet_valid`, `demo_disabled`), a `bad_request` (`plan_key_malformed`, `pairing_invalid`), a\n`conflict` (`plan_key_claimed`, `plan_key_superseded`, `plan_instance_key`, `no_printer`,\n`label_too_small`, `media_unknown`, `print_queue_full`, `job_not_waiting`), an `unauthorized`\n(`token_expired`), a `gone` (`token_expired`, `token_used`), an `unavailable`\n(`email_disabled`, `ai_disabled`, `ai_busy`, `export_busy`, `ai_actions_off`, `demo_full`,\n`demo_busy`), a `bad_gateway` (`ai_provider`) and a\n`token_name_taken`; `proposal` (a `ProposalView`, as it is now) for `proposal_stale`; the numbers a plan refusal needs (`limit`, `used`, `adding`,\n`seats`, `resets_at`, `expired_at`); and `retry_after_seconds` for `rate_limited` and `demo_full`.\nFree-form on purpose -- a schema that pinned it to an object would make the 422 body\ninvalid."
+            "description": "Whatever the code carries, `null` when it carries nothing: an object for `not_found`,\n`tag_taken`, `number_retired` and `last_owner`, an array of `FieldError` for\n`validation_failed`. It also carries `reason` for a `forbidden` (`registration_closed`,\n`token_read_only`, `session_required`, `ai_allowance_used`, `email_unverified`,\n`ai_consent_required`, `plan_item_limit`, `plan_items_exceeded`, `plan_seats_used`, `plan_allowance_used`,\n`plan_expired`, `plan_no_ai`, `plan_no_receipts`, `plan_key_signature`,\n`plan_key_unknown_version`, `plan_key_not_yet_valid`, `demo_disabled`), a `bad_request` (`plan_key_malformed`, `pairing_invalid`), a\n`conflict` (`plan_key_claimed`, `plan_key_superseded`, `plan_instance_key`, `no_printer`,\n`label_too_small`, `media_unknown`, `print_queue_full`, `job_not_waiting`), an `unauthorized`\n(`token_expired`), a `gone` (`token_expired`, `token_used`), an `unavailable`\n(`email_disabled`, `ai_disabled`, `ai_busy`, `export_busy`, `ai_actions_off`, `demo_full`,\n`demo_busy`), a `bad_gateway` (`ai_provider`) and a\n`token_name_taken`; `proposal` (a `ProposalView`, as it is now) for `proposal_stale`; the numbers a plan refusal needs (`limit`, `used`, `adding`,\n`seats`, `resets_at`, `expired_at`); and `retry_after_seconds` for `rate_limited` and `demo_full`.\nFree-form on purpose -- a schema that pinned it to an object would make the 422 body\ninvalid."
           },
           "message": {
             "type": "string"
@@ -9391,6 +9468,14 @@
           "access": {
             "$ref": "#/components/schemas/AiAccess",
             "description": "`all`: this server pays its own provider and counts nothing. `taste`: an account no plan\ncovers gets a fixed number of AI actions for its lifetime; a plan's allowance is in\n`allowance`."
+          },
+          "ai_consent_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When this account allowed its photos, questions and receipts to be sent to the AI\nprovider (`PUT /me/ai-consent`); `null` when it has not, and then every AI route answers\n`403 ai_consent_required`. A client asks before the first AI action, not after the 403.\n\nAlways sent; optional in the document only so the generated clients' hand-built fixtures\n(and an app talking to an older server) need not name it."
           },
           "allowance": {
             "oneOf": [

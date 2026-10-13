@@ -99,6 +99,10 @@ pub enum AppError {
     /// person collecting allowances by the dozen.
     #[error("confirm your email address to use AI")]
     EmailUnverified,
+    /// The account has not allowed its content to be sent to the AI provider (`PUT
+    /// /me/ai-consent`), or took that back. Checked before anything is reserved or sent.
+    #[error("allow AI features to send your content to the AI provider first")]
+    AiConsentRequired,
     #[error("the account already has an API token with this name")]
     TokenNameTaken,
     #[error("payload too large")]
@@ -264,7 +268,7 @@ pub struct ErrorDetail {
     /// `tag_taken`, `number_retired` and `last_owner`, an array of `FieldError` for
     /// `validation_failed`. It also carries `reason` for a `forbidden` (`registration_closed`,
     /// `token_read_only`, `session_required`, `ai_allowance_used`, `email_unverified`,
-    /// `plan_item_limit`, `plan_items_exceeded`, `plan_seats_used`, `plan_allowance_used`,
+    /// `ai_consent_required`, `plan_item_limit`, `plan_items_exceeded`, `plan_seats_used`, `plan_allowance_used`,
     /// `plan_expired`, `plan_no_ai`, `plan_no_receipts`, `plan_key_signature`,
     /// `plan_key_unknown_version`, `plan_key_not_yet_valid`, `demo_disabled`), a `bad_request` (`plan_key_malformed`, `pairing_invalid`), a
     /// `conflict` (`plan_key_claimed`, `plan_key_superseded`, `plan_instance_key`, `no_printer`,
@@ -302,7 +306,7 @@ impl AppError {
             BadRequest(_) => StatusCode::BAD_REQUEST,
             Unauthorized | InvalidCredentials | TokenExpired => StatusCode::UNAUTHORIZED,
             Forbidden | RegistrationClosed | TokenReadOnly | SessionRequired | AiAllowanceUsed
-            | EmailUnverified | DemoDisabled => StatusCode::FORBIDDEN,
+            | EmailUnverified | DemoDisabled | AiConsentRequired => StatusCode::FORBIDDEN,
             NotFound(_) | RetiredNumber => StatusCode::NOT_FOUND,
             EmailTaken
             | TagTaken { .. }
@@ -355,7 +359,7 @@ impl AppError {
             Unauthorized | TokenExpired => "unauthorized",
             InvalidCredentials => "invalid_credentials",
             Forbidden | RegistrationClosed | TokenReadOnly | SessionRequired | AiAllowanceUsed
-            | EmailUnverified | DemoDisabled => "forbidden",
+            | EmailUnverified | DemoDisabled | AiConsentRequired => "forbidden",
             NotFound(_) | RetiredNumber => "not_found",
             EmailTaken => "email_taken",
             TagTaken { .. } => "tag_taken",
@@ -432,6 +436,7 @@ impl AppError {
             } => json!({ "reason": "demo_full", "retry_after_seconds": retry_after_seconds }),
             AppError::DemoBusy => json!({ "reason": "demo_busy" }),
             AppError::EmailUnverified => json!({ "reason": "email_unverified" }),
+            AppError::AiConsentRequired => json!({ "reason": "ai_consent_required" }),
             AppError::PlanItemLimit { limit, items } => {
                 json!({ "reason": "plan_item_limit", "limit": limit, "items": items })
             }

@@ -57,6 +57,7 @@ import com.taldro.app.scan.ScanContext
 import com.taldro.app.scan.ScanEffect
 import com.taldro.app.scan.ScanHost
 import com.taldro.app.scan.ScanInput
+import com.taldro.app.ui.components.AiConsentDialog
 import com.taldro.app.ui.nav.BrowseRoute
 import com.taldro.app.ui.nav.GraphKey
 import com.taldro.app.ui.nav.GraphScope
@@ -119,6 +120,9 @@ fun TaldroApp(graph: AppGraph) {
                             )
                             val sheet by graph.scanViewModel.sheet.collectAsStateWithLifecycle()
                             ResolveSheetHost(sheet, graph.scanViewModel, graph.images, graph.scanContext)
+                            // Over everything: an AI action anywhere in the signed-in graph waits on it.
+                            val ai by graph.capabilities.ai.collectAsStateWithLifecycle()
+                            AiConsentDialog(graph.aiConsent, generic = ai.generic)
                         }
                     }
                 }

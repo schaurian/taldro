@@ -33,7 +33,7 @@ pub struct DraftRequest {
     responses((status = 200, description = "The drafted item; nothing is saved until the client writes it", body = AiDraft),
               (status = 400, description = "bad_request: the inventory id is not a UUID, the body is not valid JSON, or image.base64 is not base64", body = ErrorBody),
               (status = 401, description = "unauthorized", body = ErrorBody),
-              (status = 403, description = "forbidden: editor or owner required. details.reason: ai_allowance_used, the account has spent its free AI actions; email_unverified, the address is not confirmed and this server grants the taste to confirmed accounts only; plan_items_exceeded, the covering plan is at its item limit so the draft could not be saved; plan_allowance_used (details.resets_at), plan_seats_used (details.seats, details.used), plan_expired (details.expired_at) or plan_no_ai, from the plan that pays for AI in this inventory", body = ErrorBody),
+              (status = 403, description = "forbidden: editor or owner required. details.reason: ai_consent_required, the account has not allowed AI (PUT /me/ai-consent); ai_allowance_used, the account has spent its free AI actions; email_unverified, the address is not confirmed and this server grants the taste to confirmed accounts only; plan_items_exceeded, the covering plan is at its item limit so the draft could not be saved; plan_allowance_used (details.resets_at), plan_seats_used (details.seats, details.used), plan_expired (details.expired_at) or plan_no_ai, from the plan that pays for AI in this inventory", body = ErrorBody),
               (status = 404, description = "not_found: no such inventory, or the caller is not a member", body = ErrorBody),
               (status = 413, description = "payload_too_large: the body or the inline image exceeds the byte limit, or the image is over 8 000 000 pixels (width times height)", body = ErrorBody),
               (status = 415, description = "unsupported_media_type: the image is not a PNG or JPEG", body = ErrorBody),
@@ -152,6 +152,15 @@ pub struct MyAi {
     /// On a plan whose seats are the people who use AI: whether the caller holds one this period.
     #[schema(required = false)]
     pub seat: Option<AiSeatDto>,
+    /// When this account allowed its photos, questions and receipts to be sent to the AI
+    /// provider (`PUT /me/ai-consent`); `null` when it has not, and then every AI route answers
+    /// `403 ai_consent_required`. A client asks before the first AI action, not after the 403.
+    ///
+    /// Always sent; optional in the document only so the generated clients' hand-built fixtures
+    /// (and an app talking to an older server) need not name it.
+    #[serde(with = "time::serde::rfc3339::option")]
+    #[schema(required = false)]
+    pub ai_consent_at: Option<OffsetDateTime>,
 }
 
 /// The caller's AI allowance, so a client can show "12 free drafts left" before the person takes
@@ -186,6 +195,11 @@ pub async fn my_ai(
         .await?
         .ok_or(AppError::NotFound("inventory"))?;
     }
+    let ai_consent_at =
+        sqlx::query_scalar!("select ai_consent_at from users where id = $1", user.id)
+            .fetch_optional(&mut *conn)
+            .await?
+            .ok_or(AppError::Unauthorized)?;
     let now = OffsetDateTime::now_utc();
     // What this server counts: nothing without a provider, and nothing under `all` -- the
     // instance pays its own bill (decided question 32).
@@ -205,6 +219,7 @@ pub async fn my_ai(
             plan_status: PlanStatus::None,
             allowance: None,
             seat: None,
+            ai_consent_at,
         },
         // A lapsed plan answers `plan_expired`, not the taste: say so rather than draw a counter
         // the next action would refuse. Under `all` AI still works, so there is nothing to say.
@@ -219,6 +234,7 @@ pub async fn my_ai(
             },
             allowance: None,
             seat: None,
+            ai_consent_at,
         },
         Charge::Plan(plan) => {
             let (allowance, seat) = if counted.is_some() {
@@ -233,6 +249,7 @@ pub async fn my_ai(
                 plan_status: plan.status(now).into(),
                 allowance,
                 seat,
+                ai_consent_at,
             }
         }
     };

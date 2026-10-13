@@ -1,5 +1,7 @@
 package com.taldro.app.repo
 
+import com.taldro.app.ai.AiConsent
+import com.taldro.app.ai.AiConsentFor
 import com.taldro.app.api.generated.models.Receipt
 import com.taldro.app.api.generated.models.ReceiptAnswer
 import com.taldro.app.api.generated.models.ReceiptCreate
@@ -18,6 +20,8 @@ import com.taldro.app.net.TaldroClient
  */
 class ReceiptRepository(
     private val client: TaldroClient,
+    /** Asked before the document is sent (App Store 5.1.2(i)). */
+    private val consent: AiConsent,
 ) {
     /** `POST …/ai/receipt`: one action, whatever the document's length. The client's AI deadline applies. */
     suspend fun read(
@@ -25,8 +29,12 @@ class ReceiptRepository(
         source: ReceiptSource,
         itemId: String? = null,
         parentId: String? = null,
-    ): ApiResult<ReceiptAnswer> =
-        client.call { ai.readReceipt(inv, ReceiptRequest(source = source, itemId = itemId, parentId = parentId)) }
+    ): ApiResult<ReceiptAnswer> {
+        if (!consent.ensure(AiConsentFor.RECEIPT)) return ApiResult.Err(AiConsent.declined)
+        return client
+            .call { ai.readReceipt(inv, ReceiptRequest(source = source, itemId = itemId, parentId = parentId)) }
+            .also { if (it is ApiResult.Err) consent.observe(it.error) }
+    }
 
     /** `POST …/receipts`: the document kept, with the header the review settled on. No AI. */
     suspend fun store(

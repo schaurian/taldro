@@ -2,6 +2,7 @@ package com.taldro.app.vm
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.taldro.app.ai.AiConsent
 import com.taldro.app.ai.AiCopy
 import com.taldro.app.ai.AiCounter
 import com.taldro.app.ai.AiRepository
@@ -167,7 +168,13 @@ class FindViewModel(
         if (mutable.value.working) return
         mutable.update { it.copy(working = true, notice = null, noticeCode = null, refusal = null, answer = null) }
         viewModelScope.launch {
-            when (val result = find.find(photo)) {
+            val result = find.find(photo)
+            // **Not now** (App Store 5.1.2(i)): nothing was sent; the photograph stays, nothing else is said.
+            if (result is ApiResult.Err && result.error == AiConsent.declined) {
+                mutable.update { it.copy(working = false) }
+                return@launch
+            }
+            when (result) {
                 is ApiResult.Ok -> {
                     haptics.play(Feedback.ADDED)
                     mutable.update { it.copy(working = false, answer = result.value) }

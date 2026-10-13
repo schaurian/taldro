@@ -57,6 +57,7 @@ class DraftViewModelTest {
     private fun myAi(remaining: Long?) =
         buildJsonObject {
             put("access", JsonPrimitive(if (remaining == null) "all" else "taste"))
+            put("ai_consent_at", JsonPrimitive(com.taldro.app.fake.CONSENTED_AT))
             put("taste_remaining", remaining?.let { JsonPrimitive(it) } ?: JsonNull)
         }
 

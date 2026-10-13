@@ -51,6 +51,8 @@ appId: ${APP_ID}
       - hideKeyboard
 - tapOn:
     id: "ask.send"
+- runFlow:
+    file: subflows/allow-ai.yaml
 
 # 90 s. `TALDRO_AI_TIMEOUT` is 25 s per provider call, retrieval and the embedding of the question are the
 # server's own work either side of it, and a hierarchy dump on this AVD under load has measured 12-20 s.

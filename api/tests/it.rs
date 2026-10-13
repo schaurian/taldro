@@ -12,6 +12,7 @@ mod ai_actions;
 mod ai_actions_contract;
 mod ai_actions_scope;
 mod ai_ask;
+mod ai_consent;
 mod ai_draft;
 mod ai_embeddings;
 mod ai_search;

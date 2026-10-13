@@ -2,6 +2,7 @@ package com.taldro.app.di
 
 import androidx.navigation.NavHostController
 import coil3.ImageLoader
+import com.taldro.app.ai.AiConsent
 import com.taldro.app.ai.AiRepository
 import com.taldro.app.ai.FindHandoff
 import com.taldro.app.auth.ActiveInventory
@@ -151,9 +152,15 @@ class AppGraph(
      */
     val capabilities: ServerCapabilities = ServerCapabilities(client, baseUrl.value)
 
+    /**
+     * The permission to send content to the AI provider (App Store 5.1.2(i)): asked by every AI repository below
+     * before it sends anything, answered by the dialog `TaldroApp` composes, cleared on sign-out.
+     */
+    val aiConsent: AiConsent = AiConsent(client)
+
     /** `POST …/ai/draft` and `GET /me/ai`; shared by Settings and the draft screen. */
     val aiRepo: AiRepository =
-        AiRepository(client, activeInventory) { ids ->
+        AiRepository(client, activeInventory, aiConsent) { ids ->
             // A lambda, read at call time: the caches below are built after this line.
             ids.forEach { itemCache.invalidate(it) }
             listCache.invalidate(ListKeys.CHILDREN)
@@ -161,7 +168,7 @@ class AppGraph(
         }
 
     /** `POST …/ai/find` (#342). Its own repository: one call, no retry, no cache -- see `FindRepository`. */
-    val findRepo: FindRepository = FindRepository(client, activeInventory)
+    val findRepo: FindRepository = FindRepository(client, activeInventory, aiConsent)
 
     /**
      * The one in-memory slot **Create it from this photo** hands a draft and a photograph through (#342).
@@ -173,7 +180,7 @@ class AppGraph(
     val findHandoff: FindHandoff = FindHandoff()
 
     /** Receipt intake's routes (#377): the AI read, the stored document. */
-    val receiptRepo: ReceiptRepository = ReceiptRepository(client)
+    val receiptRepo: ReceiptRepository = ReceiptRepository(client, aiConsent)
 
     /** The review between a read and its save (#377); emptied on sign-out through [SessionParts]. */
     val receiptCache: ReceiptCache = ReceiptCache(receiptFiles, clock)
@@ -289,6 +296,7 @@ class AppGraph(
                         },
                     scanner = scanner,
                     receiptCache = receiptCache,
+                    aiConsent = aiConsent,
                 ),
             commands = sessionCommands,
             scope = scope,

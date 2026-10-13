@@ -2,6 +2,7 @@ package com.taldro.app.vm
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.taldro.app.ai.AiConsent
 import com.taldro.app.ai.AiCopy
 import com.taldro.app.ai.AiCounter
 import com.taldro.app.ai.AiRepository
@@ -158,7 +159,13 @@ class AskViewModel(
         mutableEvents.tryEmit(AskEvent.StopSpeaking)
         mutable.update { it.copy(pending = question, notice = null, noticeCode = null) }
         viewModelScope.launch {
-            when (val result = ai.ask(threadId = mutable.value.threadId, question = question)) {
+            val result = ai.ask(threadId = mutable.value.threadId, question = question)
+            // **Not now** (App Store 5.1.2(i)): nothing was sent, and the question stays in the box.
+            if (result is ApiResult.Err && result.error == AiConsent.declined) {
+                mutable.update { it.copy(pending = null) }
+                return@launch
+            }
+            when (result) {
                 is ApiResult.Ok -> {
                     val asked = questionTurn("local-${localTurns++}", question)
                     val answer = turnOfAnswer(id = "local-${localTurns++}", answer = result.value)

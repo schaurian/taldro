@@ -264,6 +264,10 @@ async fn a_guest_has_three_ai_actions(pool: PgPool) {
     let app = App::with_ai_config(pool.clone(), demo_ai_config(3, 50));
     template::ensure_all(&app.state).await.unwrap();
     let g = guest(&app, "203.0.113.5", "en").await;
+    // A guest is asked like any account before its first AI action (App Store 5.1.2(i)).
+    app.req("PUT", "/api/v1/me/ai-consent", Some(&g.token), None)
+        .await
+        .expect(StatusCode::NO_CONTENT);
     let draft = format!("/inventories/{}/ai/draft", g.inventory_id);
     for _ in 0..3 {
         app.post(&draft, &g.token, photo_body())

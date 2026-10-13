@@ -4,7 +4,7 @@ import { HttpResponse, http } from 'msw'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { AiSettings } from '@/ai/AiSettings'
-import { AUTO_DRAFT_LABEL } from '@/ai/copy'
+import { AI_CONSENT_LABEL, AUTO_DRAFT_LABEL } from '@/ai/copy'
 import { AUTO_DRAFT_KEY } from '@/ai/prefs'
 import { actionsLeft } from '@/plan/copy'
 
@@ -123,7 +123,9 @@ describe('AiSettings', () => {
     await renderWithRouter(<AiSettings />)
     expect(await screen.findByRole('heading', { name: 'AI' })).toBeInTheDocument()
     expect(await screen.findByText('4 AI actions left')).toBeInTheDocument()
-    expect(screen.queryByRole('switch')).not.toBeInTheDocument()
+    // The draft switch is about photographs; the AI permission switch is about everything.
+    expect(screen.queryByRole('switch', { name: AUTO_DRAFT_LABEL })).not.toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: AI_CONSENT_LABEL })).toBeChecked()
   })
 
   /** The account card asks without an inventory: the account's strongest plan, or its taste. */

@@ -154,9 +154,12 @@ Production is invite-only, so the reviewer needs an account the owner makes:
 > The account has an inventory "Home" with about 40 things. To try scanning without NFC tags, point the camera at
 > one of the attached QR codes (Scan → Look up → Scan a QR code); each opens a box. NFC: tap Scan, then hold the
 > iPhone to any NFC tag; an unknown tag offers to link it to a thing. The camera is used for item photos and for
-> QR and barcodes; NFC only reads tags. AI features (draft from a photo, find by photo, Ask taldro) are optional,
-> run only when the user starts them, and send the photo or question to Anthropic, which deletes it within 30
-> days and does not train on it. The account can be deleted in Settings → Delete this account.
+> QR and barcodes; NFC only reads tags. AI features (draft from a photo, find by photo, Ask taldro, reading a
+> receipt) are optional and ask for permission on first use: a dialog says what is sent (the photo, the question or
+> the receipt) and to whom (Anthropic, USA, which deletes it within 30 days and does not train on it), with a link to
+> the privacy policy and "Allow" / "Not now". Nothing is sent before "Allow"; Settings → AI → "Allow AI features"
+> takes it back. The demo account has not allowed AI yet, so the dialog appears on the first AI use. The account
+> can be deleted in Settings → Delete this account.
 
 Attach `review/qr-tt-campinggearbox22.png`, `review/qr-tt-xmasdecorations2.png`, `review/qr-tt-cablesandcharger.png`
 (they encode `https://ui.taldro.com/t/<tag>`, the form taldro's own labels carry; checked on the simulator through the

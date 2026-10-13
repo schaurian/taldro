@@ -2,6 +2,7 @@ package com.taldro.app.vm
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.taldro.app.ai.AiConsent
 import com.taldro.app.ai.AiCopy
 import com.taldro.app.ai.AiCounter
 import com.taldro.app.ai.AiRepository
@@ -300,7 +301,7 @@ class DraftViewModel(
                 return@launch
             }
             mutable.update { it.copy(photo = jpeg, stage = DraftStage.Editing, busy = false) }
-            if (mutable.value.autoDraft && mutable.value.canDraftNow) draftNow()
+            if (mutable.value.autoDraft && mutable.value.canDraftNow) draft(auto = true)
         }
     }
 
@@ -322,12 +323,23 @@ class DraftViewModel(
      * The manual **Draft from photo**, and what the switch runs by itself. One request, one answer, no write.
      * A second press while one is in flight is inert rather than a second paid call.
      */
-    fun draftNow() {
+    fun draftNow() = draft(auto = false)
+
+    /**
+     * [auto] is the switch's own draft. Either one is asked about first (App Store 5.1.2(i), `AiConsent`), and
+     * on **Not now** nothing was sent: no notice, no haptic, the form as it was.
+     */
+    private fun draft(auto: Boolean) {
         val photo = mutable.value.photo ?: return
         if (mutable.value.drafting || !mutable.value.canDraft) return
         mutable.update { it.copy(drafting = true, notice = null, noticeCode = null) }
         viewModelScope.launch {
-            when (val result = ai.draft(photo)) {
+            val result = ai.draft(photo, auto)
+            if (result is ApiResult.Err && result.error == AiConsent.declined) {
+                mutable.update { it.copy(drafting = false) }
+                return@launch
+            }
+            when (result) {
                 is ApiResult.Ok -> apply(result.value)
                 is ApiResult.Err -> {
                     haptics.play(Feedback.ERROR)

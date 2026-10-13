@@ -29,6 +29,7 @@ import kotlinx.serialization.encoding.*
  * What the caller's AI looks like: who pays, and what is left.
  *
  * @param access `all`: this server pays its own provider and counts nothing. `taste`: an account no plan covers gets a fixed number of AI actions for its lifetime; a plan's allowance is in `allowance`.
+ * @param aiConsentAt When this account allowed its photos, questions and receipts to be sent to the AI provider (`PUT /me/ai-consent`); `null` when it has not, and then every AI route answers `403 ai_consent_required`. A client asks before the first AI action, not after the 403.  Always sent; optional in the document only so the generated clients' hand-built fixtures (and an app talking to an older server) need not name it.
  * @param allowance The plan's allowance for the caller's bucket; `null` when no plan pays, the plan sells no AI, or this server counts nothing.
  * @param plan The plan that pays for this caller's AI -- with `?inventory=`, in that inventory -- or `free`.
  * @param planStatus `lapsed`: the plan that paid for AI here expired, and AI answers `plan_expired`.
@@ -41,6 +42,9 @@ data class MyAi (
 
     /* `all`: this server pays its own provider and counts nothing. `taste`: an account no plan covers gets a fixed number of AI actions for its lifetime; a plan's allowance is in `allowance`. */
     @SerialName(value = "access") @Required val access: AiAccess,
+
+    /* When this account allowed its photos, questions and receipts to be sent to the AI provider (`PUT /me/ai-consent`); `null` when it has not, and then every AI route answers `403 ai_consent_required`. A client asks before the first AI action, not after the 403.  Always sent; optional in the document only so the generated clients' hand-built fixtures (and an app talking to an older server) need not name it. */
+    @SerialName(value = "ai_consent_at") val aiConsentAt: kotlinx.datetime.Instant? = null,
 
     /* The plan's allowance for the caller's bucket; `null` when no plan pays, the plan sells no AI, or this server counts nothing. */
     @SerialName(value = "allowance") val allowance: AllowanceDto? = null,

@@ -27,11 +27,18 @@ async fn the_new_fields_say_free_and_account_mode(pool: PgPool) {
         .expect(StatusCode::OK)
         .json();
     assert_eq!(info["plans"], json!({ "mode": "account" }));
-    let mine = app
+    let mut mine = app
         .get("/me/ai", &s.token)
         .await
         .expect(StatusCode::OK)
         .json();
+    // The permission is `ai_consent.rs`'s; `bootstrap` has given it.
+    assert!(
+        mine.as_object_mut()
+            .unwrap()
+            .remove("ai_consent_at")
+            .is_some_and(|c| c.is_string())
+    );
     assert_eq!(
         mine,
         json!({

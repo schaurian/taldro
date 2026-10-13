@@ -177,7 +177,7 @@ fun SettingsScreen(
             // and a server with neither has no heading at all.
             if (state.aiDrafts || state.aiAsk) {
                 SettingsGroup(AiCopy.AI_CARD_TITLE, modifier = Modifier.testTag(Tags.SETTINGS_AI_BLOCK)) {
-                    SettingsAiBlock(state, vm::setAutoDraft, vm::setSpeakAnswers)
+                    SettingsAiBlock(state, vm::setAutoDraft, vm::setSpeakAnswers, vm::setAiConsent)
                 }
             }
             SettingsGroup("Appearance") { AppearanceBlock(state, vm) }
@@ -579,7 +579,11 @@ fun SettingsAiBlock(
     state: SettingsUiState,
     onAutoDraft: (Boolean) -> Unit,
     onSpeak: (Boolean) -> Unit,
+    onAiConsent: (Boolean) -> Unit = {},
 ) {
+    // The permission first: everything below it is about what AI does once it is allowed. Drawn only once
+    // `GET /me/ai` has said which it is -- never a guessed "off" that a tap would turn into a grant.
+    state.aiConsent?.let { on -> SwitchRow(AiCopy.CONSENT_LABEL, on, Tags.SETTINGS_AI_CONSENT, onAiConsent) }
     SwitchRow(AiCopy.SWITCH, state.autoDraft, Tags.SETTINGS_AI_AUTODRAFT, onAutoDraft)
     // Beside the draft switch and not in a group of its own: both are "what should AI do without being asked
     // each time", and the privacy paragraph below covers the pair. Composed wherever the block is, including

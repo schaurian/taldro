@@ -970,7 +970,7 @@ pub struct ReceiptAnswer {
     responses((status = 200, description = "The receipt's header and lines; nothing is saved until the client writes it", body = ReceiptAnswer),
               (status = 400, description = "bad_request: the inventory id is not a UUID, the body is not valid JSON, or a base64 is not base64", body = ErrorBody),
               (status = 401, description = "unauthorized", body = ErrorBody),
-              (status = 403, description = "forbidden: editor or owner required. details.reason: ai_allowance_used, email_unverified, plan_allowance_used (details.resets_at), plan_seats_used (details.seats, details.used), plan_expired (details.expired_at) or plan_no_ai, as on ai/draft; plan_no_receipts is reserved for a plan sold without the AI extras and is not answered today", body = ErrorBody),
+              (status = 403, description = "forbidden: editor or owner required. details.reason: ai_consent_required, ai_allowance_used, email_unverified, plan_allowance_used (details.resets_at), plan_seats_used (details.seats, details.used), plan_expired (details.expired_at) or plan_no_ai, as on ai/draft; plan_no_receipts is reserved for a plan sold without the AI extras and is not answered today", body = ErrorBody),
               (status = 404, description = "not_found: no such inventory or item_id, or the caller is not a member", body = ErrorBody),
               (status = 413, description = "payload_too_large: the body, the image or the PDF exceeds its byte limit, or the image is over 8 000 000 pixels (width times height)", body = ErrorBody),
               (status = 415, description = "unsupported_media_type: the image is not a PNG or JPEG", body = ErrorBody),

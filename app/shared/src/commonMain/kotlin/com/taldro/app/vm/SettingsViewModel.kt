@@ -138,6 +138,8 @@ data class SettingsUiState(
     val speakAnswers: Boolean = false,
     /** `GET /me/ai`, whole (#186): the counter is decided from all of it, not from the taste alone. */
     val myAi: MyAi? = null,
+    /** **Allow AI features** (App Store 5.1.2(i)); null until `GET /me/ai` has said, and then no switch is drawn. */
+    val aiConsent: Boolean? = null,
     val fieldErrors: Map<String, String> = emptyMap(),
     val error: TaldroError? = null,
     val errorMessage: String? = null,
@@ -346,6 +348,8 @@ class SettingsViewModel(
         work.launch {
             preferences.speakAnswers.collect { on -> mutable.update { it.copy(speakAnswers = on) } }
         }
+        // The permission's one source is `AiConsent`, which every `GET /me/ai` and every consent call writes.
+        work.launch { ai.consentGranted.collect { on -> mutable.update { it.copy(aiConsent = on) } } }
         // `force`: Settings is exactly where a person goes after the operator has turned something on, and a
         // cached "this server has no AI" from the moment the app started would make that trip pointless.
         work.launch {
@@ -363,6 +367,11 @@ class SettingsViewModel(
     fun setAutoDraft(on: Boolean) = preferences.setAutoDraft(on)
 
     fun setSpeakAnswers(on: Boolean) = preferences.setSpeakAnswers(on)
+
+    /** A failure leaves the switch where the server has it: the state is `AiConsent`'s, not this press's. */
+    fun setAiConsent(on: Boolean) {
+        work.launch { ai.setConsent(on) }
+    }
 
     /**
      * `GET /me/ai`. A failure is SILENT on purpose: the counter is a nicety beside the switch, and a screen

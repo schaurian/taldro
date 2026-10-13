@@ -2,6 +2,7 @@ package com.taldro.app.vm
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.taldro.app.ai.AiConsent
 import com.taldro.app.api.generated.models.CreateItem
 import com.taldro.app.api.generated.models.InventorySummary
 import com.taldro.app.api.generated.models.PurchaseWrite
@@ -391,6 +392,11 @@ class ReceiptViewModel(
     }
 
     private fun failed(error: TaldroError) {
+        // **Not now** (App Store 5.1.2(i)): nothing was sent; back to the choice, the document kept.
+        if (error == AiConsent.declined) {
+            mutable.update { it.copy(phase = ReceiptPhase.Choose) }
+            return
+        }
         val noText = error is TaldroError.Server && error.reason == ErrorParser.RECEIPT_NO_TEXT
         mutable.update {
             it.copy(

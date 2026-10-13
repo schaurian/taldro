@@ -29,6 +29,8 @@ import com.taldro.app.api.generated.models.Thread as WireThread
 class AiRepository(
     private val client: TaldroClient,
     private val active: ActiveInventory,
+    /** Asked before a draft or a question is sent (App Store 5.1.2(i)); see [AiConsent]. */
+    private val consent: AiConsent,
     /**
      * Run after a confirm or an undo has WRITTEN items (#460), with the ids the proposal names, so the item
      * caches, the listed levels and the tag index stop answering with what was there before. The graph wires
@@ -41,10 +43,15 @@ class AiRepository(
      * one `ImageWrite`, one encoding, one compression path, so what the model reads is what gets stored.
      */
     @OptIn(ExperimentalEncodingApi::class)
-    suspend fun draft(jpeg: ByteArray): ApiResult<AiDraft> {
+    suspend fun draft(
+        jpeg: ByteArray,
+        auto: Boolean = false,
+    ): ApiResult<AiDraft> {
         val inv = active.id ?: return noInventory()
+        // The permission first: on Not now the photograph goes nowhere. [auto] is the switch's own draft.
+        if (!consent.ensure(AiConsentFor.DRAFT, auto)) return ApiResult.Err(AiConsent.declined)
         val body = DraftRequest(image = ImageWrite(base64 = Base64.Default.encode(jpeg), mime = JPEG))
-        return client.call { ai.draft(inv, body) }
+        return client.call { ai.draft(inv, body) }.also { if (it is ApiResult.Err) consent.observe(it.error) }
     }
 
     /**
@@ -58,7 +65,10 @@ class AiRepository(
         question: String,
     ): ApiResult<AskAnswer> {
         val inv = active.id ?: return noInventory()
-        return client.call { ai.ask(inv, AskRequest(threadId = threadId, question = question)) }
+        if (!consent.ensure(AiConsentFor.ASK)) return ApiResult.Err(AiConsent.declined)
+        return client
+            .call { ai.ask(inv, AskRequest(threadId = threadId, question = question)) }
+            .also { if (it is ApiResult.Err) consent.observe(it.error) }
     }
 
     suspend fun threads(): ApiResult<List<ThreadSummary>> {
@@ -125,8 +135,15 @@ class AiRepository(
             .map { it.id }
             .toSet()
 
+    /** Whether this account has allowed AI (`GET /me/ai`'s `ai_consent_at`); null until something read it. */
+    val consentGranted: kotlinx.coroutines.flow.StateFlow<Boolean?> get() = consent.granted
+
+    /** Settings' **Allow AI features** switch: `PUT` or `DELETE /me/ai-consent`. */
+    suspend fun setConsent(on: Boolean): ApiResult<Unit> = consent.set(on)
+
     /** `GET /me/ai`: the caller's own allowance, asked before a photograph is taken and again after each draft. */
-    suspend fun allowance(): ApiResult<MyAi> = client.call { ai.myAi() }
+    suspend fun allowance(): ApiResult<MyAi> =
+        client.call { ai.myAi() }.also { if (it is ApiResult.Ok) consent.observe(it.value) }
 
     /**
      * `GET /me/ai?inventory=<active>`: what pays for AI in the inventory on screen (#186) -- an AI action is
@@ -135,7 +152,7 @@ class AiRepository(
      */
     suspend fun allowanceHere(): ApiResult<MyAi> {
         val inv = active.id ?: return noInventory()
-        return client.call { ai.myAi(inventory = inv) }
+        return client.call { ai.myAi(inventory = inv) }.also { if (it is ApiResult.Ok) consent.observe(it.value) }
     }
 
     private fun <T> noInventory(): ApiResult<T> =

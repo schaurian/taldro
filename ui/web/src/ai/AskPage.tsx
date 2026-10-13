@@ -20,6 +20,7 @@ import {
 } from './copy'
 import { questionTurn, turnOfAnswer, turnsOfThread } from './turns'
 import type { Turn } from './turns'
+import { useAiConsent } from './consent'
 import { useAskTaldro, useMyAi, useThread } from './useAi'
 
 /**
@@ -54,6 +55,7 @@ export function AskPage({ inv, threadId }: { inv: string; threadId: string | nul
   // With the inventory: a question is charged to the plan covering THIS inventory (#186).
   const mine = useMyAi(ai.ask, inv)
   const asking = useAskTaldro(inv)
+  const consent = useAiConsent()
 
   // Adjusting state while rendering, the way `ListPage` already syncs its search box with the
   // URL: cheaper than an effect and impossible to observe half-applied.
@@ -66,8 +68,10 @@ export function AskPage({ inv, threadId }: { inv: string; threadId: string | nul
 
   const question = typed.trim()
 
-  const send = () => {
+  const send = async () => {
     if (question === '' || asking.isPending) return
+    // The permission first (App Store 5.1.2(i)): on Not now the question stays in the box, unsent.
+    if (!(await consent.ask('ask'))) return
     const n = seq + 1
     setSeq(n)
     setTurns((t) => [...t, questionTurn(n, question)])
@@ -96,6 +100,7 @@ export function AskPage({ inv, threadId }: { inv: string; threadId: string | nul
 
   return (
     <Stack gap="md">
+      {consent.dialog}
       <Group justify="space-between" align="center" wrap="wrap">
         <Title order={1} tabIndex={-1}>
           {ASK_HEADING}
@@ -120,7 +125,7 @@ export function AskPage({ inv, threadId }: { inv: string; threadId: string | nul
           // used, and the textarea is still a textarea for the paragraph somebody pastes in.
           if (e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault()
-            send()
+            void send()
           }
         }}
         autosize
@@ -136,7 +141,11 @@ export function AskPage({ inv, threadId }: { inv: string; threadId: string | nul
       ) : null}
 
       <Group gap="md" align="center" wrap="wrap">
-        <Button type="button" onClick={send} disabled={question === '' || asking.isPending}>
+        <Button
+          type="button"
+          onClick={() => void send()}
+          disabled={question === '' || asking.isPending}
+        >
           {asking.isPending ? ASK_SENDING : ASK_SEND}
         </Button>
         {/* What stands where the taste counter stood: the covering plan's count, the date more

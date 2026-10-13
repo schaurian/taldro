@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update users set ai_consent_at = coalesce(ai_consent_at, now()) where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b2e2c943f83a8420bb8add2f271212a1802471bccf9b50d2b91322fd4b98fbf4"
+}

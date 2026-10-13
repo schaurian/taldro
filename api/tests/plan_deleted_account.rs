@@ -63,6 +63,9 @@ async fn register(app: &App, email: &str) -> Session {
         .await
         .expect(StatusCode::CREATED)
         .json();
+    // An account that has allowed AI, as `bootstrap`'s has: these tests are about who pays.
+    let user_id = Uuid::parse_str(body["user"]["id"].as_str().unwrap()).unwrap();
+    grant_ai_consent(&app.state.pool, user_id).await;
     Session {
         token: body["token"].as_str().unwrap().to_owned(),
         user_id: Uuid::parse_str(body["user"]["id"].as_str().unwrap()).unwrap(),

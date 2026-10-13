@@ -11,6 +11,7 @@ pub mod actions;
 pub mod anthropic;
 pub mod ask;
 pub mod bulk;
+pub mod consent;
 pub mod draft;
 pub mod embed;
 pub mod fake;
@@ -43,7 +44,12 @@ pub fn routes(image_body_limit: usize) -> OpenApiRouter<AppState> {
 
 /// The routes that are not scoped to one inventory, which keep the small default body limit.
 pub fn user_routes() -> OpenApiRouter<AppState> {
-    OpenApiRouter::new().routes(routes!(handlers::my_ai))
+    OpenApiRouter::new()
+        .routes(routes!(handlers::my_ai))
+        .routes(routes!(
+            consent::grant_ai_consent,
+            consent::revoke_ai_consent
+        ))
 }
 
 /// The AI routes that carry no image and keep the small default body limit. `ask` is here and

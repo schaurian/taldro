@@ -1054,6 +1054,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/ai-consent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Allow taldro to send this account's photos, questions and receipts to the AI provider.
+         * @description Idempotent: a second grant keeps the first one's time, which is when the person said yes.
+         */
+        put: operations["grant_ai_consent"];
+        post?: never;
+        /** Take the permission back. Every AI route answers `403 ai_consent_required` from the next
+         *     request on; nothing already sent is recalled (the provider's own retention applies to it). */
+        delete: operations["revoke_ai_consent"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/email": {
         parameters: {
             query?: never;
@@ -1593,7 +1615,7 @@ export interface components {
              *     `tag_taken`, `number_retired` and `last_owner`, an array of `FieldError` for
              *     `validation_failed`. It also carries `reason` for a `forbidden` (`registration_closed`,
              *     `token_read_only`, `session_required`, `ai_allowance_used`, `email_unverified`,
-             *     `plan_item_limit`, `plan_items_exceeded`, `plan_seats_used`, `plan_allowance_used`,
+             *     `ai_consent_required`, `plan_item_limit`, `plan_items_exceeded`, `plan_seats_used`, `plan_allowance_used`,
              *     `plan_expired`, `plan_no_ai`, `plan_no_receipts`, `plan_key_signature`,
              *     `plan_key_unknown_version`, `plan_key_not_yet_valid`, `demo_disabled`), a `bad_request` (`plan_key_malformed`, `pairing_invalid`), a
              *     `conflict` (`plan_key_claimed`, `plan_key_superseded`, `plan_instance_key`, `no_printer`,
@@ -1975,6 +1997,16 @@ export interface components {
              *     covers gets a fixed number of AI actions for its lifetime; a plan's allowance is in
              *     `allowance`. */
             access: components["schemas"]["AiAccess"];
+            /**
+             * Format: date-time
+             * @description When this account allowed its photos, questions and receipts to be sent to the AI
+             *     provider (`PUT /me/ai-consent`); `null` when it has not, and then every AI route answers
+             *     `403 ai_consent_required`. A client asks before the first AI action, not after the 403.
+             *
+             *     Always sent; optional in the document only so the generated clients' hand-built fixtures
+             *     (and an app talking to an older server) need not name it.
+             */
+            ai_consent_at?: string | null;
             allowance?: null | components["schemas"]["AllowanceDto"];
             /** @description The plan that pays for this caller's AI -- with `?inventory=`, in that inventory -- or
              *     `free`. */
@@ -4159,7 +4191,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description forbidden. details.reason: ai_allowance_used, the account has spent its free AI actions; email_unverified, the address is not confirmed and this server grants the taste to confirmed accounts only; plan_allowance_used (details.resets_at), plan_seats_used (details.seats, details.used), plan_expired (details.expired_at) or plan_no_ai, from the plan that pays for AI in this inventory */
+            /** @description forbidden. details.reason: ai_consent_required, the account has not allowed AI (PUT /me/ai-consent); ai_allowance_used, the account has spent its free AI actions; email_unverified, the address is not confirmed and this server grants the taste to confirmed accounts only; plan_allowance_used (details.resets_at), plan_seats_used (details.seats, details.used), plan_expired (details.expired_at) or plan_no_ai, from the plan that pays for AI in this inventory */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4358,7 +4390,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description forbidden: editor or owner required. details.reason: ai_allowance_used, the account has spent its free AI actions; email_unverified, the address is not confirmed and this server grants the taste to confirmed accounts only; plan_items_exceeded, the covering plan is at its item limit so the draft could not be saved; plan_allowance_used (details.resets_at), plan_seats_used (details.seats, details.used), plan_expired (details.expired_at) or plan_no_ai, from the plan that pays for AI in this inventory */
+            /** @description forbidden: editor or owner required. details.reason: ai_consent_required, the account has not allowed AI (PUT /me/ai-consent); ai_allowance_used, the account has spent its free AI actions; email_unverified, the address is not confirmed and this server grants the taste to confirmed accounts only; plan_items_exceeded, the covering plan is at its item limit so the draft could not be saved; plan_allowance_used (details.resets_at), plan_seats_used (details.seats, details.used), plan_expired (details.expired_at) or plan_no_ai, from the plan that pays for AI in this inventory */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4469,7 +4501,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description forbidden. details.reason: ai_allowance_used, the account has spent its free AI actions; email_unverified, the address is not confirmed and this server grants the taste to confirmed accounts only; plan_allowance_used (details.resets_at), plan_seats_used (details.seats, details.used), plan_expired (details.expired_at) or plan_no_ai, from the plan that pays for AI in this inventory. NEVER plan_items_exceeded: finding what you already have works at the item limit, and that refusal belongs where the create is */
+            /** @description forbidden. details.reason: ai_consent_required, the account has not allowed AI (PUT /me/ai-consent); ai_allowance_used, the account has spent its free AI actions; email_unverified, the address is not confirmed and this server grants the taste to confirmed accounts only; plan_allowance_used (details.resets_at), plan_seats_used (details.seats, details.used), plan_expired (details.expired_at) or plan_no_ai, from the plan that pays for AI in this inventory. NEVER plan_items_exceeded: finding what you already have works at the item limit, and that refusal belongs where the create is */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4853,7 +4885,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description forbidden: editor or owner required. details.reason: ai_allowance_used, email_unverified, plan_allowance_used (details.resets_at), plan_seats_used (details.seats, details.used), plan_expired (details.expired_at) or plan_no_ai, as on ai/draft; plan_no_receipts is reserved for a plan sold without the AI extras and is not answered today */
+            /** @description forbidden: editor or owner required. details.reason: ai_consent_required, ai_allowance_used, email_unverified, plan_allowance_used (details.resets_at), plan_seats_used (details.seats, details.used), plan_expired (details.expired_at) or plan_no_ai, as on ai/draft; plan_no_receipts is reserved for a plan sold without the AI extras and is not answered today */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8040,6 +8072,78 @@ export interface operations {
             };
             /** @description not_found: no such inventory, or the caller is not a member */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    grant_ai_consent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Granted; GET /me/ai shows when */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description forbidden: details.reason token_read_only */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    revoke_ai_consent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description forbidden: details.reason token_read_only */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

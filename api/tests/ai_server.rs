@@ -27,11 +27,17 @@ async fn without_a_provider_the_server_offers_no_ai(pool: PgPool) {
                 "actions": false })
     );
     let s = bootstrap(&app).await;
-    let mine = app
+    let mut mine = app
         .get("/me/ai", &s.token)
         .await
         .expect(StatusCode::OK)
         .json();
+    // The permission is `ai_consent.rs`'s; here it is only checked to be there.
+    let consent = mine.as_object_mut().unwrap().remove("ai_consent_at");
+    assert!(
+        consent.is_some_and(|c| c.is_string()),
+        "bootstrap allowed AI"
+    );
     assert_eq!(
         mine,
         json!({ "access": "all", "taste_remaining": null,
@@ -146,11 +152,17 @@ async fn me_ai_counts_down_the_taste_allowance(pool: PgPool) {
     ai.taste_actions = 3;
     let app = App::with_ai_config(pool.clone(), config);
     let s = bootstrap(&app).await;
-    let mine = app
+    let mut mine = app
         .get("/me/ai", &s.token)
         .await
         .expect(StatusCode::OK)
         .json();
+    // The permission is `ai_consent.rs`'s; here it is only checked to be there.
+    let consent = mine.as_object_mut().unwrap().remove("ai_consent_at");
+    assert!(
+        consent.is_some_and(|c| c.is_string()),
+        "bootstrap allowed AI"
+    );
     assert_eq!(
         mine,
         json!({ "access": "taste", "taste_remaining": 3,

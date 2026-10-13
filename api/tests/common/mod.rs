@@ -516,7 +516,30 @@ pub struct Session {
 }
 
 /// Registers the first user. The instance must be empty; the user becomes owner of `Home`.
+///
+/// The account has allowed AI (`users.ai_consent_at`), written straight into the row rather than
+/// through `PUT /me/ai-consent` so no test that counts requests, log lines or token use sees one
+/// more: the consent rule has its own tests (`ai_consent.rs`), and every other AI test is about
+/// what happens once the person has said yes. [`bootstrap_without_ai_consent`] is the account as
+/// registration leaves it.
 pub async fn bootstrap(app: &App) -> Session {
+    let s = bootstrap_without_ai_consent(app).await;
+    grant_ai_consent(&app.state.pool, s.user_id).await;
+    s
+}
+
+/// What `PUT /me/ai-consent` writes, for fixtures.
+pub async fn grant_ai_consent(pool: &PgPool, user_id: Uuid) {
+    let mut conn = acquire(pool).await;
+    sqlx::query("update users set ai_consent_at = now() where id = $1")
+        .bind(user_id)
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+}
+
+/// [`bootstrap`] as registration leaves the account: AI not allowed yet.
+pub async fn bootstrap_without_ai_consent(app: &App) -> Session {
     let res = app
         .post_anon(
             "/auth/register",
@@ -584,8 +607,10 @@ pub async fn direct_member(pool: &PgPool, inventory_id: Uuid, email: &str, role:
     let mut conn = acquire(pool).await;
     // A fixture user is an existing account, and existing accounts are trusted (migration 0003).
     sqlx::query(
-        "insert into users (id, email, password_hash, display_name, email_verified_at)
-         values ($1, $2, $3, $4, now())",
+        // ...and one that has allowed AI, as `bootstrap`'s owner has.
+        "insert into users (id, email, password_hash, display_name, email_verified_at,
+                            ai_consent_at)
+         values ($1, $2, $3, $4, now(), now())",
     )
     .bind(user_id)
     .bind(email)

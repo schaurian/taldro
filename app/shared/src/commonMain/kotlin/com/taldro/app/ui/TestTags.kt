@@ -642,6 +642,15 @@ object Tags {
     const val SETTINGS_AI_BLOCK = "settings.aiBlock"
     const val SETTINGS_AI_AUTODRAFT = "settings.aiAutodraft"
 
+    /** "Allow AI features": the permission to send content to the AI provider, given or taken back. */
+    const val SETTINGS_AI_CONSENT = "settings.aiConsent"
+
+    /** The dialog that asks for that permission on the first AI use (App Store 5.1.2(i)). */
+    const val AI_CONSENT_DIALOG = "aiconsent.dialog"
+    const val AI_CONSENT_ALLOW = "aiconsent.allow"
+    const val AI_CONSENT_NOT_NOW = "aiconsent.notNow"
+    const val AI_CONSENT_PRIVACY = "aiconsent.privacy"
+
     /** "Speak answers" (slice 2): the phone's own switch, beside the draft one. */
     const val SETTINGS_AI_SPEAK = "settings.aiSpeak"
 
@@ -1314,6 +1323,11 @@ object Tags {
             THREADS_ERROR_CODE,
             SETTINGS_AI_BLOCK,
             SETTINGS_AI_AUTODRAFT,
+            SETTINGS_AI_CONSENT,
+            AI_CONSENT_DIALOG,
+            AI_CONSENT_ALLOW,
+            AI_CONSENT_NOT_NOW,
+            AI_CONSENT_PRIVACY,
             SETTINGS_AI_SPEAK,
             SETTINGS_AI_COUNTER,
             SETTINGS_AI_PRIVACY,
