@@ -1,0 +1,53 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "with u as (\n             update users set display_name = $2, updated_at = now() where id = $1\n             returning id, email, display_name, created_at, email_verified_at\n           )\n           select u.id as \"id!\", u.email as \"email!\", u.display_name as \"display_name!\",\n                  u.created_at as \"created_at!\", u.email_verified_at as \"email_verified_at?\",\n                  g.expires_at as \"demo_expires_at?\"\n             from u left join demo_guests g on g.user_id = u.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "email!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "display_name!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "created_at!",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 4,
+        "name": "email_verified_at?",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 5,
+        "name": "demo_expires_at?",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "330ff047000ab5a30e9ac489d926038a016da127d9d614e06cf3acf8f5178428"
+}

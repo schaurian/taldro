@@ -4,7 +4,7 @@
 //! answers `404` exactly as an unknown path does, and nothing else here runs.
 
 use axum::Json;
-use axum::extract::{FromRequest, Request, State};
+use axum::extract::{Request, State};
 use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
@@ -13,11 +13,13 @@ use utoipa_axum::routes;
 
 use crate::AppState;
 use crate::auth::dto::UserDto;
-use crate::error::{AppError, AppJson, AppResult, ErrorBody};
+use crate::error::{AppResult, ErrorBody};
 use crate::inventories::model::InventorySummary;
 use crate::mail::limit::ClientIp;
 
 pub mod block;
+pub mod session;
+pub mod sweep;
 pub mod template;
 
 /// A guest lives this long from creation (spec D4). The token's `expires_at` is the guest's.
@@ -106,13 +108,9 @@ pub fn routes() -> OpenApiRouter<AppState> {
               (status = 503, description = "unavailable: with details.reason demo_full the day's demos (Europe/Berlin) are used, and Retry-After runs to the next Berlin midnight; with demo_busy as many demos are running as this server allows (Retry-After: 60); with no reason the database is at capacity", body = ErrorBody,
                headers(("Retry-After" = u32, description = "Seconds to wait before retrying")))))]
 pub async fn start_session(
-    State(state): State<AppState>,
-    _ip: ClientIp,
+    state: State<AppState>,
+    ip: ClientIp,
     request: Request,
 ) -> AppResult<(StatusCode, Json<DemoSessionResponse>)> {
-    if state.config.demo.is_none() {
-        return Err(AppError::NotFound("route"));
-    }
-    let AppJson(_req) = AppJson::<DemoSessionRequest>::from_request(request, &state).await?;
-    Err(AppError::NotImplemented)
+    session::start_session(state, ip, request).await
 }

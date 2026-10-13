@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "delete from inventories i\n          where i.id in (select inventory_id from memberships where user_id = $1)\n            and not exists (select 1 from memberships o where o.inventory_id = i.id and o.user_id <> $1)\n            and not exists (select 1 from demo_templates t where t.inventory_id = i.id)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d57c60cc39353e61352c68432bb26fdc04f7f97eaaff22f8b6161150e53f9364"
+}

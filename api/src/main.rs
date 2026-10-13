@@ -91,6 +91,17 @@ async fn serve() -> anyhow::Result<()> {
         config.plan_key.clone(),
     );
     let state = AppState::new(pool, config)?;
+    // A demo instance builds (or re-verifies) its two template inventories before it listens:
+    // a start without them would fail, so a boot that cannot build them must not come up.
+    let demo_loop = if state.config.demo.is_some() {
+        taldro::demo::template::ensure_all(&state)
+            .await
+            .map_err(|e| anyhow::anyhow!("building the demo templates failed: {e}"))?;
+        tracing::info!("demo mode: guests are deleted after their minutes and every night");
+        Some(taldro::tasks::spawn_demo(state.clone()))
+    } else {
+        None
+    };
     // Resumable and bounded, so it is safe to start on every boot: it finds whatever has no row
     // and stops. A fresh instance does nothing; an instance upgrading into this release catches
     // up its whole inventory over a few minutes at 64 items a batch.
@@ -148,6 +159,9 @@ async fn serve() -> anyhow::Result<()> {
         } => tracing::warn!("grace period elapsed with requests in flight; exiting"),
     }
     housekeeping.abort();
+    if let Some(demo_loop) = demo_loop {
+        demo_loop.abort();
+    }
     // Before the guard flushes and the process leaves: say whether anything was lost. A dropped
     // line is the price of not blocking, but a silent gap in an access log is indistinguishable
     // from an idle period, and the two need very different responses.

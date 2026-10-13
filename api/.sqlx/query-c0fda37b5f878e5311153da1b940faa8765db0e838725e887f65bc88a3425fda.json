@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select count(*) as \"n!\",\n                  greatest(1, ceil(extract(epoch from (min(created_at) + interval '1 hour' - now()))))::bigint\n                    as \"retry_after?\"\n             from demo_starts\n            where network = $1 and created_at > now() - interval '1 hour'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "retry_after?",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "c0fda37b5f878e5311153da1b940faa8765db0e838725e887f65bc88a3425fda"
+}

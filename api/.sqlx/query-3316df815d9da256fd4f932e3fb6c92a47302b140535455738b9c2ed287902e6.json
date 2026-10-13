@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "delete from inventories i\n          where not exists (select 1 from memberships m where m.inventory_id = i.id)\n            and not exists (select 1 from demo_templates t where t.inventory_id = i.id)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "3316df815d9da256fd4f932e3fb6c92a47302b140535455738b9c2ed287902e6"
+}

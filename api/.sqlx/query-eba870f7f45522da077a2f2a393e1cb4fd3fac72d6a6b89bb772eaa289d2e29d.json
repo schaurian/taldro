@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select id, email, display_name, created_at, email_verified_at from users where id = $1",
+  "query": "select u.id, u.email, u.display_name, u.created_at, u.email_verified_at,\n                  g.expires_at as \"demo_expires_at?\"\n             from users u left join demo_guests g on g.user_id = u.id\n            where u.id = $1",
   "describe": {
     "columns": [
       {
@@ -27,6 +27,11 @@
         "ordinal": 4,
         "name": "email_verified_at",
         "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 5,
+        "name": "demo_expires_at?",
+        "type_info": "Timestamptz"
       }
     ],
     "parameters": {
@@ -39,8 +44,9 @@
       false,
       false,
       false,
-      true
+      true,
+      false
     ]
   },
-  "hash": "215d40a391a812f487c77de4d649724b12dd57ea2f81e41222beb5bb6f84c8d7"
+  "hash": "eba870f7f45522da077a2f2a393e1cb4fd3fac72d6a6b89bb772eaa289d2e29d"
 }

@@ -173,3 +173,35 @@ pub fn spawn_hourly(
         }
     })
 }
+
+/// The demo instance's minute loop (spec D4, D11): every 60 seconds the guests whose 30 minutes
+/// are over are deleted, then the nightly reset runs if the Europe/Berlin day is due. Only
+/// spawned with `TALDRO_DEMO=on`. A failure is logged and counted, and the loop goes on.
+pub fn spawn_demo(state: crate::AppState) -> JoinHandle<()> {
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(Duration::from_secs(60));
+        loop {
+            interval.tick().await;
+            match crate::demo::sweep::delete_expired(&state.pool).await {
+                Ok(rows) => {
+                    metrics::counter!("taldro_demo_guests_deleted_total").increment(rows);
+                    if rows > 0 {
+                        tracing::info!(rows, "deleted expired demo guests");
+                    }
+                }
+                Err(e) => {
+                    metrics::counter!("taldro_demo_sweep_failures_total").increment(1);
+                    tracing::error!(error = %e, "the demo expiry sweep failed");
+                }
+            }
+            match crate::demo::sweep::reset_if_due(&state, time::OffsetDateTime::now_utc()).await {
+                Ok(true) => metrics::counter!("taldro_demo_resets_total").increment(1),
+                Ok(false) => {}
+                Err(e) => {
+                    metrics::counter!("taldro_demo_reset_failures_total").increment(1);
+                    tracing::error!(error = %e, "the nightly demo reset failed");
+                }
+            }
+        }
+    })
+}

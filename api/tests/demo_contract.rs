@@ -12,7 +12,7 @@ use sqlx::PgPool;
 /// MC2 (must-run): prod has no demo route. Off demo the route answers exactly what an unknown
 /// path answers -- for a good body and for a malformed one, so nothing tells it apart.
 /// Mutation: delete the `config.demo.is_none()` -> `NotFound` guard in `start_session` -> the
-/// good body gets the handler's 501 and this fails on the status.
+/// good body reaches the handler (503: this test builds no templates) and this fails on the status.
 #[sqlx::test]
 async fn the_route_is_404_off_demo(pool: PgPool) {
     let app = App::new(pool);
@@ -35,19 +35,6 @@ async fn the_route_is_404_off_demo(pool: PgPool) {
         "body: {}",
         malformed.text()
     );
-}
-
-#[sqlx::test]
-async fn the_route_is_501_on_demo(pool: PgPool) {
-    let app = App::with_config(pool, demo_config());
-    let res = start(&app, "203.0.113.5", "en").await;
-    assert_eq!(
-        res.status,
-        StatusCode::NOT_IMPLEMENTED,
-        "body: {}",
-        res.text()
-    );
-    assert_eq!(res.code(), "not_implemented");
 }
 
 /// A `lang` that is not `en` or `de` is a body serde cannot build the request from: `400

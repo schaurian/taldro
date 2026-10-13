@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into api_tokens (id, user_id, token_hash, name, kind, expires_at)\n         values ($1, $2, $3, $4, 'session', $5)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bytea",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7b57e890b805a56be0fbddae0f1086b300dcb698e7c499623dd49c709375de12"
+}

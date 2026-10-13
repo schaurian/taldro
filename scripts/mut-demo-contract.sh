@@ -10,12 +10,13 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 
 CFG=api/src/config.rs
-DEMO=api/src/demo/mod.rs
+# The guard lives in session.rs since PR S (plan Task 7) replaced the 501 stub.
+DEMO=api/src/demo/session.rs
 BAK=$(mktemp -d)
-restore() { cp "$BAK/config.rs" "$CFG"; cp "$BAK/mod.rs" "$DEMO"; }
+restore() { cp "$BAK/config.rs" "$CFG"; cp "$BAK/session.rs" "$DEMO"; }
 trap 'restore; rm -rf "$BAK"' EXIT
 cp "$CFG" "$BAK/config.rs"
-cp "$DEMO" "$BAK/mod.rs"
+cp "$DEMO" "$BAK/session.rs"
 fail=0
 
 swap() {
@@ -68,10 +69,10 @@ mutate "MC1 demo boots with AI access all" "$CFG" \
 
 # MC2 -- prod has no demo route.
 mutate "MC2 the route exists off demo" "$DEMO" \
-'    if state.config.demo.is_none() {
+'    let Some(limits) = state.config.demo else {
         return Err(AppError::NotFound("route"));
-    }' \
-'' \
+    };' \
+'    let limits = state.config.demo.unwrap_or(crate::config::DemoConfig { starts_per_hour: 5, starts_per_day: 200, live_guests: 25 });' \
   "--test it" demo_contract::the_route_is_404_off_demo
 
 exit $fail

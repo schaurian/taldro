@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update demo_state\n            set last_reset_on = ($1::timestamptz at time zone 'Europe/Berlin')::date\n          where id = 1\n            and (last_reset_on is null\n                 or last_reset_on < ($1::timestamptz at time zone 'Europe/Berlin')::date)\n            and extract(hour from $1::timestamptz at time zone 'Europe/Berlin') >= 3\n         returning last_reset_on",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "last_reset_on",
+        "type_info": "Date"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "151a58873fe0fc8165e6e81533381b58c172b93c87196889ab4c7e34c65758cb"
+}
