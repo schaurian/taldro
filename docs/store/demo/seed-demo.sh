@@ -5,21 +5,19 @@
 #   TALDRO_DEMO_EMAIL=… TALDRO_DEMO_PASSWORD=… \
 #   docs/store/demo/seed-demo.sh en|de
 #
-# Reads inventory.<lang>.json beside this script: an inventory name and a tree of items (name, description,
-# quantity, properties, photo key, children). The photos are fetched from Wikimedia Commons by the file names
-# in photos.tsv (all CC0 or public domain) into $TALDRO_DEMO_PHOTOS (default ~/.cache/taldro-store-photos).
+# Reads api/assets/demo/inventory.<lang>.json: an inventory name and a tree of items (name, description,
+# quantity, properties, photo key, children) -- the same tree the demo instance builds its template from.
+# The photos are the committed api/assets/demo/photos/<key>.jpg (all CC0 or public domain, sources in
+# api/assets/demo/photos.tsv, fetched once by scripts/demo-photos.sh); nothing is downloaded here.
 # An inventory of the same name in that account is DELETED first, so a re-run gives the same inventory.
 # Prints `INVENTORY_ID=<uuid>` last.
 set -euo pipefail
 
-DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ASSETS="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../api/assets/demo" && pwd)"
 LANG_CODE="${1:?usage: seed-demo.sh en|de}"
-TREE="$DIR/inventory.$LANG_CODE.json"
+TREE="$ASSETS/inventory.$LANG_CODE.json"
 [ -f "$TREE" ] || { echo "no $TREE" >&2; exit 1; }
 API="${TALDRO_DEMO_BASE_URL:?set TALDRO_DEMO_BASE_URL}/api/v1"
-PHOTOS="${TALDRO_DEMO_PHOTOS:-$HOME/.cache/taldro-store-photos}"
-UA="taldro-store-demo/1.0 (https://taldro.com)"
-mkdir -p "$PHOTOS"
 
 # api <method> <path> [json file]: prints the body; fails on any status >= 400.
 api() {
@@ -40,18 +38,11 @@ api() {
   rm -f "$out"
 }
 
-# photo <key>: path of a JPEG at most 1280 px wide, downloaded once.
+# photo <key>: path of the committed JPEG.
 photo() {
-  local key="$1" title url
-  if [ ! -s "$PHOTOS/$key.jpg" ]; then
-    title="$(awk -F'\t' -v k="$key" '$1==k{print $2}' "$DIR/photos.tsv")"
-    [ -n "$title" ] || { echo "photo key $key not in photos.tsv" >&2; return 1; }
-    url="$(curl -sS -A "$UA" -G 'https://commons.wikimedia.org/w/api.php' \
-      --data-urlencode "titles=$title" -d action=query -d prop=imageinfo -d iiprop=url -d iiurlwidth=1280 \
-      -d format=json | jq -r '.query.pages[].imageinfo[0].thumburl')"
-    curl -sSf -A "$UA" -o "$PHOTOS/$key.jpg" "$url"
-  fi
-  printf '%s' "$PHOTOS/$key.jpg"
+  local f="$ASSETS/photos/$1.jpg"
+  [ -s "$f" ] || { echo "no photo $f (scripts/demo-photos.sh)" >&2; return 1; }
+  printf '%s' "$f"
 }
 
 TMP="$(mktemp -d)"

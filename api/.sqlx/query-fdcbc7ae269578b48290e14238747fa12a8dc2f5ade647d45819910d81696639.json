@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        -- $1 template inventory, $2 new inventory\n        with map as (\n          select id as old_id, uuidv7() as new_id\n            from items where inventory_id = $1 and deleted_at is null\n        ),\n        items_in as (\n          insert into items (id, inventory_id, parent_id, name, description, quantity, properties)\n          select m.new_id, $2, p.new_id, i.name, i.description, i.quantity, i.properties\n            from items i join map m on m.old_id = i.id\n            left join map p on p.old_id = i.parent_id\n          returning id\n        ),\n        tags as (\n          insert into item_tags (inventory_id, tag, item_id, kind)\n          select $2, t.tag, m.new_id, t.kind\n            from item_tags t join map m on m.old_id = t.item_id\n           where t.inventory_id = $1\n        ),\n        images as (\n          insert into item_images (item_id, mime, bytes, thumb, size, width, height)\n          select m.new_id, g.mime, g.bytes, g.thumb, g.size, g.width, g.height\n            from item_images g join map m on m.old_id = g.item_id\n        )\n        select count(*) as \"n!\" from items_in\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "fdcbc7ae269578b48290e14238747fa12a8dc2f5ade647d45819910d81696639"
+}
