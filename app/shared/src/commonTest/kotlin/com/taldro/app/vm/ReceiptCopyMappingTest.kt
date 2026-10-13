@@ -2,6 +2,7 @@ package com.taldro.app.vm
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * THE wording table of receipt intake (#377), copied character for character from the web's
@@ -157,7 +158,7 @@ class ReceiptCopyMappingTest {
             ReceiptCopy.SPENDING.keys.toList(),
         )
         ReceiptCopy.SPENDING.forEach { (id, text) ->
-            assert(Regex("\\bAI\\b").containsMatchIn(text)) { "$id does not say AI: $text" }
+            assertTrue(Regex("\\bAI\\b").containsMatchIn(text), "$id does not say AI: $text")
             assertEquals(RECEIPT_WORDS[id], text)
         }
     }
