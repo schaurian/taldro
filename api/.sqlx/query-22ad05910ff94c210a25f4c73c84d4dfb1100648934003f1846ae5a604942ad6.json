@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into demo_templates (lang, inventory_id, checksum, item_count) values ($1, $2, $3, $4)\n         on conflict (lang) do update\n           set inventory_id = excluded.inventory_id, checksum = excluded.checksum,\n               item_count = excluded.item_count, built_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "22ad05910ff94c210a25f4c73c84d4dfb1100648934003f1846ae5a604942ad6"
+}

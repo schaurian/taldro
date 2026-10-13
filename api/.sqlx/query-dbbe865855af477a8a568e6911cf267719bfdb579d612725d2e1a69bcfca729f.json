@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "delete from inventories where id = (select inventory_id from demo_templates where lang = $1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "dbbe865855af477a8a568e6911cf267719bfdb579d612725d2e1a69bcfca729f"
+}

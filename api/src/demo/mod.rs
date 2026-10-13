@@ -17,6 +17,8 @@ use crate::error::{AppError, AppJson, AppResult, ErrorBody};
 use crate::inventories::model::InventorySummary;
 use crate::mail::limit::ClientIp;
 
+pub mod template;
+
 /// A guest lives this long from creation (spec D4). The token's `expires_at` is the guest's.
 pub const GUEST_MINUTES: i32 = 30;
 /// The item limit of every inventory in demo mode (spec D9); replaces `plan::FREE_ITEMS` there.
