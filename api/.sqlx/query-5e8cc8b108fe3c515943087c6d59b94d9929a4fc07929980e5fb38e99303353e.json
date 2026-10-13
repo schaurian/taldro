@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select (select count(*) from ai_usage\n                    where user_id = $1 and taste and id = action_id)\n                  + u.ai_taste_retired as \"n!\"\n             from users u where u.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "5e8cc8b108fe3c515943087c6d59b94d9929a4fc07929980e5fb38e99303353e"
+}

@@ -162,11 +162,22 @@ pub async fn account(
     // delete, open a second month's allowance and a second seat in one period (#349). `spender`
     // is the same uuid with no row behind it (migration 0015), so what was spent stays spent and
     // the seat stays held -- as it does for a member who was merely removed.
+    //
+    // Beside the ledger, the actions the twelve-month retention folded away (`ai::retention`):
+    // the walk runs over every period of the chain, and a year-old period's spending still
+    // decides which grants are left today. One statement, so a retention committing in between
+    // is seen whole or not at all.
     let rows = sqlx::query!(
-        r#"select spender, plan_period_start as "start!", count(*) as "actions!"
-             from ai_usage
-            where plan_subject = $1 and id = action_id
-            group by spender, plan_period_start"#,
+        r#"select spender, start as "start!", sum(actions)::bigint as "actions!"
+             from (select spender, plan_period_start as start, count(*) as actions
+                     from ai_usage
+                    where plan_subject = $1 and id = action_id
+                    group by spender, plan_period_start
+                   union all
+                   select spender, plan_period_start, actions
+                     from ai_usage_plan_spent
+                    where plan_subject = $1) spent
+            group by spender, start"#,
         v.claims.sub
     )
     .fetch_all(&mut *conn)

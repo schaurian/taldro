@@ -407,8 +407,13 @@ async fn reserve_taste(
     // have billed is an action spent, and a counter that read `outcome = 'ok'` would hand an
     // unlimited number of them out for free. See the module header.
     let used = sqlx::query_scalar!(
-        r#"select count(*) as "n!" from ai_usage
-            where user_id = $1 and taste and id = action_id"#,
+        // The rows still in the ledger plus the ones the retention folded away
+        // (`ai::retention`), in ONE statement so a retention committing in between is seen
+        // whole or not at all: twelve months on, the allowance is still a lifetime one.
+        r#"select (select count(*) from ai_usage
+                    where user_id = $1 and taste and id = action_id)
+                  + u.ai_taste_retired as "n!"
+             from users u where u.id = $1"#,
         user_id
     )
     .fetch_one(&mut *tx)
@@ -464,12 +469,19 @@ pub async fn taste_remaining(
         return Ok(None);
     }
     let used = sqlx::query_scalar!(
-        r#"select count(*) as "n!" from ai_usage
-            where user_id = $1 and taste and id = action_id"#,
+        // The rows still in the ledger plus the ones the retention folded away
+        // (`ai::retention`), in ONE statement so a retention committing in between is seen
+        // whole or not at all: twelve months on, the allowance is still a lifetime one.
+        r#"select (select count(*) from ai_usage
+                    where user_id = $1 and taste and id = action_id)
+                  + u.ai_taste_retired as "n!"
+             from users u where u.id = $1"#,
         user_id
     )
-    .fetch_one(pool)
-    .await?;
+    .fetch_optional(pool)
+    .await?
+    // An account deleted under the caller has spent nothing anybody can still ask about.
+    .unwrap_or(0);
     Ok(Some((i64::from(ai.taste_actions) - used).max(0)))
 }
 
