@@ -2,6 +2,7 @@ import { Box, Center, Group, Paper, Stack, Text, Title } from '@mantine/core'
 import type { ReactNode } from 'react'
 
 import { BrandMark } from './BrandMark'
+import { LegalLinks } from './LegalLinks'
 
 /**
  * The frame the three signed-out screens share: sign in, register, and the invite landing.
@@ -38,6 +39,7 @@ export function AuthPanel({ title, children }: { title?: string; children: React
             {children}
           </Stack>
         </Paper>
+        <LegalLinks />
       </Box>
     </Center>
   )

@@ -10,6 +10,7 @@ import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { DangerZone } from '@/components/DangerZone'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { codeError, fieldError, useFieldErrors } from '@/components/FieldErrors'
+import { LegalLinks } from '@/components/LegalLinks'
 import { useToast } from '@/components/Toasts'
 import { AnchorLink } from '@/components/links'
 import { PlanCard } from '@/plan/PlanCard'
@@ -314,6 +315,8 @@ export function AccountPage({ onDeleted }: { onDeleted: () => void }) {
           Delete my account
         </Button>
       </DangerZone>
+
+      <LegalLinks />
 
       <ConfirmDialog
         open={deleting}

@@ -148,6 +148,15 @@ pub async fn apple_app_site_association(State(state): State<AppState>) -> Respon
         .into_response()
 }
 
+/// `Disallow: /` for every crawler: the UI host serves a signed-in app, not pages to index.
+pub async fn robots_txt() -> Response {
+    (
+        [(header::CONTENT_TYPE, "text/plain; charset=utf-8")],
+        "User-agent: *\nDisallow: /\n",
+    )
+        .into_response()
+}
+
 pub async fn healthz() -> Response {
     (
         StatusCode::OK,

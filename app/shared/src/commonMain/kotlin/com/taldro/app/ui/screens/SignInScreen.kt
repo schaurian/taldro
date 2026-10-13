@@ -46,6 +46,7 @@ import com.taldro.app.auth.SessionNotice
 import com.taldro.app.net.OriginKind
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.ErrorRequestId
+import com.taldro.app.ui.components.LegalLinks
 import com.taldro.app.ui.components.TaldroMark
 import com.taldro.app.ui.components.ToggleRow
 import com.taldro.app.vm.SignInMode
@@ -200,6 +201,9 @@ fun SignInScreen(
         if (state.busy) {
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_PROGRESS))
         }
+        // Last, under everything a thumb is aiming for: the privacy policy the store asks to be reachable
+        // before an account exists, and the Impressum beside it.
+        LegalLinks(Modifier.align(Alignment.CenterHorizontally))
     }
 }
 

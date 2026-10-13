@@ -70,6 +70,10 @@ pub fn router(state: AppState) -> Router {
             "/.well-known/apple-app-site-association",
             get(assets::apple_app_site_association),
         )
+        // The UI is a signed-in app with nothing worth indexing; taldro.com is what search engines
+        // should see. Literal for the same reason as the document above: without it the SPA
+        // fallback answers `/robots.txt` with the HTML shell, which a crawler reads as "allow all".
+        .route("/robots.txt", get(assets::robots_txt))
         .merge(api)
         .fallback(assets::serve)
         .layer(middleware::from_fn(headers::security_headers))
