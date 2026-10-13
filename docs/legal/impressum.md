@@ -22,6 +22,8 @@ Deutschland
 
 E-Mail: taldro@schauer.to
 
+Telefon: +49 160 96786491
+
 **Verantwortlich für den Inhalt gemäß § 18 Abs. 2 MStV**
 
 Florian Schauer
@@ -41,7 +43,7 @@ Verbraucherschlichtungsstelle teilzunehmen (§ 36 VSBG).
 *The German Impressum above is the one the law requires.*
 
 **Information pursuant to § 5 DDG and responsible for content pursuant to § 18(2) MStV:** Florian Schauer,
-Sudetenring 50, 94234 Viechtach, Germany. Email: taldro@schauer.to.
+Sudetenring 50, 94234 Viechtach, Germany. Email: taldro@schauer.to, phone: +49 160 96786491.
 
 **Consumer dispute resolution:** we are neither willing nor obliged to take part in dispute resolution
 proceedings before a consumer arbitration board (§ 36 VSBG).
@@ -50,12 +52,9 @@ proceedings before a consumer arbitration board (§ 36 VSBG).
 
 ## Not part of the page: still open before paid plans are sold
 
-1. **A second direct means of contact.** Besides email, § 5 DDG asks for a fast, direct second channel, usually
-   a phone number (EuGH C-298/07 accepts an alternative such as a contact form). schautrack's Impressum lists
-   none either; add a `Telefon:` line under **Kontakt** on both the page and here once one is decided.
-2. **Provider and VAT status.** The page names the owner as a natural person, as schautrack does. If taldro is
+1. **Provider and VAT status.** The page names the owner as a natural person, as schautrack does. If taldro is
    sold through a company, or with a USt-IdNr. (§ 27a UStG) or a register entry, add those blocks
    (`Vertreten durch`, `Registereintrag`, `Umsatzsteuer-ID`) here and on the page. A Kleinunternehmer (§ 19 UStG)
    without a VAT ID lists none. The legal entity is still open in issue #189.
-3. **Do not add the EU ODR platform link**: the platform was shut down on 2025-07-20 and the duty to link it
+2. **Do not add the EU ODR platform link**: the platform was shut down on 2025-07-20 and the duty to link it
    ended with it.
