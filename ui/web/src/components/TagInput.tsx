@@ -59,7 +59,7 @@ export function TagInput({
             <Badge
               size="lg"
               variant="light"
-              color="teal"
+              color="kraft"
               radius="sm"
               tt="none"
               pr={4}

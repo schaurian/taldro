@@ -77,7 +77,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             // this app's error banners. The announcement is the region's job; the notification
             // is the box it is drawn in.
             role="presentation"
-            color={t.tone === 'error' ? 'danger' : 'teal'}
+            color={t.tone === 'error' ? 'danger' : 'brand'}
             withCloseButton={false}
             withBorder
             radius="md"

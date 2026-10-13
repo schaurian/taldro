@@ -59,6 +59,8 @@ class ColorContrastTest {
                 "onSurface" to s.onSurface,
                 "onSurfaceVariant" to s.onSurfaceVariant,
                 "primary" to s.primary,
+                // The number badge's ink (ItemNumberBadge): decorative kraft, but text all the same.
+                "tertiary" to s.tertiary,
                 "error" to s.error,
                 "live" to e.live,
                 "trashed" to e.trashed,

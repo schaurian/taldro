@@ -27,9 +27,12 @@ object LabelDrawing {
     private const val MARK_VIEWBOX_WIDTH = 320f
     private const val MARK_STROKE = 12f
 
-    /** Cardboard and teal, the logo's two colours, as 0xRRGGBB. */
-    const val CARDBOARD: Int = 0xB8905A
-    const val TEAL: Int = 0x0F6F73
+    /**
+     * Cardboard and teal, the logo's two colours on light, as 0xRRGGBB: `scripts/brand-assets.py`'s `LIGHT` — kraft[5]
+     * and the light primary (docs/design-tokens.md).
+     */
+    const val CARDBOARD: Int = 0xBB9864
+    const val TEAL: Int = 0x0C6871
 
     val pageWidthPt: Float get() = (LabelLayout.A4_MM.widthMm * MM_TO_PT).toFloat()
     val pageHeightPt: Float get() = (LabelLayout.A4_MM.heightMm * MM_TO_PT).toFloat()

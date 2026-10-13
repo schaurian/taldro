@@ -14,8 +14,9 @@ import androidx.compose.ui.unit.dp
 import com.taldro.app.ui.theme.tagMono
 
 /**
- * One tag as a badge (docs/design-tokens.md: radius `sm`, `primaryContainer` on `onPrimaryContainer`, `tagMono`
- * at 12). It replaces the bare "#" glyph a row shows today, which says that tags exist and not what they are.
+ * One tag as a badge (docs/design-tokens.md: radius `sm`, `tertiaryContainer` on `onTertiaryContainer` — the kraft
+ * tertiary, decorative only and never a state, as the web's `kraft` tag chips — `tagMono` at 12). It replaces
+ * the bare "#" glyph a row shows today, which says that tags exist and not what they are.
  */
 @Composable
 fun TagBadge(
@@ -23,8 +24,8 @@ fun TagBadge(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
         shape = MaterialTheme.shapes.small,
         modifier = modifier,
     ) {

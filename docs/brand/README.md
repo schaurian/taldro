@@ -7,8 +7,14 @@ Keep the box unfilled, the corners square and the arms undecorated. Never thicke
 
 | Use | Background | Box | Arms |
 | --- | --- | --- | --- |
-| Light | `#FAF8F5` | `#B8905A` | `#0F6F73` |
-| Dark | `#1E2226` | `#D2AA6C` | `#4FB6BA` |
+| Light | `#F6F3EE` | `#BB9864` | `#0C6871` |
+| Dark | `#13110E` | `#DDB97F` | `#4FC1CC` |
+
+These are the app's own tokens (`docs/design-tokens.md`), not a palette of their own: the background of each
+scheme, the kraft ramp for the box (`kraft[5]` light, `kraft[4]` dark — the M3 tertiary's family) and the brand
+primary for the arms. The Android splash and launcher backgrounds and the iOS `LaunchBackground` are generated from
+the same two backgrounds, so the first frame matches the first screen. Change them in `scripts/brand-assets.py`,
+together with the tokens.
 
 Keep at least 24 source units of clear space around the painted mark. Use the complete
 320 × 200 viewBox in headers. Minimum width is 16 px; slight blur at that size is accepted.

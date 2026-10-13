@@ -23,7 +23,8 @@ import com.taldro.app.ui.theme.numberMono
  * The item's number beside its name: `№ 000-042`, in the monospace, tabular-figure token so a column of them
  * lines up digit under digit (`docs/design-tokens.md`, Type — never a font literal here).
  *
- * OUTLINED, where [TagBadge] is filled `primaryContainer`. The two sit within a couple of centimetres of each
+ * OUTLINED in the kraft `tertiary`, where [TagBadge] is filled `tertiaryContainer`: one decorative hue for the
+ * things that label an item, told apart by fill. The two sit within a couple of centimetres of each
  * other on the Item screen and mean different things, and a number that reads as one more tag is exactly the
  * confusion the API's own wording ("the number is not among them") works to avoid. The web half makes the same
  * split for the same reason (`ui/web/src/components/ItemNumber.tsx`).
@@ -39,8 +40,8 @@ fun ItemNumberBadge(
     if (number.isNullOrBlank()) return
     Surface(
         color = MaterialTheme.colorScheme.surface,
-        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        contentColor = MaterialTheme.colorScheme.tertiary,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary),
         shape = MaterialTheme.shapes.small,
         modifier = modifier.semantics { contentDescription = "Number $number" },
     ) {

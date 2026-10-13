@@ -338,12 +338,12 @@ function Panel({ user }: { user: string }) {
         {phase.kind !== 'refused' ? null : phase.error !== null && offersPlanLink(phase.error) ? (
           <PlanNotice line={phase.sentence} link requestId={phase.error.requestId} />
         ) : (
-          <Alert role="alert" color="red" variant="light">
+          <Alert role="alert" color="danger" variant="light">
             {phase.sentence}
           </Alert>
         )}
         {wrongFile && owed !== undefined ? (
-          <Alert role="alert" color="red" variant="light">
+          <Alert role="alert" color="danger" variant="light">
             {copy.wrongFile(owed.name)}
           </Alert>
         ) : null}

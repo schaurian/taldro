@@ -36,23 +36,32 @@ import type {
  *
  * Material 3 wants `primary`/`onPrimary`/`primaryContainer`/`onPrimaryContainer` and
  * `surface`/`surfaceVariant` in both schemes, and those anchors are what was chosen first; the
- * ten-step Mantine ramp below is DERIVED from them, not the other way round. `teal[7]` is the
- * light-scheme primary and `teal[4]` the dark-scheme one — see `primaryShade`.
+ * ten-step Mantine ramp below is DERIVED from them, not the other way round. `brand[7]` is the
+ * light-scheme primary and `brand[4]` the dark-scheme one — see `primaryShade`.
+ *
+ * The palette is named `brand`, not after its hue: a call site says what the colour MEANS
+ * (`color="brand"`), so the next palette change is this file and nothing else. Mantine still ships
+ * a stock teal, and a `color` prop naming it would quietly paint that cold blue-green instead --
+ * which is why `theme.test.ts` refuses it as a colour name anywhere under `src/`.
+ *
+ * `kraft` is the M3 TERTIARY: the cardboard of the mark's box. It is DECORATIVE ONLY -- the item
+ * number and the tag chips, things that label rather than report -- and never a state. Status
+ * stays on the `ok` / `pending` / `danger` triple, which do not change.
  */
 
 /** The M3 anchors, exported so a test or a doc generator can read them rather than re-typing. */
 export const anchors = {
   light: {
-    primary: '#0f6e77',
+    primary: '#0c6871',
     onPrimary: '#ffffff',
-    primaryContainer: '#b8ecf0',
-    onPrimaryContainer: '#00373c',
-    background: '#faf8f5',
+    primaryContainer: '#bfebef',
+    onPrimaryContainer: '#00363b',
+    background: '#f6f3ee',
     surface: '#ffffff',
-    surfaceVariant: '#f0ebe4',
+    surfaceVariant: '#ede7de',
     onSurface: '#1a1714',
-    onSurfaceVariant: '#5a5249',
-    outline: '#d6cfc5',
+    onSurfaceVariant: '#554d44',
+    outline: '#d4ccc0',
     outlineStrong: '#7a7268',
     /**
      * Secondary text (`c="dimmed"`). Mantine's default is `gray[6]`, which is `outlineStrong`
@@ -60,40 +69,54 @@ export const anchors = {
      * sets a caption on the body colour (axe, 2026-10-02). This clears 4.5 on `background`,
      * `surface` and `surfaceVariant`.
      */
-    dimmed: '#6e665c',
+    dimmed: '#655d53',
     success: '#1f6f43',
     onSuccess: '#ffffff',
     warning: '#8a5a00',
     onWarning: '#ffffff',
     error: '#a4212b',
     onError: '#ffffff',
+    tertiary: '#7a5b30',
+    onTertiary: '#ffffff',
+    tertiaryContainer: '#f2e2c4',
+    onTertiaryContainer: '#2b1d07',
   },
   dark: {
-    primary: '#3fb8c4',
+    primary: '#4fc1cc',
     onPrimary: '#00363b',
-    primaryContainer: '#0b545c',
-    onPrimaryContainer: '#b8ecf0',
-    background: '#14120f',
-    surface: '#1e1b16',
-    surfaceVariant: '#2a2621',
+    primaryContainer: '#0a4f57',
+    onPrimaryContainer: '#bfebef',
+    background: '#13110e',
+    surface: '#1d1a16',
+    surfaceVariant: '#29251f',
     onSurface: '#f2ede5',
-    onSurfaceVariant: '#b6ada1',
+    onSurfaceVariant: '#b8afa3',
     outline: '#4a443b',
-    outlineStrong: '#7e756a',
+    outlineStrong: '#847b70',
     success: '#4dbe85',
     onSuccess: '#00391d',
     warning: '#e0a93f',
     onWarning: '#3a2600',
     error: '#f2796f',
     onError: '#5f000b',
+    tertiary: '#ddb97f',
+    onTertiary: '#3d2a0b',
+    tertiaryContainer: '#5b4422',
+    onTertiaryContainer: '#f2e2c4',
   },
 } as const
 
 export const theme: MantineThemeOverride = createTheme({
-  primaryColor: 'teal',
+  primaryColor: 'brand',
   /**
-   * The one line that makes the palette work in both schemes. Mantine picks `colors.teal[7]`
-   * for a light scheme and `colors.teal[4]` for a dark one, which are the two M3 `primary`
+   * Body text. Mantine's light-scheme `--mantine-color-text` is `var(--mantine-color-black)`, and
+   * its `black` is `#000` -- so every paragraph the app did not colour itself was pure black on
+   * the warm paper rather than the ink the contract names. The dark scheme already reads `dark[0]`.
+   */
+  black: anchors.light.onSurface,
+  /**
+   * The one line that makes the palette work in both schemes. Mantine picks `colors.brand[7]`
+   * for a light scheme and `colors.brand[4]` for a dark one, which are the two M3 `primary`
    * anchors above — so a filled Button, a focus ring and an Anchor all land on the colour that
    * was actually contrast-checked against that scheme's surface, rather than on one shade that
    * is too dark on black or too pale on white.
@@ -109,51 +132,65 @@ export const theme: MantineThemeOverride = createTheme({
    * A filled control's text reads a per-palette variable instead of Mantine's hard-coded white,
    * so the dark scheme can put dark text on its bright accent -- see `darkFilledText` below. The
    * light scheme sets that variable to white, which is exactly what Mantine paints there anyway.
-   * A palette with an explicit shade (`teal.7`), a raw CSS colour or an `autoContrast` request
+   * A palette with an explicit shade (`brand.7`), a raw CSS colour or an `autoContrast` request
    * keeps Mantine's own answer.
    */
   variantColorResolver: filledTextResolver,
 
   colors: {
     // Derived from the two anchors: 7 is `light.primary`, 4 is `dark.primary`.
-    teal: [
-      '#e6f7f8',
-      '#cdeff1',
-      '#a6e3e8',
-      '#7ad3db',
-      '#3fb8c4',
-      '#22a0ad',
-      '#128894',
-      '#0f6e77',
-      '#0b555c',
-      '#073f44',
+    brand: [
+      '#e7f7f8',
+      '#bfebef',
+      '#9ddde3',
+      '#79cfd8',
+      '#4fc1cc',
+      '#3aa2ad',
+      '#25858e',
+      '#0c6871',
+      '#0a4f57',
+      '#053a40',
+    ],
+    // The M3 tertiary, kraft: 7 is `light.tertiary`, 4 is `dark.tertiary`, 1 and 8 the two
+    // containers. Decorative only -- the item number and tag chips -- never a state.
+    kraft: [
+      '#faf3e6',
+      '#f2e2c4',
+      '#ebd4ad',
+      '#e4c796',
+      '#ddb97f',
+      '#bb9864',
+      '#9a7949',
+      '#7a5b30',
+      '#5b4422',
+      '#2b1d07',
     ],
     // Mantine reads `dark[7]` as the body background, `dark[6]` as a raised surface, `dark[4]`
     // as a border and `dark[0]` as text. Warm charcoals rather than Mantine's blue-greys.
     dark: [
       '#f2ede5',
-      '#dcd5ca',
-      '#b6ada1',
-      '#7e756a',
+      '#d5cec4',
+      '#b8afa3',
+      '#847b70',
       '#4a443b',
-      '#343029',
-      '#2a2621',
-      '#1e1b16',
-      '#14120f',
-      '#0d0b09',
+      '#39342d',
+      '#29251f',
+      '#1d1a16',
+      '#13110e',
+      '#0b0a08',
     ],
     // The warm neutral ramp the light scheme uses for borders, dimmed text and subtle fills.
     // Replaces Mantine's `gray`, which is cold.
     gray: [
-      '#faf8f5',
-      '#f0ebe4',
-      '#e4ddd3',
-      '#d6cfc5',
-      '#bdb4a8',
-      '#9a9187',
+      '#f6f3ee',
+      '#ede7de',
+      '#e0d9cf',
+      '#d4ccc0',
+      '#b5ada2',
+      '#978f84',
       '#7a7268',
-      '#5a5249',
-      '#3a352f',
+      '#554d44',
+      '#36312b',
       '#1a1714',
     ],
     // The semantic triple. Index 7 is the light-scheme value, index 4 the dark-scheme one, so
@@ -273,7 +310,7 @@ export const theme: MantineThemeOverride = createTheme({
       }),
     }),
     // A checked Switch's track takes a per-scheme variable rather than the filled accent: in the
-    // dark scheme Mantine's white thumb on the bright shade 4 is 2.4:1 -- see `darkSwitchTrack`.
+    // dark scheme Mantine's white thumb on the bright shade 4 is 2.1:1 -- see `darkSwitchTrack`.
     Switch: Switch.extend({
       vars: (t, props) => {
         const track = switchTrackVar(t, props.color)
@@ -319,11 +356,11 @@ export const cssVariablesResolver: CSSVariablesResolver = (resolved) => ({
     '--mantine-color-body': anchors.light.background,
     '--mantine-color-dimmed': anchors.light.dimmed,
     // Mantine's own disabled palette is derived from `gray`, and this app's `gray` is a warm
-    // near-white -- which produced beige text on a beige fill. Set explicitly, and both pairs
-    // clear 5:1 against the fill they sit on.
-    '--mantine-color-disabled': '#ece6de',
-    '--mantine-color-disabled-color': '#5f574c',
-    '--mantine-color-disabled-border': '#d6cfc5',
+    // near-white -- which produced beige text on a beige fill. Set from the anchors instead: the
+    // surface variant, its ink (6.75:1 on it) and the decorative edge.
+    '--mantine-color-disabled': anchors.light.surfaceVariant,
+    '--mantine-color-disabled-color': anchors.light.onSurfaceVariant,
+    '--mantine-color-disabled-border': anchors.light.outline,
     '--taldro-surface': anchors.light.surface,
     '--taldro-surface-variant': anchors.light.surfaceVariant,
     '--taldro-on-surface-variant': anchors.light.onSurfaceVariant,
@@ -331,15 +368,16 @@ export const cssVariablesResolver: CSSVariablesResolver = (resolved) => ({
     '--taldro-outline-strong': anchors.light.outlineStrong,
     '--taldro-primary-container': anchors.light.primaryContainer,
     '--taldro-on-primary-container': anchors.light.onPrimaryContainer,
+    '--taldro-tertiary': anchors.light.tertiary,
+    '--taldro-tertiary-container': anchors.light.tertiaryContainer,
+    '--taldro-on-tertiary-container': anchors.light.onTertiaryContainer,
   },
   dark: {
     '--mantine-color-body': anchors.dark.background,
-    // Mantine's own disabled palette is derived from `gray`, and this app's `gray` is a warm
-    // near-white -- which produced beige text on a beige fill. Set explicitly, and both pairs
-    // clear 5:1 against the fill they sit on.
-    '--mantine-color-disabled': '#2a2621',
-    '--mantine-color-disabled-color': '#a79d91',
-    '--mantine-color-disabled-border': '#3d382f',
+    // The same three roles in the dark scheme: disabled text is 7.03:1 on its fill.
+    '--mantine-color-disabled': anchors.dark.surfaceVariant,
+    '--mantine-color-disabled-color': anchors.dark.onSurfaceVariant,
+    '--mantine-color-disabled-border': anchors.dark.outline,
     '--taldro-surface': anchors.dark.surface,
     '--taldro-surface-variant': anchors.dark.surfaceVariant,
     '--taldro-on-surface-variant': anchors.dark.onSurfaceVariant,
@@ -347,6 +385,9 @@ export const cssVariablesResolver: CSSVariablesResolver = (resolved) => ({
     '--taldro-outline-strong': anchors.dark.outlineStrong,
     '--taldro-primary-container': anchors.dark.primaryContainer,
     '--taldro-on-primary-container': anchors.dark.onPrimaryContainer,
+    '--taldro-tertiary': anchors.dark.tertiary,
+    '--taldro-tertiary-container': anchors.dark.tertiaryContainer,
+    '--taldro-on-tertiary-container': anchors.dark.onTertiaryContainer,
     ...darkVariantText(resolved),
     ...darkFilledText(resolved),
     ...darkSwitchTrack(resolved),
@@ -360,7 +401,7 @@ export const cssVariablesResolver: CSSVariablesResolver = (resolved) => ({
  * a light or subtle control is shade `primaryShade - 5` and an outline is `primaryShade - 4`. With
  * this theme's `dark: 4` both land on shade 0 -- a near-white `#e6f7f8` -- so every subtle and
  * light Button ("Change" on the new item's place row, the dialogs' secondary actions, the default
- * `subtle` ActionIcon) read as plain text in dark mode while the same control is teal in light.
+ * `subtle` ActionIcon) read as plain text in dark mode while the same control is the accent in light.
  *
  * Shade 3 for light and subtle is what Mantine's own default gives (8 - 5), and it clears 4.5:1
  * against the tinted fill of a `light` control on every dark surface -- body, surface and surface
@@ -408,10 +449,10 @@ function lightFilledText(resolved: MantineTheme): Record<string, string> {
  * The text of a FILLED control in the dark scheme, for every palette.
  *
  * Mantine paints a filled control white on the dark `primaryShade`, and this theme's dark accent
- * is the bright shade 4 -- white on `#3fb8c4` is 2.4:1, on the danger, ok and pending shade 4
- * 2.1-2.7:1, all short of WCAG AA's 4.5:1. The fix keeps the bright accent, which is the dark
+ * is the bright shade 4 -- white on `#4fc1cc` is 2.1:1, on the kraft, danger, ok and pending shade 4
+ * 1.9-2.7:1, all short of WCAG AA's 4.5:1. The fix keeps the bright accent, which is the dark
  * scheme's brand colour, and puts DARK text on it: the M3 `on*` anchors above, which is what the
- * Android dark scheme already does (`onPrimary` on `primary`). That reads 5.6:1 on teal, 5.6:1 on
+ * Android dark scheme already does (`onPrimary` on `primary`). That reads 6.2:1 on brand, 7.4:1 on kraft, 5.6:1 on
  * ok, 6.8:1 on pending and 5.2:1 on danger.
  *
  * The hover moves with it. Mantine darkens a filled control on hover (shade 5), which takes dark
@@ -422,7 +463,8 @@ function lightFilledText(resolved: MantineTheme): Record<string, string> {
  * scheme is untouched: white on shade 7 is 5.9:1 or better there.
  */
 const darkOnFilled: Record<string, string> = {
-  teal: anchors.dark.onPrimary,
+  brand: anchors.dark.onPrimary,
+  kraft: anchors.dark.onTertiary,
   ok: anchors.dark.onSuccess,
   pending: anchors.dark.onWarning,
   danger: anchors.dark.onError,
@@ -469,8 +511,8 @@ function lightSwitchTrack(resolved: MantineTheme): Record<string, string> {
  *
  * A Switch's thumb is Mantine's white and its state is where the thumb sits on the track, so the
  * thumb against the track is the contrast WCAG 1.4.11 asks 3:1 of. On the dark accent, shade 4,
- * white measures 2.4:1 (teal), and 2.1-2.7:1 on ok, pending and danger. The track therefore takes
- * the LIGHTEST shade at or below the accent that carries white at 3:1 -- teal 5 (3.1:1) -- so it
+ * white measures 2.1:1 (brand), and 1.9-2.7:1 on kraft, ok, pending and danger. The track therefore takes
+ * the LIGHTEST shade at or below the accent that carries white at 3:1 -- brand 5 (3.02:1) -- so it
  * stays as close to the brand colour as the rule allows; a palette whose accent already does keeps
  * it, and one with no such shade (Mantine's stock `yellow`) its darkest. Thumb indicator dot: the
  * same pair. Unchecked tracks are Mantine's `dark-5`, 13:1 to white.

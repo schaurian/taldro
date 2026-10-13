@@ -105,7 +105,7 @@ export function EmailCard(): ReactNode {
 
         <Group gap="sm" align="center" wrap="wrap">
           {/* A word, never a colour: `tt="none"` keeps it readable rather than shouted. */}
-          <Badge size="sm" variant="light" color={verified ? 'teal' : 'pending'} tt="none">
+          <Badge size="sm" variant="light" color={verified ? 'brand' : 'pending'} tt="none">
             {verified ? EMAIL_CONFIRMED : EMAIL_UNCONFIRMED}
           </Badge>
           {verified ? null : (

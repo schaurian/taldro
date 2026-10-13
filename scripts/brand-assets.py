@@ -11,8 +11,10 @@ BRAND = ROOT / "docs/brand"
 SVG = "http://www.w3.org/2000/svg"
 ET.register_namespace("", SVG)
 MARK = ET.parse(BRAND / "taldro-mark.svg").getroot()
-LIGHT = ("#FAF8F5", "#B8905A", "#0F6F73")
-DARK = ("#1E2226", "#D2AA6C", "#4FB6BA")
+# (background, box, arms). The app's own tokens (docs/design-tokens.md): the warm background of each scheme, the
+# kraft ramp for the box (kraft[5] light, kraft[4] dark) and the brand primary for the arms.
+LIGHT = ("#F6F3EE", "#BB9864", "#0C6871")
+DARK = ("#13110E", "#DDB97F", "#4FC1CC")
 
 
 def write(path, data):
@@ -85,7 +87,8 @@ for name, palette in (("light", LIGHT), ("dark", DARK)):
 
 icon = svg(512, 512, LIGHT, "translate(71.7 140.8) scale(1.152)", True, True)
 # SVG favicon follows the browser theme; PNG is the light fallback.
-icon = icon.replace("</svg>", '<style>@media(prefers-color-scheme:dark){rect[fill="#FAF8F5"]{fill:#1E2226}rect[stroke]{stroke:#D2AA6C}path{stroke:#4FB6BA}}</style></svg>')
+icon = icon.replace("</svg>", f'<style>@media(prefers-color-scheme:dark){{rect[fill="{LIGHT[0]}"]{{fill:{DARK[0]}}}'
+                    f'rect[stroke]{{stroke:{DARK[1]}}}path{{stroke:{DARK[2]}}}}}</style></svg>')
 write("ui/web/public/favicon.svg", icon)
 png("ui/web/public/favicon-32.png", icon, 32, 32)
 png("ui/web/public/apple-touch-icon.png", svg(512, 512, LIGHT, "translate(71.7 140.8) scale(1.152)", True), 180, 180)
@@ -100,7 +103,7 @@ def social_preview():
     root = ET.fromstring(svg(width, height, LIGHT, "translate(288 -63.4) scale(2.2)", True))
     words = {p.get("id"): p for p in ET.parse(BRAND / "social-preview-text.svg").getroot()}
     # The stack is 406 px tall and centred: mark (154), 56, wordmark ascender (110), 52, tagline (34).
-    for ident, baseline, fill in (("wordmark", 437, "#1A1714"), ("tagline", 523, "#5A5249")):
+    for ident, baseline, fill in (("wordmark", 437, "#1A1714"), ("tagline", 523, "#554D44")):
         x = (width - float(words[ident].get("data-width"))) / 2
         ET.SubElement(root, f"{{{SVG}}}path", {
             "transform": f"translate({x:.2f} {baseline})", "fill": fill, "d": words[ident].get("d"),
@@ -122,3 +125,33 @@ for dark in (False, True):
         images.append(image)
 write("app/iosApp/taldro/Assets.xcassets/LaunchMark.imageset/Contents.json",
       json.dumps({"images": images, "info": {"author": "xcode", "version": 1}}, indent=2))
+
+
+def android_colors(background, launcher):
+    lines = ['<?xml version="1.0" encoding="utf-8"?>', "<resources>"]
+    if launcher:
+        lines.append(f'    <color name="ic_launcher_background">{background}</color>')
+    lines.append(f'    <color name="splash_background">{background}</color>')
+    lines.append("</resources>")
+    return "\n".join(lines)
+
+
+# The splash and launcher grounds are the app's own backgrounds, so the first frame matches the first screen.
+write("app/androidApp/src/main/res/values/colors.xml", android_colors(LIGHT[0], True))
+write("app/androidApp/src/main/res/values-night/colors.xml", android_colors(DARK[0], False))
+
+
+def srgb(hex_color):
+    return {"alpha": "1.000", **{k: f"0x{hex_color[i:i + 2]}" for k, i in (("blue", 5), ("green", 3), ("red", 1))}}
+
+
+launch = {
+    "colors": [
+        {"color": {"color-space": "srgb", "components": srgb(LIGHT[0])}, "idiom": "universal"},
+        {"appearances": [{"appearance": "luminosity", "value": "dark"}],
+         "color": {"color-space": "srgb", "components": srgb(DARK[0])}, "idiom": "universal"},
+    ],
+    "info": {"author": "xcode", "version": 1},
+}
+write("app/iosApp/taldro/Assets.xcassets/LaunchBackground.colorset/Contents.json",
+      json.dumps(launch, indent=2, separators=(",", " : ")))
