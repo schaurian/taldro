@@ -259,7 +259,14 @@ pub fn build(state: AppState) -> (Router, utoipa::openapi::OpenApi) {
     // anything, and every metric emitted before it is installed is dropped.
     metrics::install();
     let (api, openapi) = OpenApiRouter::with_openapi(openapi::ApiDoc::openapi())
-        .nest("/api/v1", api_routes(state.config.body_limit()))
+        .nest(
+            "/api/v1",
+            // The demo's refusals (demo spec D7). A route layer, so it sees the matched route and
+            // runs before every extractor; off demo it passes everything on.
+            api_routes(state.config.body_limit()).route_layer(
+                axum::middleware::from_fn_with_state(state.clone(), demo::block::refuse_blocked),
+            ),
+        )
         .split_for_parts();
 
     let docs_enabled = state.config.docs;

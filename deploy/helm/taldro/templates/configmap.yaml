@@ -23,6 +23,20 @@ data:
   TALDRO_LOG_FORMAT: {{ .Values.config.logFormat | quote }}
   RUST_LOG: {{ .Values.config.rustLog | quote }}
   TALDRO_REGISTRATION: {{ .Values.config.registration | quote }}
+  {{- /* Rendered only when asked, limits included: off renders nothing, so every committed golden
+  stays byte-identical (demo plan, Task 6). */}}
+  {{- if .Values.config.demo }}
+  TALDRO_DEMO: "on"
+  {{- with .Values.config.demoLimits.startsPerHour }}
+  TALDRO_DEMO_STARTS_PER_HOUR: {{ . | int64 | quote }}
+  {{- end }}
+  {{- with .Values.config.demoLimits.startsPerDay }}
+  TALDRO_DEMO_STARTS_PER_DAY: {{ . | int64 | quote }}
+  {{- end }}
+  {{- with .Values.config.demoLimits.liveGuests }}
+  TALDRO_DEMO_LIVE_GUESTS: {{ . | int64 | quote }}
+  {{- end }}
+  {{- end }}
   {{- with .Values.config.publicApiUrl }}
   TALDRO_PUBLIC_API_URL: {{ . | quote }}
   {{- end }}
