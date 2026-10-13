@@ -28,6 +28,8 @@ ensure_sdk
 ensure_avd
 ensure_emulator
 prepare_device
+# Another lane's run may have left a newer build on the shared emulator, which installDebug refuses as a downgrade.
+adb_run uninstall com.taldro.app.debug >/dev/null 2>&1 || true
 (cd "$ROOT/app" && ./gradlew --no-daemon -q :androidApp:installDebug)
 
 FONT_SCALE="$(adb_run shell settings get system font_scale | tr -d '\r')"
@@ -67,6 +69,9 @@ run() {
     -e BOX_TAG="$BOX_TAG" -e ASK_Q="$ASK_Q" "$@")
 }
 run shots.yaml
+# shots.yaml launches with a cleared state, which takes the camera grant back; the AI photo sheet then opens on the
+# system's permission dialog, over the Gallery button the next flow taps. Grant it again before that flow.
+adb_run shell pm grant com.taldro.app.debug android.permission.CAMERA
 run android-extra.yaml
 adb_run shell cmd uimode night yes
 sleep 3

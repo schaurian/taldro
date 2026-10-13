@@ -155,3 +155,10 @@ launch = {
 }
 write("app/iosApp/taldro/Assets.xcassets/LaunchBackground.colorset/Contents.json",
       json.dumps(launch, indent=2, separators=(",", " : ")))
+
+# The Play listing's graphics: the full-bleed square icon (Play applies its own mask) and the 1024 x 500 feature
+# graphic, which is the social preview's composition with its 2:1 frame trimmed to Play's 2.048:1.
+png("docs/store/screenshots/play/graphics/icon-512.png",
+    svg(512, 512, LIGHT, "translate(71.7 140.8) scale(1.152)", True), 512, 512)
+feature = preview.replace('viewBox="0 0 1280 640"', 'viewBox="0 7.5 1280 625"', 1)
+png("docs/store/screenshots/play/graphics/feature-graphic.png", feature, 1024, 500)
