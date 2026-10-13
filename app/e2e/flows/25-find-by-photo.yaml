@@ -9,8 +9,11 @@ appId: ${APP_ID}
 # IT ASSERTS STRUCTURE AND NEVER WORDING. What comes back is a model's words about whatever the emulator's
 # camera is pointed at, matched against the e2e inventory, so neither the drafted name nor which of the three
 # states the answer lands in can be asserted. What it asserts:
-#   - `find.heading` appeared -- it is composed in all three answer states and in none of the failures, so
-#     its presence IS the assertion that the route answered 200;
+#   - `find.heading` or `find.none` appeared -- Sure and Maybe compose the heading, None composes its empty
+#     state (FindPanel.Answer), and none of the failures composes either, so their presence IS the assertion
+#     that the route answered 200. None is a real answer here: the run's inventory holds boxes and tagged
+#     items, nothing like what the camera sees, and since the absence gate (#408, #536) a rejected maybe IS
+#     None -- the old `find.heading`-only wait failed on that, twice on 2026-10-13;
 #   - `find.preview` is still on screen: the photograph stays whatever the answer was;
 #   - **Create it from this photo** reaches the draft screen with a NAME already in it (`draft.markName` is
 #     composed only for a non-empty drafted name), which is the assertion that the draft travelled with the
@@ -65,7 +68,7 @@ env:
 # the same budget flow 22 arrived at.
 - extendedWaitUntil:
     visible:
-      id: "find.heading"
+      id: "find\\.(heading|none)"
     timeout: 90000
 - assertVisible:
     id: "find.preview"

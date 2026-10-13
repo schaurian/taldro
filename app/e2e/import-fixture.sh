@@ -111,7 +111,9 @@ with zipfile.ZipFile(path) as archive:
     if "inventory.json" not in archive.namelist():
         raise SystemExit(f"{path} holds {archive.namelist()}, with no inventory.json")
     doc = json.loads(archive.read("inventory.json"))
-if doc.get("format") != "taldro-export" or doc.get("version") != 1:
+# Version 2 (#377 P2, #541) adds purchases and receipts; the server imports 1 and 2, so either is the export
+# this flow can restore. Anything else is a format this harness has not been taught.
+if doc.get("format") != "taldro-export" or doc.get("version") not in (1, 2):
     raise SystemExit(f"inventory.json says format={doc.get('format')} version={doc.get('version')}")
 live = [i for i in doc.get("items", []) if i.get("deleted_at") is None]
 if len(live) != want:
