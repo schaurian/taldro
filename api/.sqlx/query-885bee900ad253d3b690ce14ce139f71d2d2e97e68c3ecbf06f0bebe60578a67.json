@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "with pseudonym as materialized (select gen_random_uuid() as id),\n              ledger as (\n                update ai_usage\n                   set user_id = null,\n                       spender = case when plan_subject is null then null\n                                      else (select id from pseudonym) end\n                 where user_id = $1\n              )\n         update ai_usage_plan_spent set spender = (select id from pseudonym) where spender = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "885bee900ad253d3b690ce14ce139f71d2d2e97e68c3ecbf06f0bebe60578a67"
+}

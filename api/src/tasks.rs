@@ -112,6 +112,20 @@ pub fn spawn_hourly(
                     tracing::error!(error = %e, "the AI reservation sweep failed");
                 }
             }
+            // AI ledger rows past their twelve months, folded into anonymous monthly totals.
+            // Unconditional: the privacy policy promises it, so no setting turns it off.
+            match crate::ai::retention::retire_old(&pool).await {
+                Ok(rows) => {
+                    metrics::counter!("taldro_ai_usage_retired_rows_total").increment(rows);
+                    if rows > 0 {
+                        tracing::info!(rows, "folded AI ledger rows past retention into totals");
+                    }
+                }
+                Err(e) => {
+                    metrics::counter!("taldro_ai_usage_retire_failures_total").increment(1);
+                    tracing::error!(error = %e, "the AI ledger retention failed");
+                }
+            }
             match tokens::purge_expired(&pool).await {
                 Ok(rows) => {
                     metrics::counter!("taldro_token_purge_rows_total").increment(rows);

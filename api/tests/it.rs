@@ -17,6 +17,7 @@ mod ai_embeddings;
 mod ai_search;
 mod ai_server;
 mod ai_threads;
+mod ai_usage_retention;
 mod api_tokens;
 mod auth;
 mod body_shape;

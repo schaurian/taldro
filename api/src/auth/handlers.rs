@@ -578,6 +578,8 @@ pub async fn delete_me(
             inventory_ids: sole_owner_of,
         });
     }
+    // The AI ledger forgets the account id before the account goes (`ai::retention`).
+    crate::ai::retention::forget_account(&mut tx, current.id).await?;
     sqlx::query!("delete from users where id = $1", current.id)
         .execute(&mut *tx)
         .await?;

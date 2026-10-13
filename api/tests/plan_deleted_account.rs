@@ -156,10 +156,10 @@ async fn a_home_seat_and_its_allowance_outlive_the_account_that_spent_them(pool:
             .fetch_one(&pool)
             .await
             .unwrap();
-    assert_eq!(
-        row,
-        (None, Some(a.user_id)),
-        "the deletion anonymises who did it and keeps who spent it"
+    assert_eq!(row.0, None, "the deletion anonymises who did it");
+    assert!(
+        row.1.is_some_and(|spender| spender != a.user_id),
+        "the deletion keeps that somebody spent it, under a name that is not the account's: {row:?}"
     );
     assert_eq!(
         count(&pool, "select count(*) from plan_claims").await,
