@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select inventory_id from demo_templates where lang = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "inventory_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "53b8aa930609181860ef2e95da25f2dddd28b2c7590c923dad7efc32f785f75a"
+}

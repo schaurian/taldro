@@ -30,6 +30,8 @@ mod credential_race;
 mod db;
 mod demo_block;
 mod demo_contract;
+mod demo_session;
+mod demo_sweep;
 mod demo_template;
 mod duplicates;
 mod duplicates_calibrate;

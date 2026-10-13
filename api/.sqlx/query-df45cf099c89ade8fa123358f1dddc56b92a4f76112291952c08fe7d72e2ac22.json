@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select (select count(*) from demo_starts\n                    where created_at >= date_trunc('day', now() at time zone 'Europe/Berlin')\n                                        at time zone 'Europe/Berlin') as \"n!\",\n                  extract(epoch from ((date_trunc('day', now() at time zone 'Europe/Berlin')\n                                       + interval '1 day') at time zone 'Europe/Berlin') - now())::bigint\n                    as \"retry_after!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "retry_after!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "df45cf099c89ade8fa123358f1dddc56b92a4f76112291952c08fe7d72e2ac22"
+}

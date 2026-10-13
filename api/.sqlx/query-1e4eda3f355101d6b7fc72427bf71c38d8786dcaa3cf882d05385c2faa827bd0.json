@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select user_id from demo_guests",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "1e4eda3f355101d6b7fc72427bf71c38d8786dcaa3cf882d05385c2faa827bd0"
+}

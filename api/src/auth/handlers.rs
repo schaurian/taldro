@@ -130,8 +130,12 @@ pub(crate) async fn replace_password(
 }
 
 pub async fn fetch_user(exec: impl PgExecutor<'_>, user_id: Uuid) -> AppResult<UserDto> {
+    // `demo_guests` holds a row only for a guest of a demo instance; everyone else gets null.
     let row = sqlx::query!(
-        "select id, email, display_name, created_at, email_verified_at from users where id = $1",
+        r#"select u.id, u.email, u.display_name, u.created_at, u.email_verified_at,
+                  g.expires_at as "demo_expires_at?"
+             from users u left join demo_guests g on g.user_id = u.id
+            where u.id = $1"#,
         user_id
     )
     .fetch_optional(exec)
@@ -143,8 +147,7 @@ pub async fn fetch_user(exec: impl PgExecutor<'_>, user_id: Uuid) -> AppResult<U
         display_name: row.display_name,
         created_at: row.created_at,
         email_verified_at: row.email_verified_at,
-        // Filled from `demo_guests` once demo sessions exist (demo plan, Task 7).
-        demo_expires_at: None,
+        demo_expires_at: row.demo_expires_at,
     })
 }
 
@@ -154,7 +157,35 @@ pub async fn fetch_user(exec: impl PgExecutor<'_>, user_id: Uuid) -> AppResult<U
 /// login, not from the last use; the hourly token sweep (`tasks.rs`) deletes what has passed it.
 pub const SESSION_TTL_DAYS: i32 = 30;
 
-async fn issue_token(tx: &mut PgTransaction<'_>, user_id: Uuid, name: &str) -> AppResult<String> {
+/// A session token that ends at `expires_at` instead of [`SESSION_TTL_DAYS`] from now: a demo
+/// guest's, which must die with the guest (spec D4), so the token extractor refuses it at minute
+/// 30 with no new code on the request path.
+pub(crate) async fn issue_token_until(
+    tx: &mut PgTransaction<'_>,
+    user_id: Uuid,
+    name: &str,
+    expires_at: time::OffsetDateTime,
+) -> AppResult<String> {
+    let t = token::generate();
+    sqlx::query!(
+        "insert into api_tokens (id, user_id, token_hash, name, kind, expires_at)
+         values ($1, $2, $3, $4, 'session', $5)",
+        Uuid::now_v7(),
+        user_id,
+        t.hash,
+        name,
+        expires_at
+    )
+    .execute(&mut **tx)
+    .await?;
+    Ok(t.plain)
+}
+
+pub(crate) async fn issue_token(
+    tx: &mut PgTransaction<'_>,
+    user_id: Uuid,
+    name: &str,
+) -> AppResult<String> {
     let t = token::generate();
     sqlx::query!(
         "insert into api_tokens (id, user_id, token_hash, name, kind, expires_at)
@@ -435,8 +466,14 @@ pub async fn update_me(
     let display_name = v.text("display_name", &req.display_name, 1, 100);
     v.finish()?;
     let row = sqlx::query!(
-        "update users set display_name = $2, updated_at = now() where id = $1
-         returning id, email, display_name, created_at, email_verified_at",
+        r#"with u as (
+             update users set display_name = $2, updated_at = now() where id = $1
+             returning id, email, display_name, created_at, email_verified_at
+           )
+           select u.id as "id!", u.email as "email!", u.display_name as "display_name!",
+                  u.created_at as "created_at!", u.email_verified_at as "email_verified_at?",
+                  g.expires_at as "demo_expires_at?"
+             from u left join demo_guests g on g.user_id = u.id"#,
         current.id,
         display_name
     )
@@ -449,8 +486,7 @@ pub async fn update_me(
         display_name: row.display_name,
         created_at: row.created_at,
         email_verified_at: row.email_verified_at,
-        // Filled from `demo_guests` once demo sessions exist (demo plan, Task 7).
-        demo_expires_at: None,
+        demo_expires_at: row.demo_expires_at,
     }))
 }
 
