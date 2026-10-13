@@ -102,10 +102,11 @@ chart sets `maxImageBytes` to 2 MiB. Worst case per guest: 60 photos of 2 MiB â‰
 **D10. AI is a taste of 3 actions per guest and 50 per day for the instance**, through the existing ledger:
 `TALDRO_AI_ACCESS=taste`, `TALDRO_AI_TASTE_ACTIONS=3`, `TALDRO_AI_TASTE_DAILY_CAP=50`. No new AI code. The
 ledger's `ai_usage.user_id` is `on delete set null`, so a deleted guest's actions still count toward the day's
-cap (the cap's day is the ledger's UTC day, as everywhere else). **Model: `claude-haiku-4-5`** via
-`TALDRO_AI_MODEL` (the model is per instance), with its prices ($1 / $5 per million tokens, to be confirmed
-against Anthropic's price page at deploy) in the chart so the ledger records cost. A draft costs about half a
-cent; 50 a day is at most about $8 a month. **The Anthropic key is dedicated to the demo, in its own Anthropic
+cap (the cap's day is the ledger's UTC day, as everywhere else). **Model: `claude-haiku-5-5`** (the current
+Haiku; owner decision 2026-10-13, replacing `claude-haiku-4-5`) via `TALDRO_AI_MODEL` (the model is per
+instance), with its prices ($0.10 / $0.50 per million tokens for prompts up to 100K tokens, to be confirmed
+against Anthropic's price page at deploy) in the chart so the ledger records cost. A draft costs well under a
+tenth of a cent; 50 a day is at most about $1 a month. **The Anthropic key is dedicated to the demo, in its own Anthropic
 workspace with a monthly spend limit of $15** (owner action), so even a bug in the caps cannot spend more. Haiku
 is not measured on the draft evaluation set; a demo draft that is a little less exact than prod's is acceptable,
 and the coordinator may swap the model by one value. Ask actions (`TALDRO_AI_ACTIONS`) keep their Anthropic
@@ -135,7 +136,7 @@ the cookie like login (the token never reaches JavaScript), always as a tab-life
 **D14. Deploy.** ArgoCD app `taldro-demo` in `clusters/main-ha/apps/taldro-demo/` (k8s repo), modelled on
 `taldro-staging`: the prod chart `taldro` on prod's version range; only the UI has an ingress (`demo.taldro.com`),
 the API has none (no apps, no print agents need it); the `noindex` Traefik middleware on the UI ingress;
-embeddings OFF (they cost 700 MiB of memory on a cluster whose nodes run near full; the demo searches by words
+embeddings OFF (owner-confirmed 2026-10-13; they cost 700 MiB of memory on a cluster whose nodes run near full; the demo searches by words
 only); no SMTP; `trashRetentionDays: 1`, `aiThreadRetentionDays: 1`; API requests 64Mi/limits 384Mi. CNPG 1
 instance, 5 Gi, `enablePDB: false`, no k8up annotations. The SOPS secret `taldro-demo` holds only
 `TALDRO_UI_COOKIE_KEY` and `ai-api-key`; `taldro-demo-ghcr-pull` is the pull secret.

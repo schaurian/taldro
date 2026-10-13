@@ -16,6 +16,7 @@
 package com.taldro.app.api.generated.models
 
 import com.taldro.app.api.generated.models.AiInfo
+import com.taldro.app.api.generated.models.DemoInfo
 import com.taldro.app.api.generated.models.PlansInfo
 import com.taldro.app.api.generated.models.Registration
 
@@ -30,6 +31,7 @@ import kotlinx.serialization.encoding.*
  * @param email Whether this server sends mail. \"Forgot password?\", \"Resend verification\" and \"Change email\" exist only when it does.  The configuration, not the relay's reachability: a client asking this is deciding whether to draw a button, and whether the relay happens to be up is what the request that button makes finds out. Probing it here would put an SMTP dial on an anonymous route.
  * @param registration `invite`: registration needs an invite code, so a client shows the invite flow rather than a \"Register\" link.
  * @param version The version the binary reports; the same string as this document's `info.version`.
+ * @param demo `null` unless this is a demo instance (`TALDRO_DEMO=on`), where it says how long a demo lives and how many AI actions it has. Always sent; declared optional so the apps' own fixtures keep compiling (they ignore it).
  * @param plans How this server gets its plan: `instance` (its operator set one key for everything, and there is nothing to redeem) or `account` (accounts redeem keys). A property of the deployment, and the only plan fact a client may know before login.
  */
 @Serializable
@@ -47,6 +49,9 @@ data class ServerInfo (
 
     /* The version the binary reports; the same string as this document's `info.version`. */
     @SerialName(value = "version") @Required val version: kotlin.String,
+
+    /* `null` unless this is a demo instance (`TALDRO_DEMO=on`), where it says how long a demo lives and how many AI actions it has. Always sent; declared optional so the apps' own fixtures keep compiling (they ignore it). */
+    @SerialName(value = "demo") val demo: DemoInfo? = null,
 
     /* How this server gets its plan: `instance` (its operator set one key for everything, and there is nothing to redeem) or `account` (accounts redeem keys). A property of the deployment, and the only plan fact a client may know before login. */
     @SerialName(value = "plans") val plans: PlansInfo? = null

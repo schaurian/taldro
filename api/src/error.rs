@@ -219,6 +219,19 @@ pub enum AppError {
     /// permanent, and the reason is what lets a client say which of the two it was.
     #[error("the server is busy with other exports; try again in a minute")]
     ExportBusy,
+    /// An operation a demo instance does not offer (demo spec D7): `forbidden` with reason
+    /// `demo_disabled`, answered by `demo::block` before any extractor runs.
+    #[error("not available in the demo")]
+    DemoDisabled,
+    /// The demo's starts for this Europe/Berlin day are used (demo spec D8). `unavailable` with
+    /// reason `demo_full`; `retry_after_seconds` (and `Retry-After`) run to the next Berlin
+    /// midnight.
+    #[error("all demo slots are taken for today")]
+    DemoFull { retry_after_seconds: u64 },
+    /// As many demo guests are alive as the instance allows (demo spec D8). `unavailable` with
+    /// reason `demo_busy` and `Retry-After: 60`.
+    #[error("the demo is busy; try again in a minute")]
+    DemoBusy,
     #[error("service unavailable")]
     Unavailable,
     #[error("internal error")]
@@ -253,13 +266,14 @@ pub struct ErrorDetail {
     /// `token_read_only`, `session_required`, `ai_allowance_used`, `email_unverified`,
     /// `plan_item_limit`, `plan_items_exceeded`, `plan_seats_used`, `plan_allowance_used`,
     /// `plan_expired`, `plan_no_ai`, `plan_no_receipts`, `plan_key_signature`,
-    /// `plan_key_unknown_version`, `plan_key_not_yet_valid`), a `bad_request` (`plan_key_malformed`, `pairing_invalid`), a
+    /// `plan_key_unknown_version`, `plan_key_not_yet_valid`, `demo_disabled`), a `bad_request` (`plan_key_malformed`, `pairing_invalid`), a
     /// `conflict` (`plan_key_claimed`, `plan_key_superseded`, `plan_instance_key`, `no_printer`,
     /// `label_too_small`, `media_unknown`, `print_queue_full`, `job_not_waiting`), an `unauthorized`
     /// (`token_expired`), a `gone` (`token_expired`, `token_used`), an `unavailable`
-    /// (`email_disabled`, `ai_disabled`, `ai_busy`, `export_busy`, `ai_actions_off`), a `bad_gateway` (`ai_provider`) and a
+    /// (`email_disabled`, `ai_disabled`, `ai_busy`, `export_busy`, `ai_actions_off`, `demo_full`,
+    /// `demo_busy`), a `bad_gateway` (`ai_provider`) and a
     /// `token_name_taken`; `proposal` (a `ProposalView`, as it is now) for `proposal_stale`; the numbers a plan refusal needs (`limit`, `used`, `adding`,
-    /// `seats`, `resets_at`, `expired_at`); and `retry_after_seconds` for `rate_limited`.
+    /// `seats`, `resets_at`, `expired_at`); and `retry_after_seconds` for `rate_limited` and `demo_full`.
     /// Free-form on purpose -- a schema that pinned it to an object would make the 422 body
     /// invalid.
     pub details: Value,
@@ -273,7 +287,13 @@ pub struct ErrorPayload {
     pub code: &'static str,
     pub message: String,
     pub details: Value,
+    /// [`AppError::retry_after`]: the `Retry-After` the finalizer sets, when the error names one.
+    pub retry_after: Option<u64>,
 }
+
+/// `Retry-After` of a `demo_busy` 503 (demo spec D8): a guest frees its slot within the minute
+/// the sweep runs in.
+pub const DEMO_BUSY_RETRY_AFTER_SECS: u64 = 60;
 
 impl AppError {
     pub fn status(&self) -> StatusCode {
@@ -282,7 +302,7 @@ impl AppError {
             BadRequest(_) => StatusCode::BAD_REQUEST,
             Unauthorized | InvalidCredentials | TokenExpired => StatusCode::UNAUTHORIZED,
             Forbidden | RegistrationClosed | TokenReadOnly | SessionRequired | AiAllowanceUsed
-            | EmailUnverified => StatusCode::FORBIDDEN,
+            | EmailUnverified | DemoDisabled => StatusCode::FORBIDDEN,
             NotFound(_) | RetiredNumber => StatusCode::NOT_FOUND,
             EmailTaken
             | TagTaken { .. }
@@ -310,9 +330,14 @@ impl AppError {
             | PlanNoReceipts => StatusCode::FORBIDDEN,
             ReceiptNoText => StatusCode::UNPROCESSABLE_ENTITY,
             PlanConflict(_) => StatusCode::CONFLICT,
-            Unavailable | EmailDisabled | AiDisabled | AiBusy | ExportBusy | AiActionsOff => {
-                StatusCode::SERVICE_UNAVAILABLE
-            }
+            Unavailable
+            | EmailDisabled
+            | AiDisabled
+            | AiBusy
+            | ExportBusy
+            | AiActionsOff
+            | DemoFull { .. }
+            | DemoBusy => StatusCode::SERVICE_UNAVAILABLE,
             ProposalClosed | ProposalStale(_) => StatusCode::CONFLICT,
             PairingInvalid => StatusCode::BAD_REQUEST,
             NoPrinter | LabelTooSmall | PrinterMediaUnknown | PrintQueueFull
@@ -330,7 +355,7 @@ impl AppError {
             Unauthorized | TokenExpired => "unauthorized",
             InvalidCredentials => "invalid_credentials",
             Forbidden | RegistrationClosed | TokenReadOnly | SessionRequired | AiAllowanceUsed
-            | EmailUnverified => "forbidden",
+            | EmailUnverified | DemoDisabled => "forbidden",
             NotFound(_) | RetiredNumber => "not_found",
             EmailTaken => "email_taken",
             TagTaken { .. } => "tag_taken",
@@ -358,9 +383,14 @@ impl AppError {
             | PlanNoReceipts => "forbidden",
             ReceiptNoText => "receipt_no_text",
             PlanConflict(_) => "conflict",
-            Unavailable | EmailDisabled | AiDisabled | AiBusy | ExportBusy | AiActionsOff => {
-                "unavailable"
-            }
+            Unavailable
+            | EmailDisabled
+            | AiDisabled
+            | AiBusy
+            | ExportBusy
+            | AiActionsOff
+            | DemoFull { .. }
+            | DemoBusy => "unavailable",
             ProposalClosed => "proposal_closed",
             ProposalStale(_) => "proposal_stale",
             PairingInvalid => "bad_request",
@@ -396,6 +426,11 @@ impl AppError {
             AppError::AiActionsOff => json!({ "reason": "ai_actions_off" }),
             AppError::ProposalStale(view) => json!({ "proposal": view }),
             AppError::ExportBusy => json!({ "reason": "export_busy" }),
+            AppError::DemoDisabled => json!({ "reason": "demo_disabled" }),
+            AppError::DemoFull {
+                retry_after_seconds,
+            } => json!({ "reason": "demo_full", "retry_after_seconds": retry_after_seconds }),
+            AppError::DemoBusy => json!({ "reason": "demo_busy" }),
             AppError::EmailUnverified => json!({ "reason": "email_unverified" }),
             AppError::PlanItemLimit { limit, items } => {
                 json!({ "reason": "plan_item_limit", "limit": limit, "items": items })
@@ -433,6 +468,21 @@ impl AppError {
             AppError::PrintJobNotWaiting => json!({ "reason": "job_not_waiting" }),
             AppError::Validation(errors) => json!(errors),
             _ => Value::Null,
+        }
+    }
+
+    /// The `Retry-After` this error asks for, when it names one of its own. Every other 503 gets
+    /// `capacity::RETRY_AFTER_SECS` from `error_finalizer`.
+    pub fn retry_after(&self) -> Option<u64> {
+        match self {
+            AppError::RateLimited {
+                retry_after_seconds,
+            }
+            | AppError::DemoFull {
+                retry_after_seconds,
+            } => Some(*retry_after_seconds),
+            AppError::DemoBusy => Some(DEMO_BUSY_RETRY_AFTER_SECS),
+            _ => None,
         }
     }
 
@@ -542,6 +592,7 @@ impl IntoResponse for AppError {
             code: self.code(),
             message,
             details: self.details(),
+            retry_after: self.retry_after(),
         };
         (self.status(), Extension(payload)).into_response()
     }
@@ -568,14 +619,10 @@ pub async fn error_finalizer(req: Request, next: Next) -> Response {
     // RFC 9110 section 15.5.21: a 429 ought to say when to come back, and the only number that can
     // say it is the one the handler computed. Read before the payload moves into the body below,
     // so the header and the envelope are the same value by construction rather than by agreement.
-    let retry_after = (status == StatusCode::TOO_MANY_REQUESTS)
-        .then(|| {
-            payload
-                .details
-                .get("retry_after_seconds")
-                .and_then(Value::as_u64)
-        })
-        .flatten();
+    //
+    // The number comes from the error itself (`AppError::retry_after`), so a 503 that knows when
+    // it ends -- `demo_full`, `demo_busy` -- says so instead of the capacity default below.
+    let retry_after = payload.retry_after;
     let connection = res.headers().get(header::CONNECTION).cloned();
     // Serialised from the documented types, so the wire body and the OpenAPI schema cannot drift.
     let body = ErrorBody {
@@ -606,11 +653,10 @@ pub async fn error_finalizer(req: Request, next: Next) -> Response {
     if let Some(seconds) = retry_after {
         out.headers_mut()
             .insert(header::RETRY_AFTER, header::HeaderValue::from(seconds));
-    }
-    // Every 503 is the server out of capacity for the moment -- the memory budget, the database
-    // pool, a lock, or a readiness check -- so every one says when to come back. Set here rather
-    // than by each producer so that a bare 503 from a layer carries it too.
-    if status == StatusCode::SERVICE_UNAVAILABLE {
+    } else if status == StatusCode::SERVICE_UNAVAILABLE {
+        // Every other 503 is the server out of capacity for the moment -- the memory budget, the
+        // database pool, a lock, or a readiness check -- so every one says when to come back. Set
+        // here rather than by each producer so that a bare 503 from a layer carries it too.
         out.headers_mut().insert(
             header::RETRY_AFTER,
             header::HeaderValue::from(crate::capacity::RETRY_AFTER_SECS),
@@ -647,6 +693,7 @@ fn bare_failure_payload(status: StatusCode) -> ErrorPayload {
         code: err.code(),
         message: err.to_string(),
         details: err.details(),
+        retry_after: err.retry_after(),
     }
 }
 
@@ -878,6 +925,19 @@ mod tests {
                 StatusCode::NOT_IMPLEMENTED,
                 "not_implemented",
             ),
+            (AppError::DemoDisabled, StatusCode::FORBIDDEN, "forbidden"),
+            (
+                AppError::DemoFull {
+                    retry_after_seconds: 7,
+                },
+                StatusCode::SERVICE_UNAVAILABLE,
+                "unavailable",
+            ),
+            (
+                AppError::DemoBusy,
+                StatusCode::SERVICE_UNAVAILABLE,
+                "unavailable",
+            ),
             (
                 AppError::ReceiptNoText,
                 StatusCode::UNPROCESSABLE_ENTITY,
@@ -948,6 +1008,27 @@ mod tests {
             .details(),
             json!({ "retry_after_seconds": 42 })
         );
+        assert_eq!(
+            reason(AppError::DemoDisabled).as_deref(),
+            Some("demo_disabled")
+        );
+        assert_eq!(
+            AppError::DemoFull {
+                retry_after_seconds: 3600
+            }
+            .details(),
+            json!({ "reason": "demo_full", "retry_after_seconds": 3600 })
+        );
+        assert_eq!(reason(AppError::DemoBusy).as_deref(), Some("demo_busy"));
+        assert_eq!(
+            AppError::DemoFull {
+                retry_after_seconds: 3600
+            }
+            .retry_after(),
+            Some(3600)
+        );
+        assert_eq!(AppError::DemoBusy.retry_after(), Some(60));
+        assert_eq!(AppError::Unavailable.retry_after(), None);
         assert_eq!(
             reason(AppError::Forbidden),
             None,

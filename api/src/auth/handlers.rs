@@ -130,14 +130,22 @@ pub(crate) async fn replace_password(
 }
 
 pub async fn fetch_user(exec: impl PgExecutor<'_>, user_id: Uuid) -> AppResult<UserDto> {
-    sqlx::query_as!(
-        UserDto,
+    let row = sqlx::query!(
         "select id, email, display_name, created_at, email_verified_at from users where id = $1",
         user_id
     )
     .fetch_optional(exec)
     .await?
-    .ok_or(AppError::NotFound("user"))
+    .ok_or(AppError::NotFound("user"))?;
+    Ok(UserDto {
+        id: row.id,
+        email: row.email,
+        display_name: row.display_name,
+        created_at: row.created_at,
+        email_verified_at: row.email_verified_at,
+        // Filled from `demo_guests` once demo sessions exist (demo plan, Task 7).
+        demo_expires_at: None,
+    })
 }
 
 /// How long a login session lives on the server: the web's cookie lifetime
@@ -426,8 +434,7 @@ pub async fn update_me(
     let mut v = Validator::new();
     let display_name = v.text("display_name", &req.display_name, 1, 100);
     v.finish()?;
-    let user = sqlx::query_as!(
-        UserDto,
+    let row = sqlx::query!(
         "update users set display_name = $2, updated_at = now() where id = $1
          returning id, email, display_name, created_at, email_verified_at",
         current.id,
@@ -436,7 +443,15 @@ pub async fn update_me(
     .fetch_optional(&state.pool)
     .await?
     .ok_or(AppError::NotFound("user"))?;
-    Ok(Json(user))
+    Ok(Json(UserDto {
+        id: row.id,
+        email: row.email,
+        display_name: row.display_name,
+        created_at: row.created_at,
+        email_verified_at: row.email_verified_at,
+        // Filled from `demo_guests` once demo sessions exist (demo plan, Task 7).
+        demo_expires_at: None,
+    }))
 }
 
 /// Change the password and revoke every other token.

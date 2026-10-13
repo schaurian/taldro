@@ -28,6 +28,7 @@ import kotlinx.serialization.encoding.*
  * @param email 
  * @param emailVerifiedAt When the address was confirmed; `null` until the verification link is used. Always set on a server without mail, where every account counts as verified.  Required: the key is on every `UserDto` this API sends, with `null` as its value when the address is unconfirmed. It was declared optional only so the committed clients' own test fixtures kept compiling; those now carry it, so the document says what the API does.
  * @param id 
+ * @param demoExpiresAt On a demo instance (`GET /server`'s `demo` is not null), when this guest account, its inventory and its session are deleted; `null` for every other account. Always sent; declared optional so the apps' own fixtures keep compiling (they ignore it).
  */
 @Serializable
 
@@ -42,7 +43,10 @@ data class UserDto (
     /* When the address was confirmed; `null` until the verification link is used. Always set on a server without mail, where every account counts as verified.  Required: the key is on every `UserDto` this API sends, with `null` as its value when the address is unconfirmed. It was declared optional only so the committed clients' own test fixtures kept compiling; those now carry it, so the document says what the API does. */
     @SerialName(value = "email_verified_at") @Required val emailVerifiedAt: kotlinx.datetime.Instant?,
 
-    @SerialName(value = "id") @Required val id: kotlin.String
+    @SerialName(value = "id") @Required val id: kotlin.String,
+
+    /* On a demo instance (`GET /server`'s `demo` is not null), when this guest account, its inventory and its session are deleted; `null` for every other account. Always sent; declared optional so the apps' own fixtures keep compiling (they ignore it). */
+    @SerialName(value = "demo_expires_at") val demoExpiresAt: kotlinx.datetime.Instant? = null
 
 ) {
 

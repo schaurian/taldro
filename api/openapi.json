@@ -841,6 +841,118 @@
         }
       }
     },
+    "/api/v1/demo/session": {
+      "post": {
+        "tags": [
+          "demo"
+        ],
+        "summary": "Start a demo: a guest account, a copy of the template inventory in `lang`, and a session that\nends with the guest. Only on a demo instance; everywhere else this path does not exist.",
+        "description": "The body is read after the demo check, not by an extractor before it: off demo every request\nto this path -- a malformed one included -- gets the same `404` an unknown path gets, so a\nproduction server does not reveal that the route exists.",
+        "operationId": "start_session",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DemoSessionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The guest, its inventory and its session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DemoSessionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request: the body is not valid JSON, or lang is not en or de",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: not a demo server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "payload_too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited: too many demos from this network; details.retry_after_seconds says when to try again",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                },
+                "description": "Seconds to wait before retrying"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "not_implemented: the contract is published and the implementation has not landed yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable: with details.reason demo_full the day's demos (Europe/Berlin) are used, and Retry-After runs to the next Berlin midnight; with demo_busy as many demos are running as this server allows (Retry-After: 60); with no reason the database is at capacity",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                },
+                "description": "Seconds to wait before retrying"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/inventories": {
       "get": {
         "tags": [
@@ -8163,6 +8275,74 @@
           }
         }
       },
+      "DemoInfo": {
+        "type": "object",
+        "description": "`GET /server`'s `demo`: null off demo.",
+        "required": [
+          "guest_minutes",
+          "ai_actions"
+        ],
+        "properties": {
+          "ai_actions": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many AI actions a demo has (the taste's size); 0 on a demo without AI.",
+            "minimum": 0
+          },
+          "guest_minutes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How long a demo lives, in minutes, counted from its start.",
+            "minimum": 0
+          }
+        }
+      },
+      "DemoLang": {
+        "type": "string",
+        "description": "Which template inventory a demo starts from.",
+        "enum": [
+          "en",
+          "de"
+        ]
+      },
+      "DemoSessionRequest": {
+        "type": "object",
+        "required": [
+          "lang"
+        ],
+        "properties": {
+          "lang": {
+            "$ref": "#/components/schemas/DemoLang",
+            "description": "Which template: `en` (\"Home\") or `de` (\"Zuhause\"). The web UI itself stays English."
+          }
+        }
+      },
+      "DemoSessionResponse": {
+        "type": "object",
+        "required": [
+          "token",
+          "user",
+          "inventory",
+          "expires_at"
+        ],
+        "properties": {
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the guest, its inventory and this session are deleted."
+          },
+          "inventory": {
+            "$ref": "#/components/schemas/InventorySummary"
+          },
+          "token": {
+            "type": "string",
+            "description": "The session. The UI proxy lifts it out and seals it into its cookie, as on login."
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserDto"
+          }
+        }
+      },
       "DraftRequest": {
         "type": "object",
         "description": "One photograph. The same `image` object item create and update take, so a client that already\ncompresses a JPEG for an item sends exactly that.",
@@ -8318,7 +8498,7 @@
             "example": "not_found"
           },
           "details": {
-            "description": "Whatever the code carries, `null` when it carries nothing: an object for `not_found`,\n`tag_taken`, `number_retired` and `last_owner`, an array of `FieldError` for\n`validation_failed`. It also carries `reason` for a `forbidden` (`registration_closed`,\n`token_read_only`, `session_required`, `ai_allowance_used`, `email_unverified`,\n`plan_item_limit`, `plan_items_exceeded`, `plan_seats_used`, `plan_allowance_used`,\n`plan_expired`, `plan_no_ai`, `plan_no_receipts`, `plan_key_signature`,\n`plan_key_unknown_version`, `plan_key_not_yet_valid`), a `bad_request` (`plan_key_malformed`, `pairing_invalid`), a\n`conflict` (`plan_key_claimed`, `plan_key_superseded`, `plan_instance_key`, `no_printer`,\n`label_too_small`, `media_unknown`, `print_queue_full`, `job_not_waiting`), an `unauthorized`\n(`token_expired`), a `gone` (`token_expired`, `token_used`), an `unavailable`\n(`email_disabled`, `ai_disabled`, `ai_busy`, `export_busy`, `ai_actions_off`), a `bad_gateway` (`ai_provider`) and a\n`token_name_taken`; `proposal` (a `ProposalView`, as it is now) for `proposal_stale`; the numbers a plan refusal needs (`limit`, `used`, `adding`,\n`seats`, `resets_at`, `expired_at`); and `retry_after_seconds` for `rate_limited`.\nFree-form on purpose -- a schema that pinned it to an object would make the 422 body\ninvalid."
+            "description": "Whatever the code carries, `null` when it carries nothing: an object for `not_found`,\n`tag_taken`, `number_retired` and `last_owner`, an array of `FieldError` for\n`validation_failed`. It also carries `reason` for a `forbidden` (`registration_closed`,\n`token_read_only`, `session_required`, `ai_allowance_used`, `email_unverified`,\n`plan_item_limit`, `plan_items_exceeded`, `plan_seats_used`, `plan_allowance_used`,\n`plan_expired`, `plan_no_ai`, `plan_no_receipts`, `plan_key_signature`,\n`plan_key_unknown_version`, `plan_key_not_yet_valid`, `demo_disabled`), a `bad_request` (`plan_key_malformed`, `pairing_invalid`), a\n`conflict` (`plan_key_claimed`, `plan_key_superseded`, `plan_instance_key`, `no_printer`,\n`label_too_small`, `media_unknown`, `print_queue_full`, `job_not_waiting`), an `unauthorized`\n(`token_expired`), a `gone` (`token_expired`, `token_used`), an `unavailable`\n(`email_disabled`, `ai_disabled`, `ai_busy`, `export_busy`, `ai_actions_off`, `demo_full`,\n`demo_busy`), a `bad_gateway` (`ai_provider`) and a\n`token_name_taken`; `proposal` (a `ProposalView`, as it is now) for `proposal_stale`; the numbers a plan refusal needs (`limit`, `used`, `adding`,\n`seats`, `resets_at`, `expired_at`); and `retry_after_seconds` for `rate_limited` and `demo_full`.\nFree-form on purpose -- a schema that pinned it to an object would make the 422 body\ninvalid."
           },
           "message": {
             "type": "string"
@@ -11028,6 +11208,17 @@
             "$ref": "#/components/schemas/AiInfo",
             "description": "Which AI features this server has. `drafts`, `ask`, `find` and `generic` all false means\nno provider is configured, which is the mode a client shows no AI at all in;\n`smart_search` is independent of a provider and may be true beside them."
           },
+          "demo": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DemoInfo",
+                "description": "`null` unless this is a demo instance (`TALDRO_DEMO=on`), where it says how long a demo\nlives and how many AI actions it has. Always sent; declared optional so the apps' own\nfixtures keep compiling (they ignore it)."
+              }
+            ]
+          },
           "email": {
             "type": "boolean",
             "description": "Whether this server sends mail. \"Forgot password?\", \"Resend verification\" and \"Change\nemail\" exist only when it does.\n\nThe configuration, not the relay's reachability: a client asking this is deciding whether\nto draw a button, and whether the relay happens to be up is what the request that button\nmakes finds out. Probing it here would put an SMTP dial on an anonymous route."
@@ -11402,6 +11593,14 @@
           "created_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "demo_expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "On a demo instance (`GET /server`'s `demo` is not null), when this guest account, its\ninventory and its session are deleted; `null` for every other account. Always sent;\ndeclared optional so the apps' own fixtures keep compiling (they ignore it)."
           },
           "display_name": {
             "type": "string"
