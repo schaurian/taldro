@@ -90,7 +90,7 @@ class PlanShotsTest {
     @Test
     fun pl02_teams() = plan(PlanUiState(plan = PlanSamples.teams()), scrollTo = Tags.PLAN_KEY_HINT, name = "PL02")
 
-    /** In grace: "— expired, grace until …", "it renews when the invoice is paid", no "until" on the AI line. */
+    /** In grace: "— expired, grace until …", "Nothing changes until …", no "until" on the AI line. */
     @Test
     fun pl03_grace() = plan(PlanUiState(plan = PlanSamples.grace()), name = "PL03")
 

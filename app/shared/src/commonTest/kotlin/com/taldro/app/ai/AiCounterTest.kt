@@ -46,11 +46,11 @@ class AiCounterTest {
     @Test
     fun keeps_the_taste_counter_exactly_as_it_was() {
         assertEquals(
-            AiCounter("3 free AI actions left", exhausted = false),
+            AiCounter("3 AI actions left", exhausted = false),
             AiCopy.aiCounter(MyAi(access = AiAccess.TASTE, tasteRemaining = 3), AiWhere.INVENTORY, NOW),
         )
         assertEquals(
-            AiCounter("0 free AI actions left", exhausted = true),
+            AiCounter("0 AI actions left", exhausted = true),
             AiCopy.aiCounter(MyAi(access = AiAccess.TASTE, tasteRemaining = 0), AiWhere.INVENTORY, NOW),
         )
         assertEquals(AiCopy.NO_COUNTER, AiCopy.aiCounter(MyAi(access = AiAccess.ALL), AiWhere.ACCOUNT, NOW))

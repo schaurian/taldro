@@ -109,7 +109,7 @@ object PlanCopy {
     fun activeStatus(
         expiresAt: Instant,
         now: Instant = Clock.System.now(),
-    ): String = "Active. Renews on ${formatDate(expiresAt, now)}."
+    ): String = "Active until ${formatDate(expiresAt, now)}."
 
     /** The spec's own sentence for the grace, and the date the grace ends. */
     fun graceStatus(
@@ -117,7 +117,7 @@ object PlanCopy {
         graceUntil: Instant,
         now: Instant = Clock.System.now(),
     ): String =
-        "Your plan expired on ${formatDate(expiresAt, now)}; it renews when the invoice is paid. " +
+        "Your plan expired on ${formatDate(expiresAt, now)}. " +
             "Nothing changes until ${formatDate(graceUntil, now)}."
 
     /** When it lapsed and what changed: AI pauses, the Free limit applies, nothing is deleted. */
@@ -137,7 +137,7 @@ object PlanCopy {
     // --- seats ---
 
     const val SEATS_HEADING: String = "Seats"
-    const val SEATS_MEMBERS_NOTE: String = "A seat is a member who can edit. Viewers are free."
+    const val SEATS_MEMBERS_NOTE: String = "A seat is a member who can edit. Viewers do not take a seat."
     const val THIS_MONTH: String = "this month"
 
     fun membersSeats(
@@ -199,7 +199,7 @@ object PlanCopy {
     const val AI_UNLIMITED: String = "AI actions are not counted on this plan."
     const val AI_POOLED: String = "Shared by everyone on this plan."
     const val AI_PER_PERSON: String = "Each person on this plan has their own."
-    const val AI_LAPSED: String = "The plan that paid for AI here has expired, so AI is paused."
+    const val AI_LAPSED: String = "The plan that covered AI here has expired, so AI is paused."
     const val AI_LAPSED_ACCOUNT: String = "Your plan has expired, so AI is paused."
     const val AI_SEATS_TAKEN: String = "Every AI seat on this plan is taken by someone else."
     const val AI_NOT_INCLUDED: String = "The plan covering this inventory does not include AI."
@@ -229,7 +229,7 @@ object PlanCopy {
     fun aiExpired(
         expiredAt: Instant,
         now: Instant = Clock.System.now(),
-    ): String = "The plan that paid for AI here expired on ${formatDate(expiredAt, now)}, so AI is paused."
+    ): String = "The plan that covered AI here expired on ${formatDate(expiredAt, now)}, so AI is paused."
 
     // --- the plan screen, as lines ---
 
@@ -365,7 +365,7 @@ object PlanCopy {
         used: Long,
     ): String =
         "Every seat on this inventory’s plan is taken (${formatCount(used)} of ${formatCount(seats)}). Make " +
-            "someone a viewer or remove them to free a seat, or add seats to the plan."
+            "someone a viewer or remove them to free a seat."
 
     /**
      * The plan's sentence for one refusal. [context] decides only a seat refusal; every other reason is worded
@@ -432,9 +432,9 @@ object PlanCopy {
     const val KEY_SUBMIT: String = "Use this key"
     const val KEY_SUBMITTING: String = "Checking the key…"
     const val KEY_HINT_FREE: String =
-        "Bought Home or Teams? The key arrives by mail. Paste it here to use the plan on this account."
+        "Have a plan key? Enter it here to use its plan on this account."
     const val KEY_HINT_RENEWAL: String =
-        "A renewal arrives as a new key. Paste it here and it takes over from the one it renews."
+        "Have a newer key for the same plan? Paste it here and it takes over from the current one."
     const val KEY_ACCEPTED: String = "Plan key accepted."
     const val INSTANCE_NOTE: String =
         "This server’s plan is set by its operator and covers every account here. There is no key to enter."

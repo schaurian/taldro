@@ -26,7 +26,7 @@ KI-FUNKTIONEN, WENN DU MÖCHTEST
 - Suche per Foto: Fotografiere etwas, und taldro sucht es in deinem Inventar.
 - Frag taldro: Stell eine Frage in deinen eigenen Worten, etwa „Wo sind die Lichterketten?“, und bekomme eine Antwort aus deinem Inventar.
 KI kann sich irren. Prüfe Vorschläge und Antworten; taldro zeigt die Sachen, auf denen eine Antwort beruht.
-Auf taldros Server gehen die Fotos und Fragen, die du mit diesen Funktionen nutzt, an Anthropic. Anthropic löscht sie innerhalb von 30 Tagen und trainiert nicht damit. KI läuft nur, wenn du eine dieser Funktionen nutzt, und Entwürfe aus Fotos lassen sich abschalten. Auf taldros Server bekommt jedes Konto mit bestätigter E-Mail-Adresse 25 KI-Aktionen zum Ausprobieren.
+Auf taldros Server gehen die Fotos und Fragen, die du mit diesen Funktionen nutzt, an Anthropic. Anthropic löscht sie innerhalb von 30 Tagen und trainiert nicht damit. KI läuft nur, wenn du eine dieser Funktionen nutzt, und Entwürfe aus Fotos lassen sich abschalten. Auf taldros Server bekommt jedes Konto mit bestätigter E-Mail-Adresse 25 KI-Aktionen.
 
 DEIN SERVER ODER UNSERER
 Melde dich auf taldros Server unter taldro.com an, gehostet in Deutschland. Konten gibt es dort zurzeit nur auf Einladung. Oder verbinde die App mit einem taldro-Server, den du selbst betreibst: Dort ist KI aus, solange du sie nicht einrichtest.

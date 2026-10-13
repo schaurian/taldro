@@ -43,7 +43,7 @@ describe('PlanPage', () => {
     expect(await screen.findByText('Free, for personal use')).toBeInTheDocument()
   })
 
-  it('names the licensee, the plan, its seats and when it renews', async () => {
+  it('names the licensee, the plan, its seats and until when it is active', async () => {
     const plan = teamsPlan()
     withPlan(plan)
     await renderWithRouter(<PlanPage />)
@@ -207,7 +207,7 @@ describe('PlanPage keys', () => {
     expect(screen.getByLabelText('Plan key')).toBeInTheDocument()
   })
 
-  it('says a renewal replaces the key it renews once a key is held', async () => {
+  it('says a newer key takes over from the one held once a key is held', async () => {
     withPlan(teamsPlan())
     await renderWithRouter(<PlanPage />)
     expect(await screen.findByText(KEY_HINT_RENEWAL)).toBeInTheDocument()

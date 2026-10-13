@@ -59,7 +59,7 @@ class SettingsAiBlockTest {
         show(withAi())
         compose.onNodeWithText(AiCopy.SWITCH).assertIsDisplayed()
         compose.onNodeWithTag(Tags.SETTINGS_AI_AUTODRAFT).assertIsOn()
-        compose.onNodeWithText("12 free AI actions left").assertIsDisplayed()
+        compose.onNodeWithText("12 AI actions left").assertIsDisplayed()
         compose
             .onNodeWithText(
                 "Photos, receipts and questions are sent to Anthropic to draft items, read receipts and answer " +

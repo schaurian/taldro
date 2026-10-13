@@ -371,7 +371,7 @@ describe('NewPage', () => {
 
     expect(screen.queryByRole('button', { name: DRAFT_ACTION })).not.toBeInTheDocument()
     expect(screen.queryByText('Drafting from the photo…')).not.toBeInTheDocument()
-    expect(screen.queryByText(/free AI action/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/AI action/i)).not.toBeInTheDocument()
     expect(drafts).toBe(0)
   })
 
@@ -506,7 +506,7 @@ describe('NewPage', () => {
     )
     const first = await mount(<NewPage />)
     await pickPhoto()
-    expect(await screen.findByRole('alert')).toHaveTextContent('Your free AI actions are used up.')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your AI actions are used up.')
     first.unmount()
 
     server.use(
@@ -526,8 +526,8 @@ describe('NewPage', () => {
   /**
    * The counter is beside the action and falls after the draft, because the mutation re-reads
    * it. This is the one assertion that proves the refetch reaches the screen.
-   * Mutation: drop `onSettled` from `useDraftFromPhoto` -> the "2 free AI actions left"
-   * assertion times out on "3 free AI actions left" still being shown.
+   * Mutation: drop `onSettled` from `useDraftFromPhoto` -> the "2 AI actions left"
+   * assertion times out on "3 AI actions left" still being shown.
    */
   it('counts the free drafts down beside the action', async () => {
     withAi()
@@ -542,9 +542,9 @@ describe('NewPage', () => {
       }),
     )
     await mount(<NewPage />)
-    expect(await screen.findByText('3 free AI actions left')).toBeInTheDocument()
+    expect(await screen.findByText('3 AI actions left')).toBeInTheDocument()
     await pickPhoto()
-    expect(await screen.findByText('2 free AI actions left')).toBeInTheDocument()
+    expect(await screen.findByText('2 AI actions left')).toBeInTheDocument()
   })
 
   /**
@@ -618,7 +618,7 @@ describe('NewPage', () => {
    * count beside **AI draft from photo** is that plan's, not the account's taste -- the ask page's
    * MC3, on the create form.
    * Mutation: `useMyAi(ai.drafts)` in `NewPage` (no `inv`) -> the bare `/me/ai` answers the
-   * taste, "25 free AI actions left" is drawn, and `findByText(actionsLeft(7, resets))` times out.
+   * taste, "25 AI actions left" is drawn, and `findByText(actionsLeft(7, resets))` times out.
    */
   it('counts what the plan covering this inventory has left beside the draft', async () => {
     withAi()
@@ -640,7 +640,7 @@ describe('NewPage', () => {
     )
     await mount(<NewPage />)
     expect(await screen.findByText(actionsLeft(7, resets))).toBeInTheDocument()
-    expect(screen.queryByText('25 free AI actions left')).not.toBeInTheDocument()
+    expect(screen.queryByText('25 AI actions left')).not.toBeInTheDocument()
   })
 
   /**

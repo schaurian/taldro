@@ -89,7 +89,7 @@ class PlanSettingsTest {
             }
         }
         compose.onNodeWithTag(Tags.PLAN_ABOUT).assertTextEquals("Licensed to Acme GmbH — Teams, 8 seats")
-        compose.onNodeWithTag(Tags.PLAN_STATUS).assertTextEquals("Active. Renews on 1 Oct 2027.")
+        compose.onNodeWithTag(Tags.PLAN_STATUS).assertTextEquals("Active until 1 Oct 2027.")
         compose.onNodeWithTag(Tags.PLAN_ROOT).assertIsDisplayed()
     }
 }

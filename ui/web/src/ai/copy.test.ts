@@ -62,12 +62,12 @@ describe('aiActionsLeft', () => {
    * same lifetime allowance a draft spends and `GET /me/ai` counts down by one for either. A
    * person who has just asked something and watched "free AI drafts" drop has been told a
    * falsehood. The singular is a separate sentence, not a suffix rule, and Android ships both.
-   * Mutation: return `${n} free AI actions left` for every n -> the `1` assertion fails.
+   * Mutation: return `${n} AI actions left` for every n -> the `1` assertion fails.
    */
   it('has a sentence for one and a sentence for the rest', () => {
-    expect(aiActionsLeft(1)).toBe('1 free AI action left')
-    expect(aiActionsLeft(0)).toBe('0 free AI actions left')
-    expect(aiActionsLeft(12)).toBe('12 free AI actions left')
+    expect(aiActionsLeft(1)).toBe('1 AI action left')
+    expect(aiActionsLeft(0)).toBe('0 AI actions left')
+    expect(aiActionsLeft(12)).toBe('12 AI actions left')
   })
 
   /** The old wording is gone, not aliased: two names for one sentence is how two clients drift. */
@@ -84,7 +84,7 @@ describe('the two answerable refusals', () => {
    * Mutation: restore either old string -> the matching assertion fails.
    */
   it('are about AI, not about drafts', () => {
-    expect(ALLOWANCE_USED).toBe('Your free AI actions are used up.')
+    expect(ALLOWANCE_USED).toBe('Your AI actions are used up.')
     expect(EMAIL_UNVERIFIED).toBe('Confirm your email address to use AI.')
   })
 })
@@ -261,12 +261,12 @@ describe('aiCounter', () => {
   /** On Free nothing changes: the taste counter is slice 1's, character for character. */
   it('keeps the taste counter exactly as it was', () => {
     expect(aiCounter(myAi({ access: 'taste', taste_remaining: 3 }), 'inventory', NOW)).toEqual({
-      text: '3 free AI actions left',
+      text: '3 AI actions left',
       exhausted: false,
       alert: null,
     })
     expect(aiCounter(myAi({ access: 'taste', taste_remaining: 0 }), 'inventory', NOW)).toEqual({
-      text: '0 free AI actions left',
+      text: '0 AI actions left',
       exhausted: true,
       alert: ALLOWANCE_USED,
     })

@@ -223,7 +223,7 @@ describe('AskPage', () => {
    */
   it('has a plain sentence for every way this can fail', async () => {
     for (const [status, code, details, line] of [
-      [403, 'forbidden', { reason: 'ai_allowance_used' }, 'Your free AI actions are used up.'],
+      [403, 'forbidden', { reason: 'ai_allowance_used' }, 'Your AI actions are used up.'],
       [403, 'forbidden', { reason: 'email_unverified' }, 'Confirm your email address to use AI.'],
       [429, 'rate_limited', { retry_after_seconds: 9 }, 'No answer this time'],
       [503, 'unavailable', { reason: 'ai_busy' }, 'No answer this time'],
@@ -242,7 +242,7 @@ describe('AskPage', () => {
    * The counter beside the action, because a question spends one AI action exactly as a draft
    * does, and the action is where somebody decides whether to spend it. `null` is "no counter" --
    * an `all` server or an exempted address -- and is not zero.
-   * Mutation: render `aiActionsLeft(remaining ?? 0)` -> the second half finds "0 free AI actions
+   * Mutation: render `aiActionsLeft(remaining ?? 0)` -> the second half finds "0 AI actions
    * left" and fails.
    */
   it('counts the free actions down beside the question', async () => {
@@ -253,14 +253,14 @@ describe('AskPage', () => {
       ),
     )
     const first = await renderWithRouter(<AskPage inv={inv} threadId={null} />)
-    expect(await screen.findByText('3 free AI actions left')).toBeInTheDocument()
+    expect(await screen.findByText('3 AI actions left')).toBeInTheDocument()
     first.unmount()
 
     withAsk()
     server.use(http.get(`${base}/me/ai`, () => HttpResponse.json(myAi())))
     await renderWithRouter(<AskPage inv={inv} threadId={null} />)
     await screen.findByLabelText('Your question')
-    expect(screen.queryByText(/free AI action/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/AI action/i)).not.toBeInTheDocument()
   })
 
   /**
@@ -301,7 +301,7 @@ describe('AskPage', () => {
    * happens in, which may be somebody else's; the counter beside **Ask** is that plan's, not the
    * account's taste.
    * Mutation: `useMyAi(ai.ask)` in `AskPage` (no `inv`) -> the bare `/me/ai` answers the taste,
-   * "25 free AI actions left" is drawn, and `findByText(actionsLeft(7, resets))` times out.
+   * "25 AI actions left" is drawn, and `findByText(actionsLeft(7, resets))` times out.
    * Nothing else produces the 7: only the inventory-scoped request is answered with it.
    */
   it('counts what the plan covering this inventory has left', async () => {
@@ -324,7 +324,7 @@ describe('AskPage', () => {
     )
     await renderWithRouter(<AskPage inv={inv} threadId={null} />)
     expect(await screen.findByText(actionsLeft(7, resets))).toBeInTheDocument()
-    expect(screen.queryByText('25 free AI actions left')).not.toBeInTheDocument()
+    expect(screen.queryByText('25 AI actions left')).not.toBeInTheDocument()
   })
 
   /**

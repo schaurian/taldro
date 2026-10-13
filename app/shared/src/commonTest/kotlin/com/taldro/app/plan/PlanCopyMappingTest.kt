@@ -63,9 +63,9 @@ class PlanCopyMappingTest {
 
     @Test
     fun the_status_line() {
-        assertEquals("Active. Renews on 1 Oct 2027.", PlanCopy.activeStatus(oct1next, NOW)) // plan.status.active
+        assertEquals("Active until 1 Oct 2027.", PlanCopy.activeStatus(oct1next, NOW)) // plan.status.active
         assertEquals(
-            "Your plan expired on 1 Oct; it renews when the invoice is paid. Nothing changes until 15 Oct.",
+            "Your plan expired on 1 Oct. Nothing changes until 15 Oct.",
             PlanCopy.graceStatus(oct1, oct15, NOW),
         ) // plan.status.grace
         assertEquals(
@@ -84,7 +84,7 @@ class PlanCopyMappingTest {
         assertEquals("Seats", PlanCopy.SEATS_HEADING) // plan.seats.heading
         assertEquals("6 of 8 seats taken", PlanCopy.membersSeats(6, 8)) // plan.seats.members
         assertEquals(
-            "A seat is a member who can edit. Viewers are free.",
+            "A seat is a member who can edit. Viewers do not take a seat.",
             PlanCopy.SEATS_MEMBERS_NOTE,
         ) // plan.seats.members_note
         assertEquals(
@@ -147,12 +147,12 @@ class PlanCopyMappingTest {
         assertEquals("Shared by everyone on this plan.", PlanCopy.AI_POOLED) // plan.ai.pooled
         assertEquals("Each person on this plan has their own.", PlanCopy.AI_PER_PERSON) // plan.ai.per_person
         assertEquals(
-            "The plan that paid for AI here has expired, so AI is paused.",
+            "The plan that covered AI here has expired, so AI is paused.",
             PlanCopy.AI_LAPSED,
         ) // plan.ai.lapsed
         assertEquals("Your plan has expired, so AI is paused.", PlanCopy.AI_LAPSED_ACCOUNT) // plan.ai.lapsed_account
         assertEquals(
-            "The plan that paid for AI here expired on 1 Oct, so AI is paused.",
+            "The plan that covered AI here expired on 1 Oct, so AI is paused.",
             PlanCopy.aiExpired(oct1, NOW),
         ) // plan.ai.expired
         assertEquals(
@@ -199,7 +199,7 @@ class PlanCopyMappingTest {
         ) // plan.refusal.seats_register
         assertEquals(
             "Every seat on this inventory’s plan is taken (8 of 8). Make someone a viewer or remove them to free a " +
-                "seat, or add seats to the plan.",
+                "seat.",
             PlanCopy.seatsPromoteRefused(8, 8),
         ) // plan.refusal.seats_promote
         assertEquals("Every seat on this inventory’s plan is taken.", PlanCopy.SEATS_REFUSED) // plan.refusal.seats
@@ -226,11 +226,11 @@ class PlanCopyMappingTest {
         assertEquals("Use this key", PlanCopy.KEY_SUBMIT) // plan.key.submit
         assertEquals("Checking the key…", PlanCopy.KEY_SUBMITTING) // plan.key.submitting
         assertEquals(
-            "Bought Home or Teams? The key arrives by mail. Paste it here to use the plan on this account.",
+            "Have a plan key? Enter it here to use its plan on this account.",
             PlanCopy.KEY_HINT_FREE,
         ) // plan.key.hint_free
         assertEquals(
-            "A renewal arrives as a new key. Paste it here and it takes over from the one it renews.",
+            "Have a newer key for the same plan? Paste it here and it takes over from the current one.",
             PlanCopy.KEY_HINT_RENEWAL,
         ) // plan.key.hint_renewal
         assertEquals("Plan key accepted.", PlanCopy.KEY_ACCEPTED) // plan.key.accepted

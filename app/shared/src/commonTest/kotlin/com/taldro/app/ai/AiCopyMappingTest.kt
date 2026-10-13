@@ -18,14 +18,14 @@ class AiCopyMappingTest {
     /**
      * The counter this slice renames, because the number counts questions as well as drafts: one question is
      * one AI action against the same ledger, and a name that said `counter` on the draft screen hid that.
-     * Mutation: drop the `left == 1L` branch -> the first assertion reads "1 free AI actions left".
+     * Mutation: drop the `left == 1L` branch -> the first assertion reads "1 AI actions left".
      */
     @Test
     fun the_counter_and_the_two_refusals_count_actions_now() {
-        assertEquals("1 free AI action left", AiCopy.aiActionsLeft(1))
-        assertEquals("0 free AI actions left", AiCopy.aiActionsLeft(0))
-        assertEquals("12 free AI actions left", AiCopy.aiActionsLeft(12))
-        assertEquals("Your free AI actions are used up.", AiCopy.EXHAUSTED)
+        assertEquals("1 AI action left", AiCopy.aiActionsLeft(1))
+        assertEquals("0 AI actions left", AiCopy.aiActionsLeft(0))
+        assertEquals("12 AI actions left", AiCopy.aiActionsLeft(12))
+        assertEquals("Your AI actions are used up.", AiCopy.EXHAUSTED)
         assertEquals("Confirm your email address to use AI.", AiCopy.UNVERIFIED)
         assertEquals("AI", AiCopy.AI_CARD_TITLE)
     }

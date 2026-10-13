@@ -89,7 +89,7 @@ pub enum AppError {
     #[error("the AI provider did not answer with a draft")]
     AiUpstream,
     /// A `taste` instance, and this account has spent every AI action it will ever have.
-    #[error("this account has used its free AI actions")]
+    #[error("this account has used its AI actions")]
     AiAllowanceUsed,
     /// A `taste` instance at its daily ceiling: not this account's fault and not permanent, which
     /// is exactly what 503 already means.

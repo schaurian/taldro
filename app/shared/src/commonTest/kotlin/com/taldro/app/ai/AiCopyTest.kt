@@ -17,7 +17,7 @@ class AiCopyTest {
         assertEquals("Drafting from the photo…", AiCopy.PROGRESS)
         assertEquals("drafted", AiCopy.MARK)
         assertEquals("No draft this time", AiCopy.FAILED)
-        assertEquals("Your free AI actions are used up.", AiCopy.EXHAUSTED)
+        assertEquals("Your AI actions are used up.", AiCopy.EXHAUSTED)
         assertEquals("Confirm your email address to use AI.", AiCopy.UNVERIFIED)
         assertEquals("generic model", AiCopy.GENERIC_MODEL)
     }
@@ -25,13 +25,13 @@ class AiCopyTest {
     /**
      * One action, not actions. The last of a lifetime allowance is exactly the number somebody is looking
      * at -- and it counts ACTIONS, because asking spends the same allowance drafting does.
-     * Mutation: drop the `left == 1L` branch -> the first assertion reads "1 free AI actions left".
+     * Mutation: drop the `left == 1L` branch -> the first assertion reads "1 AI actions left".
      */
     @Test
     fun the_counter_says_one_action_in_the_singular() {
-        assertEquals("1 free AI action left", AiCopy.aiActionsLeft(1))
-        assertEquals("0 free AI actions left", AiCopy.aiActionsLeft(0))
-        assertEquals("12 free AI actions left", AiCopy.aiActionsLeft(12))
+        assertEquals("1 AI action left", AiCopy.aiActionsLeft(1))
+        assertEquals("0 AI actions left", AiCopy.aiActionsLeft(0))
+        assertEquals("12 AI actions left", AiCopy.aiActionsLeft(12))
     }
 
     /**

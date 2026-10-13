@@ -414,7 +414,7 @@ has no plan) → refused. `all` short-circuits all of it.
 | State | When | What happens |
 |---|---|---|
 | `active` | `nbf ≤ now < exp` | everything as sold |
-| `grace` | `exp ≤ now < exp + grace_days` | **nothing changes.** Seats, items and AI work exactly as before. The clients show "Your plan expired on 1 October; it renews when the invoice is paid." About says "Licensed to Acme GmbH, Teams, 8 seats — expired, grace until 15 October." |
+| `grace` | `exp ≤ now < exp + grace_days` | **nothing changes.** Seats, items and AI work exactly as before. The clients show "Your plan expired on 1 October. Nothing changes until 15 October." (no invoice or payment wording: nothing in the apps may invite buying, 2026-10-13) About says "Licensed to Acme GmbH, Teams, 8 seats — expired, grace until 15 October." |
 | `lapsed` | `now ≥ exp + grace_days` | the plan becomes **Free** |
 
 **Decision: a lapse falls back to Free, not to nothing.** Concretely: AI stops (`403`,

@@ -35,7 +35,7 @@ describe('AiSettings', () => {
     expect(screen.queryByRole('switch')).not.toBeInTheDocument()
     expect(screen.queryByText(/draft items from photos/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/Photos and questions are sent to/i)).not.toBeInTheDocument()
-    expect(screen.queryByText(/free AI action/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/AI action/i)).not.toBeInTheDocument()
   })
 
   it('offers the switch, on, on a server that has AI', async () => {
@@ -69,7 +69,7 @@ describe('AiSettings', () => {
    * have left. `null` is no counter -- an `all` server or an exempted address -- and the line
    * must be absent rather than showing a zero.
    * Mutation: render `aiActionsLeft(mine.taste_remaining ?? 0)` -> the `queryByText` in the second
-   * half fails on "0 free AI actions left" being present.
+   * half fails on "0 AI actions left" being present.
    */
   it('shows the remaining count when there is one, and no line when there is not', async () => {
     withAi()
@@ -79,13 +79,13 @@ describe('AiSettings', () => {
       ),
     )
     const first = await renderWithRouter(<AiSettings />)
-    expect(await screen.findByText('1 free AI action left')).toBeInTheDocument()
+    expect(await screen.findByText('1 AI action left')).toBeInTheDocument()
     first.unmount()
 
     server.use(http.get(`${base}/me/ai`, () => HttpResponse.json(myAi())))
     await renderWithRouter(<AiSettings />)
     await screen.findByRole('switch', { name: AUTO_DRAFT_LABEL })
-    expect(screen.queryByText(/free AI action/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/AI action/i)).not.toBeInTheDocument()
   })
 
   /**
@@ -122,7 +122,7 @@ describe('AiSettings', () => {
     )
     await renderWithRouter(<AiSettings />)
     expect(await screen.findByRole('heading', { name: 'AI' })).toBeInTheDocument()
-    expect(await screen.findByText('4 free AI actions left')).toBeInTheDocument()
+    expect(await screen.findByText('4 AI actions left')).toBeInTheDocument()
     expect(screen.queryByRole('switch')).not.toBeInTheDocument()
   })
 
