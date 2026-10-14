@@ -234,3 +234,92 @@ async fn a_bad_purchase_names_its_item(pool: PgPool) {
         .unwrap();
     assert_eq!(before, after);
 }
+
+/// The route's export as `who`, with the inventory's cooldown cleared first so one test can export
+/// once per role.
+async fn export_as(app: &App, pool: &PgPool, inventory_id: Uuid, token: &str) -> Vec<u8> {
+    sqlx::query("update inventories set last_export_at = null where id = $1")
+        .bind(inventory_id)
+        .execute(pool)
+        .await
+        .unwrap();
+    app.get(&format!("/inventories/{inventory_id}/export"), token)
+        .await
+        .expect(StatusCode::OK)
+        .body
+        .to_vec()
+}
+
+/// An inventory with one item whose purchase points at a stored text receipt.
+async fn seed_receipt(app: &App, s: &Session, text: &str) -> String {
+    let receipt = store_text(app, s, text).await;
+    create_item(
+        app,
+        s,
+        s.inventory_id,
+        json!({ "name": "Bohrer", "purchase": purchase(Some(&receipt)) }),
+    )
+    .await;
+    receipt
+}
+
+/// **MUST-RUN (privacy, #575).** A viewer never reads a receipt document (receipt design D6), so a
+/// viewer's export carries no `receipts/` entry, no receipt bytes anywhere, and a null
+/// `purchase.receipt`, while every purchase field a viewer sees on the item stays.
+/// Mutations: `receipts: true` in `model::head` -> a `receipts/` entry is present; drop
+/// `head.receipts &&` from the receipt loop in `archive::write` -> the same; drop the nulling of
+/// `purchase.receipt` in `archive::write` -> `purchase.receipt` names an entry.
+#[sqlx::test]
+async fn a_viewers_export_leaves_the_receipts_out(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let text = "Baumarkt Kessler\nTreuekarte QZXW-77\nBohrer 129,00";
+    seed_receipt(&app, &s, text).await;
+    let viewer = direct_member(&pool, s.inventory_id, "v@example.com", "viewer").await;
+
+    let files = entries(&export_as(&app, &pool, s.inventory_id, &viewer.token).await);
+    let receipts: Vec<&String> = files
+        .keys()
+        .filter(|k| k.starts_with("receipts/"))
+        .collect();
+    assert!(receipts.is_empty(), "a viewer's export holds {receipts:?}");
+    for (name, bytes) in &files {
+        assert!(
+            !bytes.windows(4).any(|w| w == b"QZXW"),
+            "{name} carries the receipt's text"
+        );
+    }
+    let doc: Value = serde_json::from_slice(&files["inventory.json"]).unwrap();
+    let mut expected = purchase(None);
+    expected.as_object_mut().unwrap().remove("receipt_id");
+    expected["receipt"] = Value::Null;
+    assert_eq!(doc["items"][0]["purchase"], expected);
+}
+
+/// Editors and owners export the receipts as before.
+/// Mutations: `receipts: false` in `model::head` -> no `receipts/` entry; `r > Role::Editor`
+/// instead of `>=` -> the editor's export has none.
+#[sqlx::test]
+async fn editors_and_owners_export_the_receipts(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let text = "Baumarkt Kessler\nBohrer 129,00";
+    let receipt = seed_receipt(&app, &s, text).await;
+    let editor = direct_member(&pool, s.inventory_id, "e@example.com", "editor").await;
+    let entry = format!("receipts/{receipt}.txt");
+
+    for (who, token) in [("owner", &s.token), ("editor", &editor.token)] {
+        let files = entries(&export_as(&app, &pool, s.inventory_id, token).await);
+        assert_eq!(
+            files.get(&entry).map(Vec::as_slice),
+            Some(text.as_bytes()),
+            "the {who}'s export"
+        );
+        let doc: Value = serde_json::from_slice(&files["inventory.json"]).unwrap();
+        assert_eq!(
+            doc["items"][0]["purchase"]["receipt"],
+            json!(entry),
+            "the {who}'s export"
+        );
+    }
+}

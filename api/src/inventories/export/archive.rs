@@ -76,7 +76,13 @@ where
     let mut after = Uuid::nil();
     let mut first = true;
     loop {
-        let page = model::item_page(&pool, inventory_id, after).await?;
+        let mut page = model::item_page(&pool, inventory_id, after).await?;
+        if !head.receipts {
+            // A viewer's export names no receipt entry, because it carries none (#575).
+            for purchase in page.iter_mut().filter_map(|i| i.purchase.as_mut()) {
+                purchase.receipt = None;
+            }
+        }
         let Some(last) = page.last().map(|i| i.id) else {
             break;
         };
@@ -102,9 +108,12 @@ where
         after = image.item_id;
     }
 
-    // The receipts the purchases point at (#377), each once, after the photos.
+    // The receipts the purchases point at (#377), each once, after the photos. Editors and owners
+    // only (#575): a viewer never reads a receipt document, and an export is no way round that.
     let mut after = Uuid::nil();
-    while let Some(receipt) = model::next_receipt(&pool, inventory_id, after).await? {
+    while head.receipts
+        && let Some(receipt) = model::next_receipt(&pool, inventory_id, after).await?
+    {
         let name = format!(
             "receipts/{}.{}",
             receipt.id,

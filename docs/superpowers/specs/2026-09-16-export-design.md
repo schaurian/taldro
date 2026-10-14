@@ -11,6 +11,7 @@ Import (own issue if ever wanted); scheduled exports; partial exports; formats o
 
 ## API
 `GET /api/v1/inventories/{inv}/export` — any member (viewers already read everything); read-only tokens allowed.
+The one exception is the stored receipts (#575): only editors' and owners' exports carry them.
 Streams `application/zip`, `Content-Disposition: attachment; filename="<slug of inventory name>-<YYYY-MM-DD>.zip"`.
 No size limit; the zip is streamed entry by entry from row streams, never buffered whole (photos live in
 `item_images.bytes`, so they are read row by row).
