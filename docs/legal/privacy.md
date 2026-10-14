@@ -3,7 +3,7 @@
 *Die deutsche Fassung ist verbindlich. Die englische Fassung ist eine Übersetzung zur Information.*
 *The German version is binding. The English version is a translation provided for convenience.*
 
-Stand / Last updated: 13. Oktober 2026 / 13 October 2026
+Stand / Last updated: 14. Oktober 2026 / 14 October 2026
 
 ---
 
@@ -58,12 +58,13 @@ Bearbeitungsdauer und dem internen Dienst, der die Anfrage beantwortet hat. Die 
 Betriebsprotokolle; diese können interne Kennungen (z. B. von Konten, Inventaren oder Gegenständen) und in
 Fehlerfällen kurze Ausschnitte verarbeiteter Inhalte enthalten.
 
-Für einige Funktionen (etwa die Registrierung, das Versenden von E-Mails zum Bestätigen der Adresse oder zum
-Zurücksetzen des Passworts, das Einlösen von Tarifschlüsseln, das Koppeln eines Druckers oder die KI-Funktionen)
-begrenzen wir die Zahl der Anfragen je IP-Adresse bzw. Netz oder je Konto. Die dafür nötigen Zähler (die IP-Adresse
-bzw. das Netz oder die Kennung des Kontos mit den Zeitpunkten der letzten Versuche) werden nur im Arbeitsspeicher
-gehalten und nie dauerhaft gespeichert; ein Versuch zählt höchstens eine Stunde, und
-alle Zähler werden spätestens beim nächsten Neustart des Servers verworfen.
+Für einige Funktionen (etwa die Anmeldung, die Registrierung, das Versenden von E-Mails zum Bestätigen der Adresse
+oder zum Zurücksetzen des Passworts, das Einlösen von Tarifschlüsseln, das Koppeln eines Druckers oder die
+KI-Funktionen) begrenzen wir die Zahl der Anfragen je IP-Adresse bzw. Netz oder je Konto; bei der Anmeldung zählen
+wir außerdem falsche Versuche je E-Mail-Adresse (höchstens 5 in 15 Minuten). Die dafür nötigen Zähler (die
+IP-Adresse bzw. das Netz, die Kennung des Kontos oder die bei der Anmeldung eingegebene E-Mail-Adresse, mit den
+Zeitpunkten der letzten Versuche) werden nur im Arbeitsspeicher gehalten und nie dauerhaft gespeichert; ein Versuch
+zählt höchstens eine Stunde, und alle Zähler werden spätestens beim nächsten Neustart des Servers verworfen.
 
 **Zweck:** Betrieb, Stabilität und Sicherheit des Dienstes, Fehlersuche, Abwehr und Aufklärung von Angriffen und
 Missbrauch.
@@ -80,30 +81,40 @@ Anlage und letzten Änderung des Kontos, ob und wann Sie Ihre E-Mail-Adresse bes
 Passwort-Zurücksetzungen und den Zeitpunkt Ihres letzten Imports.
 
 Wenn Sie sich anmelden, erzeugen wir ein Zugangstoken. Gespeichert werden davon nur ein Hash, ein Name (z. B. für
-das Gerät), die Art, der Erstellungszeitpunkt und der Zeitpunkt der letzten Nutzung. Eine Anmeldung hat derzeit
-kein Ablaufdatum auf dem Server: Sie besteht, bis Sie sich abmelden, sie in den Kontoeinstellungen unter „Devices
-and tokens" beenden, Ihr Passwort ändern (dann enden Ihre anderen Anmeldungen) oder zurücksetzen (dann enden alle)
-oder Ihr Konto löschen. API-Tokens, die Sie selbst erstellen, werden ebenso gespeichert, auf Wunsch mit
+das Gerät), die Art, der Erstellungszeitpunkt und der Zeitpunkt der letzten Nutzung. Eine Anmeldung endet auf dem
+Server **30 Tage** nach der Anmeldung, oder früher, wenn Sie sich abmelden, sie in den Kontoeinstellungen unter
+„Devices and tokens" beenden, Ihr Passwort ändern (dann enden Ihre anderen Anmeldungen) oder zurücksetzen (dann
+enden alle) oder Ihr Konto löschen. API-Tokens, die Sie selbst erstellen, werden ebenso gespeichert, auf Wunsch mit
 Ablaufdatum.
 
 Eine Einladung hält fest, für welches Inventar sie gilt, welche Rolle sie vergibt, wer sie erstellt hat, wie oft
 sie genutzt werden darf und wurde und wann sie abläuft. Mitgliedschaften halten fest, wer mit welcher Rolle
-(Eigentümer, Bearbeiter, Betrachter) seit wann Mitglied eines Inventars ist. Alle anderen Mitglieder eines
-Inventars, gleich welcher Rolle, sehen in der Mitgliederliste Ihren Anzeigenamen, Ihre **E-Mail-Adresse**, Ihre
-Rolle und Ihr Beitrittsdatum.
+(Eigentümer, Bearbeiter, Betrachter) seit wann Mitglied eines Inventars ist. Die anderen Mitglieder eines Inventars
+sehen in der Mitgliederliste Ihren Anzeigenamen, Ihre Rolle und Ihr Beitrittsdatum; Ihre **E-Mail-Adresse** sehen
+nur Eigentümer und Bearbeiter, Betrachter nicht.
 
-**Zweck und Rechtsgrundlage:** Bereitstellung des Kontos und des Dienstes (Art. 6 Abs. 1 lit. b DSGVO).
-**Speicherdauer:** bis zur Löschung Ihres Kontos; Anmeldungen bis zu ihrem Ende wie oben beschrieben.
-API-Tokens mit Ablaufdatum werden innerhalb einer Stunde nach Ablauf gelöscht.
+Entfernt ein Eigentümer ein Mitglied aus einem Inventar, halten wir fest, wer wann entfernt wurde, und speichern
+zusätzlich einen mit einem geheimen Schlüssel gebildeten Hash (HMAC) der E-Mail-Adresse, nicht die Adresse selbst.
+So kann die entfernte Person nicht über eine ältere Einladung zurückkehren, auch nicht mit einem neuen Konto unter
+derselben Adresse. Wer ein Inventar selbst verlässt, wird nicht festgehalten.
+
+**Zweck und Rechtsgrundlage:** Bereitstellung des Kontos und des Dienstes (Art. 6 Abs. 1 lit. b DSGVO); für die
+Vermerke über entfernte Mitglieder Art. 6 Abs. 1 lit. f DSGVO (das berechtigte Interesse der Eigentümer und unser
+Interesse, dass ein entzogener Zugang entzogen bleibt).
+**Speicherdauer:** bis zur Löschung Ihres Kontos; Anmeldungen bis zu ihrem Ende wie oben beschrieben, abgelaufene
+Anmeldungen und API-Tokens werden innerhalb einer Stunde nach Ablauf gelöscht. Der Vermerk, wer entfernt wurde, wird
+mit dem Konto der entfernten Person oder mit dem Inventar gelöscht, der Hash der E-Mail-Adresse erst mit dem
+Inventar.
 
 **Konto löschen:** Sie können Ihr Konto jederzeit in den Kontoeinstellungen löschen. Dabei werden sofort gelöscht:
 Ihr Konto, Ihre Anmeldungen und API-Tokens, Ihre Mitgliedschaften, die von Ihnen erstellten Einladungen, Ihre
-offenen E-Mail-Links, Ihre eingelösten Tarifschlüssel und Ihre Gespräche mit „Frag taldro". Sind Sie alleiniger
-Eigentümer eines Inventars, müssen Sie das Inventar vorher einem anderen Eigentümer übertragen oder löschen.
-Inhalte, die Sie in gemeinsam genutzte Inventare eingetragen haben, gehören zum Inventar und bleiben dort
-erhalten. Wo Datensätze nur auf Ihr Konto verweisen (z. B. „erstellt von" bei gekoppelten Druckprogrammen oder
-Druckaufträgen), wird dieser Verweis entfernt. Zur KI-Nutzungsstatistik siehe Abschnitt 9.6,
-zu Datensicherungen Abschnitt 14.
+offenen E-Mail-Links, Ihre eingelösten Tarifschlüssel, Ihre Erlaubnis für die KI-Funktionen und Ihre Gespräche mit
+„Frag taldro" samt den darin gemachten Vorschlägen. Sind Sie alleiniger Eigentümer eines Inventars, müssen Sie das
+Inventar vorher einem anderen Eigentümer übertragen oder löschen. Inhalte, die Sie in gemeinsam genutzte Inventare
+eingetragen haben, gehören zum Inventar und bleiben dort erhalten, auch Kaufangaben und Belege. Wo Datensätze nur
+auf Ihr Konto verweisen (z. B. „erstellt von" bei gekoppelten Druckprogrammen, Druckaufträgen und Belegen oder
+„ausgeführt von" im Änderungsprotokoll von „Frag taldro"), wird dieser Verweis entfernt. Zur KI-Nutzungsstatistik
+siehe Abschnitt 9.6, zu Datensicherungen Abschnitt 14.
 
 ### 6. E-Mail
 
@@ -132,10 +143,20 @@ Was Sie in taldro eintragen, speichern wir auf unserem Server: Inventare, Gegens
 mit Namen, Beschreibungen, Eigenschaften, Mengen, Nummern, Tags und Codes (NFC, QR, Barcodes), Fotos (samt
 Vorschaubild) und den Papierkorb.
 
-Die Web-App und die Apps verkleinern ein Foto vor dem Hochladen und speichern es dabei neu als JPEG; die
-Metadaten der Kamera (z. B. GPS-Standort, Gerät, Seriennummer) werden dabei nicht übernommen. Fotos, die auf
-anderem Weg zu uns gelangen (etwa über die Programmierschnittstelle mit einem API-Token oder in einer
-Importdatei), speichern wir so, wie sie ankommen, also einschließlich etwa enthaltener Metadaten.
+**Kaufangaben und Belege.** Zu einem Gegenstand können Sie Kaufangaben speichern: Preis und Währung, Kaufdatum,
+Geschäft, Garantie bis und woher diese Angabe stammt (vom Beleg, aus der Standard-Garantiedauer des Inventars oder
+von Ihnen eingetragen). Einen Beleg (Kassenbon, Rechnung, Bestellbestätigung) können Sie dazu als Foto, PDF oder
+Text im Inventar ablegen, zusammen mit Geschäft, Datum, Währung und Gesamtbetrag. Der Beleg wird ohne Schwärzungen
+gespeichert und enthält alles, was darauf steht, etwa die letzten Ziffern einer Karte, eine Kundennummer oder bei
+Bestellungen eine Lieferadresse. In taldro öffnen nur Eigentümer und Bearbeiter den Beleg; Betrachter sehen die
+Kaufangaben, nicht den Beleg. Ein Export des Inventars, den jedes Mitglied erstellen kann, enthält jedoch auch die
+gespeicherten Belege. Wie ein Beleg mit der KI-Funktion gelesen wird, steht in Abschnitt 9.1.
+
+Die Web-App und die Apps verkleinern ein Foto vor dem Hochladen und speichern es dabei neu als JPEG. Außerdem
+entfernt unser Server aus jedem Foto, das gespeichert wird (Fotos von Gegenständen und von Belegen, gleich ob aus der
+App, über die Programmierschnittstelle oder aus einer Importdatei), die Metadaten der Kamera, z. B. GPS-Standort,
+Aufnahmezeit, Gerät und Seriennummer; erhalten bleiben nur die Angaben, die für die Darstellung nötig sind
+(Ausrichtung und Farbprofil). PDF- und Text-Belege speichern wir so, wie sie ankommen.
 
 Bitte beachten Sie: Ihre Einträge und Fotos können personenbezogene Daten enthalten, auch über andere
 Menschen (z. B. Personen auf einem Foto). Speichern Sie
@@ -152,11 +173,14 @@ betreibt die Server in unserem Auftrag.
 **Zweck und Rechtsgrundlage:** Bereitstellung des Dienstes (Art. 6 Abs. 1 lit. b DSGVO).
 
 **Speicherdauer:** bis Sie die Daten löschen. Gelöschte Gegenstände liegen im Papierkorb und werden dort nach
-**30 Tagen** endgültig gelöscht, oder früher, wenn Sie den Papierkorb leeren. Wird ein Inventar gelöscht, wird
+**30 Tagen** endgültig gelöscht, oder früher, wenn Sie den Papierkorb leeren; ihre Kaufangaben werden mit ihnen
+gelöscht. Einen Beleg können Sie jederzeit löschen (die Kaufangaben bleiben dann erhalten); ein Beleg, auf den keine
+Kaufangabe verweist, wird automatisch gelöscht, sobald er älter als einen Tag ist. Wird ein Inventar gelöscht, wird
 sein gesamter Inhalt gelöscht.
 
-**Export und Import:** Sie können ein Inventar mit seinen Gegenständen und Fotos jederzeit als Datei
-exportieren. Beim Import wird die hochgeladene Datei nur vorübergehend während der Verarbeitung gespeichert.
+**Export und Import:** Sie können ein Inventar mit seinen Gegenständen, Fotos, Kaufangaben und Belegen jederzeit
+als Datei exportieren. Beim Import wird die hochgeladene Datei nur vorübergehend während der Verarbeitung
+gespeichert.
 
 **Daten anderer Personen:** Tragen Sie Daten anderer Personen ein (z. B. von Familienmitgliedern, Beschäftigten
 oder Kunden), stützen wir deren Speicherung auf Art. 6 Abs. 1 lit. f DSGVO (Ihr und unser berechtigtes Interesse
@@ -180,8 +204,8 @@ ebenfalls nur auf unserem Server.
 
 Die folgenden Funktionen nutzen ein externes KI-Modell (Claude) und senden dafür Daten an Anthropic. Die Anfragen
 stellt unser Server, nicht Ihr Gerät; Anthropic erhält daher weder Ihre IP-Adresse noch Ihren Anzeigenamen, Ihre
-E-Mail-Adresse oder eine Kennung Ihres Kontos. Was Sie selbst in Fotos, Fragen oder Gegenständen festhalten,
-wird jedoch wie beschrieben übermittelt.
+E-Mail-Adresse oder eine Kennung Ihres Kontos. Was Sie selbst in Fotos, Fragen, Belegen oder Gegenständen
+festhalten, wird jedoch wie beschrieben übermittelt.
 
 - **Entwurf aus einem Foto:** Das Foto eines neuen Gegenstands wird gesendet; Anthropic schlägt Name,
   Beschreibung, Eigenschaften und Tags vor. Gespeichert wird erst, wenn Sie speichern. In der Web-App und in den
@@ -197,16 +221,26 @@ wird jedoch wie beschrieben übermittelt.
   letzten Änderung), sowie mit den bisherigen Fragen und Antworten desselben Gesprächs (bis zu 20 Runden).
   Gesprochene Fragen werden in der Android-App auf dem Gerät selbst in Text umgewandelt; es verlässt dabei kein
   Ton das Gerät. Antworten liest die Sprachausgabe Ihres Geräts vor; taldro sendet dafür nichts an uns oder
-  Anthropic. „Frag taldro" beantwortet Fragen; Änderungen an Ihrem Inventar nimmt es nicht vor.
+  Anthropic. Fragen Eigentümer oder Bearbeiter nach einer Änderung (z. B. etwas umzuräumen, eine Menge oder einen
+  Namen zu ändern, einen Tag zu setzen oder etwas in den Papierkorb zu legen), kann die Antwort einen **Vorschlag**
+  enthalten. Geändert wird erst, wenn Sie ihn mit „Do it" bestätigen; ein Vorschlag, den Sie nicht innerhalb von
+  30 Minuten bestätigen, verfällt. Eine bestätigte Änderung können Sie 24 Stunden lang rückgängig machen.
+- **Beleg lesen:** Der Text eines PDF-Belegs (höchstens 10 Seiten; den Text liest unser Server aus dem PDF, das
+  PDF selbst wird nicht gesendet) oder ein eingefügter oder mit der Android-App geteilter Text wird vollständig
+  gesendet; Anthropic liest daraus Geschäft, Datum, Beträge und bis zu 40 Positionen. Aus Ihrem Inventar wird
+  nichts mitgesendet. Fotos von Belegen werden derzeit nicht an Anthropic gesendet. Gespeichert wird erst, was Sie
+  in der Übersicht übernehmen, und der Beleg selbst nur, wenn „Keep the receipt" eingeschaltet ist.
 
 Die Funktionen laufen nur, wenn Sie sie auslösen (beim Entwurf aus einem Foto: durch die Auswahl des Fotos,
-solange die Automatik eingeschaltet ist). Bitte senden Sie keine Fotos oder Fragen mit Inhalten, die kein
+solange die Automatik eingeschaltet ist). Bitte senden Sie keine Fotos, Belege oder Fragen mit Inhalten, die kein
 Dritter sehen soll, etwa Dokumente mit personenbezogenen Daten anderer Menschen.
 
 Bevor eine KI-Funktion zum ersten Mal etwas sendet, fragt taldro, ob es das darf, und sagt, was an wen geht.
-Bis Sie es erlauben, wird nichts an Anthropic gesendet, auch nicht vom automatischen Entwurf. Sie können die
-Erlaubnis jederzeit in den Einstellungen („Allow AI features") zurücknehmen. Diese Abfrage ist die Art, wie die
-Apps Sie entscheiden lassen; an der Rechtsgrundlage in Abschnitt 9.4 ändert sie nichts.
+Bis Sie es erlauben, wird nichts an Anthropic gesendet, auch nicht vom automatischen Entwurf: Unser Server lehnt
+jede KI-Anfrage ab, solange Ihre Erlaubnis fehlt. Die Erlaubnis gilt für Ihr Konto auf allen Geräten; wir speichern
+den Zeitpunkt, zu dem Sie sie erteilt haben. Sie können sie jederzeit in den Einstellungen („Allow AI features")
+zurücknehmen; danach wird nichts mehr gesendet, bis Sie erneut zustimmen. Diese Abfrage ist die Art, wie die Apps
+Sie entscheiden lassen; an der Rechtsgrundlage in Abschnitt 9.4 ändert sie nichts.
 
 #### 9.2 Empfänger
 
@@ -231,8 +265,8 @@ Data Processing Addendum sind. Eine Kopie erhalten Sie auf Anfrage an die Adress
 Art. 6 Abs. 1 lit. b DSGVO: Die KI-Funktionen sind Teil des Dienstes, und jede Übermittlung geschieht, weil Sie
 die Funktion nutzen. Soweit Ihre Inhalte personenbezogene Daten Dritter enthalten, stützen wir die Verarbeitung
 auf Art. 6 Abs. 1 lit. f DSGVO (Ihr und unser berechtigtes Interesse an der von Ihnen gewünschten Funktion).
-Sie müssen die KI-Funktionen nicht nutzen und können den automatischen Entwurf jederzeit abschalten; alle übrigen
-Funktionen von taldro bleiben verfügbar.
+Sie müssen die KI-Funktionen nicht nutzen und können den automatischen Entwurf jederzeit abschalten oder die
+Erlaubnis zurücknehmen; alle übrigen Funktionen von taldro bleiben verfügbar.
 
 #### 9.5 Was taldro speichert
 
@@ -240,26 +274,33 @@ Funktionen von taldro bleiben verfügbar.
   Gegenstandslisten), als Titel die ersten 60 Zeichen der ersten Frage, und Verweise auf die genannten
   Gegenstände, damit Folgefragen auf allen Geräten funktionieren. Sie werden **30 Tage nach der letzten Nutzung**
   des Gesprächs automatisch gelöscht; Sie können ein Gespräch oder alle jederzeit selbst löschen.
+- **Vorschläge von „Frag taldro":** die vorgeschlagenen Änderungen, ihr Stand (vorgeschlagen, bestätigt,
+  abgebrochen, verfallen) und die Zeitpunkte; sie werden mit dem Gespräch gelöscht.
+- **Änderungsprotokoll:** Für jede bestätigte Änderung speichert taldro, welcher Gegenstand wie geändert wurde
+  (der Wert vorher und nachher), wer sie bestätigt hat und wann, und ob sie rückgängig gemacht wurde. Das braucht
+  das Rückgängigmachen; die Einträge werden **90 Tage** nach der Änderung gelöscht.
 - **Fotos** für einen Entwurf oder die Suche speichert taldro nicht, solange Sie sie nicht selbst als Foto eines
   Gegenstands speichern.
+- **Belege**, die Sie lesen lassen, speichert taldro nur, wenn Sie sie mit „Keep the receipt" behalten
+  (Abschnitt 7).
 
 #### 9.6 Nutzungsstatistik
 
-Für jeden Aufruf des KI-Anbieters speichert taldro einen Nutzungseintrag: Ihr Konto, das Inventar, die Art der
-Aktion, Anbieter und Modell, die Zahl der verarbeiteten Tokens, die Kosten, das Ergebnis (z. B. erfolgreich oder
-Zeitüberschreitung), den Zeitpunkt und gegebenenfalls den Tarif, über den die Aktion abgerechnet wurde. **Nie**
-das Foto, die Frage oder die Antwort. Damit zählen wir freie Kontingente und Tarifkontingente und
-behalten die KI-Kosten im Blick.
+Jede KI-Anfrage wird mit ihrem Zeitpunkt, Ihrem Konto, dem Inventar, der Art der Anfrage, dem KI-Anbieter und
+Modell, den verarbeiteten Tokens, ihren Kosten, ihrem Ergebnis (z. B. erfolgreich oder Zeitüberschreitung) und
+gegebenenfalls dem Tarif, über den sie abgerechnet wurde, festgehalten. **Nie** das Foto, die Frage, den Beleg oder
+die Antwort. Damit zählen wir freie Kontingente und Tarifkontingente und behalten die KI-Kosten im Blick.
 
 **Rechtsgrundlage:** Art. 6 Abs. 1 lit. b DSGVO (Kontingente Ihres Kontos bzw. Tarifs) und Art. 6 Abs. 1 lit. f
 DSGVO (unser berechtigtes Interesse an der Kontrolle der Kosten und der Verhinderung von Missbrauch).
-**Speicherdauer:** solange Ihr Konto besteht, denn aus diesen Einträgen ergibt sich, wie viel Ihres
-KI-Kontingents verbraucht ist (das kostenlose Probierkontingent gilt für die gesamte Lebensdauer des Kontos).
-Löschen Sie Ihr Konto, wird der Verweis auf Ihr Konto entfernt; als Kostennachweis bleiben die Einträge mit der
-früheren Kennung Ihres Kontos erhalten, die dann in unserer Datenbank keiner Person mehr zugeordnet ist. Eine
-Zuordnung wäre nur noch über ältere Datensicherungen möglich, also höchstens bis zu deren Ablauf (etwa 13 Monate,
-Abschnitt 14); danach sind die Einträge anonym. Wird ein Inventar gelöscht, wird auch der Verweis auf das
-Inventar entfernt.
+**Speicherdauer:** Wir bewahren diese Einträge **12 Monate** auf; innerhalb einer Stunde danach werden sie
+gelöscht, und es bleiben nur anonyme Monatssummen je Anbieter, Modell und Art der Anfrage, ohne Bezug zu einem
+Konto, Inventar oder Kunden. Damit das Löschen alter Einträge keine Kontingente zurücksetzt, behalten wir zwei
+Zählungen: für das kostenlose Kontingent die Zahl der KI-Aktionen, die ein Konto verbraucht hat, gespeichert beim
+Konto; und für einen Tarif die Zahl der KI-Aktionen je Abrechnungszeitraum, je Tarifkunde und Platz. Löschen Sie Ihr
+Konto, wird Ihre Kontokennung sofort aus allen KI-Nutzungseinträgen entfernt. Einträge, die über einen Tarif
+abgerechnet wurden, behalten eine zufällige Kennung, die sich nicht auf Sie zurückführen lässt, bis sie nach
+12 Monaten gelöscht werden. Wird ein Inventar gelöscht, wird auch der Verweis auf das Inventar entfernt.
 
 ### 10. Etiketten drucken
 
@@ -292,9 +333,9 @@ Zeitpunkt der Einlösung. Sobald Tarife gebucht werden können, ergänzen wir di
 **Web-App:** Die Web-App setzt **ein einziges Cookie**, `__Host-taldro_session`. Es hält Sie angemeldet: Es
 enthält Ihr Zugangstoken so verschlüsselt, dass weder die Seite selbst noch Dritte es lesen können, und wird nur
 an ui.taldro.com gesendet. Es läuft nach **30 Tagen** ab, beim Schließen des Browsers, wenn Sie sich ohne die
-Option „Stay signed in for 30 days" (angemeldet bleiben) anmelden, und wird beim Abmelden gelöscht. Läuft das
-Cookie ab, ohne dass Sie sich abmelden, bleibt die zugehörige Anmeldung auf dem Server bestehen, bis sie wie in
-Abschnitt 5 beschrieben endet.
+Option „Stay signed in for 30 days" (angemeldet bleiben) anmelden, und wird beim Abmelden gelöscht. Endet das
+Cookie beim Schließen des Browsers, ohne dass Sie sich abmelden, bleibt die zugehörige Anmeldung auf dem Server
+bestehen, bis sie wie in Abschnitt 5 beschrieben endet, spätestens 30 Tage nach der Anmeldung.
 
 Außerdem speichert die Web-App einige Einstellungen im lokalen Speicher Ihres Browsers: ob Entwürfe aus Fotos
 automatisch starten, ob beim Speichern ein Etikett gedruckt wird, welches Inventar Sie zuletzt geöffnet haben,
@@ -318,15 +359,10 @@ Antworten liest die Sprachausgabe Ihres Geräts vor; ob diese dafür Daten an ih
 deren Einstellungen ab. Die Apps enthalten keine Werbung, kein Tracking und keine eigenen Absturzberichte; zum
 Barcode-Scanner der Android-App siehe unten.
 
-**Barcode-Scanner (Android):** Zum Erkennen von QR- und Barcodes nutzt die Android-App die Bibliothek **ML Kit**
-der Google LLC bzw. Google Ireland Limited. Die Erkennung selbst geschieht auf dem Gerät; das Kamerabild wird
-nicht an Google gesendet. ML Kit übermittelt jedoch technische Diagnose- und Nutzungsdaten an Google: Angaben zum
-Gerät (Hersteller, Modell, Betriebssystem), zur App (Paketname, Version), Leistungswerte, Konfiguration,
-Fehlercodes und eine zufällige Kennung je Installation. Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO (unser
-berechtigtes Interesse an einer zuverlässigen Code-Erkennung). Google kann diese Daten auch in den USA
-verarbeiten; Google LLC ist nach eigenen Angaben unter dem EU-U.S. Data Privacy Framework zertifiziert, für das
-ein Angemessenheitsbeschluss der EU-Kommission besteht (Art. 45 DSGVO). Weitere Informationen:
-https://developers.google.com/ml-kit/android-data-disclosure und https://policies.google.com/privacy.
+**Barcode-Scanner (Android):** QR- und Barcodes erkennt die Android-App mit der freien Bibliothek zxing auf dem
+Gerät selbst; dafür wird nichts gesendet, weder an uns noch an Dritte. Versionen der Android-App vor 0.19.0
+nutzten dafür die Bibliothek ML Kit von Google, die technische Diagnosedaten an Google übermittelt; wenn Sie noch
+eine solche Version verwenden, vermeiden Sie das durch ein Update.
 
 **App-Stores:** Wenn Sie eine App über Google Play oder den Apple App Store laden, verarbeiten Google bzw. Apple
 dabei Daten (etwa zu Ihrem Konto und dem Download) in eigener Verantwortung. Es gelten deren
@@ -360,7 +396,6 @@ gesetzlich dazu verpflichtet sind:
 | Hetzner Online GmbH, Gunzenhausen | Server, Datenbank, Protokolle, Datensicherungen | Deutschland | keine Übermittlung in Drittländer |
 | Proton AG, Plan-les-Ouates | E-Mail-Versand und -Empfang | Schweiz | Angemessenheitsbeschluss (Art. 45) |
 | Anthropic Ireland, Limited, Dublin, mit Anthropic, PBC | KI-Funktionen, nur bei Nutzung | Irland, USA | Standardvertragsklauseln (Art. 46 Abs. 2 lit. c), siehe Abschnitt 9.3 |
-| Google (ML Kit), nur Android-App | Diagnose des Barcode-Scanners | EU / USA | Art. 6 Abs. 1 lit. f; Data Privacy Framework (Art. 45), siehe Abschnitt 13 |
 
 Die anderen Mitglieder eines Inventars sehen dessen Inhalte und die Mitgliederliste (Abschnitte 5 und 7).
 
@@ -371,13 +406,16 @@ Die anderen Mitglieder eines Inventars sehen dessen Inhalte und die Mitgliederli
 | Zugriffs- und Fehlerprotokolle | 31 Tage |
 | Konto, Mitgliedschaften, eingelöste Tarifschlüssel | bis zur Löschung des Kontos |
 | Zähler zur Begrenzung von Anfragen | nur im Arbeitsspeicher, spätestens bis zum Neustart des Servers |
-| Anmeldungen | bis zur Abmeldung, zum Beenden der Anmeldung oder zur Löschung des Kontos (derzeit kein Ablaufdatum) |
+| Anmeldungen | 30 Tage nach der Anmeldung, früher bei Abmeldung, Beenden der Anmeldung oder Löschung des Kontos |
 | Selbst erstellte API-Tokens | bis zum gewählten Ablaufdatum, Widerruf oder zur Löschung des Kontos |
 | E-Mail-Links | bis 7 Tage nach Ablauf |
-| Inventarinhalte und Fotos | bis zur Löschung durch Sie |
+| Inventarinhalte, Fotos und Kaufangaben | bis zur Löschung durch Sie |
+| Belege | bis zur Löschung durch Sie; ohne zugehörige Kaufangabe ab einem Tag nach dem Ablegen |
+| Vermerke über entfernte Mitglieder | bis zur Löschung des Kontos der entfernten Person oder des Inventars; der Hash der E-Mail-Adresse bis zur Löschung des Inventars |
 | Papierkorb | 30 Tage |
-| Gespräche mit „Frag taldro" | 30 Tage nach letzter Nutzung |
-| KI-Nutzungseinträge | solange das Konto besteht; danach ohne Verweis auf das Konto (siehe 9.6) |
+| Gespräche mit „Frag taldro" samt Vorschlägen | 30 Tage nach letzter Nutzung |
+| Änderungsprotokoll von „Frag taldro" | 90 Tage |
+| KI-Nutzungseinträge | 12 Monate, danach nur anonyme Monatssummen (siehe 9.6) |
 | Druckaufträge | 30 Tage nach Abschluss (PDF sofort) |
 | Datensicherungen | höchstens etwa 13 Monate |
 | E-Mail-Korrespondenz | bis zur Erledigung; aufbewahrungspflichtige Nachrichten bis Fristende |
@@ -464,12 +502,12 @@ amount of data transferred, the processing time and the internal service that an
 also write technical error and operations logs; these may contain internal identifiers (e.g. of accounts,
 inventories or items) and, when something fails, short excerpts of the content being processed.
 
-For some functions (such as registering, sending emails to confirm an address or reset a password, redeeming plan
-keys, pairing a printer or the AI features) we limit the number of requests per IP address or network or per
-account. The counters for this (the IP address or network, or the account's identifier, with the times of the
-latest attempts) are held only in memory and never stored
-permanently; an attempt counts for at most one hour, and all counters are discarded at the latest when the
-server next restarts.
+For some functions (such as signing in, registering, sending emails to confirm an address or reset a password,
+redeeming plan keys, pairing a printer or the AI features) we limit the number of requests per IP address or
+network or per account; when you sign in we also count wrong attempts per email address (at most 5 in 15 minutes).
+The counters for this (the IP address or network, the account's identifier or the email address entered to sign
+in, with the times of the latest attempts) are held only in memory and never stored permanently; an attempt counts
+for at most one hour, and all counters are discarded at the latest when the server next restarts.
 
 **Purpose:** operating the service, keeping it stable and secure, finding faults, preventing and investigating
 attacks and abuse.
@@ -484,27 +522,36 @@ not store the password itself), when the account was created and last changed, w
 your email address, a counter of password resets and when you last ran an import.
 
 When you sign in we create an access token and store only its hash, a name (e.g. for the device), its type, and
-when it was created and last used. A sign-in currently has no expiry on the server: it lasts until you sign out,
-end it under "Devices and tokens" in the account settings, change your password (which ends your other sign-ins)
-or reset it (which ends all of them), or delete your account. API tokens you create yourself are stored the same
-way, with an expiry if you choose one.
+when it was created and last used. A sign-in ends on the server **30 days** after you signed in, or earlier if you
+sign out, end it under "Devices and tokens" in the account settings, change your password (which ends your other
+sign-ins) or reset it (which ends all of them), or delete your account. API tokens you create yourself are stored
+the same way, with an expiry if you choose one.
 
 An invitation records which inventory it is for, the role it grants, who created it, how often it may be and has
 been used, and when it expires. Memberships record who is a member of an inventory, with which role (owner,
-editor, viewer) and since when. All other members of an inventory, whatever their role, see your display name, your
-**email address**, your role and your joining date in its member list.
+editor, viewer) and since when. The other members of an inventory see your display name, your role and your
+joining date in its member list; only owners and editors see your **email address**, viewers do not.
 
-**Purpose and legal basis:** providing the account and the service (Art. 6(1)(b) GDPR).
-**Retention:** until you delete your account; sign-ins until they end as described above. API tokens with an
-expiry are deleted within an hour of expiring.
+If an owner removes a member from an inventory, we record who was removed and when, and also store a hash of the
+email address made with a secret key (HMAC), not the address itself. This way the removed person cannot come back
+through an older invitation, not even with a new account on the same address. Leaving an inventory yourself is not
+recorded.
+
+**Purpose and legal basis:** providing the account and the service (Art. 6(1)(b) GDPR); for the records of removed
+members Art. 6(1)(f) GDPR (the owners' and our legitimate interest in access that was taken away staying taken
+away).
+**Retention:** until you delete your account; sign-ins until they end as described above, and expired sign-ins and
+API tokens are deleted within an hour of expiring. The record of who was removed is deleted with the removed
+person's account or with the inventory, the hash of the email address only with the inventory.
 
 **Deleting your account:** you can delete your account at any time in the account settings. This immediately
 deletes your account, your sign-ins and API tokens, your memberships, the invitations you created, your pending
-email links, the plan keys you redeemed and your "Ask taldro" conversations. If you are the only owner of an
-inventory, you must first hand it to another owner or delete it. Content you added to shared inventories belongs
-to the inventory and stays there. Where records merely point to your account (e.g. "created by" on paired print
-programs or print jobs), that link is removed. For AI usage records see section 9.6, for backups section
-14.
+email links, the plan keys you redeemed, your permission for the AI features and your "Ask taldro" conversations
+with the proposals made in them. If you are the only owner of an inventory, you must first hand it to another owner
+or delete it. Content you added to shared inventories belongs to the inventory and stays there, purchase details and
+receipts included. Where records merely point to your account (e.g. "created by" on paired print programs, print
+jobs and receipts, or "done by" in the Ask taldro change log), that link is removed. For AI usage records see
+section 9.6, for backups section 14.
 
 ### 6. Email
 
@@ -532,10 +579,20 @@ What you enter in taldro is stored on our server: inventories, items, boxes, she
 descriptions, properties, quantities, numbers, tags and codes (NFC, QR, barcodes), photos (with a thumbnail) and
 the trash.
 
-The web app and the apps shrink a photo before uploading it and save it anew as a JPEG; the camera's metadata
-(e.g. GPS location, device, serial number) is not carried over. Photos that reach us another way (for example
-through the programming interface with an API token, or in an import file) are stored as they arrive, including
-any metadata they contain.
+**Purchase details and receipts.** For an item you can store purchase details: price and currency, purchase date,
+shop, warranty end and where that date came from (the receipt, the inventory's default warranty period, or you).
+You can also keep a receipt (till receipt, invoice, order confirmation) in the inventory as a photo, a PDF or text,
+together with the shop, date, currency and total. The receipt is stored unredacted and contains whatever is printed
+on it, such as the last digits of a card, a customer number or, for orders, a delivery address. In taldro only
+owners and editors can open the receipt; viewers see the purchase details, not the receipt. An export of the
+inventory, which every member can make, does however contain the stored receipts. How a receipt is read with the
+AI feature is described in section 9.1.
+
+The web app and the apps shrink a photo before uploading it and save it anew as a JPEG. In addition, our server
+removes the camera's metadata, e.g. GPS location, time taken, device and serial number, from every photo it stores
+(photos of items and of receipts, whether from the app, through the programming interface or from an import file);
+only what is needed to display it correctly (orientation and colour profile) is kept. PDF and text receipts are
+stored as they arrive.
 
 Please note: your entries and photos may contain personal data, including about other people (e.g. people in a
 photo). Only store what you are allowed to store.
@@ -550,9 +607,12 @@ servers on our behalf.
 **Purpose and legal basis:** providing the service (Art. 6(1)(b) GDPR).
 
 **Retention:** until you delete it. Deleted items go to the trash and are deleted for good after **30 days**, or
-earlier if you empty the trash. Deleting an inventory deletes all of its content.
+earlier if you empty the trash; their purchase details are deleted with them. You can delete a receipt at any time
+(the purchase details then stay); a receipt that no purchase details point to is deleted automatically once it is
+more than a day old. Deleting an inventory deletes all of its content.
 
-**Export and import:** you can export an inventory with its items and photos as a file at any time. During an import, the uploaded file is stored only temporarily while it is processed.
+**Export and import:** you can export an inventory with its items, photos, purchase details and receipts as a file
+at any time. During an import, the uploaded file is stored only temporarily while it is processed.
 
 **Other people's data:** if you enter data about other people (e.g. family members, employees or customers), we
 base storing it on Art. 6(1)(f) GDPR (your and our legitimate interest in using the service you chose). We do not
@@ -574,8 +634,8 @@ embeddings and also run only on our server.
 
 The following features use an external AI model (Claude) and send data to Anthropic for this. The requests are
 made by our server, not by your device, so Anthropic receives neither your IP address nor your display name, your
-email address or an identifier of your account. Whatever you yourself record in photos, questions or items is,
-however, sent as described.
+email address or an identifier of your account. Whatever you yourself record in photos, questions, receipts or
+items is, however, sent as described.
 
 - **Draft from a photo:** the photo of a new item is sent; Anthropic suggests a name, description, properties and
   tags. Nothing is saved until you save. In the web app and the apps this feature is **switched on by default**
@@ -589,17 +649,26 @@ however, sent as described.
   (for each: internal identifier, name, location, quantity, number of things inside and when it was last
   changed), and the earlier questions and answers of the same conversation (up to 20 turns). In the Android app,
   spoken questions are turned into text on the device itself; no audio leaves the device. Answers are read
-  aloud by your device's text-to-speech engine; taldro sends nothing to us or Anthropic for this. Ask taldro
-  answers questions; it does not change your inventory.
+  aloud by your device's text-to-speech engine; taldro sends nothing to us or Anthropic for this. When owners or
+  editors ask for a change (e.g. to move something, change a quantity or a name, add a tag or put something in the
+  trash), the answer may contain a **proposal**. Nothing changes until you confirm it with "Do it"; a proposal you
+  do not confirm within 30 minutes lapses. You can undo a confirmed change for 24 hours.
+- **Reading a receipt:** the text of a PDF receipt (at most 10 pages; our server reads the text from the PDF, the
+  PDF itself is not sent) or text you paste or share with the Android app is sent in full; Anthropic reads the
+  shop, date, amounts and up to 40 lines from it. Nothing from your inventory is sent along. Photos of receipts are
+  currently not sent to Anthropic. Nothing is saved until you accept it in the review, and the receipt itself only
+  if "Keep the receipt" is switched on.
 
 The features run only when you trigger them (for drafts from a photo: by choosing the photo while the automatic
-draft is switched on). Please do not send photos or questions containing anything no third party should
+draft is switched on). Please do not send photos, receipts or questions containing anything no third party should
 see, such as documents with personal data of other people.
 
 Before any AI feature sends anything for the first time, taldro asks whether it may, and says what is sent and to
-whom. Until you allow it, nothing is sent to Anthropic, also not by the automatic draft. You can take the
-permission back in the settings ("Allow AI features") at any time. This question is how the apps let you decide;
-it does not change the legal basis in section 9.4.
+whom. Until you allow it, nothing is sent to Anthropic, also not by the automatic draft: our server refuses every
+AI request while your permission is missing. The permission applies to your account on all devices; we store when
+you gave it. You can take it back in the settings ("Allow AI features") at any time; after that nothing is sent
+until you agree again. This question is how the apps let you decide; it does not change the legal basis in
+section 9.4.
 
 #### 9.2 Recipient
 
@@ -624,7 +693,7 @@ Authorities in the USA may in some circumstances access the transferred data.
 Art. 6(1)(b) GDPR: the AI features are part of the service, and each transfer happens because you use the
 feature. Where your content contains personal data of third parties, we rely on Art. 6(1)(f) GDPR (your and our
 legitimate interest in the feature you asked for). You do not have to use the AI features and can switch off the
-automatic draft at any time; everything else in taldro keeps working.
+automatic draft or take back the permission at any time; everything else in taldro keeps working.
 
 #### 9.5 What taldro stores
 
@@ -632,23 +701,32 @@ automatic draft at any time; everything else in taldro keeps working.
   60 characters of the first question as the title, and references to the items mentioned, so that follow-up
   questions work on all your devices. They are deleted automatically **30 days after the conversation was last
   used**; you can delete one or all of them at any time.
+- **Ask taldro proposals:** the proposed changes, their state (proposed, confirmed, cancelled, lapsed) and the
+  times; they are deleted with the conversation.
+- **Change log:** for every confirmed change taldro stores which item was changed and how (the value before and
+  after), who confirmed it and when, and whether it was undone. Undo needs this; the entries are deleted **90 days**
+  after the change.
 - **Photos** sent for a draft or a search are not stored by taldro unless you save them yourself as an item's
   photo.
+- **Receipts** you have read are stored by taldro only if you keep them with "Keep the receipt" (section 7).
 
 #### 9.6 Usage records
 
-For every call to the AI provider taldro stores a usage record: your account, the inventory, the kind of action,
-provider and model, the number of tokens processed, the cost, the outcome (e.g. success or timeout), the time and,
-where applicable, the plan the action was counted against. **Never** the photo, the question or the answer. We use these records to count free and plan allowances and to keep track of AI costs.
+Each AI request is recorded with its time, your account, the inventory, the kind of request, the AI provider and
+model, the tokens used, its cost, its outcome (e.g. success or timeout) and, where applicable, the plan it was
+counted against. **Never** the photo, the question, the receipt or the answer. We use these records to count free
+and plan allowances and to keep track of AI costs.
 
 **Legal basis:** Art. 6(1)(b) GDPR (the allowances of your account or plan) and Art. 6(1)(f) GDPR (our legitimate
 interest in controlling costs and preventing abuse).
-**Retention:** as long as your account exists, because these records determine how much of your AI allowance has
-been used (the free taste allowance applies for the whole life of the account). If you delete your account, the
-link to your account is removed; as a cost record the entries are kept with your account's former identifier,
-which our database then no longer links to any person. It could only be linked again through older backups, so at
-most until they expire (about 13 months, section 14); after that the records are anonymous. If an inventory is
-deleted, the link to the inventory is removed as well.
+**Retention:** we keep these records for **12 months**; within an hour after that they are deleted and only
+anonymous monthly totals per provider, model and kind of request remain, with no link to any account, inventory or
+customer. So that deleting old records cannot reset limits, we keep two counts: for the free allowance, the number
+of AI actions an account has used, stored with the account; and for a paid plan, the number of AI actions used in
+each billing period, per plan customer and seat. When you delete your account, your account id is removed from all
+AI usage records at once. Records that a paid plan paid for keep a random identifier that cannot be linked back to
+you, until they are deleted after 12 months. If an inventory is deleted, the link to the inventory is removed as
+well.
 
 ### 10. Printing labels
 
@@ -679,8 +757,9 @@ of redemption. Before plans can be booked, we will extend this notice.
 **Web app:** the web app sets **one cookie**, `__Host-taldro_session`. It keeps you signed in: it holds your access
 token, encrypted so that neither the page itself nor anyone else can read it, and it is sent only to
 ui.taldro.com. It expires after **30 days**, when you close the browser if you signed in without "Stay signed in for
-30 days", and is deleted when you sign out. If the cookie expires without you signing out, the sign-in it belongs
-to stays on the server until it ends as described in section 5.
+30 days", and is deleted when you sign out. If the cookie ends when you close the browser without you signing
+out, the sign-in it belongs to stays on the server until it ends as described in section 5, at the latest 30 days
+after you signed in.
 
 The web app also keeps a few settings in your browser's local storage: whether drafts from photos start
 automatically, whether a label prints when you save an item, the inventory you last opened, which photos of an
@@ -700,15 +779,10 @@ offline recognition, the app does not offer the microphone at all. Answers are r
 text-to-speech engine; whether it sends data to its provider depends on its settings. The apps contain no
 advertising, no tracking and no crash reporting of their own; for the Android app's barcode scanner see below.
 
-**Barcode scanner (Android):** to recognise QR codes and barcodes, the Android app uses the **ML Kit** library of
-Google LLC / Google Ireland Limited. Recognition itself happens on the device; the camera image is not sent to
-Google. ML Kit does, however, send technical diagnostic and usage data to Google: device information
-(manufacturer, model, operating system), app information (package name, version), performance metrics,
-configuration, error codes and a random per-installation identifier. The legal basis is Art. 6(1)(f) GDPR (our
-legitimate interest in reliable code recognition). Google may also process this data in the USA; Google LLC states
-that it is certified under the EU-U.S. Data Privacy Framework, which is covered by an adequacy decision of the
-European Commission (Art. 45 GDPR). More information:
-https://developers.google.com/ml-kit/android-data-disclosure and https://policies.google.com/privacy.
+**Barcode scanner (Android):** the Android app recognises QR codes and barcodes on the device itself with the open
+source library zxing; nothing is sent for this, neither to us nor to anyone else. Versions of the Android app
+before 0.19.0 used Google's ML Kit library for this, which sends technical diagnostic data to Google; if you still
+use such a version, updating avoids that.
 
 **App stores:** if you download an app through Google Play or the Apple App Store, Google or Apple process data
 (e.g. about your account and the download) as independent controllers. Their privacy notices apply.
@@ -739,7 +813,6 @@ obliges us to:
 | Hetzner Online GmbH, Gunzenhausen | servers, database, logs, backups | Germany | no transfer to third countries |
 | Proton AG, Plan-les-Ouates | sending and receiving email | Switzerland | adequacy decision (Art. 45) |
 | Anthropic Ireland, Limited, Dublin, with Anthropic, PBC | AI features, only when used | Ireland, USA | standard contractual clauses (Art. 46(2)(c)), see section 9.3 |
-| Google (ML Kit), Android app only | barcode scanner diagnostics | EU / USA | Art. 6(1)(f); Data Privacy Framework (Art. 45), see section 13 |
 
 The other members of an inventory see its content and its member list (sections 5 and 7).
 
@@ -750,13 +823,16 @@ The other members of an inventory see its content and its member list (sections 
 | Access and error logs | 31 days |
 | Account, memberships, redeemed plan keys | until the account is deleted |
 | Rate-limit counters | in memory only, at the latest until the server restarts |
-| Sign-ins | until sign-out, ending the sign-in or account deletion (currently no expiry) |
+| Sign-ins | 30 days after signing in, earlier on sign-out, ending the sign-in or account deletion |
 | API tokens you create | until the expiry you chose, revocation or account deletion |
 | Email links | until 7 days after expiry |
-| Inventory content and photos | until you delete them |
+| Inventory content, photos and purchase details | until you delete them |
+| Receipts | until you delete them; without purchase details pointing to them, from one day after they were stored |
+| Records of removed members | until the removed person's account or the inventory is deleted; the hash of the email address until the inventory is deleted |
 | Trash | 30 days |
-| Ask taldro conversations | 30 days after last use |
-| AI usage records | while the account exists; afterwards without a link to the account (see 9.6) |
+| Ask taldro conversations with their proposals | 30 days after last use |
+| Ask taldro change log | 90 days |
+| AI usage records | 12 months, then only anonymous monthly totals (see 9.6) |
 | Print jobs | 30 days after finishing (PDF immediately) |
 | Backups | at most about 13 months |
 | Email correspondence | until settled; messages that must be kept, until the statutory period ends |
