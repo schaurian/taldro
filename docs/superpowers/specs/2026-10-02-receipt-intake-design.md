@@ -227,6 +227,8 @@ join the naming test that asserts every spending control contains "AI".
   existing hourly sweep one day after no purchase references it any longer (its items purged from the trash).
 - **The ledger** holds tokens, cost and the kind; no content. The provider's prose is logged, never echoed.
 - **Export** carries purchases in `inventory.json` and documents under `receipts/<id>.<ext>`; import restores both.
+  A viewer's export (#575) carries the purchases but no `receipts/` entry, every `purchase.receipt` null: D6's
+  viewer rule holds for the export too.
 
 ## Security
 

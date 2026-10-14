@@ -28,6 +28,12 @@ pub struct ExportHead {
     pub exported_by: String,
     pub inventory: ExportInventory,
     pub members: Vec<ExportMember>,
+    /// Whether this export carries the stored receipts: for editors and owners only, the same rule
+    /// as `GET …/receipts/{id}/document` (receipt design D6, #575). A viewer's export keeps every
+    /// purchase field and leaves out each `receipts/` entry, its `purchase.receipt` null. Not part
+    /// of the document: a consumer sees the nulls, as it does for a purchase without a receipt.
+    #[serde(skip)]
+    pub receipts: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -233,6 +239,15 @@ pub async fn head(pool: &PgPool, inventory_id: Uuid, user_id: Uuid) -> AppResult
     )
     .fetch_all(pool)
     .await?;
+    // The caller's role, read here rather than handed in, so no caller of `head` can forget it.
+    // No membership (gone since the route's check) reads as the least: no receipts.
+    let role = sqlx::query_scalar!(
+        r#"select role as "role: Role" from memberships where inventory_id = $1 and user_id = $2"#,
+        inventory_id,
+        user_id
+    )
+    .fetch_optional(pool)
+    .await?;
     Ok(ExportHead {
         format: FORMAT,
         version: VERSION,
@@ -247,6 +262,7 @@ pub async fn head(pool: &PgPool, inventory_id: Uuid, user_id: Uuid) -> AppResult
             created_at: inv.created_at,
         },
         members,
+        receipts: role.is_some_and(|r| r >= Role::Editor),
     })
 }
 
