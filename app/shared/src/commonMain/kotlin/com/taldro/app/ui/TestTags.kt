@@ -811,6 +811,7 @@ object Tags {
     const val SETTINGS_BASE_URL = "settings.baseUrl"
     const val SETTINGS_SIGN_OUT = "settings.signOut"
     const val SETTINGS_VERSION = "settings.version"
+    const val SETTINGS_FEEDBACK = "settings.feedback"
     const val SETTINGS_ERROR = "settings.error"
     const val SETTINGS_ERROR_CODE = "settings.errorCode"
 
@@ -1430,6 +1431,7 @@ object Tags {
             SETTINGS_BASE_URL,
             SETTINGS_SIGN_OUT,
             SETTINGS_VERSION,
+            SETTINGS_FEEDBACK,
             SETTINGS_ERROR,
             SETTINGS_ERROR_CODE,
             MEMBERS_ROOT,

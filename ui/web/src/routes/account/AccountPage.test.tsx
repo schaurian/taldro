@@ -404,4 +404,15 @@ describe('parity with the Android account block', () => {
     await mountAccount()
     expectLegalLinks()
   })
+
+  // Mutation: drop `<FeedbackLink />` from the page, or its href -> red.
+  it('offers Help & feedback as a mail the reader writes, prefilled with the version', async () => {
+    await mountAccount()
+    const link = await screen.findByRole('link', { name: 'Help & feedback' })
+    const href = link.getAttribute('href') ?? ''
+    expect(href).toMatch(/^mailto:taldro@schauer\.to\?subject=taldro%20feedback&body=/)
+    const body = decodeURIComponent(href.split('&body=')[1] ?? '')
+    expect(body).toContain('Version: dev')
+    expect(body).toMatch(/Platform: web \(.+\)/)
+  })
 })

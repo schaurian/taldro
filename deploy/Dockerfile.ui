@@ -13,7 +13,11 @@ COPY ui/web/ ui/web/
 # The freshness gate, inside the build: a drifted schema.d.ts cannot be released even by someone
 # who pushed past the pre-push hook and merged past a red CI job.
 RUN bash scripts/ui-client.sh check
-RUN cd ui/web && npm run build
+# The image tag, for the version the error page and "Help & feedback" put in what the reader copies
+# or mails (ui/web/src/lib/feedback.ts). Declared after `npm ci` so a new tag does not invalidate
+# the dependency layer; the builder stage below declares it again for the Rust binary.
+ARG TALDRO_VERSION=dev
+RUN cd ui/web && VITE_TALDRO_VERSION=${TALDRO_VERSION} npm run build
 
 # ---- cargo-chef caches the dependency build as its own layer, exactly as deploy/Dockerfile does
 FROM rust:1.94-bookworm@sha256:6ae102bdbf528294bc79ad6e1fae682f6f7c2a6e6621506ba959f9685b308a55 AS chef

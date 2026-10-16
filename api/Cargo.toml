@@ -124,7 +124,9 @@ tokio = { version = "1", features = ["full"] }
 tower = { version = "0.5", features = ["util"] }
 # No "timeout" feature: the request timeout is hand-rolled in `lib.rs::timeout_layer`, for the
 # reasons its doc comment gives, so `tower_http::timeout` would be dead weight in the build.
-tower-http = { version = "0.6", features = ["trace", "compression-gzip", "request-id", "limit", "util"] }
+# "catch-panic": `CatchPanicLayer` (lib.rs::build, panic.rs), which turns a panicking handler into a
+# 500 instead of a reset connection. Part of tower-http itself, so it adds no package.
+tower-http = { version = "0.6", features = ["trace", "compression-gzip", "request-id", "limit", "util", "catch-panic"] }
 # `ReaderStream`, and only that: it turns the read half of a `tokio::io::duplex` pipe into the
 # `Stream` `axum::body::Body::from_stream` wants. tower-http already depends on it, so it is in the
 # lock file and adds no package.

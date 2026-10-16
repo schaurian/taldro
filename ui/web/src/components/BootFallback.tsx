@@ -1,6 +1,6 @@
 import type { ErrorComponentProps } from '@tanstack/react-router'
 
-import { toApiError } from '@/api/errors'
+import { ErrorPage } from '@/components/ErrorPage'
 
 /**
  * What the page shows before the router has anything to show.
@@ -47,20 +47,9 @@ export function BootPending() {
 /**
  * The other half: a first match that REJECTED. `requireSignedIn` turns a 401 into a redirect, so
  * anything arriving here is the API being unreachable, timing out or erroring — none of which
- * the reader can fix, and all of which a reload can answer once it is over.
+ * the reader can fix, and all of which a reload can answer once it is over. The page itself is
+ * `ErrorPage`, which every other route failure shows too.
  */
 export function BootError({ error }: ErrorComponentProps) {
-  // `toApiError` never throws and always yields a message, including for a bare network failure.
-  const { message } = toApiError(error)
-  return (
-    <div className="boot">
-      <p className="bootMsg">taldro could not start.</p>
-      <p className="bootDetail">{message}</p>
-      {/* A plain reload, not `router.invalidate()`: whatever failed happened before any provider
-          mounted, so the cheapest correct recovery is the one that rebuilds all of it. */}
-      <button type="button" onClick={() => window.location.reload()}>
-        Try again
-      </button>
-    </div>
-  )
+  return <ErrorPage error={error} />
 }

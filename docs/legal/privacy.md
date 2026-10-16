@@ -130,6 +130,9 @@ soweit Ihre Anfrage Ihr Konto betrifft oder auf eine Nutzung von taldro gerichte
 lit. f DSGVO (unser berechtigtes Interesse an der Beantwortung von Anfragen). Wir löschen die Korrespondenz, wenn
 sie erledigt ist. Nur soweit eine Nachricht steuer- oder handelsrechtlich aufzubewahren ist (§ 147 AO, § 257 HGB),
 bewahren wir sie bis zum Ende der gesetzlichen Frist auf (Art. 6 Abs. 1 lit. c DSGVO).
+„Help & feedback“ in den Apps und im Web sowie „Schreib uns“ auf der Fehlerseite öffnen nur Ihr eigenes
+E-Mail-Programm mit einem vorausgefüllten Entwurf (Version, Plattform, Betriebssystemversion); bei uns kommt nur
+an, was Sie selbst absenden.
 
 **Dienstleister.** Versand und Empfang der E-Mails laufen über **Proton AG**, Route de la Galaise 32,
 1228 Plan-les-Ouates, Schweiz, die in unserem Auftrag tätig ist. Proton erhält dabei die
@@ -566,6 +569,8 @@ invitation is sent to you by email. Legal basis: Art. 6(1)(b) GDPR where your re
 aims at using taldro, otherwise Art. 6(1)(f) GDPR (our legitimate interest in answering enquiries). We delete the
 correspondence once it is settled. Only where a message must be kept under tax or commercial law (§ 147 AO,
 § 257 HGB) do we keep it until the statutory period ends (Art. 6(1)(c) GDPR).
+"Help & feedback" in the apps and on the web, and "Write to us" on the error page, only open your own mail app with
+a prefilled draft (version, platform, operating system version); only what you send yourself reaches us.
 
 **Service provider.** Email is sent and received through **Proton AG**, Route de la Galaise 32, 1228
 Plan-les-Ouates, Switzerland, which acts on our behalf. Proton receives the recipient or sender address and

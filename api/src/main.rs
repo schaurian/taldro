@@ -55,6 +55,8 @@ async fn main() -> anyhow::Result<()> {
 async fn boot() -> anyhow::Result<(Config, PgPool, LogHandle)> {
     let config = Config::from_env()?;
     let log = init_tracing(config.log_format);
+    // After the subscriber, so the hook's line goes through it rather than to stderr.
+    taldro::panic::install_hook();
     let pool = taldro::db::connect(&config).await?;
     taldro::db::migrate(&pool).await?;
     tracing::info!("migrations applied");
