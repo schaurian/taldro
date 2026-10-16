@@ -51,11 +51,13 @@ with zipfile.ZipFile(path) as archive:
     if "inventory.json" not in names:
         raise SystemExit(f"{path} holds {names}, with no inventory.json")
     doc = json.loads(archive.read("inventory.json"))
-if doc.get("format") != "taldro-export" or doc.get("version") != 1:
+# Version 2 is what the API writes now; 1 is still accepted, as in import-fixture.sh. Checking
+# `!= 1` failed every nightly from 2026-10-14 on after all 22 flows had passed (#573).
+if doc.get("format") != "taldro-export" or doc.get("version") not in (1, 2):
     raise SystemExit(f"inventory.json says format={doc.get('format')} version={doc.get('version')}")
 if not doc.get("items"):
     raise SystemExit("inventory.json holds no items; the seeded shelf should be in it")
-print(f"[e2e] export: {path} is a taldro-export v1 with {len(doc['items'])} items", file=sys.stderr)
+print(f"[e2e] export: {path} is a taldro-export v{doc['version']} with {len(doc['items'])} items", file=sys.stderr)
 PY
 
 # The device is shared between runs, so the archive does not outlive the run that made it.
