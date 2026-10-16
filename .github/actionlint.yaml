@@ -3,5 +3,6 @@
 self-hosted-runner:
   labels:
     - arc-runner-taldro
-    - w0 # the two runners on the w0 build box (Gradle, the Android SDK, the emulator)
+    - taldro-home # the ARC scale set on k8s-home (k8s-home docs/taldro-ci-runner.md); Linux jobs ask for [self-hosted, Linux, X64]
+    - w0 # the four runners on the w0 build box; they share [self-hosted, Linux, X64] with taldro-home
     - w7 # the Mac: the only runner that can link a framework, run xcodebuild or boot a simulator
