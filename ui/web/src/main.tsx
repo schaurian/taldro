@@ -17,6 +17,7 @@ import '@/styles/labels.css'
 import '@/styles/brand.css'
 
 import { makeQueryClient } from '@/api/client'
+import { AppErrorBoundary } from '@/components/AppErrorBoundary'
 import { router } from '@/router'
 
 const root = document.getElementById('root')
@@ -28,8 +29,12 @@ const queryClient = makeQueryClient()
 
 createRoot(root).render(
   <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} context={{ queryClient }} />
-    </QueryClientProvider>
+    {/* Above everything, so a throw in a provider or the router still ends on a page. Each
+        route's own failures are the router's `defaultErrorComponent`, which is the same page. */}
+    <AppErrorBoundary>
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} context={{ queryClient }} />
+      </QueryClientProvider>
+    </AppErrorBoundary>
   </StrictMode>,
 )

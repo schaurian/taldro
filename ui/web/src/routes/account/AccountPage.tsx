@@ -9,6 +9,7 @@ import { useSession } from '@/auth/useSession'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { DangerZone } from '@/components/DangerZone'
 import { ErrorBanner } from '@/components/ErrorBanner'
+import { FeedbackLink } from '@/components/FeedbackLink'
 import { codeError, fieldError, useFieldErrors } from '@/components/FieldErrors'
 import { LegalLinks } from '@/components/LegalLinks'
 import { useToast } from '@/components/Toasts'
@@ -321,6 +322,7 @@ export function AccountPage({ onDeleted }: { onDeleted: () => void }) {
         </DemoLock>
       </DangerZone>
 
+      <FeedbackLink />
       <LegalLinks />
 
       <ConfirmDialog

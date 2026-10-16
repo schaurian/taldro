@@ -27,6 +27,12 @@ env:
     direction: DOWN
 - assertVisible:
     id: "legal.impressum"
+# Help & feedback sits just above the legal links: a mailto the reader sends themselves. Not tapped, for the
+# same reason as the links -- it leaves the app -- and FeedbackMailTest owns the draft's content.
+- assertVisible:
+    id: "settings.feedback"
+- assertVisible: "Opens your mail app. Or write to taldro@schauer.to."
+- takeScreenshot: app/e2e/out/${RUN_ID}/settings-help-feedback
 - tapOn:
     id: "settings.signOut"
 - assertVisible:

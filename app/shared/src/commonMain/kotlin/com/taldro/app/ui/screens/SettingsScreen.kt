@@ -53,7 +53,10 @@ import com.taldro.app.ai.VoiceCopy
 import com.taldro.app.auth.AuthCopy
 import com.taldro.app.auth.Role
 import com.taldro.app.plan.PlanCopy
+import com.taldro.app.platform.FeedbackMail
 import com.taldro.app.platform.ThemeChoice
+import com.taldro.app.platform.osVersion
+import com.taldro.app.platform.platformName
 import com.taldro.app.platform.rememberFileExporter
 import com.taldro.app.print.PrintCopy
 import com.taldro.app.ui.Tags
@@ -736,7 +739,30 @@ private fun AboutBlock(
     AboutRow("Connected to", state.baseUrl, Tags.SETTINGS_BASE_URL)
     AboutRow("Version", state.version, Tags.SETTINGS_VERSION)
     planAbout?.let { AboutRow(PlanCopy.PLAN_CARD_TITLE, it, Tags.SETTINGS_ABOUT_PLAN) }
+    FeedbackRow(state.version)
     LegalLinks()
+}
+
+/**
+ * "Help & feedback": opens the reader's own mail app on a draft to us, with the version, the platform and the
+ * OS version already in it (`FeedbackMail.mailto`). The app sends nothing itself. A phone with no mail app has
+ * nothing to open the link with -- Android throws for it -- so the address is printed beside the button too.
+ */
+@Composable
+private fun FeedbackRow(version: String) {
+    val uri = LocalUriHandler.current
+    Column {
+        TextButton(
+            onClick = { runCatching { uri.openUri(FeedbackMail.mailto(version, platformName(), osVersion())) } },
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.SETTINGS_FEEDBACK),
+        ) { Text(FeedbackMail.LABEL) }
+        Text(
+            FeedbackMail.SENTENCE,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 @Composable

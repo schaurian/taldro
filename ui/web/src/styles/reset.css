@@ -90,3 +90,23 @@ main:focus {
   font-size: 15px;
   color: light-dark(#554d44, #b8afa3);
 }
+/* `ErrorPage`'s three actions and its collapsed report. Plain values, for the reason above. */
+.bootActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+}
+.bootActions a {
+  color: inherit;
+}
+.bootReport {
+  max-width: min(640px, 100%);
+  font-size: 13px;
+  text-align: start;
+}
+.bootReport pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

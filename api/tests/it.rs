@@ -76,6 +76,7 @@ mod middleware;
 mod nul;
 mod numbers;
 mod openapi;
+mod panics;
 mod placement;
 mod placement_calibrate;
 mod placement_contract;

@@ -13,6 +13,7 @@ pub mod labels;
 pub mod mail;
 pub mod metrics;
 pub mod openapi;
+pub mod panic;
 pub mod plan;
 pub mod printing;
 pub mod receipts;
@@ -39,6 +40,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::task::{Context, Poll};
 use std::time::Duration;
 use tower::ServiceBuilder;
+use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::compression::predicate::{NotForContentType, Predicate};
 use tower_http::compression::{CompressionLayer, DefaultPredicate};
 use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer};
@@ -258,6 +260,7 @@ pub fn build(state: AppState) -> (Router, utoipa::openapi::OpenApi) {
     // Before the first request: the recorder has to be the global one by the time `track` records
     // anything, and every metric emitted before it is installed is dropped.
     metrics::install();
+    panic::register_counter();
     let (api, openapi) = OpenApiRouter::with_openapi(openapi::ApiDoc::openapi())
         .nest(
             "/api/v1",
@@ -275,7 +278,9 @@ pub fn build(state: AppState) -> (Router, utoipa::openapi::OpenApi) {
         .route("/readyz", get(readyz))
         .route("/metrics", get(metrics::render_unproxied));
     if state.config.test_routes {
-        app = app.route("/__slow", get(slow));
+        app = app
+            .route("/__slow", get(slow))
+            .route("/__panic", get(panicking));
     }
     if docs_enabled {
         app = app.merge(SwaggerUi::new("/docs").url("/openapi.json", openapi.clone()));
@@ -336,6 +341,11 @@ pub fn build(state: AppState) -> (Router, utoipa::openapi::OpenApi) {
                 .layer(axum::middleware::from_fn(error::error_finalizer))
                 // Below the finalizer, so the status it counts is the one the client sees.
                 .layer(axum::middleware::from_fn(metrics::track))
+                // Below the finalizer and the counter, so a panic anywhere beneath -- a handler, an
+                // extractor, the layers under this one -- is answered as a 500 in the shared shape
+                // and counted as one, instead of hyper dropping the connection with no response
+                // and nothing above ever seeing a status. `panic.rs` has the rest.
+                .layer(CatchPanicLayer::custom(panic::respond))
                 // Below both, so a timed-out request is counted as the 408 it answers and that
                 // 408 is rendered in the shared error shape.
                 .layer(axum::middleware::from_fn_with_state(
@@ -593,6 +603,14 @@ async fn slow(State(state): State<AppState>) -> &'static str {
     // test still costs one timeout, never the sleep.
     tokio::time::sleep(state.config.request_timeout + std::time::Duration::from_secs(60)).await;
     "done"
+}
+
+/// Mounted only with `Config::test_routes`, like `slow`: a handler that panics, so a test can
+/// assert what `CatchPanicLayer` answers. The message is formatted on purpose -- it carries a
+/// marker the test checks never reaches the log (see `panic::loggable_message`).
+async fn panicking() -> &'static str {
+    let marker = "secret-from-the-request";
+    panic!("handler panicked while holding {marker}")
 }
 
 pub fn router(state: AppState) -> Router {
