@@ -37,7 +37,7 @@ jobs:
   # runners' job-started guard and fork-PR approval are what actually hold.
   changes:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, w0] # every taldro job runs on the w0 runners; the k8s-infra pool is not used (owner, 2026-09-14)
+    runs-on: [self-hosted, Linux, X64] # k8s-home's scale set taldro-home or w0, whichever is free (owner, 2026-10-16)
     timeout-minutes: 5
     permissions:
       contents: read
@@ -156,7 +156,7 @@ jobs:
 
   pr-title:
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, w0] # every taldro job runs on the w0 runners; the k8s-infra pool is not used (owner, 2026-09-14)
+    runs-on: [self-hosted, Linux, X64] # k8s-home's scale set taldro-home or w0, whichever is free (owner, 2026-10-16)
     timeout-minutes: 5
     permissions:
       pull-requests: read
@@ -179,7 +179,7 @@ jobs:
 
   workflows:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, w0] # every taldro job runs on the w0 runners; the k8s-infra pool is not used (owner, 2026-09-14)
+    runs-on: [self-hosted, Linux, X64] # k8s-home's scale set taldro-home or w0, whichever is free (owner, 2026-10-16)
     timeout-minutes: 10
     permissions:
       contents: read
@@ -203,7 +203,7 @@ jobs:
   api:
     needs: changes
     if: needs.changes.outputs.api == 'true'
-    runs-on: [self-hosted, w0] # every taldro job runs on the w0 runners; the k8s-infra pool is not used (owner, 2026-09-14)
+    runs-on: [self-hosted, Linux, X64] # k8s-home's scale set taldro-home or w0, whichever is free (owner, 2026-10-16)
     # Roughly 3 minutes with a warm rust-cache and a working apt mirror. The two runs that were
     # cancelled at 15 and 30 minutes both spent all of it in the toolchain install, against apt
     # sources that answered this cluster at 8 kB/s; the arc-runners ConfigMap now owns
@@ -377,7 +377,7 @@ jobs:
   api-fuzz:
     needs: changes
     if: needs.changes.outputs.api == 'true'
-    runs-on: [self-hosted, w0] # every taldro job runs on the w0 runners; the k8s-infra pool is not used (owner, 2026-09-14)
+    runs-on: [self-hosted, Linux, X64] # k8s-home's scale set taldro-home or w0, whichever is free (owner, 2026-10-16)
     # Most of this job is building the API image, and most of that is restoring the cached
     # dependency layer from the GitHub Actions cache. That download is what varies: the same
     # 406 MB layer has come down in about a minute and, on 2026-09-12, at 0.4 MB/s for 17
@@ -417,7 +417,7 @@ jobs:
   print-agent:
     needs: changes
     if: needs.changes.outputs.print_agent == 'true'
-    runs-on: [self-hosted, w0] # every taldro job runs on the w0 runners; the k8s-infra pool is not used (owner, 2026-09-14)
+    runs-on: [self-hosted, Linux, X64] # k8s-home's scale set taldro-home or w0, whichever is free (owner, 2026-10-16)
     # A small crate: a few minutes with a warm cache. The CUPS step builds a small Debian image
     # once per runner and reuses it.
     timeout-minutes: 45
@@ -459,7 +459,7 @@ jobs:
   chart:
     needs: changes
     if: needs.changes.outputs.chart == 'true'
-    runs-on: [self-hosted, w0] # every taldro job runs on the w0 runners; the k8s-infra pool is not used (owner, 2026-09-14)
+    runs-on: [self-hosted, Linux, X64] # k8s-home's scale set taldro-home or w0, whichever is free (owner, 2026-10-16)
     timeout-minutes: 10
     permissions:
       contents: read
@@ -478,7 +478,7 @@ jobs:
   ui:
     needs: changes
     if: needs.changes.outputs.ui == 'true'
-    runs-on: [self-hosted, w0] # every taldro job runs on the w0 runners; the k8s-infra pool is not used (owner, 2026-09-14)
+    runs-on: [self-hosted, Linux, X64] # k8s-home's scale set taldro-home or w0, whichever is free (owner, 2026-10-16)
     # ~5 minutes with a warm rust-cache; the headroom is for a cold one. Far below the api job's
     # 30 because there is no database, no sqlx and no coverage instrumentation here.
     timeout-minutes: 25
@@ -544,7 +544,7 @@ jobs:
   app:
     needs: changes
     if: needs.changes.outputs.app == 'true'
-    runs-on: [self-hosted, w0] # Gradle + the Android SDK live on w0; a k8s-infra runner pod has neither the SDK nor the memory
+    runs-on: [self-hosted, Linux, X64] # setup-android installs the SDK; k8s-home's runner pod (8 Gi) and w0 both fit Gradle
     # ~10 minutes with warm Gradle and Kotlin/Native caches; the headroom is for cold ones, and now
     # also for a saturated host -- this job was killed at 40 on 2026-09-15, in the same run as the
     # `api` and `api-fuzz` jobs above and for the same reason: four runner containers competing for
@@ -640,7 +640,7 @@ jobs:
   selfhost:
     needs: changes
     if: needs.changes.outputs.selfhost == 'true'
-    runs-on: [self-hosted, w0] # every taldro job runs on the w0 runners; the k8s-infra pool is not used (owner, 2026-09-14)
+    runs-on: [self-hosted, Linux, X64] # k8s-home's scale set taldro-home or w0, whichever is free (owner, 2026-10-16)
     # Two Rust images from scratch on a cold cache, the same shape api-fuzz measured; the smoke
     # itself is under a minute.
     timeout-minutes: 60

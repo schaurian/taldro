@@ -2,8 +2,8 @@ name: CI (fork)
 
 # Pull requests from forks, on GitHub-hosted runners only (security audit C1, 2026-10-02).
 #
-# Every job in ci.yml runs on the self-hosted w0 runners (privileged dind, persistent caches, the
-# LAN) or on w7 (the iOS signing keychain), and ci.yml skips itself for a fork's pull request. A
+# Every job in ci.yml runs on self-hosted runners -- k8s-home's taldro-home scale set or w0, both
+# privileged dind -- or on w7 (the iOS signing keychain), and ci.yml skips itself for a fork's pull request. A
 # fork gets this reduced set instead: lint, typecheck and the tests that need no database, on
 # throwaway `ubuntu-latest` machines. The owner runs the full ci.yml on a fork's change by pushing
 # it to a branch of this repository.
@@ -11,8 +11,8 @@ name: CI (fork)
 # This file is defence in depth, not the boundary: a fork's pull request runs the workflow files
 # AS THE FORK WROTE THEM, so it can delete this `if:` and point ci.yml at `self-hosted`. What stops
 # that is outside the repository: the runners' job-started guard refuses any job a fork triggered
-# (memory note taldro-w0-ci-runner.md), and the repository requires approval before a workflow runs
-# for an outside contributor (docs/launch/checklist.md, the step after going public).
+# (k8s-home apps/taldro-ci-runner/manifests/job-guard.yaml, w7's .env, w0's compose.yaml), and the
+# repository requires approval before a workflow runs for an outside contributor (docs/launch/checklist.md, the step after going public).
 
 on:
   pull_request:
