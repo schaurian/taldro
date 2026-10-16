@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.20.1](https://github.com/schaurian/taldro/compare/v0.20.0...v0.20.1) (2026-10-16)
+
+
+### Bug Fixes
+
+* **api:** leave receipts out of a viewer's inventory export ([#576](https://github.com/schaurian/taldro/issues/576)) ([f5cd6ee](https://github.com/schaurian/taldro/commit/f5cd6eee8fc4a1070e538db4ff771fcb946352a3))
+* the demo invites the AI only when it has one and greys out label printing; rustls 0.23.46 in the print agent ([#633](https://github.com/schaurian/taldro/issues/633)) ([361151b](https://github.com/schaurian/taldro/commit/361151b15f6fe93e8c289a295ded2d95886f3835))
+
 ## [0.20.0](https://github.com/schaurian/taldro/compare/v0.19.0...v0.20.0) (2026-10-13)
 
 
