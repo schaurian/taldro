@@ -479,16 +479,19 @@ export function ItemsView({
           is a control that lies about what it does. */}
       {caps.write ? (
         <Group gap="sm" wrap="wrap">
-          <Button
-            type="button"
-            variant="default"
-            onClick={() => {
-              setPicking(!picking)
-              setPicked([])
-            }}
-          >
-            {picking ? 'Cancel' : 'Print labels'}
-          </Button>
+          {/* Demo plan Task 13: the demo prints nothing, so picking labels never starts there. */}
+          <DemoLock>
+            <Button
+              type="button"
+              variant="default"
+              onClick={() => {
+                setPicking(!picking)
+                setPicked([])
+              }}
+            >
+              {picking ? 'Cancel' : 'Print labels'}
+            </Button>
+          </DemoLock>
           {picking && picked.length > 0 ? (
             <ButtonLink to="/inv/$inv/labels" params={{ inv }} search={{ items: picked.join(',') }}>
               Print labels ({picked.length})

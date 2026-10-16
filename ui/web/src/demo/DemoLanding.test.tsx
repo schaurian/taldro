@@ -12,6 +12,8 @@ import {
   BUSY_NOW,
   FULL_TODAY,
   LANDING_AI_NOTE,
+  LANDING_BODY,
+  LANDING_BODY_AI,
   LANDING_NOTE,
   LANG_DE,
   REQUEST_INVITE,
@@ -137,11 +139,15 @@ describe('DemoLanding', () => {
     await renderWithRouter(<DemoLanding />)
     expect(await screen.findByText(LANDING_NOTE)).toBeInTheDocument()
     expect(screen.queryByText(LANDING_AI_NOTE)).toBeNull()
+    // The first sentence does not invite an AI the demo does not have.
+    expect(screen.getByText(LANDING_BODY)).toBeInTheDocument()
+    expect(screen.queryByText(/try the AI/)).toBeNull()
   })
 
   it('an AI note with AI', async () => {
     onDemo(3)
     await renderWithRouter(<DemoLanding />)
     expect(await screen.findByText(LANDING_AI_NOTE)).toBeInTheDocument()
+    expect(screen.getByText(LANDING_BODY_AI)).toBeInTheDocument()
   })
 })

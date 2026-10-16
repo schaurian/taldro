@@ -136,9 +136,34 @@ describe('the demo greys out what it does not offer', () => {
     expect(screen.getByLabelText(PURCHASE_ATTACH)).toBeDisabled()
     expect(writes()).toEqual([])
   })
+
+  // Task 13's item print action: the label sheet mints tags and the demo prints nothing, so the
+  // print entry points are greyed out and a click goes nowhere.
+  it('the item page: printing its label', async () => {
+    onDemo()
+    const { router } = await mountAt(`/inv/${inv}/items/${item(1).id}`)
+    await expectLocked(() => screen.getByRole('link', { name: 'Print label' }))
+    expect(router.state.location.pathname).toBe(`/inv/${inv}/items/${item(1).id}`)
+    expect(writes()).toEqual([])
+  })
+
+  it('the item list: picking labels to print', async () => {
+    onDemo()
+    await mountAt(`/inv/${inv}/items`)
+    await expectLocked(() => screen.getByRole('button', { name: 'Print labels' }))
+    expect(screen.queryByRole('checkbox', { name: /^Select / })).toBeNull()
+    expect(writes()).toEqual([])
+  })
 })
 
 describe('off demo nothing is greyed out', () => {
+  it('the item page keeps its print action', async () => {
+    await mountAt(`/inv/${inv}/items/${item(1).id}`)
+    const link = await screen.findByRole('link', { name: 'Print label' })
+    expect(link.closest('[data-demo-lock]')).toBeNull()
+    expect(link.getAttribute('aria-disabled')).not.toBe('true')
+  })
+
   it('the account page keeps its controls', async () => {
     await mountAt('/account')
     expect(await screen.findByRole('button', { name: 'Change password' })).toBeEnabled()
