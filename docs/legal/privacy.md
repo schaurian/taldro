@@ -3,7 +3,7 @@
 *Die deutsche Fassung ist verbindlich. Die englische Fassung ist eine Übersetzung zur Information.*
 *The German version is binding. The English version is a translation provided for convenience.*
 
-Stand / Last updated: 14. Oktober 2026 / 14 October 2026
+Stand / Last updated: 16. Oktober 2026 / 16 October 2026
 
 ---
 
@@ -145,12 +145,13 @@ Vorschaubild) und den Papierkorb.
 
 **Kaufangaben und Belege.** Zu einem Gegenstand können Sie Kaufangaben speichern: Preis und Währung, Kaufdatum,
 Geschäft, Garantie bis und woher diese Angabe stammt (vom Beleg, aus der Standard-Garantiedauer des Inventars oder
-von Ihnen eingetragen). Einen Beleg (Kassenbon, Rechnung, Bestellbestätigung) können Sie dazu als Foto, PDF oder
-Text im Inventar ablegen, zusammen mit Geschäft, Datum, Währung und Gesamtbetrag. Der Beleg wird ohne Schwärzungen
+von Ihnen eingetragen). Einen Beleg (Kassenbon, Rechnung, Bestellbestätigung) können Sie dazu als Foto, PDF oder Text
+im Inventar ablegen, zusammen mit Geschäft, Datum, Währung und Gesamtbetrag. Der Beleg wird ohne Schwärzungen
 gespeichert und enthält alles, was darauf steht, etwa die letzten Ziffern einer Karte, eine Kundennummer oder bei
 Bestellungen eine Lieferadresse. In taldro öffnen nur Eigentümer und Bearbeiter den Beleg; Betrachter sehen die
-Kaufangaben, nicht den Beleg. Ein Export des Inventars, den jedes Mitglied erstellen kann, enthält jedoch auch die
-gespeicherten Belege. Wie ein Beleg mit der KI-Funktion gelesen wird, steht in Abschnitt 9.1.
+Kaufangaben, nicht den Beleg. Ein Export des Inventars, den jedes Mitglied erstellen kann, enthält die gespeicherten
+Belege nur, wenn ein Eigentümer oder Bearbeiter ihn erstellt; der Export eines Betrachters enthält die Kaufangaben
+ohne die Belege. Wie ein Beleg mit der KI-Funktion gelesen wird, steht in Abschnitt 9.1.
 
 Die Web-App und die Apps verkleinern ein Foto vor dem Hochladen und speichern es dabei neu als JPEG. Außerdem
 entfernt unser Server aus jedem Foto, das gespeichert wird (Fotos von Gegenständen und von Belegen, gleich ob aus der
@@ -178,9 +179,9 @@ gelöscht. Einen Beleg können Sie jederzeit löschen (die Kaufangaben bleiben d
 Kaufangabe verweist, wird automatisch gelöscht, sobald er älter als einen Tag ist. Wird ein Inventar gelöscht, wird
 sein gesamter Inhalt gelöscht.
 
-**Export und Import:** Sie können ein Inventar mit seinen Gegenständen, Fotos, Kaufangaben und Belegen jederzeit
-als Datei exportieren. Beim Import wird die hochgeladene Datei nur vorübergehend während der Verarbeitung
-gespeichert.
+**Export und Import:** Sie können ein Inventar mit seinen Gegenständen, Fotos, Kaufangaben und, als Eigentümer oder
+Bearbeiter, seinen Belegen jederzeit als Datei exportieren. Beim Import wird die hochgeladene Datei nur vorübergehend
+während der Verarbeitung gespeichert.
 
 **Daten anderer Personen:** Tragen Sie Daten anderer Personen ein (z. B. von Familienmitgliedern, Beschäftigten
 oder Kunden), stützen wir deren Speicherung auf Art. 6 Abs. 1 lit. f DSGVO (Ihr und unser berechtigtes Interesse
@@ -580,13 +581,14 @@ descriptions, properties, quantities, numbers, tags and codes (NFC, QR, barcodes
 the trash.
 
 **Purchase details and receipts.** For an item you can store purchase details: price and currency, purchase date,
-shop, warranty end and where that date came from (the receipt, the inventory's default warranty period, or you).
-You can also keep a receipt (till receipt, invoice, order confirmation) in the inventory as a photo, a PDF or text,
+shop, warranty end and where that date came from (the receipt, the inventory's default warranty period, or you). You
+can also keep a receipt (till receipt, invoice, order confirmation) in the inventory as a photo, a PDF or text,
 together with the shop, date, currency and total. The receipt is stored unredacted and contains whatever is printed
-on it, such as the last digits of a card, a customer number or, for orders, a delivery address. In taldro only
-owners and editors can open the receipt; viewers see the purchase details, not the receipt. An export of the
-inventory, which every member can make, does however contain the stored receipts. How a receipt is read with the
-AI feature is described in section 9.1.
+on it, such as the last digits of a card, a customer number or, for orders, a delivery address. In taldro only owners
+and editors can open the receipt; viewers see the purchase details, not the receipt. An export of the inventory,
+which every member can make, contains the stored receipts only when an owner or editor makes it; a viewer's export
+contains the purchase details without the receipts. How a receipt is read with the AI feature is described in section
+9.1.
 
 The web app and the apps shrink a photo before uploading it and save it anew as a JPEG. In addition, our server
 removes the camera's metadata, e.g. GPS location, time taken, device and serial number, from every photo it stores
@@ -611,8 +613,9 @@ earlier if you empty the trash; their purchase details are deleted with them. Yo
 (the purchase details then stay); a receipt that no purchase details point to is deleted automatically once it is
 more than a day old. Deleting an inventory deletes all of its content.
 
-**Export and import:** you can export an inventory with its items, photos, purchase details and receipts as a file
-at any time. During an import, the uploaded file is stored only temporarily while it is processed.
+**Export and import:** you can export an inventory with its items, photos, purchase details and, as an owner or
+editor, its receipts as a file at any time. During an import, the uploaded file is stored only temporarily while it
+is processed.
 
 **Other people's data:** if you enter data about other people (e.g. family members, employees or customers), we
 base storing it on Art. 6(1)(f) GDPR (your and our legitimate interest in using the service you chose). We do not
