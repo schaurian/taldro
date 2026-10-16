@@ -251,14 +251,17 @@ export function DetailPage({ id }: { id: string }) {
             )}
             {/* Spec "Printing": a 25 mm QR label for this one thing. Beside Move… because it belongs
                 to the same question — where is this, and what says so on the box. */}
-            <ButtonLink
-              to="/inv/$inv/labels"
-              params={{ inv }}
-              search={{ items: id }}
-              variant="default"
-            >
-              Print label
-            </ButtonLink>
+            {/* Demo plan Task 13: the demo prints nothing, so the print action is greyed out. */}
+            <DemoLock>
+              <ButtonLink
+                to="/inv/$inv/labels"
+                params={{ inv }}
+                search={{ items: id }}
+                variant="default"
+              >
+                Print label
+              </ButtonLink>
+            </DemoLock>
             {/* Receipts (#377): this item's receipt, read with AI; its line attaches here. */}
             {ai.receipts === true ? (
               <DemoLock>
@@ -460,15 +463,17 @@ export function DetailPage({ id }: { id: string }) {
                   for an editor, because minting a tag is a write. It prints the children this screen has
                   LOADED, which is what the sheet can name. */}
               {caps.write && children.items.length > 0 ? (
-                <ButtonLink
-                  to="/inv/$inv/labels"
-                  params={{ inv }}
-                  search={{ items: children.items.map((c) => c.id).join(',') }}
-                  variant="default"
-                  size="compact-md"
-                >
-                  Print labels for contents
-                </ButtonLink>
+                <DemoLock>
+                  <ButtonLink
+                    to="/inv/$inv/labels"
+                    params={{ inv }}
+                    search={{ items: children.items.map((c) => c.id).join(',') }}
+                    variant="default"
+                    size="compact-md"
+                  >
+                    Print labels for contents
+                  </ButtonLink>
+                </DemoLock>
               ) : null}
             </>
           )}

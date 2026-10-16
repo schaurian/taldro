@@ -14,6 +14,7 @@ import { ErrorBanner } from '@/components/ErrorBanner'
 import {
   LANDING_AI_NOTE,
   LANDING_BODY,
+  LANDING_BODY_AI,
   LANDING_NOTE,
   LANDING_TITLE,
   LANGUAGE_LABEL,
@@ -86,10 +87,12 @@ export function DemoLanding() {
   const start = useStartDemo()
   const navigate = useNavigate()
   const [lang, setLang] = useState<DemoLang>(defaultLang)
+  // "Try the AI" only where there is one: a demo without AI (ai_actions 0) must not invite it.
+  const withAi = demo !== null && demo.ai_actions > 0
 
   return (
     <AuthPanel title={LANDING_TITLE}>
-      <Text>{LANDING_BODY}</Text>
+      <Text>{withAi ? LANDING_BODY_AI : LANDING_BODY}</Text>
       <Stack gap={6}>
         <Text size="sm" fw={550} id="demo-lang-label">
           {LANGUAGE_LABEL}
@@ -106,7 +109,7 @@ export function DemoLanding() {
         />
       </Stack>
       <Text size="sm">{LANDING_NOTE}</Text>
-      {demo !== null && demo.ai_actions > 0 ? <Text size="sm">{LANDING_AI_NOTE}</Text> : null}
+      {withAi ? <Text size="sm">{LANDING_AI_NOTE}</Text> : null}
       <ErrorBanner error={landingError(start.error)} />
       <Button
         type="button"

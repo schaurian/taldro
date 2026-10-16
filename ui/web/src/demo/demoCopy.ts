@@ -4,8 +4,12 @@
  * the apps have no demo, so there is no second table.
  */
 export const LANDING_TITLE = 'Try taldro'
-export const LANDING_BODY =
+/** The landing's first sentence on a demo with AI actions; it only invites what the demo offers. */
+export const LANDING_BODY_AI =
   'A furnished home inventory with 38 things in it, yours for 30 minutes. Look around, move things, add your own, and try the AI.'
+/** The same sentence on a demo without AI (`demo.ai_actions` is 0). */
+export const LANDING_BODY =
+  'A furnished home inventory with 38 things in it, yours for 30 minutes. Look around, move things and add your own.'
 export const LANDING_NOTE =
   'Everything you do here is deleted after 30 minutes. Please do not enter personal data.'
 export const LANDING_AI_NOTE =
