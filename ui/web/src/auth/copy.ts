@@ -34,6 +34,12 @@ export const INVITE_REQUIRED =
 export const INVITE_OPTIONAL = 'Leave this empty unless somebody sent you a code.'
 export const REGISTRATION_CLOSED =
   'A code is required here. Ask somebody already on this taldro for one.'
+/** 403 `forbidden`, `details.reason = "email_disposable"`: an open server's blocklist. */
+export const EMAIL_DISPOSABLE =
+  'This taldro does not accept addresses from disposable email services. Use an address you keep.'
+/** 503 `unavailable`, `details.reason = "signups_paused_today"`: an open server's daily cap. */
+export const SIGNUPS_PAUSED =
+  'New sign-ups are paused for today. Try again tomorrow, or use an invite code if somebody sent you one.'
 
 // --- /forgot ---
 

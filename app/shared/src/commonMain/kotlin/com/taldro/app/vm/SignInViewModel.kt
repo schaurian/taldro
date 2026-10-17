@@ -360,7 +360,7 @@ class SignInViewModel(
         error: TaldroError,
         code: String,
     ): String =
-        inviteMessage(error, code) ?: when {
+        inviteMessage(error, code) ?: openServerMessage(error) ?: when {
             // #186: the invite would take a seat that does not exist, so no account was created. Only a
             // registration can meet this here; a login never does.
             error is TaldroError.PlanRefused -> PlanCopy.refusalSentence(error.refusal, PlanContext.REGISTER)
@@ -396,6 +396,18 @@ class SignInViewModel(
             ?.let { " (request $it)" }
             .orEmpty()
 
+    /**
+     * An open server's two guards (`api/src/auth/handlers.rs`): the disposable-email blocklist and the day's cap
+     * on new accounts. Without these they read "Something went wrong".
+     */
+    private fun openServerMessage(error: TaldroError): String? =
+        when {
+            error is TaldroError.Forbidden && error.reason == AuthCopy.REASON_EMAIL_DISPOSABLE ->
+                AuthCopy.EMAIL_DISPOSABLE
+            error is TaldroError.Server && error.reason == AuthCopy.REASON_SIGNUPS_PAUSED -> AuthCopy.SIGNUPS_PAUSED
+            else -> null
+        }
+
     private fun inviteMessage(
         error: TaldroError,
         code: String,
@@ -413,6 +425,14 @@ class SignInViewModel(
         when (error) {
             is TaldroError.Validation -> error.fields.associate { it.field to it.message }
             is TaldroError.EmailTaken -> mapOf("email" to "That email is already registered")
+            is TaldroError.Forbidden ->
+                if (error.reason ==
+                    AuthCopy.REASON_EMAIL_DISPOSABLE
+                ) {
+                    mapOf("email" to AuthCopy.EMAIL_DISPOSABLE)
+                } else {
+                    emptyMap()
+                }
             else -> emptyMap()
         }
 }

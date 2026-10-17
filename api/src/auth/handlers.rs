@@ -9,7 +9,7 @@ use crate::AppState;
 use crate::auth::dto::*;
 use crate::auth::extract::CurrentUser;
 use crate::auth::tokens::TokenKind;
-use crate::auth::{guard, password, token};
+use crate::auth::{disposable, guard, password, token};
 use crate::config::Registration;
 use crate::error::{AppError, AppJson, AppPath, AppResult, ErrorBody};
 use crate::inventories::invites;
@@ -226,15 +226,15 @@ async fn create_home(tx: &mut PgTransaction<'_>, user_id: Uuid) -> AppResult<Inv
 #[utoipa::path(post, path = "/auth/register", tag = "auth", request_body = RegisterRequest,
     responses((status = 201, description = "The account and its first token", body = RegisterResponse),
               (status = 400, description = "bad_request: the body is not valid JSON", body = ErrorBody),
-              (status = 403, description = "forbidden with details.reason registration_closed: this instance is invite-only and no invite_code was given; with plan_seats_used the invite would take a seat the covering plan does not have, and no account was created", body = ErrorBody),
+              (status = 403, description = "forbidden with details.reason registration_closed: this instance is invite-only and no invite_code was given; with email_disposable this instance is open and the address is at a disposable email domain (or a subdomain of one); with plan_seats_used the invite would take a seat the covering plan does not have, and no account was created", body = ErrorBody),
               (status = 404, description = "not_found: no invite with that code", body = ErrorBody),
               (status = 409, description = "email_taken", body = ErrorBody),
               (status = 410, description = "invite_expired", body = ErrorBody),
               (status = 413, description = "payload_too_large", body = ErrorBody),
               (status = 422, description = "validation_failed", body = ErrorBody),
-              (status = 429, description = "rate_limited: too many mail-triggering requests from this address; details.retry_after_seconds says when to try again", body = ErrorBody,
+              (status = 429, description = "rate_limited: too many mail-triggering requests from this address, or on an open instance too many registrations from this network (TALDRO_SIGNUP_IP_LIMIT); details.retry_after_seconds says when to try again", body = ErrorBody,
                headers(("Retry-After" = u32, description = "Seconds to wait before retrying"))),
-              (status = 503, description = "unavailable: the memory budget for password hashing is exhausted, or the database is at capacity", body = ErrorBody,
+              (status = 503, description = "unavailable: with details.reason signups_paused_today this open instance has taken its TALDRO_SIGNUP_DAILY_CAP self-service accounts for this Europe/Berlin day, and details.retry_after_seconds and Retry-After run to the next Berlin midnight (an invite_code still works); with no reason the memory budget for password hashing is exhausted, or the database is at capacity", body = ErrorBody,
                headers(("Retry-After" = u32, description = "Seconds to wait before retrying")))))]
 pub async fn register(
     State(state): State<AppState>,
@@ -263,6 +263,34 @@ pub async fn register(
         .map(|c| invites::normalize_code(&mut v, "invite_code", c))
         .filter(|c| !c.is_empty());
     v.finish()?;
+    let open = state.config.registration == Registration::Open;
+
+    // The open server's guards, all before the hash. An invite-only server consults none of them:
+    // a member vouches for every newcomer there, and its behaviour is the one it always had.
+    if open && state.config.block_disposable_email && disposable::is_disposable(&email) {
+        return Err(AppError::EmailDisposable);
+    }
+    if open
+        && invite_code.is_none()
+        && let Some(cap) = state.config.signup_daily_cap
+    {
+        // Spares the argon2 work once the day is full; `take_signup_place` under the lock below
+        // is what decides. The first account of an empty instance is never refused.
+        let today = sqlx::query!(
+            r#"select coalesce((select homes from signup_days
+                                 where day = (now() at time zone 'Europe/Berlin')::date), 0)::bigint as "homes!",
+                      exists(select 1 from users) as "anyone!",
+                      extract(epoch from ((date_trunc('day', now() at time zone 'Europe/Berlin')
+                                           + interval '1 day') at time zone 'Europe/Berlin') - now())::bigint as "wait!""#
+        )
+        .fetch_one(&state.pool)
+        .await?;
+        if today.anyone && today.homes >= i64::from(cap) {
+            return Err(AppError::SignupsPaused {
+                retry_after_seconds: today.wait.max(1) as u64,
+            });
+        }
+    }
 
     // Before the hash, which is the expensive part: an `invite` server refuses a registration
     // without a code outright, unless the instance is empty. The count under the advisory lock
@@ -293,6 +321,11 @@ pub async fn register(
     // Counted only where a mail would go out: without mail a registration triggers nothing.
     if state.mail().is_some() {
         state.ip_limiter.hit(&ip.network_key())?;
+    }
+    // An open server counts every registration, mail or no mail: each one costs an argon2 hash
+    // and, without an invite, a new `Home` -- what a script would otherwise mint by the thousand.
+    if open {
+        state.signup_limiter.hit(&ip.network_key())?;
     }
 
     let password_hash = password::hash_async(&state.budget, req.password).await?;
@@ -337,7 +370,10 @@ pub async fn register(
             // path generalised. Read literally, the design's "`open`: as today" would make the two
             // modes differ only in the status of one refusal and leave `GET /server` saying
             // nothing a client could act on. Accepted by the owner, 2026-09-16.
-            (None, Registration::Open) => create_home(&mut tx, user_id).await?,
+            (None, Registration::Open) => {
+                take_signup_place(&mut tx, state.config.signup_daily_cap).await?;
+                create_home(&mut tx, user_id).await?
+            }
             (None, Registration::Invite) => return Err(AppError::RegistrationClosed),
         }
     };
@@ -372,6 +408,28 @@ pub async fn register(
             inventory,
         }),
     ))
+}
+
+/// Counts one self-service sign-up against today's (Europe/Berlin) `signup_days` row and refuses it
+/// once `cap` is exceeded. Inside the registration transaction and under its lock: the increment
+/// and the check are one statement, and a refusal rolls the increment back with the account.
+async fn take_signup_place(tx: &mut PgTransaction<'_>, cap: Option<u32>) -> AppResult<()> {
+    let row = sqlx::query!(
+        r#"insert into signup_days (day, homes)
+           values ((now() at time zone 'Europe/Berlin')::date, 1)
+           on conflict (day) do update set homes = signup_days.homes + 1
+           returning homes::bigint as "homes!",
+                     extract(epoch from ((date_trunc('day', now() at time zone 'Europe/Berlin')
+                                          + interval '1 day') at time zone 'Europe/Berlin') - now())::bigint as "wait!""#
+    )
+    .fetch_one(&mut **tx)
+    .await?;
+    match cap {
+        Some(cap) if row.homes > i64::from(cap) => Err(AppError::SignupsPaused {
+            retry_after_seconds: row.wait.max(1) as u64,
+        }),
+        _ => Ok(()),
+    }
 }
 
 /// Exchange credentials for a token.

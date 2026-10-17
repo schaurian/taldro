@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { HttpResponse, http } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
 
+import { EMAIL_DISPOSABLE, SIGNUPS_PAUSED } from '@/auth/copy'
 import { RegisterPage } from '@/auth/RegisterPage'
 import { SEATS_REGISTER_REFUSED } from '@/plan/copy'
 import { INVITE_CODE, envelope, inventory, serverInfo, user } from '../../test/fixtures'
@@ -187,6 +188,54 @@ describe('RegisterPage', () => {
       await screen.findByText('Leave this empty unless somebody sent you a code.'),
     ).toBeInTheDocument()
     expect(screen.getByLabelText(/invite code/i)).not.toBeRequired()
+    // Mutation: render `INVITE_REQUIRED` whatever the mode -> this finds it.
+    expect(screen.queryByText(/invite-only/i)).toBeNull()
+    expect(screen.queryByText(/A code is required here/)).toBeNull()
+  })
+
+  /**
+   * An open server's two new refusals: a disposable address (403 `email_disposable`) on the
+   * email field, and the day's cap (503 `signups_paused_today`) as one sentence, not the generic
+   * "server busy" banner.
+   * Mutations: drop the `email_disposable` arm -> the email field has no such description; drop
+   * the `signups_paused_today` arm -> `findByText(SIGNUPS_PAUSED)` fails.
+   */
+  it('answers a disposable address on the email field and a paused day in a sentence', async () => {
+    const fill = async () => {
+      await userEvent.type(await screen.findByLabelText(/^email/i), 'new@mailinator.com')
+      await userEvent.type(screen.getByLabelText(/^password/i), 'hunter2hunter2')
+      await userEvent.type(screen.getByLabelText(/display name/i), 'New Person')
+      await userEvent.click(screen.getByRole('button', { name: /create account/i }))
+    }
+    server.use(
+      http.post(`${base}/auth/register`, () =>
+        HttpResponse.json(envelope('forbidden', 'disposable', { reason: 'email_disposable' }), {
+          status: 403,
+        }),
+      ),
+    )
+    const first = await renderWithRouter(<RegisterPage onRegistered={vi.fn()} />)
+    await fill()
+    await vi.waitFor(() =>
+      expect(screen.getByLabelText(/^email/i)).toHaveAccessibleDescription(EMAIL_DISPOSABLE),
+    )
+    expect(screen.queryByText(/request failed/i)).toBeNull()
+    first.unmount()
+
+    server.use(
+      http.post(`${base}/auth/register`, () =>
+        HttpResponse.json(
+          envelope('unavailable', 'paused', {
+            reason: 'signups_paused_today',
+            retry_after_seconds: 3600,
+          }),
+          { status: 503, headers: { 'Retry-After': '3600' } },
+        ),
+      ),
+    )
+    await renderWithRouter(<RegisterPage onRegistered={vi.fn()} />)
+    await fill()
+    expect(await screen.findByText(SIGNUPS_PAUSED)).toBeInTheDocument()
   })
 
   /**

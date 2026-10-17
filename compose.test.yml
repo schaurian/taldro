@@ -116,6 +116,9 @@ services:
       # the seeder rightly treats as a failure; the limiter's own behaviour is covered by
       # api/tests/rate_limits.rs, not by this stack.
       TALDRO_MAIL_IP_LIMIT: "100000/1h"
+      # The same seeder and fuzz against open registration's own per-network limit (default
+      # 10/1h); its behaviour is covered by api/tests/open_signup.rs.
+      TALDRO_SIGNUP_IP_LIMIT: "100000/1h"
       TALDRO_AI_PROVIDER: openai-compatible
       TALDRO_AI_ENDPOINT: http://fake-ai:8080/v1/chat/completions
       TALDRO_AI_MODEL: fake-vision

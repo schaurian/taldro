@@ -24,6 +24,8 @@ object AuthCopy {
     // --- details.reason values, spelled once (api/src/error.rs) ---
     const val REASON_EMAIL_DISABLED: String = "email_disabled"
     const val REASON_REGISTRATION_CLOSED: String = "registration_closed"
+    const val REASON_EMAIL_DISPOSABLE: String = "email_disposable"
+    const val REASON_SIGNUPS_PAUSED: String = "signups_paused_today"
     const val REASON_SESSION_REQUIRED: String = "session_required"
     const val REASON_TOKEN_READ_ONLY: String = "token_read_only"
 
@@ -57,6 +59,14 @@ object AuthCopy {
         "This taldro is invite-only: you need a code from a member, unless you are the very first person here."
     const val INVITE_OPTIONAL_NOTE: String = "Leave this empty unless somebody sent you a code."
     const val REGISTRATION_CLOSED: String = "A code is required here. Ask somebody already on this taldro for one."
+
+    /** 403 `forbidden` + reason `email_disposable`: an open server's blocklist (web `EMAIL_DISPOSABLE`). */
+    const val EMAIL_DISPOSABLE: String =
+        "This taldro does not accept addresses from disposable email services. Use an address you keep."
+
+    /** 503 `unavailable` + reason `signups_paused_today`: an open server's daily cap (web `SIGNUPS_PAUSED`). */
+    const val SIGNUPS_PAUSED: String =
+        "New sign-ups are paused for today. Try again tomorrow, or use an invite code if somebody sent you one."
 
     // --- an unencrypted server (see com.taldro.app.net.OriginKind) ---
 

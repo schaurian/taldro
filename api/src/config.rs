@@ -320,6 +320,18 @@ pub struct Config {
     pub test_routes: bool,
     /// Who may create an account. Reported by `GET /server` so the clients can hide "Register".
     pub registration: Registration,
+    /// `TALDRO_BLOCK_DISPOSABLE_EMAIL`, default `true`: an OPEN server refuses a registration at a
+    /// disposable email domain (`auth::disposable`) with 403 `email_disposable`. An invite-only
+    /// server never consults the list, so this changes nothing there.
+    pub block_disposable_email: bool,
+    /// `TALDRO_SIGNUP_DAILY_CAP`: how many self-service accounts -- a registration without an
+    /// invite code that gets a `Home` of its own -- an OPEN server takes per Europe/Berlin day,
+    /// counted in `signup_days`. Unset or `0` is no cap. Invite redemptions and the first account
+    /// of an empty instance are neither counted nor refused.
+    pub signup_daily_cap: Option<u32>,
+    /// `TALDRO_SIGNUP_IP_LIMIT`, `10/1h` by default: registrations per client network on an OPEN
+    /// server, mail or no mail. An invite-only server keeps only the mail limit it always had.
+    pub signup_ip_limit: IpLimit,
     /// `TALDRO_PUBLIC_UI_URL` (#140): the origin a printed label's QR points at, and the base of
     /// every link in every mail. Absent means labels carry the bare tag, which still scans in the
     /// apps and opens nothing in a phone's camera; it is *required* whenever [`Config::mail`] is
@@ -1029,6 +1041,24 @@ impl Config {
                 ));
             }
         };
+        let block_disposable_email = parse(&get, "TALDRO_BLOCK_DISPOSABLE_EMAIL", true)?;
+        let signup_daily_cap = match get("TALDRO_SIGNUP_DAILY_CAP") {
+            None => None,
+            Some(raw) if raw.trim().is_empty() => None,
+            // `0` is "no cap", as `TALDRO_IMPORT_ITEM_LIMIT=0` is "no limit": pausing sign-ups
+            // altogether is what `TALDRO_REGISTRATION=invite` is for.
+            Some(raw) => match raw.trim().parse::<u32>().map_err(|_| {
+                ConfigError::Invalid("TALDRO_SIGNUP_DAILY_CAP", format!("{raw:?} is not a count"))
+            })? {
+                0 => None,
+                n => Some(n),
+            },
+        };
+        let signup_ip_limit = match get("TALDRO_SIGNUP_IP_LIMIT") {
+            None => IpLimit::DEFAULT,
+            Some(raw) => parse_ip_limit(&raw)
+                .map_err(|e| ConfigError::Invalid("TALDRO_SIGNUP_IP_LIMIT", e))?,
+        };
         // One field, two readers: the QR on a printed label and the links in the mails. The
         // trailing slash comes off here rather than at each of them, so `{base}/verify?token=…`
         // never becomes `//verify`.
@@ -1070,6 +1100,9 @@ impl Config {
             acquire_timeout: crate::db::ACQUIRE_TIMEOUT,
             test_routes: false,
             registration,
+            block_disposable_email,
+            signup_daily_cap,
+            signup_ip_limit,
             public_ui_url,
             public_api_url,
             print_recheck: PRINT_RECHECK,
@@ -1153,6 +1186,14 @@ impl Config {
             // The binary's own default, so a test that is not about the registration mode meets
             // the behaviour the API ships with.
             registration: Registration::Open,
+            // The shipped default: on. No test address is on the list (`@example.com` and the
+            // like), and the tests about the list use one that is.
+            block_disposable_email: true,
+            signup_daily_cap: None,
+            // UNLIMITED, unlike the shipped 10/1h: a test registers its cast from one address
+            // ("unknown", no header), and many register more than ten. The tests about the limit
+            // set their own (`tests/open_signup.rs`).
+            signup_ip_limit: IpLimit::UNLIMITED,
             public_ui_url: None,
             public_api_url: None,
             print_recheck: PRINT_RECHECK,
@@ -1516,6 +1557,51 @@ mod tests {
     fn body_limit_covers_base64_growth() {
         let c = Config::for_tests();
         assert!(c.body_limit() > c.max_image_bytes * 4 / 3);
+    }
+
+    /// The three open-sign-up knobs: blocklist on, no cap, 10/1h by default; `0` is no cap.
+    /// Mutation: default `TALDRO_BLOCK_DISPOSABLE_EMAIL` to `false` -> the first assertion fails.
+    #[test]
+    fn open_signup_settings_default_and_parse() {
+        let c = Config::from_lookup(lookup(&[("DATABASE_URL", "postgres://x")])).unwrap();
+        assert!(c.block_disposable_email);
+        assert_eq!(c.signup_daily_cap, None);
+        assert_eq!(c.signup_ip_limit, IpLimit::DEFAULT);
+        let c = Config::from_lookup(lookup(&[
+            ("DATABASE_URL", "postgres://x"),
+            ("TALDRO_BLOCK_DISPOSABLE_EMAIL", "false"),
+            ("TALDRO_SIGNUP_DAILY_CAP", " 50 "),
+            ("TALDRO_SIGNUP_IP_LIMIT", "3/10m"),
+        ]))
+        .unwrap();
+        assert!(!c.block_disposable_email);
+        assert_eq!(c.signup_daily_cap, Some(50));
+        assert_eq!(
+            c.signup_ip_limit,
+            IpLimit {
+                count: 3,
+                window: Duration::from_secs(600)
+            }
+        );
+        for (k, v, want) in [
+            ("TALDRO_SIGNUP_DAILY_CAP", "0", None),
+            ("TALDRO_SIGNUP_DAILY_CAP", "", None),
+        ] {
+            let c =
+                Config::from_lookup(lookup(&[("DATABASE_URL", "postgres://x"), (k, v)])).unwrap();
+            assert_eq!(c.signup_daily_cap, want, "{v:?}");
+        }
+        for (k, v) in [
+            ("TALDRO_SIGNUP_DAILY_CAP", "-1"),
+            ("TALDRO_SIGNUP_DAILY_CAP", "lots"),
+            ("TALDRO_SIGNUP_IP_LIMIT", "10"),
+            ("TALDRO_BLOCK_DISPOSABLE_EMAIL", "yes please"),
+        ] {
+            assert!(
+                Config::from_lookup(lookup(&[("DATABASE_URL", "postgres://x"), (k, v)])).is_err(),
+                "{k}={v:?} accepted"
+            );
+        }
     }
 
     #[test]
