@@ -156,7 +156,7 @@ fn entries(archive: &[u8]) -> std::collections::BTreeMap<String, Vec<u8>> {
         let mut file = zip.by_index(i).unwrap();
         let mut bytes = Vec::new();
         std::io::Read::read_to_end(&mut file, &mut bytes).unwrap();
-        out.insert(file.name().to_owned(), bytes);
+        out.insert(file.name().expect("a UTF-8 entry name").into_owned(), bytes);
     }
     out
 }

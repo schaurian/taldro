@@ -5,6 +5,22 @@ targets = [{ triple = "x86_64-unknown-linux-gnu" }]
 version = 2
 ignore = [
   { id = "RUSTSEC-2024-0436", reason = "unmaintained transitive dependency of utoipa-axum 0.2; no replacement; remove when utoipa-axum drops paste" },
+  # zip < 9.0.0 (GHSA-vv5m-jxxh-4627, GHSA-4v9h-p7m9-rh26, GHSA-4684-h2q9-2vcp): `ZipArchive::extract` and
+  # `ZipStreamReader::extract` keep SUID/SGID bits, create symlinks pointing outside the destination,
+  # and chmod through them. Patched only in 9; our own zip is 9. The old copies come from two crates
+  # with no release on 9 (utoipa-swagger-ui 10.0.1 needs zip ^8.6, candle-core 0.11 ^8.6), and
+  # [bans] below lets zip < 9 in through those two only, so a new path fails `cargo deny` rather
+  # than riding on these ignores. Neither calls either `extract`, and neither sees a user's archive:
+  #  * zip 3, utoipa-swagger-ui 9 BUILD script: unpacks the Swagger UI bundled in
+  #    utoipa-swagger-ui-vendored 0.1.2 (checksum-pinned in api/Cargo.lock) into OUT_DIR, as the
+  #    unprivileged build user, through `enclosed_name()`, with File::create and no symlinks.
+  #  * zip 7, candle-core: read only by `pickle`/`npy` (PyTorch and .npz weights); taldro loads its
+  #    one model with `from_mmaped_safetensors` from its own model directory (api/src/ai/embed/bert.rs).
+  # User zips (inventory import) are read by async_zip, not the zip crate. Remove these three when
+  # both crates move to zip >= 9: tracked in #641.
+  { id = "RUSTSEC-2026-0367", reason = "zip < 9 only via utoipa-swagger-ui's build script (vendored, pinned asset) and candle-core (never fed a user archive; no extract call); see comment above, tracked in #641" },
+  { id = "RUSTSEC-2026-0368", reason = "as RUSTSEC-2026-0367" },
+  { id = "RUSTSEC-2026-0369", reason = "as RUSTSEC-2026-0367" },
   { id = "RUSTSEC-2026-0192", reason = "ttf-parser is unmaintained, not vulnerable; the API parses only its own embedded DejaVu Sans (hash pinned in api/assets/fonts/SHA256SUMS), never a font from outside; move to skrifa if an actual advisory lands" },
 ]
 
@@ -34,6 +50,12 @@ ignore = true
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"
+# zip < 9 carries RUSTSEC-2026-0367/0368/0369, ignored above for exactly these two parents. Anything
+# else that pulls an old zip in -- our own code above all, since the import takes users' archives --
+# fails here.
+deny = [
+  { crate = "zip:<9", wrappers = ["utoipa-swagger-ui", "candle-core"] },
+]
 
 [sources]
 unknown-registry = "deny"
