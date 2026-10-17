@@ -585,8 +585,16 @@ jobs:
       - name: Generated client is fresh
         working-directory: ${{ github.workspace }}
         run: scripts/app-client.sh check
-      - name: Unit tests
-        run: ./gradlew --no-daemon :shared:testDebugUnitTest :androidApp:testDebugUnitTest :androidApp:testReleaseUnitTest
+      # Debug and release in two Gradle runs, not one: in one run (org.gradle.parallel, two workers) the cold
+      # compileDebugKotlinAndroid and compileReleaseKotlinAndroid of :shared compile side by side in the one
+      # Kotlin daemon, which then needs about twice the heap -- at 1g it died with "GC overhead limit
+      # exceeded" (runs 38952178102 on k8s-home and 38953354807 on w0), at 2g it filled 1.8 of 2 GiB.
+      # Split, one variant at a time peaks at 0.8 GiB and passes even at 1g (probe run 38981499619,
+      # no build cache). w0 rarely sees a cold compile because its runners keep a local build cache.
+      - name: Unit tests (debug)
+        run: ./gradlew --no-daemon :shared:testDebugUnitTest :androidApp:testDebugUnitTest
+      - name: Unit tests (release)
+        run: ./gradlew --no-daemon :androidApp:testReleaseUnitTest
       # Two different gates, and the second is the one with teeth. Metadata compilation proves
       # commonMain uses only the common stdlib. Compiling the Apple targets proves the iosMain
       # actuals exist and type-check, which nothing else here does.
