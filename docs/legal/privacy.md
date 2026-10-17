@@ -3,7 +3,7 @@
 *Die deutsche Fassung ist verbindlich. Die englische Fassung ist eine Übersetzung zur Information.*
 *The German version is binding. The English version is a translation provided for convenience.*
 
-Stand / Last updated: 16. Oktober 2026 / 16 October 2026
+Stand / Last updated: 17. Oktober 2026 / 17 October 2026
 
 ---
 
@@ -30,8 +30,9 @@ Diese Erklärung gilt für
 - die Website **taldro.com**,
 - die Web-App unter **ui.taldro.com**,
 - den Server unter **api.taldro.com**, mit dem die Web-App, die taldro-Apps für Android und iOS und das
-  Druckprogramm taldro-print sprechen, und
-- die **taldro-Apps**, solange sie mit unserem Server (api.taldro.com) verbunden sind.
+  Druckprogramm taldro-print sprechen,
+- die **taldro-Apps**, solange sie mit unserem Server (api.taldro.com) verbunden sind, und
+- die Demo unter **demo.taldro.com** (Abschnitt 20).
 
 taldro kann auch auf eigenen Servern betrieben werden. Nutzen Sie die App oder die Web-App mit einem Server, den
 jemand anderes betreibt, ist dessen Betreiber für die dort verarbeiteten Daten verantwortlich; diese Erklärung
@@ -420,6 +421,8 @@ Die anderen Mitglieder eines Inventars sehen dessen Inhalte und die Mitgliederli
 | Änderungsprotokoll von „Frag taldro" | 90 Tage |
 | KI-Nutzungseinträge | 12 Monate, danach nur anonyme Monatssummen (siehe 9.6) |
 | Druckaufträge | 30 Tage nach Abschluss (PDF sofort) |
+| Demo: Gastkonto mit Inventar, Fotos und Gesprächen | 30 Minuten, spätestens bis zum nächtlichen Zurücksetzen |
+| Demo: Hashwert des Netzes beim Start | 2 Tage |
 | Datensicherungen | höchstens etwa 13 Monate |
 | E-Mail-Korrespondenz | bis zur Erledigung; aufbewahrungspflichtige Nachrichten bis Fristende |
 
@@ -447,7 +450,32 @@ Ohne E-Mail-Adresse, Anzeigenamen und Passwort können wir kein Konto anlegen; o
 Verbindung zu unseren Servern hergestellt werden. Alle weiteren Angaben sind freiwillig. Eine automatisierte Entscheidungsfindung einschließlich Profiling im Sinne von Art. 22 DSGVO findet
 nicht statt. Vorschläge der KI-Funktionen werden erst wirksam, wenn Sie sie übernehmen.
 
-### 20. Änderungen
+### 20. Die Demo (demo.taldro.com)
+
+Unter **demo.taldro.com** können Sie taldro ohne Konto ausprobieren. Sie geben dafür **keine E-Mail-Adresse**,
+keinen Namen und kein Passwort an.
+
+- **Wegwerf-Gastkonto:** Beim Start legt unser Server ein Gastkonto mit einer Kopie eines Beispiel-Inventars an.
+  Nach **30 Minuten** wird das Gastkonto mit allem gelöscht, was Sie darin eingetragen, fotografiert oder gefragt
+  haben (in der Regel innerhalb einer weiteren Minute). Angemeldet hält Sie das Cookie aus Abschnitt 12; in der
+  Demo gilt es nur für demo.taldro.com und endet spätestens, wenn Sie den Browser schließen.
+- **Tägliches Zurücksetzen:** Jede Nacht ab 03:00 Uhr (deutsche Zeit) wird die Demo zurückgesetzt. Dabei werden
+  alle Gastkonten gelöscht, auch solche, deren 30 Minuten noch nicht abgelaufen sind.
+- **KI-Funktionen:** Ein Gast kann derzeit bis zu 3 KI-Aktionen nutzen. Wie in der App fragt taldro vor der ersten,
+  ob es dafür Daten an Anthropic senden darf; erst nach Ihrer Erlaubnis werden Foto oder Frage wie in Abschnitt 9
+  beschrieben an Anthropic gesendet und verarbeitet. Beleg lesen ist in der Demo nicht verfügbar. Der
+  Nutzungseintrag (Abschnitt 9.6) bleibt nach dem Löschen des Gastkontos ohne Bezug zu ihm erhalten.
+- **Begrenzung der Starts:** Damit die Demo für alle verfügbar bleibt, ist die Zahl der Starts je Netz begrenzt.
+  Dafür speichern wir zu jedem Start einen Hashwert (SHA-256) Ihres Netzes (bei IPv6 des /64-Präfixes, bei IPv4
+  der Adresse), nicht die IP-Adresse selbst, und löschen ihn nach **2 Tagen**.
+- Die Demo hat eine eigene Datenbank, die **nicht gesichert** wird; Abschnitt 14 gilt für sie nicht. Für die
+  Zugriffs- und Fehlerprotokolle gilt Abschnitt 4.
+
+**Rechtsgrundlage:** Art. 6 Abs. 1 lit. b DSGVO für die Demo selbst und Abschnitt 9.4 für die KI-Funktionen; für
+die Begrenzung der Starts Art. 6 Abs. 1 lit. f DSGVO, unser berechtigtes Interesse, die Demo vor Überlastung und
+Missbrauch zu schützen.
+
+### 21. Änderungen
 
 Wir passen diese Erklärung an, wenn sich taldro oder die Rechtslage ändert. Es gilt die jeweils auf taldro.com
 veröffentlichte Fassung.
@@ -478,8 +506,9 @@ This notice covers
 - the website **taldro.com**,
 - the web app at **ui.taldro.com**,
 - the server at **api.taldro.com**, which the web app, the taldro apps for Android and iOS and the taldro-print
-  program talk to, and
-- the **taldro apps** while they are connected to our server (api.taldro.com).
+  program talk to,
+- the **taldro apps** while they are connected to our server (api.taldro.com), and
+- the demo at **demo.taldro.com** (section 20).
 
 taldro can also be run on other servers. If you use the app or the web app with a server someone else runs, that
 operator is responsible for the data processed there; this notice does not apply to it, and the app sends
@@ -840,6 +869,8 @@ The other members of an inventory see its content and its member list (sections 
 | Ask taldro change log | 90 days |
 | AI usage records | 12 months, then only anonymous monthly totals (see 9.6) |
 | Print jobs | 30 days after finishing (PDF immediately) |
+| Demo: guest account with its inventory, photos and conversations | 30 minutes, at the latest until the nightly reset |
+| Demo: hash of the network at the start | 2 days |
 | Backups | at most about 13 months |
 | Email correspondence | until settled; messages that must be kept, until the statutory period ends |
 
@@ -866,6 +897,30 @@ Without an email address, a display name and a password we cannot create an acco
 no connection to our servers can be made. Everything else is voluntary. There is no automated decision-making, including profiling, within the meaning of Art. 22 GDPR.
 Suggestions from the AI features take effect only when you accept them.
 
-### 20. Changes
+### 20. The demo (demo.taldro.com)
+
+At **demo.taldro.com** you can try taldro without an account. You give **no email address**, no name and no
+password for it.
+
+- **Throwaway guest account:** when you start, our server creates a guest account with a copy of a sample
+  inventory. After **30 minutes** the guest account is deleted together with everything you entered,
+  photographed or asked in it (usually within one more minute). The cookie from section 12 keeps you signed in;
+  in the demo it is sent only to demo.taldro.com and ends at the latest when you close the browser.
+- **Daily reset:** every night from 03:00 (German time) the demo is reset. This deletes every guest account, also
+  those whose 30 minutes are not yet over.
+- **AI features:** a guest can currently use up to 3 AI actions. As in the app, taldro asks before the first one
+  whether it may send data to Anthropic for this; only after you allow it are the photo or the question sent to
+  and processed by Anthropic as described in section 9. Reading receipts is not available in the demo. The usage
+  record (section 9.6) is kept after the guest account is deleted, without any link to it.
+- **Limiting starts:** so that the demo stays available to everyone, the number of starts per network is limited.
+  For this we store, for each start, a hash (SHA-256) of your network (for IPv6 its /64 prefix, for IPv4 the
+  address), not the IP address itself, and delete it after **2 days**.
+- The demo has its own database, which is **not backed up**; section 14 does not apply to it. Access and error
+  logs are covered by section 4.
+
+**Legal basis:** Art. 6(1)(b) GDPR for the demo itself and section 9.4 for the AI features; for limiting starts
+Art. 6(1)(f) GDPR, our legitimate interest in protecting the demo from overload and abuse.
+
+### 21. Changes
 
 We update this notice when taldro or the law changes. The version published on taldro.com applies.
