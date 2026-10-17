@@ -3,6 +3,7 @@ import type { AnyRoute } from '@tanstack/react-router'
 import { createRootRouteWithContext } from '@tanstack/react-router'
 
 import { App } from '@/App'
+import { NotFoundPage } from '@/components/NotFoundPage'
 
 /**
  * The seam between `router.tsx` and the routes a feature owns.
@@ -25,4 +26,13 @@ export interface RouterContext {
   queryClient: QueryClient
 }
 
-export const rootRoute = createRootRouteWithContext<RouterContext>()({ component: App })
+/**
+ * `notFoundComponent` only here, on the root: a URL that matches no route, or only part of one,
+ * renders `NotFoundPage` inside `App` (the default `notFoundMode`, fuzzy, falls back to the nearest
+ * route that has one, which is this). Not `defaultNotFoundComponent` on the router, which would put
+ * the page's full-height frame inside the signed-in shell of whatever layout matched last.
+ */
+export const rootRoute = createRootRouteWithContext<RouterContext>()({
+  component: App,
+  notFoundComponent: NotFoundPage,
+})
