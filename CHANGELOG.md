@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.21.0](https://github.com/schaurian/taldro/compare/v0.20.1...v0.21.0) (2026-10-17)
+
+
+### Features
+
+* a panic answers 500 and is counted; error page and Help & feedback mail link ([#635](https://github.com/schaurian/taldro/issues/635)) ([68bf54d](https://github.com/schaurian/taldro/commit/68bf54da42aedfcb0ccd8d8ccefb334b11c2068f))
+
+
+### Bug Fixes
+
+* **api:** zip 9 for our own use, scoped ignores for RUSTSEC-2026-0367/0368/0369 ([#642](https://github.com/schaurian/taldro/issues/642)) ([75d03a4](https://github.com/schaurian/taldro/commit/75d03a44ef825f53ad9dba75e3874e9334fe6da8))
+* **e2e:** the export check accepts export v2 ([#638](https://github.com/schaurian/taldro/issues/638)) ([2248177](https://github.com/schaurian/taldro/commit/22481772c78d41169a704ffd10f8ea3bab130999))
+
 ## [0.20.1](https://github.com/schaurian/taldro/compare/v0.20.0...v0.20.1) (2026-10-16)
 
 
