@@ -23,6 +23,15 @@ data:
   TALDRO_LOG_FORMAT: {{ .Values.config.logFormat | quote }}
   RUST_LOG: {{ .Values.config.rustLog | quote }}
   TALDRO_REGISTRATION: {{ .Values.config.registration | quote }}
+  {{- if ne (toString .Values.config.blockDisposableEmail) "" }}
+  TALDRO_BLOCK_DISPOSABLE_EMAIL: {{ .Values.config.blockDisposableEmail | toString | quote }}
+  {{- end }}
+  {{- if ne (toString .Values.config.signupDailyCap) "" }}
+  TALDRO_SIGNUP_DAILY_CAP: {{ .Values.config.signupDailyCap | int64 | quote }}
+  {{- end }}
+  {{- if ne (toString .Values.config.signupIpLimit) "" }}
+  TALDRO_SIGNUP_IP_LIMIT: {{ .Values.config.signupIpLimit | quote }}
+  {{- end }}
   {{- /* Rendered only when asked, limits included: off renders nothing, so every committed golden
   stays byte-identical (demo plan, Task 6). */}}
   {{- if .Values.config.demo }}

@@ -1613,7 +1613,7 @@ export interface components {
             code: string;
             /** @description Whatever the code carries, `null` when it carries nothing: an object for `not_found`,
              *     `tag_taken`, `number_retired` and `last_owner`, an array of `FieldError` for
-             *     `validation_failed`. It also carries `reason` for a `forbidden` (`registration_closed`,
+             *     `validation_failed`. It also carries `reason` for a `forbidden` (`registration_closed`, `email_disposable`,
              *     `token_read_only`, `session_required`, `ai_allowance_used`, `email_unverified`,
              *     `ai_consent_required`, `plan_item_limit`, `plan_items_exceeded`, `plan_seats_used`, `plan_allowance_used`,
              *     `plan_expired`, `plan_no_ai`, `plan_no_receipts`, `plan_key_signature`,
@@ -1622,9 +1622,9 @@ export interface components {
              *     `label_too_small`, `media_unknown`, `print_queue_full`, `job_not_waiting`), an `unauthorized`
              *     (`token_expired`), a `gone` (`token_expired`, `token_used`), an `unavailable`
              *     (`email_disabled`, `ai_disabled`, `ai_busy`, `export_busy`, `ai_actions_off`, `demo_full`,
-             *     `demo_busy`), a `bad_gateway` (`ai_provider`) and a
+             *     `demo_busy`, `signups_paused_today`), a `bad_gateway` (`ai_provider`) and a
              *     `token_name_taken`; `proposal` (a `ProposalView`, as it is now) for `proposal_stale`; the numbers a plan refusal needs (`limit`, `used`, `adding`,
-             *     `seats`, `resets_at`, `expired_at`); and `retry_after_seconds` for `rate_limited` and `demo_full`.
+             *     `seats`, `resets_at`, `expired_at`); and `retry_after_seconds` for `rate_limited`, `demo_full` and `signups_paused_today`.
              *     Free-form on purpose -- a schema that pinned it to an object would make the 422 body
              *     invalid. */
             details: unknown;
@@ -3462,7 +3462,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description forbidden with details.reason registration_closed: this instance is invite-only and no invite_code was given; with plan_seats_used the invite would take a seat the covering plan does not have, and no account was created */
+            /** @description forbidden with details.reason registration_closed: this instance is invite-only and no invite_code was given; with email_disposable this instance is open and the address is at a disposable email domain (or a subdomain of one); with plan_seats_used the invite would take a seat the covering plan does not have, and no account was created */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3516,7 +3516,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description rate_limited: too many mail-triggering requests from this address; details.retry_after_seconds says when to try again */
+            /** @description rate_limited: too many mail-triggering requests from this address, or on an open instance too many registrations from this network (TALDRO_SIGNUP_IP_LIMIT); details.retry_after_seconds says when to try again */
             429: {
                 headers: {
                     /** @description Seconds to wait before retrying */
@@ -3527,7 +3527,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description unavailable: the memory budget for password hashing is exhausted, or the database is at capacity */
+            /** @description unavailable: with details.reason signups_paused_today this open instance has taken its TALDRO_SIGNUP_DAILY_CAP self-service accounts for this Europe/Berlin day, and details.retry_after_seconds and Retry-After run to the next Berlin midnight (an invite_code still works); with no reason the memory budget for password hashing is exhausted, or the database is at capacity */
             503: {
                 headers: {
                     /** @description Seconds to wait before retrying */

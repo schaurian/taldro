@@ -64,6 +64,9 @@ pub struct AppState {
     /// The per-IP limiter of the mail-triggering routes. Process-wide, like the budget: every
     /// clone shares it.
     pub ip_limiter: mail::limit::IpLimiter,
+    /// `TALDRO_SIGNUP_IP_LIMIT`: registrations per client network on an open server, whether or
+    /// not mail is on. Consulted only in `open` mode (`auth::handlers::register`).
+    pub signup_limiter: mail::limit::IpLimiter,
     /// What drafts from a photo, or `None` when `TALDRO_AI_PROVIDER` is unset and every AI
     /// feature is off. Always present together with `config.ai`; `ai()` hands out the pair.
     pub ai: Option<Arc<dyn ai::provider::AiProvider>>,
@@ -204,6 +207,7 @@ impl AppState {
         let ai_action_limiter = Arc::new(ai::limit::UserLimiter::new(ai::actions::ACTIONS_PER_MIN));
         let plans = Arc::new(plan::state::Plans::new(&config));
         let plan_redeem_limiter = mail::limit::IpLimiter::new(config.plan_redeem_limit);
+        let signup_limiter = mail::limit::IpLimiter::new(config.signup_ip_limit);
         let pairing_limiter = mail::limit::IpLimiter::new(config::IpLimit {
             count: printing::pairing::ATTEMPTS,
             window: printing::pairing::ATTEMPT_WINDOW,
@@ -214,6 +218,7 @@ impl AppState {
             budget,
             mailer,
             ip_limiter,
+            signup_limiter,
             ai,
             ai_limiter,
             ai_ask_limiter,

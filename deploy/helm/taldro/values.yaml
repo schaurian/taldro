@@ -45,6 +45,16 @@ config:
   # `invite`: registration needs an invite code. The binary's own default is `open`; the chart's is
   # the private-instance setting, so an environment has to opt into open registration.
   registration: invite
+  # Open registration's abuse protection. Read only under `registration: open`; an invite-only
+  # instance ignores all three. Each is rendered only when set, so the binary's defaults apply
+  # otherwise: the disposable-email blocklist on, no daily cap, 10 registrations per network an hour.
+  # blockDisposableEmail: "false" lets addresses at disposable email domains register.
+  blockDisposableEmail: ""
+  # Self-service accounts (no invite code, a Home of their own) per Europe/Berlin day; `0` or empty
+  # is no cap. Invite redemptions and the first account of an empty instance are never counted.
+  signupDailyCap: ""
+  # Registrations per client network (IPv6 /64, IPv4 address), `n/duration` such as `10/1h`.
+  signupIpLimit: ""
   # The base of the links in mails, e.g. https://ui.taldro.com. Required when smtp.host is set.
   publicUiUrl: ""
   # The API's own public address, e.g. https://api.taldro.com. Print agents reach the API here

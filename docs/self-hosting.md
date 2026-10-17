@@ -34,8 +34,18 @@ make from *Members → Invite*. Nothing needs to be flipped after you register �
 instance empty", not a setting you have to remember to change.
 
 `TALDRO_REGISTRATION=open` lets anyone who can reach the server make an account and an inventory of
-their own. That is the right setting for a server on a network only you can reach, and the wrong
-one for a server on the internet.
+their own. That is the right setting for a server on a network only you can reach. On the
+internet, an open server has three guards, all on by default and all ignored under `invite`:
+
+- `TALDRO_BLOCK_DISPOSABLE_EMAIL` (default `true`): an address at a disposable email domain, or a
+  subdomain of one, is refused. The check is against a list compiled into the binary
+  (`api/assets/disposable-email-domains/`, CC0); no lookup leaves the server.
+- `TALDRO_SIGNUP_IP_LIMIT` (default `10/1h`): registrations per network (an IPv6 /64, an IPv4
+  address), with or without mail.
+- `TALDRO_SIGNUP_DAILY_CAP` (default: none; `0` is none too): at most this many self-service accounts —
+  no invite code, a Home of their own — per Europe/Berlin day. The next one is told sign-ups are
+  paused until midnight in Berlin. An invite code still works, and the first account of an empty
+  instance is never counted.
 
 ## Email
 

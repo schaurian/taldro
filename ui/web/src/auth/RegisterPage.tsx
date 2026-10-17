@@ -9,7 +9,14 @@ import { ErrorBanner } from '@/components/ErrorBanner'
 import { codeError, fieldError, useFieldErrors } from '@/components/FieldErrors'
 import { AnchorLink } from '@/components/links'
 
-import { INVITE_OPTIONAL, INVITE_REQUIRED, REGISTRATION_CLOSED, tooManyAttempts } from './copy'
+import {
+  EMAIL_DISPOSABLE,
+  INVITE_OPTIONAL,
+  INVITE_REQUIRED,
+  REGISTRATION_CLOSED,
+  SIGNUPS_PAUSED,
+  tooManyAttempts,
+} from './copy'
 import { useRegister } from './useInvite'
 import { defaultTokenName } from './useSession'
 
@@ -42,13 +49,23 @@ export function RegisterPage({
    */
   const closed =
     err?.code === 'forbidden' && err.objectDetail()?.['reason'] === 'registration_closed'
-  /** The per-IP mail limit. About this browser, so it is safe to spell out, and it has to be. */
-  const limited = err?.code === 'rate_limited' ? tooManyAttempts(err) : null
+  /** An open server's blocklist (403 `email_disposable`): about the address, so on its field. */
+  const disposable =
+    err?.code === 'forbidden' && err.objectDetail()?.['reason'] === 'email_disposable'
+  /** The per-IP limit. About this browser, so it is safe to spell out, and it has to be. */
+  const limited =
+    err?.code === 'rate_limited'
+      ? tooManyAttempts(err)
+      : // An open server's daily cap (503 `signups_paused_today`): not a fault, and it passes.
+        err?.code === 'unavailable' && err.objectDetail()?.['reason'] === 'signups_paused_today'
+        ? SIGNUPS_PAUSED
+        : null
   const banner =
     err !== null &&
     !emailTaken &&
     !inviteBad &&
     !closed &&
+    !disposable &&
     limited === null &&
     fieldErrors.size === 0
       ? err
@@ -101,7 +118,9 @@ export function RegisterPage({
                       instead.
                     </>,
                   )
-                : fieldError(fieldErrors, 'email'))}
+                : disposable
+                  ? codeError(true, EMAIL_DISPOSABLE)
+                  : fieldError(fieldErrors, 'email'))}
             />
           </div>
 

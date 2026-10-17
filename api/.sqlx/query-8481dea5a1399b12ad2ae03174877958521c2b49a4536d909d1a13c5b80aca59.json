@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into signup_days (day, homes)\n           values ((now() at time zone 'Europe/Berlin')::date, 1)\n           on conflict (day) do update set homes = signup_days.homes + 1\n           returning homes::bigint as \"homes!\",\n                     extract(epoch from ((date_trunc('day', now() at time zone 'Europe/Berlin')\n                                          + interval '1 day') at time zone 'Europe/Berlin') - now())::bigint as \"wait!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "homes!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "wait!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "8481dea5a1399b12ad2ae03174877958521c2b49a4536d909d1a13c5b80aca59"
+}

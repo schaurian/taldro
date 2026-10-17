@@ -75,6 +75,7 @@ mod metrics_listener;
 mod middleware;
 mod nul;
 mod numbers;
+mod open_signup;
 mod openapi;
 mod panics;
 mod placement;

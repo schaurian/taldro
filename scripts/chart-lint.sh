@@ -286,6 +286,17 @@ without_chart_name < "$tmp/bundled.yaml" > "$tmp/bundled.stripped.yaml"
 diff deploy/helm/goldens/bundled.yaml "$tmp/bundled.stripped.yaml" \
   || { echo "chart-lint: the bundled render is no longer the committed golden" >&2; exit 1; }
 
+# Open registration's three knobs reach the ConfigMap when set, and only then (the goldens above
+# prove "only then": none of them names any of the three).
+helm template taldro "$CHART" --set postgresql.auth.password=devpw --show-only templates/configmap.yaml \
+  --set config.registration=open --set config.blockDisposableEmail=false \
+  --set config.signupDailyCap=50 --set-string config.signupIpLimit=5/1h > "$tmp/open-signup.yaml"
+for want in 'TALDRO_REGISTRATION: "open"' 'TALDRO_BLOCK_DISPOSABLE_EMAIL: "false"' \
+  'TALDRO_SIGNUP_DAILY_CAP: "50"' 'TALDRO_SIGNUP_IP_LIMIT: "5/1h"'; do
+  grep -qF "  $want" "$tmp/open-signup.yaml" \
+    || { echo "chart-lint: the open-signup render lacks $want" >&2; exit 1; }
+done
+
 cp -r "$CHART" "$tmp/renamed"
 sed -i 's/^name: taldro$/name: taldro-staging/' "$tmp/renamed/Chart.yaml"
 helm template taldro-staging "$tmp/renamed" -f deploy/helm/examples/staging.yaml --namespace taldro-staging \

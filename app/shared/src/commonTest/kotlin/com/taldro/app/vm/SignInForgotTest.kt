@@ -245,6 +245,55 @@ class SignInForgotTest {
         }
 
     /**
+     * An open server's blocklist (403 `forbidden` + `email_disposable`) and its daily cap (503 `unavailable` +
+     * `signups_paused_today`) each get their own sentence, the first on the email field as well.
+     * Mutations: drop the `REASON_EMAIL_DISPOSABLE` arm -> the first assertion reads "Something went wrong"; drop
+     * the `REASON_SIGNUPS_PAUSED` arm -> the last one does (with no request id: it is a 503).
+     */
+    @Test
+    fun an_open_server_says_why_it_refused_a_registration() =
+        runTest(dispatcher) {
+            val g = TestGraph(scheduler = testScheduler)
+            g.server.setServer(registration = "open", email = true)
+            val vm = composed(g)
+            vm.setBaseUrl(base)
+            advanceTimeBy(PREVIEW_DEBOUNCE_MS + 1)
+            settled(vm) { it.capability.registration != null }
+            vm.toggleRegister()
+            vm.setEmail("b@mailinator.com")
+            vm.setPassword("correct horse")
+            vm.setDisplayName("B")
+            g.server.fail(
+                "POST",
+                "/auth/register",
+                403,
+                "forbidden",
+                details = buildJsonObject { put("reason", AuthCopy.REASON_EMAIL_DISPOSABLE) },
+            )
+            vm.register()
+            settled(vm) { it.errorMessage != null }
+            assertEquals(AuthCopy.EMAIL_DISPOSABLE, vm.state.value.errorMessage)
+            assertEquals(AuthCopy.EMAIL_DISPOSABLE, vm.state.value.fieldErrors["email"])
+
+            vm.setEmail("b@example.com")
+            g.server.fail(
+                "POST",
+                "/auth/register",
+                503,
+                "unavailable",
+                details =
+                    buildJsonObject {
+                        put("reason", AuthCopy.REASON_SIGNUPS_PAUSED)
+                        put("retry_after_seconds", 3600)
+                    },
+            )
+            vm.register()
+            settled(vm) { !it.busy && it.errorMessage != null }
+            assertEquals(AuthCopy.SIGNUPS_PAUSED, vm.state.value.errorMessage)
+            g.close()
+        }
+
+    /**
      * Leaving the forgot mode clears its confirmation. The sentence is about the tap that produced it, and a
      * screen that still read "a mail is on its way" after Back would be claiming a mail this session never
      * asked for.

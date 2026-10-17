@@ -26,6 +26,9 @@ secret. Absent means disabled or default; the API refuses to start on a malforme
 | Variable | Values | Default | Meaning |
 |---|---|---|---|
 | `TALDRO_REGISTRATION` | `open`, `invite` | `open` | `invite`: `POST /auth/register` requires a valid `invite_code`. Chart values set `invite` for staging and prod. |
+| `TALDRO_BLOCK_DISPOSABLE_EMAIL` | `true`, `false` | `true` | `open` only: refuse an address at a disposable email domain or a subdomain of one (`403 forbidden`, `details.reason = "email_disposable"`). List vendored in `api/assets/disposable-email-domains/`. |
+| `TALDRO_SIGNUP_DAILY_CAP` | count | unset | `open` only: self-service accounts (no code, own `Home`) per Europe/Berlin day, counted in `signup_days`; over it `503 unavailable`, `details.reason = "signups_paused_today"`, `Retry-After` to Berlin midnight. `0` is no cap. Invite redemptions and the first account are never counted. |
+| `TALDRO_SIGNUP_IP_LIMIT` | `n/duration` | `10/1h` | `open` only: registrations per client network, mail or no mail (`429 rate_limited`). |
 | `TALDRO_SMTP_HOST` | host | unset | Unset disables every mail feature (see *Email disabled*). |
 | `TALDRO_SMTP_PORT` | 1–65535 | `587` | |
 | `TALDRO_SMTP_TLS` | `starttls`, `tls`, `none` | `starttls` | `none` only for the local mail sink. |
@@ -61,6 +64,9 @@ Clients use it to show or hide "Register", "Forgot password?", "Resend verificat
 
 - `open`: as today. `invite`: `invite_code` is required; missing or unknown code → `403 forbidden` with
   `details.reason = "registration_closed"` when missing, `404 not_found` when unknown, `410 invite_expired` as today.
+- `open` also runs the three guards above (blocklist, per-network limit, daily cap), all before the
+  password hash; `invite` runs none of them, so an invite-only server behaves as it did before they existed
+  (2026-10-16, open registration).
 - With email enabled, a verification mail is sent after the account is created; the response is unchanged (`201`,
   account and first token). Login is allowed while unverified.
 - `email_verified_at` is `null` until the link is used. The clients show a banner while it is null and email is

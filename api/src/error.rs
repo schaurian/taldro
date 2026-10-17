@@ -59,6 +59,15 @@ pub enum AppError {
     /// `forbidden` already means, and `details.reason` says why.
     #[error("registration on this server needs an invite code")]
     RegistrationClosed,
+    /// An open server and an address at a disposable email domain (`auth::disposable`,
+    /// `TALDRO_BLOCK_DISPOSABLE_EMAIL`). A 403 `forbidden` with reason `email_disposable`.
+    #[error("this server does not accept addresses from disposable email services")]
+    EmailDisposable,
+    /// An open server has taken `TALDRO_SIGNUP_DAILY_CAP` self-service accounts this Europe/Berlin
+    /// day. `unavailable` with reason `signups_paused_today`; `retry_after_seconds` (and
+    /// `Retry-After`) run to the next Berlin midnight. An invite code still works.
+    #[error("sign-ups are paused for today; try again tomorrow, or use an invite code")]
+    SignupsPaused { retry_after_seconds: u64 },
     /// A bearer past its `expires_at`. The extractor deletes it on the way out.
     #[error("the token has expired")]
     TokenExpired,
@@ -266,7 +275,7 @@ pub struct ErrorDetail {
     pub message: String,
     /// Whatever the code carries, `null` when it carries nothing: an object for `not_found`,
     /// `tag_taken`, `number_retired` and `last_owner`, an array of `FieldError` for
-    /// `validation_failed`. It also carries `reason` for a `forbidden` (`registration_closed`,
+    /// `validation_failed`. It also carries `reason` for a `forbidden` (`registration_closed`, `email_disposable`,
     /// `token_read_only`, `session_required`, `ai_allowance_used`, `email_unverified`,
     /// `ai_consent_required`, `plan_item_limit`, `plan_items_exceeded`, `plan_seats_used`, `plan_allowance_used`,
     /// `plan_expired`, `plan_no_ai`, `plan_no_receipts`, `plan_key_signature`,
@@ -275,9 +284,9 @@ pub struct ErrorDetail {
     /// `label_too_small`, `media_unknown`, `print_queue_full`, `job_not_waiting`), an `unauthorized`
     /// (`token_expired`), a `gone` (`token_expired`, `token_used`), an `unavailable`
     /// (`email_disabled`, `ai_disabled`, `ai_busy`, `export_busy`, `ai_actions_off`, `demo_full`,
-    /// `demo_busy`), a `bad_gateway` (`ai_provider`) and a
+    /// `demo_busy`, `signups_paused_today`), a `bad_gateway` (`ai_provider`) and a
     /// `token_name_taken`; `proposal` (a `ProposalView`, as it is now) for `proposal_stale`; the numbers a plan refusal needs (`limit`, `used`, `adding`,
-    /// `seats`, `resets_at`, `expired_at`); and `retry_after_seconds` for `rate_limited` and `demo_full`.
+    /// `seats`, `resets_at`, `expired_at`); and `retry_after_seconds` for `rate_limited`, `demo_full` and `signups_paused_today`.
     /// Free-form on purpose -- a schema that pinned it to an object would make the 422 body
     /// invalid.
     pub details: Value,
@@ -305,8 +314,10 @@ impl AppError {
         match self {
             BadRequest(_) => StatusCode::BAD_REQUEST,
             Unauthorized | InvalidCredentials | TokenExpired => StatusCode::UNAUTHORIZED,
-            Forbidden | RegistrationClosed | TokenReadOnly | SessionRequired | AiAllowanceUsed
-            | EmailUnverified | DemoDisabled | AiConsentRequired => StatusCode::FORBIDDEN,
+            Forbidden | RegistrationClosed | EmailDisposable | TokenReadOnly | SessionRequired
+            | AiAllowanceUsed | EmailUnverified | DemoDisabled | AiConsentRequired => {
+                StatusCode::FORBIDDEN
+            }
             NotFound(_) | RetiredNumber => StatusCode::NOT_FOUND,
             EmailTaken
             | TagTaken { .. }
@@ -341,6 +352,7 @@ impl AppError {
             | ExportBusy
             | AiActionsOff
             | DemoFull { .. }
+            | SignupsPaused { .. }
             | DemoBusy => StatusCode::SERVICE_UNAVAILABLE,
             ProposalClosed | ProposalStale(_) => StatusCode::CONFLICT,
             PairingInvalid => StatusCode::BAD_REQUEST,
@@ -358,8 +370,8 @@ impl AppError {
             BadRequest(_) => "bad_request",
             Unauthorized | TokenExpired => "unauthorized",
             InvalidCredentials => "invalid_credentials",
-            Forbidden | RegistrationClosed | TokenReadOnly | SessionRequired | AiAllowanceUsed
-            | EmailUnverified | DemoDisabled | AiConsentRequired => "forbidden",
+            Forbidden | RegistrationClosed | EmailDisposable | TokenReadOnly | SessionRequired
+            | AiAllowanceUsed | EmailUnverified | DemoDisabled | AiConsentRequired => "forbidden",
             NotFound(_) | RetiredNumber => "not_found",
             EmailTaken => "email_taken",
             TagTaken { .. } => "tag_taken",
@@ -394,6 +406,7 @@ impl AppError {
             | ExportBusy
             | AiActionsOff
             | DemoFull { .. }
+            | SignupsPaused { .. }
             | DemoBusy => "unavailable",
             ProposalClosed => "proposal_closed",
             ProposalStale(_) => "proposal_stale",
@@ -411,6 +424,12 @@ impl AppError {
             AppError::NotFound(resource) => json!({ "resource": resource }),
             AppError::RetiredNumber => json!({ "resource": "tag", "reason": "retired" }),
             AppError::RegistrationClosed => json!({ "reason": "registration_closed" }),
+            AppError::EmailDisposable => json!({ "reason": "email_disposable" }),
+            AppError::SignupsPaused {
+                retry_after_seconds,
+            } => {
+                json!({ "reason": "signups_paused_today", "retry_after_seconds": retry_after_seconds })
+            }
             AppError::TokenExpired => json!({ "reason": "token_expired" }),
             AppError::TokenReadOnly => json!({ "reason": "token_read_only" }),
             AppError::SessionRequired => json!({ "reason": "session_required" }),
@@ -484,6 +503,9 @@ impl AppError {
                 retry_after_seconds,
             }
             | AppError::DemoFull {
+                retry_after_seconds,
+            }
+            | AppError::SignupsPaused {
                 retry_after_seconds,
             } => Some(*retry_after_seconds),
             AppError::DemoBusy => Some(DEMO_BUSY_RETRY_AFTER_SECS),

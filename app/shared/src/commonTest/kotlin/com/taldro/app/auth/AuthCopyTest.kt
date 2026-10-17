@@ -48,6 +48,14 @@ class AuthCopyTest {
             "A code is required here. Ask somebody already on this taldro for one.",
             AuthCopy.REGISTRATION_CLOSED,
         )
+        assertEquals(
+            "This taldro does not accept addresses from disposable email services. Use an address you keep.",
+            AuthCopy.EMAIL_DISPOSABLE,
+        )
+        assertEquals(
+            "New sign-ups are paused for today. Try again tomorrow, or use an invite code if somebody sent you one.",
+            AuthCopy.SIGNUPS_PAUSED,
+        )
     }
 
     /**
