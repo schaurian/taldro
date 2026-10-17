@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.22.0](https://github.com/schaurian/taldro/compare/v0.21.0...v0.22.0) (2026-10-17)
+
+
+### Features
+
+* **api:** abuse protection for open registration (blocklist, daily cap, per-network limit) ([#636](https://github.com/schaurian/taldro/issues/636)) ([8db46c1](https://github.com/schaurian/taldro/commit/8db46c1a96a399d69a6ce5bdcd873ff71d00b43f))
+* **web:** a not-found page for URLs that match no route ([#645](https://github.com/schaurian/taldro/issues/645)) ([4be4bad](https://github.com/schaurian/taldro/commit/4be4bad5c1be154782acebb3b4ff203dccea77cc))
+
 ## [0.21.0](https://github.com/schaurian/taldro/compare/v0.20.1...v0.21.0) (2026-10-17)
 
 
