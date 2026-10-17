@@ -160,9 +160,10 @@ bytes = "1"
 # out of the build; the schema has no external `$ref`.
 jsonschema = { version = "0.56", default-features = false }
 # Reads back what `async_zip` wrote, so the round-trip test is checked by an independent
-# implementation rather than by the one under test. Already in the lock file -- utoipa-swagger-ui
-# builds with it -- so it adds no package.
-zip = { version = "3", default-features = false, features = ["deflate-flate2"] }
+# implementation rather than by the one under test. 9 and not the 3 that utoipa-swagger-ui builds
+# with (or the 7 candle-core reads with): every zip before 9.0.0 carries RUSTSEC-2026-0367/0368/0369.
+# Those two older copies are allowed only behind the wrappers named in deny.toml.
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 # Decodes the QR code of every rendered label back to its link (label printers plan, decided
 # question 7): a pure-Rust decoder, so the check needs no JVM and no C++ build. MIT OR Apache-2.0.
 rqrr = "0.9"

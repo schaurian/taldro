@@ -52,7 +52,13 @@ fn repack(archive: &[u8], mut f: impl FnMut(&str, Vec<u8>) -> Vec<u8>) -> Vec<u8
     use std::io::{Read, Write};
     let mut src = zip::ZipArchive::new(std::io::Cursor::new(archive.to_vec())).expect("a zip");
     let mut names: Vec<String> = (0..src.len())
-        .map(|i| src.by_index(i).unwrap().name().to_owned())
+        .map(|i| {
+            src.by_index(i)
+                .unwrap()
+                .name()
+                .expect("a UTF-8 entry name")
+                .into_owned()
+        })
         .collect();
     names.sort_by_key(|n| (n != "inventory.json", n.clone()));
     let mut out = std::io::Cursor::new(Vec::new());
@@ -79,7 +85,7 @@ fn entries(archive: &[u8]) -> std::collections::BTreeMap<String, Vec<u8>> {
         let mut file = zip.by_index(i).unwrap();
         let mut bytes = Vec::new();
         std::io::Read::read_to_end(&mut file, &mut bytes).unwrap();
-        out.insert(file.name().to_owned(), bytes);
+        out.insert(file.name().expect("a UTF-8 entry name").into_owned(), bytes);
     }
     out
 }
