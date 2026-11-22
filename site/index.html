@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>taldro: the open-source inventory for things in boxes</title>
+<meta name="description" content="taldro is an open-source inventory you host yourself, built around NFC and QR tags: tap the box, see what is inside. Web, Android and iOS. AGPL-3.0.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#0A4F57" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#053A40" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://taldro.com/">
+<meta property="og:site_name" content="taldro">
+<meta property="og:title" content="taldro: tap the box, see what’s inside">
+<meta property="og:description" content="An open-source inventory you run on your own server. Put an NFC or QR tag on a box, tap it with your phone, and see what is inside.">
+<meta property="og:image" content="https://taldro.com/social-preview-fa9b25e9.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="The taldro mark, a box held by two arms, over the words: taldro. Tap the box. See what’s inside.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="/bricolage-grotesque-c7e16028.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="canonical" href="https://taldro.com/">
+<link rel="stylesheet" href="/site.css">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="bar field">
+  <a class="brand" href="/" aria-label="taldro, home">
+    <svg class="mark" viewBox="0 0 320 200" width="56" height="35" aria-hidden="true" focusable="false"><rect class="mark-box" x="112" y="88" width="96" height="58"/><path class="mark-arm" d="M38 118 A28 28 0 0 1 94 118"/><path class="mark-arm" d="M226 118 A28 28 0 0 1 282 118"/></svg>
+    <span class="wordmark">taldro</span>
+  </a>
+  <nav class="nav" aria-label="Main">
+    <a href="#features">Features</a>
+    <a href="#self-host">Self-host</a>
+    <a href="/faq">FAQ</a>
+  </nav>
+  <a class="signin signin-gh" href="https://github.com/schaurian/taldro" aria-label="Star taldro on GitHub"><svg class="gh" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg><span>Star on GitHub</span></a>
+</header>
+<main id="main">
+<section class="hero field" aria-labelledby="hero-title">
+  <div class="hero-copy">
+    <p class="kicker">Open source · AGPL-3.0 · runs on your server</p>
+    <h1 id="hero-title"><span class="line">Tap the box.</span> <span class="line">See what’s inside.</span></h1>
+    <p class="lede">taldro is a home inventory you host yourself. Put an NFC or QR tag on a box, put things in it, and months later hold your phone to the tag: the box opens with everything inside and where it belongs. Your photos and your lists stay on your own machine.</p>
+    <div class="actions">
+      <a class="button button-marker" href="https://github.com/schaurian/taldro/blob/main/docs/self-hosting.md">Self-host in 5 minutes</a>
+      <a class="button button-line button-gh" href="https://github.com/schaurian/taldro"><svg class="gh" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg><span>Source on GitHub</span></a>
+    </div>
+    <p class="aside">Already have an account on taldro.com? <a href="https://ui.taldro.com">Sign in</a>.</p>
+  </div>
+
+  <figure class="floorplan">
+      <svg class="plan-drawing" viewBox="0 0 640 520" aria-hidden="true" focusable="false">
+        <rect class="room-hit" x="24" y="340" width="356" height="156"/>
+        <g class="walls">
+          <path d="M24 40 H380 V496 H24 Z"/>
+          <path d="M24 210 H120 M156 210 H210 V40"/>
+          <path d="M210 150 V210 H260 M296 210 H380"/>
+          <path d="M24 340 H150 M186 340 H380"/>
+          <path d="M120 210 V250 M120 300 V340"/>
+        </g>
+        <g class="doors">
+          <path d="M120 210 A36 36 0 0 1 156 246"/>
+          <path d="M260 210 A36 36 0 0 0 296 246"/>
+          <path d="M150 340 A36 36 0 0 1 186 304"/>
+        </g>
+        <g class="stairs">
+          <path d="M232 230 H360 M232 250 H360 M232 270 H360 M232 290 H360 M232 310 H360"/>
+          <path class="stairs-run" d="M248 222 V322 M248 322 l-6 -10 M248 322 l6 -10"/>
+        </g>
+        <g class="furniture">
+          <rect x="40" y="56" width="140" height="26"/>
+          <rect x="236" y="70" width="110" height="54" rx="6"/>
+          <rect x="44" y="236" width="52" height="34"/>
+        </g>
+        <g class="shelves">
+          <rect x="44" y="360" width="20" height="116"/>
+          <rect class="shelf-found" x="196" y="460" width="164" height="20"/>
+          <rect x="100" y="460" width="70" height="20"/>
+        </g>
+        <g class="labels">
+          <text x="40" y="130">Kitchen</text>
+          <text x="236" y="180">Living room</text>
+          <text x="40" y="320">Study</text>
+          <text x="134" y="292" class="small">Hall</text>
+          <text class="found" x="82" y="400">Basement</text>
+          <text class="small found" x="196" y="450">Shelf 1</text>
+        </g>
+        <circle class="pin" cx="278" cy="470" r="7"/>
+        <path class="leader" d="M278 470 H404 V170 H422"/>
+        <circle class="leader-end" cx="422" cy="170" r="4"/>
+      </svg>
+      <picture class="phone">
+        <source srcset="/box-dark-5841fd2b.webp" media="(prefers-color-scheme: dark)">
+        <img src="/box-light-9fb0b19b.webp" width="540" height="1080" alt="taldro on Android, showing the box Camping gear, number 000-007, on Shelf 1 in the Basement, with 4 things inside.">
+      </picture>
+      <figcaption>An example: what tapping the camping gear box, on Shelf 1 in the basement, tells you.</figcaption>
+    </figure>
+</section>
+
+<section class="section" id="features" aria-labelledby="features-title">
+  <h2 id="features-title">Everything has a place</h2>
+  <p class="section-lede">One API, a web app and phone apps, all from one repository you can read, change and run.</p>
+  <div class="facts">
+    <div class="fact">
+      <h3>NFC and QR tags</h3>
+      <p>Stick an NFC tag on a box, or print QR labels on an A4 sheet or straight to a label printer. A barcode already on a thing works as its tag too. Tap or scan, and the box opens.</p>
+    </div>
+    <div class="fact">
+      <h3>Photos for everything</h3>
+      <p>Every item gets a photo, a number from 000-000 to 999-999, a quantity and properties like brand or serial number. Boxes go in shelves in rooms, as deep as you need.</p>
+    </div>
+    <div class="fact">
+      <h3>Web, Android and iOS</h3>
+      <p>The web app does everything, from labels to camera scanning. The Android app reads NFC tags, QR labels and barcodes. iOS is built from the same Kotlin Multiplatform code.</p>
+    </div>
+    <div class="fact">
+      <h3>AI with your own model</h3>
+      <p>Optional. Draft an item from a photo, find a thing by photographing it, ask “where is the drill?”. Point it at Anthropic or any OpenAI-compatible endpoint, a model on your own hardware included. Without one, everything else works.</p>
+    </div>
+    <div class="fact">
+      <h3>Search by meaning</h3>
+      <p>“Cordless screwdriver” finds the drill. Semantic search, duplicate hints and “this usually lives in…” run on your server itself, with no provider at all.</p>
+    </div>
+    <div class="fact">
+      <h3>Shared, and yours to take along</h3>
+      <p>Share an inventory with your household as owner, editor or viewer. Export it as one zip, photos included, and import it on any other taldro server.</p>
+    </div>
+  </div>
+</section>
+
+<section class="selfhost field" id="self-host" aria-labelledby="selfhost-title">
+  <div class="selfhost-copy">
+    <h2 id="selfhost-title">Run it yourself</h2>
+    <p>Docker with the compose plugin is all you need. One compose file brings up the API, the web app and PostgreSQL. The first account you register is the owner; everyone after you joins with an invite.</p>
+    <div class="actions">
+      <a class="button button-marker" href="https://github.com/schaurian/taldro/blob/main/docs/self-hosting.md">Read the self-hosting guide</a>
+      <a class="button button-line button-gh" href="https://github.com/schaurian/taldro"><svg class="gh" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg><span>Star the repo</span></a>
+    </div>
+  </div>
+  <pre class="terminal" aria-label="Self-hosting in four commands"><code><span class="prompt">$</span> git clone https://github.com/schaurian/taldro.git
+<span class="prompt">$</span> cd taldro/selfhost
+<span class="prompt">$</span> ./setup.sh
+<span class="prompt">$</span> docker compose up -d --build --wait
+<span class="comment"># open http://localhost:8080 and register</span></code></pre>
+</section>
+</main>
+<footer class="foot">
+  <a class="brand" href="/" aria-label="taldro, home">
+    <svg class="mark" viewBox="0 0 320 200" width="56" height="35" aria-hidden="true" focusable="false"><rect class="mark-box" x="112" y="88" width="96" height="58"/><path class="mark-arm" d="M38 118 A28 28 0 0 1 94 118"/><path class="mark-arm" d="M226 118 A28 28 0 0 1 282 118"/></svg>
+    <span class="wordmark">taldro</span>
+  </a>
+  <nav class="foot-links" aria-label="More">
+    <a href="https://github.com/schaurian/taldro">GitHub</a>
+    <a href="https://github.com/schaurian/taldro/blob/main/docs/self-hosting.md">Self-hosting</a>
+    <a href="/faq">FAQ</a>
+    <a href="https://status.taldro.com">Status</a>
+    <a href="/impressum" lang="de">Impressum</a>
+    <a href="/privacy">Privacy · <span lang="de">Datenschutz</span></a>
+  </nav>
+</footer>
+</body>
+</html>

@@ -1,0 +1,48 @@
+name: Pages
+
+# Publishes site/ -- the taldro.com landing page and its legal pages -- to GitHub Pages.
+# site/CNAME names the custom domain. Plain static files: no build step, no Jekyll
+# (upload-pages-artifact deploys the directory as it is).
+#
+# GitHub-hosted runner on purpose: the job needs nothing from our own runners, and Pages
+# deployments are a GitHub-side concern. Pages is only available once the repository is public
+# (the free plan has no Pages for private repositories), so the job is skipped until then
+# instead of failing on main.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.event.repository.visibility == 'public'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
