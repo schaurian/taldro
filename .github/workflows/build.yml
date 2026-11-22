@@ -205,18 +205,19 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_ACTOR: ${{ github.actor }}
-      - name: Package as taldro-staging
+      - name: Package and push as taldro-staging
         run: |
+          # +1000: the repo moved to a fresh one on 2026-11-22 and run_number restarted at 1. The old
+          # repo reached 0.0.0-main.499; ArgoCD tracks the highest `>=0.0.0-0`, so new versions must
+          # sort above it.
+          CHART_VERSION="0.0.0-main.$((RUN_NUMBER + 1000))"
           sed -i 's/^name: taldro$/name: taldro-staging/' deploy/helm/taldro/Chart.yaml
-          helm package deploy/helm/taldro --version "0.0.0-main.${RUN_NUMBER}" --app-version "$TAG" -d dist
+          helm package deploy/helm/taldro --version "$CHART_VERSION" --app-version "$TAG" -d dist
           ls dist
+          helm push "dist/taldro-staging-${CHART_VERSION}.tgz" "$CHARTS"
         env:
           RUN_NUMBER: ${{ github.run_number }}
           TAG: ${{ needs.image.outputs.tag }}
-      - name: Push chart
-        run: helm push "dist/taldro-staging-0.0.0-main.${RUN_NUMBER}.tgz" "$CHARTS"
-        env:
-          RUN_NUMBER: ${{ github.run_number }}
       # Best-effort. The runner namespace cannot reach in-cluster addresses, so this goes through the
       # public endpoint; if it fails, ArgoCD's own Helm poll picks the chart up within ~3 minutes.
       - name: Refresh ArgoCD staging (best-effort)

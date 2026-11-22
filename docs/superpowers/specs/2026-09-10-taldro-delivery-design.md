@@ -158,7 +158,7 @@ Runs after `ci.yml` succeeds on that commit (`workflow_run`).
 
 1. Build the API image with buildx and push
    `ghcr.io/schaurian/taldro-api:sha-<short sha>`.
-2. Package the chart as version `0.0.0-main.<run number>` with `appVersion`
+2. Package the chart as version `0.0.0-main.<run number + 1000>` (offset after the 2026-11-22 repo migration) with `appVersion`
    `sha-<short sha>` and push it to `oci://ghcr.io/schaurian/charts` as
    `taldro-staging`.
 3. Ask ArgoCD to refresh `taldro-staging` through its public API with a
