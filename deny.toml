@@ -21,6 +21,16 @@ ignore = [
   { id = "RUSTSEC-2026-0367", reason = "zip < 9 only via utoipa-swagger-ui's build script (vendored, pinned asset) and candle-core (never fed a user archive; no extract call); see comment above, tracked in #641" },
   { id = "RUSTSEC-2026-0368", reason = "as RUSTSEC-2026-0367" },
   { id = "RUSTSEC-2026-0369", reason = "as RUSTSEC-2026-0367" },
+  # Five more against the same two old copies, same reasoning: 0429 and 0546 are `extract` again
+  # (never called); 0545 is AES entries and 0547 the legacy Shrink/Reduce/Implode decoders, both
+  # reached only by reading an archive, and neither copy reads anything but the pinned Swagger
+  # bundle or a weights file taldro never loads; 0548 is `ZipStreamReader`, which neither uses.
+  # Our own zip (dev-only, 9.7) is past every fix version, 0548's 9.0.5 included. Tracked in #641.
+  { id = "RUSTSEC-2026-0429", reason = "as RUSTSEC-2026-0367" },
+  { id = "RUSTSEC-2026-0545", reason = "as RUSTSEC-2026-0367" },
+  { id = "RUSTSEC-2026-0546", reason = "as RUSTSEC-2026-0367" },
+  { id = "RUSTSEC-2026-0547", reason = "as RUSTSEC-2026-0367" },
+  { id = "RUSTSEC-2026-0548", reason = "zip 3 and 7 only (utoipa-swagger-ui build script, candle-core); neither uses ZipStreamReader; our own zip is 9.7, past the 9.0.5 fix; see comment above, tracked in #641" },
   { id = "RUSTSEC-2026-0192", reason = "ttf-parser is unmaintained, not vulnerable; the API parses only its own embedded DejaVu Sans (hash pinned in api/assets/fonts/SHA256SUMS), never a font from outside; move to skrifa if an actual advisory lands" },
 ]
 
