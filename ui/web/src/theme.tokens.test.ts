@@ -135,7 +135,10 @@ describe('the brand palette', () => {
         }
       }
     }
-    expect(seen).toBeGreaterThan(30)
+    // A floor, not a census: it proves the glob still reaches the call sites (a broken pattern
+    // scans nothing and passes vacuously). The monochrome screens dropped most colour props, so
+    // 27 remain; 20 leaves room to drop a few more without the floor becoming meaningless.
+    expect(seen).toBeGreaterThan(20)
     expect(offenders).toEqual([])
   })
 })
