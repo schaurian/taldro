@@ -3,12 +3,17 @@ package com.taldro.app.android
 import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -17,12 +22,15 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.TaldroMark
 import com.taldro.app.ui.labels.Label
 import com.taldro.app.ui.labels.LabelLayout
+import com.taldro.app.ui.labels.LabelSheet
 import com.taldro.app.ui.screens.LabelsScreen
 import com.taldro.app.ui.theme.TaldroTheme
 import com.taldro.app.vm.LabelsUiState
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -105,6 +113,71 @@ class BrandMarkTest {
         save("android-labels-dark")
     }
 
+    /**
+     * The preview is the label, not a themed surface: white paper and black ink under the dark theme too
+     * (docs/design/monochrome.md section 8), so what the screen shows is what the printer gets. The cell's corner
+     * is the QR's white quiet zone; every pixel is a neutral grey (black, white or their antialiased blend).
+     * Mutation (P1): paint the sheet's ground with `MaterialTheme.colorScheme.background` in LabelSheet -> the
+     * dark capture's quiet zone is black.
+     */
+    @Test
+    fun the_label_preview_stays_black_on_white_in_the_dark_theme() {
+        compose.setContent {
+            TaldroTheme(darkTheme = true) {
+                LabelSheet(
+                    placed = LabelLayout.place(listOf(COFFEE_GRINDER), LabelLayout.DEFAULT_SHEET),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        val cell = compose.onNodeWithTag(Tags.labelAt(0)).captureToImage().toPixelMap()
+        assertEquals("the quiet zone is white paper", Color.White.toArgb(), cell[1, 1].toArgb())
+        var black = 0
+        for (py in 0 until cell.height) {
+            for (px in 0 until cell.width) {
+                val c = cell[px, py]
+                assertTrue("label pixel ($px, $py) is not neutral: $c", c.red == c.green && c.green == c.blue)
+                if (c.toArgb() == Color.Black.toArgb()) black++
+            }
+        }
+        assertTrue("the QR prints in black ink", black > 0)
+    }
+
+    /**
+     * A refusal on the label sheet is the one red plus words (docs/design/monochrome.md section 5): a
+     * `--destructive` bar and glyph beside `--foreground` text, in both themes. Mutation (P2): put LabelsScreen's
+     * error back on the neutral `extended.unknownContainer` Surface -> no pixel carries the theme's error red.
+     */
+    @Test
+    fun a_label_sheet_refusal_carries_the_one_red_and_words() {
+        val dark = mutableStateOf(false)
+        var red = Color.Unspecified
+        compose.setContent {
+            TaldroTheme(darkTheme = dark.value) {
+                red = MaterialTheme.colorScheme.error
+                LabelsScreen(
+                    state = LabelsUiState(started = true, labels = listOf(COFFEE_GRINDER), error = "Out of tags"),
+                    onBack = {},
+                    onStartAt = {},
+                    onPrint = {},
+                )
+            }
+        }
+        for (night in listOf(false, true)) {
+            compose.runOnIdle { dark.value = night }
+            compose.onNodeWithTag(Tags.LABELS_ERROR).assertTextEquals("Out of tags")
+            val pixels = compose.onRoot().captureToImage().toPixelMap()
+            var reds = 0
+            for (py in 0 until pixels.height) {
+                for (px in 0 until pixels.width) {
+                    if (pixels[px, py].toArgb() == red.toArgb()) reds++
+                }
+            }
+            assertTrue("dark=$night: the refusal shows no error red", reds > 0)
+        }
+        save("android-labels-error")
+    }
+
     private fun save(name: String) {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val directory = File(context.filesDir, "brand-screenshots").apply { mkdirs() }
@@ -112,3 +185,5 @@ class BrandMarkTest {
         File(directory, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 }
+
+private val COFFEE_GRINDER = Label("https://ui.taldro.com/t/tt-abcdefghijklmn23", "000-041", "Coffee grinder")
