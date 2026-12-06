@@ -3,6 +3,7 @@ import { useState } from 'react'
 
 import type { LabelContent } from '@/api/types'
 import { ErrorBanner } from '@/components/ErrorBanner'
+import { ErrorText } from '@/routes/inventories/icons'
 
 import * as copy from './printCopy'
 import { reasonOf, usePrintItem, usePrinters } from './usePrinters'
@@ -43,7 +44,7 @@ export function SendToPanel({ inv, items }: { inv: string; items: string[] }) {
       withBorder
       radius="lg"
       p="md"
-      bg="var(--taldro-surface)"
+      bg="var(--card)"
       className="taldro-print-hidden"
       data-testid="labels.sendTo"
     >
@@ -82,10 +83,10 @@ export function SendToPanel({ inv, items }: { inv: string; items: string[] }) {
         </Group>
         <ErrorBanner error={print.error} />
         {reasonOf(print.error) === 'print_queue_full' ? (
-          <Text c="danger">{copy.QUEUE_FULL}</Text>
+          <ErrorText>{copy.QUEUE_FULL}</ErrorText>
         ) : null}
         {reasonOf(print.error) === 'label_too_small' ? (
-          <Text c="danger">{copy.TOO_SMALL}</Text>
+          <ErrorText>{copy.TOO_SMALL}</ErrorText>
         ) : null}
         <Group>
           <Button onClick={() => void send().catch(() => undefined)} loading={print.isPending}>

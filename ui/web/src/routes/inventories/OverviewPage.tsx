@@ -96,7 +96,7 @@ export function OverviewPage() {
 
 function OverviewTile({ children }: { children: ReactNode }) {
   return (
-    <Card component="li" withBorder radius="md" padding="md" bg="var(--taldro-surface)">
+    <Card component="li" withBorder radius="md" padding="md" bg="var(--card)">
       <Stack gap={4}>{children}</Stack>
     </Card>
   )

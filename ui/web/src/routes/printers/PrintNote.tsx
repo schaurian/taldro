@@ -1,6 +1,8 @@
 import { Alert, Button, Group, Text } from '@mantine/core'
 import { useEffect, useState } from 'react'
 
+import { CircleAlertIcon, InfoIcon } from '@/routes/inventories/icons'
+
 import { PRINT_AGAIN, refusal } from './printCopy'
 import { clearNote, noteView, setNote, useNote } from './printNotes'
 import { reasonOf, usePrintItem, usePrintJob } from './usePrinters'
@@ -44,7 +46,11 @@ export function PrintNote({ inv, item }: { inv: string; item: string }) {
       },
     )
   return (
-    <Alert color={view.kind === 'failed' ? 'danger' : 'gray'} data-testid="item.printNote">
+    <Alert
+      color={view.kind === 'failed' ? 'danger' : 'gray'}
+      icon={view.kind === 'failed' ? <CircleAlertIcon /> : <InfoIcon />}
+      data-testid="item.printNote"
+    >
       <Group justify="space-between">
         <Text>{view.text}</Text>
         {view.kind === 'failed' ? (

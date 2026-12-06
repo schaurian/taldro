@@ -24,6 +24,7 @@ import { IndexPage } from '@/routes/inventories/IndexPage'
 import { OverviewPage } from '@/routes/inventories/OverviewPage'
 import { SettingsPage } from '@/routes/inventories/SettingsPage'
 import { useInventoryQuery } from '@/routes/inventories/useInventories'
+import { InfoIcon } from '@/routes/inventories/icons'
 import { rootRoute } from '@/routes/registry'
 
 const LAST_INVENTORY = 'taldro.lastInventory'
@@ -108,7 +109,7 @@ export const inventoriesRoute = createRoute({
           // is nothing to announce -- while an `alert` would be a second `getByRole('alert')`
           // match on a screen that already has an error banner. What actually reads it is the
           // shell's focus move: a navigation focuses `<main>`, and this is the first thing in it.
-          <Alert role="presentation" color="pending" variant="light" radius="md" mb="md">
+          <Alert role="presentation" variant="light" radius="md" mb="md" icon={<InfoIcon />}>
             That inventory is no longer available. It was deleted, or your membership in it was
             removed.
           </Alert>

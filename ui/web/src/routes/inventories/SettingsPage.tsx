@@ -33,6 +33,7 @@ import {
 } from '@/routes/receipts/receiptCopy'
 
 import { useDeleteInventory, useRenameInventory, useUpdateInventory } from './useInventories'
+import { TrashIcon } from './icons'
 
 /**
  * The export, for every member and not only for an owner: a viewer already reads everything in the
@@ -49,7 +50,7 @@ import { useDeleteInventory, useRenameInventory, useUpdateInventory } from './us
 function ExportPanel({ inventoryId }: { inventoryId: string }) {
   const demo = useDemo() !== null
   return (
-    <Paper withBorder radius="lg" p="md" bg="var(--taldro-surface)" maw={480}>
+    <Paper withBorder radius="lg" p="md" bg="var(--card)" maw={480}>
       <Stack gap="sm">
         <Title order={2} fz="lg">
           Export
@@ -139,7 +140,7 @@ export function SettingsPage({ onDeleted }: { onDeleted: () => void }) {
 
       <ExportPanel inventoryId={inventory.id} />
 
-      <Paper withBorder radius="lg" p="md" bg="var(--taldro-surface)" maw={480}>
+      <Paper withBorder radius="lg" p="md" bg="var(--card)" maw={480}>
         <form
           noValidate
           onSubmit={(e) => {
@@ -173,7 +174,7 @@ export function SettingsPage({ onDeleted }: { onDeleted: () => void }) {
         </form>
       </Paper>
 
-      <Paper withBorder radius="lg" p="md" bg="var(--taldro-surface)" maw={480}>
+      <Paper withBorder radius="lg" p="md" bg="var(--card)" maw={480}>
         <form
           noValidate
           onSubmit={(e) => {
@@ -263,7 +264,7 @@ export function SettingsPage({ onDeleted }: { onDeleted: () => void }) {
         </form>
       </Paper>
 
-      <Paper withBorder radius="lg" p="md" bg="var(--taldro-surface)" maw={480}>
+      <Paper withBorder radius="lg" p="md" bg="var(--card)" maw={480}>
         <form
           noValidate
           onSubmit={(e) => {
@@ -301,7 +302,7 @@ export function SettingsPage({ onDeleted }: { onDeleted: () => void }) {
       </Paper>
 
       {/* Label printers (#420): set up here, for owners (plan decided question 26). */}
-      <Paper withBorder radius="lg" p="md" bg="var(--taldro-surface)" maw={480}>
+      <Paper withBorder radius="lg" p="md" bg="var(--card)" maw={480}>
         <Group justify="space-between">
           <Title order={2} fz="lg">
             {PRINTERS_TITLE}
@@ -320,7 +321,13 @@ export function SettingsPage({ onDeleted }: { onDeleted: () => void }) {
         </Text>
         <Group>
           <DemoLock>
-            <Button type="button" color="danger" onClick={() => setConfirming(true)}>
+            <Button
+              type="button"
+              variant="subtle"
+              color="danger"
+              leftSection={<TrashIcon />}
+              onClick={() => setConfirming(true)}
+            >
               Delete this inventory and everything in it
             </Button>
           </DemoLock>
