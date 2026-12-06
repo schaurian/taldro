@@ -1,7 +1,8 @@
-/* taldro.com, "Floor plan", strictly monochrome. One stylesheet for every page, no
+/* taldro.com, "Floor plan", light and dark in the app's tidewater palette. One stylesheet for every page, no
    scripts, nothing from elsewhere, no inline style and no style attribute anywhere. Served by
    GitHub Pages from site/ (.github/workflows/pages.yml).
-   The home drawn as a plan: ink plan lines on paper, gray detail, one solid-ink highlight.
+   The home drawn as a plan: tidewater plan lines on a pale field, teal for the found room and
+   the links, one kraft highlight (the box in the logo), never yellow.
    Bricolage Grotesque sets the headings and the wordmark; everything else uses the app's own
    system sans stack (ui/web/src/theme.ts), so the body needs no font file. */
 
@@ -16,32 +17,38 @@
 }
 
 :root {
-  /* Strictly monochrome: #000 on #FFF, inverted for dark mode. Grays only for borders
-     (--line, --line-strong, --field-line) and secondary text (--muted, --field-muted). */
+  /* Light: near-white paper, warm ink, teal #0C6871 for links and the found room, kraft #DDB97F
+     as the one highlight. Every text colour keeps 4.5:1 on the background it sits on: --teal
+     6.1:1 on --bg, --muted 7.8:1, --field-muted 6.3:1 on --field, --marker-ink 5.4:1 on --field;
+     --on-marker 9.6:1 on --marker. The logo keeps its colours: teal arms, kraft box. */
   /* the field: header, hero and closing band */
-  --field: #FFFFFF;
-  --on-field: #000000;
-  --field-muted: #555555;
-  --field-line: #999999;
-  --room: #000000;          /* the found room on the plan */
-  --marker: #000000;        /* the one highlight: solid ink */
-  --on-marker: #FFFFFF;
-  --pill: #000000;
-  --on-pill: #FFFFFF;
-  --mark-box: #000000;
-  --mark-arm: #000000;
+  --field: #E7F0EE;
+  --on-field: #0A3B40;
+  --field-muted: #3D5C5B;
+  --field-line: #7FA8A6;
+  --room: #0C6871;          /* the found room on the plan */
+  --marker: #DDB97F;        /* kraft: the one highlight, never yellow */
+  --marker-edge: #9A7442;   /* kraft lines and edges that must show on the pale field */
+  --marker-ink: #7A5A2A;    /* kraft as text */
+  --on-marker: #1A1714;
+  --pill: #F2E2C4;
+  --on-pill: #2B1D07;
+  --mark-box: #B8905A;
+  --mark-arm: #0C6871;
 
   /* the page */
-  --bg: #FFFFFF;
+  --bg: #FAF8F5;
   --surface: #FFFFFF;
-  --ink: #000000;
-  --muted: #555555;
-  --line: #DDDDDD;
-  --line-strong: #888888;
-  --teal: #000000;
+  --raised: #FFFFFF;        /* the terminal */
+  --ink: #1A1714;
+  --muted: #554D44;
+  --line: #DDD6CB;
+  --line-strong: #8A8176;
+  --code-comment: #6B6259;
+  --teal: #0C6871;
   --on-teal: #FFFFFF;
-  --foot-box: #000000;
-  --foot-arm: #000000;
+  --foot-box: #B8905A;
+  --foot-arm: #0C6871;
 
   --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-display: "Bricolage Grotesque", var(--font);
@@ -53,27 +60,45 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --field: #000000;
-    --on-field: #FFFFFF;
-    --field-muted: #AAAAAA;
-    --field-line: #666666;
-    --room: #FFFFFF;
-    --marker: #FFFFFF;
-    --on-marker: #000000;
-    --pill: #FFFFFF;
-    --on-pill: #000000;
-    --mark-box: #FFFFFF;
-    --mark-arm: #FFFFFF;
-    --bg: #000000;
-    --surface: #000000;
-    --ink: #FFFFFF;
-    --muted: #AAAAAA;
-    --line: #333333;
-    --line-strong: #777777;
-    --teal: #FFFFFF;
-    --on-teal: #000000;
-    --foot-box: #FFFFFF;
-    --foot-arm: #FFFFFF;
+    /* Change --dark-base to retheme dark mode. Every dark token below is derived from it
+       (surfaces and lines step lighter with color-mix). Also update the dark theme-color
+       <meta> in each page's <head>, which cannot read a CSS variable. Text stays fixed:
+       --ink #F2F2F2, --muted #A3A3A3, teal #4FC1CC and kraft #DDB97F keep 4.5:1 on base,
+       surface and raised up to about #2A2A2A; --on-marker and --on-teal are the base itself. */
+    --dark-base: #1A1A1A;
+    --dark-surface: color-mix(in srgb, var(--dark-base), #FFFFFF 4%);
+    --dark-raised: color-mix(in srgb, var(--dark-base), #FFFFFF 7%);
+    --dark-line: color-mix(in srgb, var(--dark-base), #FFFFFF 16%);
+    --dark-field-line: color-mix(in srgb, var(--dark-base), #FFFFFF 36%);
+    --dark-line-strong: color-mix(in srgb, var(--dark-base), #FFFFFF 44%);
+
+    --dark-field-teal: color-mix(in srgb, var(--dark-base), #4FC1CC 40%);
+
+    --field: var(--dark-base);
+    --on-field: #F2F2F2;
+    --field-muted: #A3A3A3;
+    --field-line: var(--dark-field-teal);
+    --room: #3AA9B4;
+    --marker: #DDB97F;
+    --marker-edge: #DDB97F;
+    --marker-ink: #DDB97F;
+    --on-marker: var(--dark-base);
+    --pill: #F2E2C4;
+    --on-pill: #2B1D07;
+    --mark-box: #DDB97F;
+    --mark-arm: #4FC1CC;
+    --bg: var(--dark-base);
+    --surface: var(--dark-surface);
+    --raised: var(--dark-raised);
+    --ink: #F2F2F2;
+    --muted: #A3A3A3;
+    --line: var(--dark-line);
+    --line-strong: var(--dark-line-strong);
+    --code-comment: #A3A3A3;
+    --teal: #4FC1CC;
+    --on-teal: var(--dark-base);
+    --foot-box: #DDB97F;
+    --foot-arm: #4FC1CC;
   }
 }
 
@@ -102,7 +127,7 @@ img { display: block; max-width: 100%; height: auto; }
 
 a { color: var(--teal); text-underline-offset: 0.18em; text-decoration-thickness: 1px; }
 a:hover { text-decoration-thickness: 2px; }
-:focus-visible { outline: 3px solid var(--marker); outline-offset: 3px; border-radius: 4px; }
+:focus-visible { outline: 3px solid var(--marker-edge); outline-offset: 3px; border-radius: 4px; }
 .page :focus-visible, .foot :focus-visible, main.section :focus-visible { outline-color: var(--teal); }
 
 .skip {
@@ -160,8 +185,8 @@ a:hover { text-decoration-thickness: 2px; }
   display: inline-flex; align-items: center; min-height: 48px; padding: 0 20px;
   border-radius: 8px; font-weight: 650; text-decoration: none; font-size: 1.0625rem;
 }
-.button-marker { background: var(--marker); color: var(--on-marker); }
-.button-marker:hover { text-decoration: underline; }
+.button-marker { background: var(--marker); color: var(--on-marker); box-shadow: inset 0 0 0 1.5px var(--marker-edge); }
+.button-marker:hover { background: var(--on-field); color: var(--field); box-shadow: none; }
 .button-line { border: 1.5px solid var(--field-line); color: var(--on-field); }
 .button-line:hover { border-color: var(--on-field); }
 .button-solid { background: var(--teal); color: var(--on-teal); }
@@ -174,14 +199,14 @@ a:hover { text-decoration-thickness: 2px; }
 .doors path { fill: none; stroke: var(--field-line); stroke-width: 1.5; stroke-dasharray: 3 4; }
 .stairs path { fill: none; stroke: var(--field-line); stroke-width: 1.5; }
 .furniture rect, .shelves rect { fill: none; stroke: var(--field-line); stroke-width: 1.5; }
-.room-hit { fill: none; stroke: var(--room); stroke-width: 3; }
-.shelves .shelf-found { fill: var(--marker); stroke: var(--marker); }
+.room-hit { fill: var(--room); fill-opacity: 0.18; stroke: var(--room); stroke-width: 3; }
+.shelves .shelf-found { fill: var(--marker); stroke: var(--marker-edge); }
 .labels text { fill: var(--field-muted); font-family: var(--font); font-size: 17px; font-weight: 500; }
 .labels .small { font-size: 14px; }
 .labels .found { fill: var(--on-field); font-weight: 700; }
 .pin { fill: var(--room); stroke: var(--field); stroke-width: 4; }
-.leader { fill: none; stroke: var(--marker); stroke-width: 2.5; }
-.leader-end { fill: var(--marker); }
+.leader { fill: none; stroke: var(--marker-edge); stroke-width: 2.5; }
+.leader-end { fill: var(--marker-edge); }
 
 .phone {
   position: absolute; left: 66%; top: 7.6%; width: 33%;
@@ -408,7 +433,7 @@ main.section h1 {
 /* taldro.com on GitHub Pages: the open-source landing page */
 .kicker {
   font-family: var(--font-display); font-weight: 600; letter-spacing: 0.04em;
-  font-size: 0.9375rem; color: var(--marker); margin-bottom: 14px;
+  font-size: 0.9375rem; color: var(--marker-ink); margin-bottom: 14px;
 }
 .gh { fill: currentColor; flex: none; }
 .signin-gh, .button-gh { display: inline-flex; align-items: center; gap: 8px; }
@@ -422,12 +447,12 @@ main.section h1 {
 .selfhost p { margin-top: 14px; color: var(--field-muted); }
 .terminal {
   margin: 0; padding: 22px 24px; overflow-x: auto;
-  background: var(--bg); color: var(--ink);
+  background: var(--raised); color: var(--ink);
   border: 1.5px solid var(--field-line); border-radius: 12px;
   font: 0.9375rem/1.7 ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
 }
-.terminal .prompt { color: var(--marker); user-select: none; }
-.terminal .comment { color: var(--field-line); }
+.terminal .prompt { color: var(--marker-ink); user-select: none; }
+.terminal .comment { color: var(--code-comment); }
 @media (max-width: 860px) { .selfhost { grid-template-columns: minmax(0, 1fr); padding: 48px var(--pad); } }
 /* On a phone the kicker stays above the headline, ahead of the plan. */
 @media (max-width: 600px) { .hero-copy > .kicker { order: 0; } }
