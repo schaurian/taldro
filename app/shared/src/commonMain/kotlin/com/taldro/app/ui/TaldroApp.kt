@@ -1,9 +1,7 @@
 package com.taldro.app.ui
 
-import com.taldro.app.ui.components.floatingShadowElevation
-import com.taldro.app.ui.theme.extended
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
@@ -61,6 +59,7 @@ import com.taldro.app.scan.ScanEffect
 import com.taldro.app.scan.ScanHost
 import com.taldro.app.scan.ScanInput
 import com.taldro.app.ui.components.AiConsentDialog
+import com.taldro.app.ui.components.floatingShadowElevation
 import com.taldro.app.ui.nav.BrowseRoute
 import com.taldro.app.ui.nav.GraphKey
 import com.taldro.app.ui.nav.GraphScope
@@ -72,6 +71,7 @@ import com.taldro.app.ui.nav.ScanRoute
 import com.taldro.app.ui.nav.SignInNavHost
 import com.taldro.app.ui.screens.ResolveSheet
 import com.taldro.app.ui.theme.TaldroTheme
+import com.taldro.app.ui.theme.extended
 import com.taldro.app.vm.ScanViewModel
 import com.taldro.app.vm.SheetModel
 import kotlinx.coroutines.flow.MutableStateFlow

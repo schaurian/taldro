@@ -42,8 +42,8 @@ import com.taldro.app.api.generated.models.ProposalState
 import com.taldro.app.api.generated.models.ProposalView
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.icons.TaldroIcons
-import com.taldro.app.ui.theme.extended
 import com.taldro.app.ui.theme.body
+import com.taldro.app.ui.theme.extended
 import com.taldro.app.vm.ProposalCardState
 import kotlin.time.Instant
 

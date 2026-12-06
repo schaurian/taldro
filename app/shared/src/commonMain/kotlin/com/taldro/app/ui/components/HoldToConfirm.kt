@@ -1,6 +1,5 @@
 package com.taldro.app.ui.components
 
-import com.taldro.app.ui.theme.extended
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -29,6 +28,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.taldro.app.ui.theme.extended
 import kotlinx.coroutines.launch
 
 private const val HOLD_PROBE_MS = 1_000L

@@ -1,6 +1,5 @@
 package com.taldro.app.ui.components
 
-import com.taldro.app.ui.theme.extended
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.padding
@@ -15,6 +14,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import com.taldro.app.ui.theme.RADIUS_MD_DP
+import com.taldro.app.ui.theme.extended
 
 /**
  * The MINI empty state: one dashed `--border` outline on a transparent ground, holding one control.

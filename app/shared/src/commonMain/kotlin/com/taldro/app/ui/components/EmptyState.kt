@@ -1,6 +1,5 @@
 package com.taldro.app.ui.components
 
-import com.taldro.app.ui.theme.extended
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,6 +19,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.taldro.app.ui.theme.RADIUS_LG_DP
 import com.taldro.app.ui.theme.body
+import com.taldro.app.ui.theme.extended
 
 /**
  * The "there is nothing here" panel, mirroring the web's `EmptyState`: a dashed `--border` edge at the

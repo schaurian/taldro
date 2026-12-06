@@ -1,7 +1,5 @@
 package com.taldro.app.ui.components
 
-import com.taldro.app.ui.theme.extended
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -26,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
@@ -34,6 +33,7 @@ import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
 import com.taldro.app.api.generated.models.ItemDto
 import com.taldro.app.images.thumbRef
+import com.taldro.app.ui.theme.extended
 
 /**
  * The app's one item rendering for a SINGLE-LOCATION list (redesign spec 3.3, 3.9): the cell of the 2-up grid
