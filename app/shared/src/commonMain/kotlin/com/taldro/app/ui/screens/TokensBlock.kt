@@ -7,8 +7,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -84,9 +84,10 @@ fun TokensBlock(
         state.secret != null -> SecretPanel(state, actions, clipboard)
         state.creating -> CreatePanel(state, actions)
         else ->
-            Button(
+            OutlinedButton(
                 onClick = actions.openCreate,
                 shape = MaterialTheme.shapes.medium,
+                border = accountOutlineBorder(),
                 modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.SETTINGS_TOKEN_CREATE),
             ) { Text(AuthCopy.CREATE_TOKEN) }
     }
@@ -122,8 +123,10 @@ private fun TokenRow(
                 ) {
                     badges.forEach { badge ->
                         Surface(
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            // A `--muted` chip with `--foreground` text (spec section 5): `primaryContainer`
+                            // is #333333 in dark, one step off the chip grey.
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
                             shape = MaterialTheme.shapes.small,
                         ) {
                             Text(
@@ -213,10 +216,11 @@ private fun CreatePanel(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Button(
+        OutlinedButton(
             onClick = actions.create,
             enabled = state.canCreate,
             shape = MaterialTheme.shapes.medium,
+            border = accountOutlineBorder(enabled = state.canCreate),
             modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.SETTINGS_TOKEN_SUBMIT),
         ) { Text(AuthCopy.CREATE_TOKEN) }
         TextButton(
@@ -253,12 +257,13 @@ private fun SecretPanel(
     )
     Text(AuthCopy.TOKEN_CREATED, style = MaterialTheme.typography.bodySmall)
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Button(
+        OutlinedButton(
             onClick = {
                 clipboard.setText(AnnotatedString(secret.reveal()))
                 actions.markCopied()
             },
             shape = MaterialTheme.shapes.medium,
+            border = accountOutlineBorder(),
             modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.SETTINGS_TOKEN_SECRET_COPY),
         ) { Text(if (state.copied) AuthCopy.COPIED else AuthCopy.COPY) }
         TextButton(

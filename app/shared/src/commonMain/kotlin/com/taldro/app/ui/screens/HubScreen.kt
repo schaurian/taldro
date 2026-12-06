@@ -248,10 +248,12 @@ private fun HubTile(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(GUTTER_DP.dp),
     ) {
+        // The tile's own glyph in `--foreground` (spec section 8); only the trailing chevron, which repeats what
+        // the row already says, steps back to `--muted-foreground`.
         Icon(
             icon,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.size(ICON_DP.dp),
         )
         Column(Modifier.weight(1f)) {

@@ -4,8 +4,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -95,10 +95,12 @@ fun EmailBlock(
             modifier = Modifier.testTag(Tags.SETTINGS_EMAIL_NOTICE),
         )
     }
-    Button(
+    // Outlined: Settings has one filled primary, Sign out (spec section 3).
+    OutlinedButton(
         onClick = onSubmit,
         enabled = state.emailDirty && !state.emailBusy,
         shape = MaterialTheme.shapes.medium,
+        border = accountOutlineBorder(enabled = state.emailDirty && !state.emailBusy),
         modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.SETTINGS_EMAIL_SAVE),
     ) { Text(AuthCopy.CHANGE_EMAIL) }
 }
