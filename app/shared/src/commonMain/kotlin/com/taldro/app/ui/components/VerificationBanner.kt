@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -20,6 +19,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.taldro.app.auth.AuthCopy
 import com.taldro.app.auth.VerificationState
+import com.taldro.app.ui.theme.extended
 
 /**
  * "Verify your email — we sent a link to k@example.com", with **Resend**.
@@ -43,8 +43,9 @@ fun VerificationBanner(
 ) {
     if (!state.show) return
     Surface(
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        // A warning (theme.md section 6): the amber container with its ink, as the web's verify banner.
+        color = MaterialTheme.extended.trashedContainer,
+        contentColor = MaterialTheme.extended.onTrashedContainer,
         shape = MaterialTheme.shapes.medium,
         modifier = modifier.fillMaxWidth().testTag(bannerTag),
     ) {
@@ -55,12 +56,11 @@ fun VerificationBanner(
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.weight(1f),
                 )
-                TextButton(
+                TaldroTextButton(
                     onClick = onResend,
                     // Off, not gone: this is the control the person just pressed, and removing it under a
                     // thumb is the flicker that makes people press twice -- which spends a mail slot.
                     enabled = !state.busy,
-                    shape = MaterialTheme.shapes.medium,
                     modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(resendTag),
                 ) { Text(AuthCopy.RESEND) }
             }

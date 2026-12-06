@@ -126,9 +126,9 @@ mutate "M7 app privacy URL wrong" app/shared/src/commonMain/kotlin/com/taldro/ap
   kt '*LegalLinksTest.theOnlyLinkOpensThePrivacyPageOnTaldroCom'
 
 mutate "M7b app second legal link" app/shared/src/commonMain/kotlin/com/taldro/app/ui/components/LegalLinks.kt \
-  '        ) { Text(Legal.PRIVACY) }' \
-  '        ) { Text(Legal.PRIVACY) }
-        TextButton(onClick = {}) { Text("Other") }' \
+  '        ) { Text(Legal.PRIVACY, textDecoration = TextDecoration.Underline) }' \
+  '        ) { Text(Legal.PRIVACY, textDecoration = TextDecoration.Underline) }
+        TaldroTextButton(onClick = {}) { Text("Other") }' \
   kt '*LegalLinksTest.theOnlyLinkOpensThePrivacyPageOnTaldroCom'
 
 mutate "M8 sign-in screen without links" app/shared/src/commonMain/kotlin/com/taldro/app/ui/screens/SignInScreen.kt \

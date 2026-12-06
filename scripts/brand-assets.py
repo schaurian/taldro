@@ -11,10 +11,11 @@ BRAND = ROOT / "docs/brand"
 SVG = "http://www.w3.org/2000/svg"
 ET.register_namespace("", SVG)
 MARK = ET.parse(BRAND / "taldro-mark.svg").getroot()
-# (background, box, arms). The app's own tokens (docs/design-tokens.md): the warm background of each scheme, the
-# kraft ramp for the box (kraft[5] light, kraft[4] dark) and the brand primary for the arms.
-LIGHT = ("#F6F3EE", "#BB9864", "#0C6871")
-DARK = ("#13110E", "#DDB97F", "#4FC1CC")
+# (background, box, arms). docs/design/theme.md section 9: each scheme's page colour (white, and the dark base --
+# `DarkBase` in app/shared theme/Color.kt, `DARK_BASE` in ui/web/src/theme.ts), the kraft ramp for the box
+# (kraft[5] light, kraft[4] dark) and the brand primary for the arms.
+LIGHT = ("#FFFFFF", "#BB9864", "#0C6871")
+DARK = ("#1A1A1A", "#DDB97F", "#4FC1CC")
 
 
 def write(path, data):

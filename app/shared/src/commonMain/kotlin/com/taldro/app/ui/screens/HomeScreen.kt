@@ -1,5 +1,6 @@
 package com.taldro.app.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -57,6 +58,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -641,9 +643,12 @@ private fun SortMenu(
     current: HomeSort,
     onPick: (HomeSort) -> Unit,
 ) {
+    // A menu is a floating layer: `--popover` with a `--border` edge, and the light-mode shadow (section 7).
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = MaterialTheme.colorScheme.surfaceContainer,
         shape = MaterialTheme.shapes.medium,
+        border = homeScanFloatingEdge(),
+        shadowElevation = homeScanFloatingShadow(),
         modifier =
             Modifier
                 .fillMaxWidth()
@@ -703,6 +708,7 @@ private fun ScopeButton(
         }
     } else {
         OutlinedButton(
+            border = homeScanOutline(),
             onClick = onClick,
             shape = MaterialTheme.shapes.medium,
             contentPadding = SEGMENT_PADDING,
@@ -1283,3 +1289,33 @@ private const val FOOTER_KEY = "home.footer"
 
 /** The "Also matching by meaning" heading's key: one per list, whichever layout is drawing it. */
 private const val MEANING_HEADER_KEY = "home.meaningHeader"
+
+/**
+ * A secondary button's edge on the screens of Home, scan and browse (theme.md section 3): 1.5 dp of the
+ * foreground ink rather than M3's 1 dp `outline` grey, because the variants are told apart by fill, outline or
+ * none and the outline has to read as one. Disabled, the edge is the foreground at 12 %.
+ */
+@Composable
+internal fun homeScanOutline(enabled: Boolean = true): BorderStroke =
+    BorderStroke(
+        OUTLINE_BUTTON_DP.dp,
+        MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else DISABLED_EDGE_ALPHA),
+    )
+
+/** A floating layer's edge (a panel, a menu): 1 dp of `--border` (section 7). */
+@Composable
+internal fun homeScanFloatingEdge(): BorderStroke = BorderStroke(1.dp, MaterialTheme.extended.border)
+
+/**
+ * A floating layer's shadow: 3 dp in light, none in dark, where a shadow is invisible on black and elevation
+ * steps through the surfaces instead (section 7). Read from the scheme in force, not the system, so a manual
+ * override and the camera's always-dark ground both get it right.
+ */
+@Composable
+internal fun homeScanFloatingShadow(): Dp =
+    if (MaterialTheme.colorScheme.background.luminance() > HALF_LUMINANCE) FLOATING_SHADOW_DP.dp else 0.dp
+
+private const val OUTLINE_BUTTON_DP = 1.5f
+private const val DISABLED_EDGE_ALPHA = 0.12f
+private const val FLOATING_SHADOW_DP = 3
+private const val HALF_LUMINANCE = 0.5f

@@ -1,5 +1,6 @@
 package com.taldro.app.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,11 +19,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -33,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -50,6 +50,7 @@ import com.taldro.app.ui.components.ThumbBar
 import com.taldro.app.ui.icons.TaldroIcons
 import com.taldro.app.ui.text.ImportCopy
 import com.taldro.app.ui.theme.body
+import com.taldro.app.ui.theme.extended
 import com.taldro.app.vm.InventoriesEvent
 import com.taldro.app.vm.InventoriesUiState
 import com.taldro.app.vm.InventoriesViewModel
@@ -119,7 +120,7 @@ private fun InventoriesBody(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier) {
-        if (state.loading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        if (state.loading) AccountProgressBar(progress = null, modifier = Modifier.fillMaxWidth())
 
         state.reason?.let { reason ->
             Text(text = reason, modifier = Modifier.testTag(Tags.INVENTORIES_REASON))
@@ -256,6 +257,7 @@ fun ImportBlockBody(
                 onClick = onContinue,
                 enabled = !state.busy,
                 shape = MaterialTheme.shapes.medium,
+                border = accountOutlineBorder(enabled = !state.busy),
                 modifier =
                     Modifier
                         .fillMaxWidth()
@@ -287,6 +289,7 @@ fun ImportBlockBody(
                 // courtesy and never the guard.
                 enabled = !state.busy && state.importFile != null,
                 shape = MaterialTheme.shapes.medium,
+                border = accountOutlineBorder(enabled = !state.busy && state.importFile != null),
                 modifier =
                     Modifier
                         .fillMaxWidth()
@@ -321,9 +324,9 @@ fun ImportBlockBody(
 }
 
 /**
- * A 72 dp card row. The active one is a filled `primaryContainer` row with a leading check icon, instead of the
- * " ✓" that used to be glued into a joined label string — a mark inside a sentence is not a state, and a screen
- * reader read it as punctuation.
+ * A 72 dp card row. The active one carries a leading check icon, a 2 dp `--foreground` edge and its name at 600
+ * (spec section 4, Navigation: no accent colour), instead of the " ✓" that used to be glued into a joined label
+ * string — a mark inside a sentence is not a state, and a screen reader read it as punctuation.
  */
 @Composable
 private fun InventoryRow(
@@ -332,13 +335,14 @@ private fun InventoryRow(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
-    Surface(
-        color =
-            if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-        contentColor =
-            if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-        shape = MaterialTheme.shapes.medium,
+    AccountCard(
         modifier = Modifier.fillMaxWidth().testTag(Tags.inventoriesRow(inventory.id)),
+        border =
+            if (active) {
+                BorderStroke(ACTIVE_EDGE_DP.dp, MaterialTheme.colorScheme.onSurface)
+            } else {
+                BorderStroke(1.dp, MaterialTheme.extended.border)
+            },
     ) {
         Row(
             Modifier
@@ -355,18 +359,14 @@ private fun InventoryRow(
                 Text(
                     inventory.name,
                     style = MaterialTheme.typography.titleMedium,
+                    fontWeight = if (active) FontWeight.SemiBold else null,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     inventoryLine(inventory),
                     style = MaterialTheme.typography.bodyMedium,
-                    color =
-                        if (active) {
-                            MaterialTheme.colorScheme.onPrimaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
@@ -396,11 +396,25 @@ private fun InventoriesBar(
                 modifier = Modifier.weight(1f).heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.INVENTORIES_REFRESH),
             ) { Text("Refresh") }
         }
-        Button(
-            onClick = vm::toggleCreate,
-            shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.fillMaxWidth().heightIn(min = PRIMARY_TARGET_DP.dp).testTag(Tags.INVENTORIES_CREATE),
-        ) { Text(if (state.creating) "Never mind" else "Create an inventory") }
+        // One filled primary per view (spec section 3): while a panel is open its own confirm is the primary, so
+        // the toggle steps down to the outlined secondary.
+        val toggleModifier =
+            Modifier.fillMaxWidth().heightIn(min = PRIMARY_TARGET_DP.dp).testTag(Tags.INVENTORIES_CREATE)
+        val toggleLabel = if (state.creating) "Never mind" else "Create an inventory"
+        if (state.creating || state.joining) {
+            OutlinedButton(
+                onClick = vm::toggleCreate,
+                shape = MaterialTheme.shapes.medium,
+                border = accountOutlineBorder(),
+                modifier = toggleModifier,
+            ) { Text(toggleLabel) }
+        } else {
+            Button(
+                onClick = vm::toggleCreate,
+                shape = MaterialTheme.shapes.medium,
+                modifier = toggleModifier,
+            ) { Text(toggleLabel) }
+        }
         if (state.creating) {
             OutlinedTextField(
                 value = state.createName,
@@ -471,3 +485,4 @@ private const val IMPORT_END_DP = 48
 private const val ROW_DP = 72
 private const val GUTTER_DP = 16
 private const val ICON_DP = 24
+private const val ACTIVE_EDGE_DP = 2

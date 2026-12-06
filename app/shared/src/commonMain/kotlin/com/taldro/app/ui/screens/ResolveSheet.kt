@@ -395,6 +395,7 @@ private fun SheetTopRow(
             )
         }
         TextButton(
+            shape = MaterialTheme.shapes.medium,
             onClick = { onInput(ScanInput.Dismiss) },
             modifier = Modifier.testTag(Tags.RESOLVE_DISMISS),
         ) {
@@ -504,6 +505,7 @@ private fun Crumbs(
     FlowRow(modifier = Modifier.fillMaxWidth()) {
         crumbs.forEachIndexed { n, (id, name) ->
             TextButton(
+                shape = MaterialTheme.shapes.medium,
                 onClick = { onInput(ScanInput.OpenCrumb(id)) },
                 enabled = enabled,
                 contentPadding = PaddingValues(horizontal = 4.dp),
@@ -826,6 +828,7 @@ private fun ElsewhereExpander(
     if (elsewhere.isEmpty()) return
     var open by remember(elsewhere) { mutableStateOf(false) }
     TextButton(
+        shape = MaterialTheme.shapes.medium,
         onClick = { open = !open },
         modifier = Modifier.heightIn(min = 48.dp).testTag(Tags.RESOLVE_ELSEWHERE_CHIP),
     ) {
@@ -867,6 +870,7 @@ private fun CreateNameField(
         onValueChange = onTyped,
         singleLine = true,
         label = { Text("Name") },
+        shape = MaterialTheme.shapes.medium,
         modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag(Tags.RESOLVE_CREATE_NAME),
     )
     // The write has no other sign on the sheet: `ProgressHairline` is composed for `Resolving` and
@@ -1014,6 +1018,7 @@ private fun SheetButton(
     onClick: () -> Unit,
 ) {
     Button(
+        shape = MaterialTheme.shapes.medium,
         onClick = onClick,
         enabled = enabled,
         modifier = Modifier.fillMaxWidth().heightIn(min = PRIMARY_DP.dp).testTag(tag),
@@ -1033,6 +1038,8 @@ private fun SheetSecondary(
     // three secondaries of a live item fit ONE row on a 411 dp phone. At 16 sp they wrapped to two, and the band
     // grew until it pushed the place, the headline, below the fold of a 45 % sheet (seen on the e2e AVD).
     OutlinedButton(
+        shape = MaterialTheme.shapes.medium,
+        border = homeScanOutline(enabled),
         onClick = onClick,
         enabled = enabled,
         contentPadding = PaddingValues(horizontal = 12.dp),

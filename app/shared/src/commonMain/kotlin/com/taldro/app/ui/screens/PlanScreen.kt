@@ -1,8 +1,10 @@
 package com.taldro.app.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,12 +13,15 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -25,13 +30,19 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -49,7 +60,7 @@ import com.taldro.app.ui.components.PRIMARY_TARGET_DP
 import com.taldro.app.ui.components.ProgressHairline
 import com.taldro.app.ui.components.SECONDARY_TARGET_DP
 import com.taldro.app.ui.components.ScreenHeader
-import com.taldro.app.ui.theme.extended
+import com.taldro.app.ui.icons.TaldroIcons
 import com.taldro.app.vm.PlanUiState
 import com.taldro.app.vm.PlanViewModel
 import kotlin.time.Clock
@@ -227,7 +238,7 @@ private fun ItemsSection(view: PlanView) {
     Section(PlanCopy.ITEMS_HEADING) {
         Line(view.items, Tags.PLAN_ITEMS)
         view.itemsPercent?.let { percent ->
-            LinearProgressIndicator(
+            AccountProgressBar(
                 progress = { percent / PERCENT },
                 modifier =
                     Modifier
@@ -237,18 +248,39 @@ private fun ItemsSection(view: PlanView) {
             )
         }
         view.itemsWarning?.let { warning ->
-            Surface(
-                color = MaterialTheme.extended.trashedContainer,
-                contentColor = MaterialTheme.extended.onTrashedContainer,
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    warning,
-                    Modifier.padding(12.dp).testTag(Tags.PLAN_ITEMS_WARNING),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
+            PlanItemsWarning(warning)
+        }
+    }
+}
+
+/**
+ * The spec's Warning (section 5): a triangle in `--foreground`, weight 600, on `--muted` with a 1 dp `--foreground`
+ * edge. No amber, and no red either: nothing is lost by not acting yet. Public so a pixel test can compose it alone.
+ */
+@Composable
+fun PlanItemsWarning(
+    warning: String,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface),
+        shape = MaterialTheme.shapes.medium,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            Modifier.padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(PlanWarningIcon, contentDescription = null, modifier = Modifier.size(WARNING_ICON_DP.dp))
+            Text(
+                warning,
+                Modifier.testTag(Tags.PLAN_ITEMS_WARNING),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
         }
     }
 }
@@ -276,16 +308,23 @@ private fun HeldSection(
                     !removable -> Unit
                     state.confirmingKeyId == h.keyId -> RemoveConfirmation(n, h, state, actions)
                     else ->
+                        // Destructive inline (spec section 3): ghost, `--destructive` text AND the trash glyph,
+                        // never red alone.
                         TextButton(
                             onClick = { actions.onAskRemove(h.keyId) },
                             enabled = state.removingKeyId == null,
                             shape = MaterialTheme.shapes.medium,
+                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                             modifier =
                                 Modifier
                                     .heightIn(min = SECONDARY_TARGET_DP.dp)
                                     .semantics { contentDescription = PlanCopy.removeActionLabel(h) }
                                     .testTag(Tags.planHeldRemove(n)),
-                        ) { Text(PlanCopy.REMOVE_ACTION) }
+                        ) {
+                            Icon(TaldroIcons.Trash, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(PlanCopy.REMOVE_ACTION)
+                        }
                 }
             }
         }
@@ -304,11 +343,7 @@ private fun RemoveConfirmation(
     state: PlanUiState,
     actions: PlanActions,
 ) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
+    AccountCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(PlanCopy.REMOVE_TITLE, style = MaterialTheme.typography.titleSmall)
             Text(
@@ -433,3 +468,21 @@ private const val END_DP = 48
 private const val PERCENT = 100f
 private const val KEY_MIN_LINES = 3
 private const val KEY_MAX_LINES = 6
+private const val WARNING_ICON_DP = 20
+
+/**
+ * The spec's `TriangleAlert` (section 5), private here because the shared icon set has no warning glyph yet. Filled
+ * black and tinted by `Icon()` from `LocalContentColor`, as `TaldroIcons` are. Path: Material "warning" (Apache 2.0).
+ */
+private val PlanWarningIcon: ImageVector =
+    ImageVector
+        .Builder(
+            name = "warning",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).addPath(
+            pathData = addPathNodes("M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"),
+            fill = SolidColor(Color.Black),
+        ).build()

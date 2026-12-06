@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -20,9 +19,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.taldro.app.ui.theme.RADIUS_LG_DP
 import com.taldro.app.ui.theme.body
+import com.taldro.app.ui.theme.extended
 
 /**
- * The "there is nothing here" panel, mirroring the web's `EmptyState`: a dashed `outlineVariant` border at the
+ * The "there is nothing here" panel, mirroring the web's `EmptyState`: a dashed `--border` edge at the
  * `lg` radius on a transparent ground — an empty state is an absence, and a filled surface makes it read as a
  * thing that is present — a 21/650 title, a dimmed sentence, and at most one 48 dp action. It replaces the bare
  * `Text("Nothing here")` that four screens render today.
@@ -37,7 +37,7 @@ fun EmptyState(
     body: String? = null,
     action: EmptyStateAction? = null,
 ) {
-    val edge = MaterialTheme.colorScheme.outlineVariant
+    val edge = MaterialTheme.extended.border
     Column(
         modifier =
             modifier
@@ -68,9 +68,8 @@ fun EmptyState(
             )
         }
         if (action != null) {
-            OutlinedButton(
+            TaldroOutlinedButton(
                 onClick = action.onClick,
-                shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(action.tag),
             ) {
                 Text(action.label)

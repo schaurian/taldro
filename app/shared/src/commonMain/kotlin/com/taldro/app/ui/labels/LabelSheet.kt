@@ -2,6 +2,7 @@ package com.taldro.app.ui.labels
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -26,6 +27,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.TaldroMark
+import com.taldro.app.ui.theme.extended
 
 /**
  * One page of the sheet, drawn to scale (spec "Printing"). It is a PREVIEW and never the print: the pixels that
@@ -33,6 +35,10 @@ import com.taldro.app.ui.components.TaldroMark
  *
  * The page scales to whatever width it is given, so a phone shows the whole A4 at once; every measurement below
  * is a millimetre multiplied by that one factor.
+ *
+ * Paper is white and ink is black in either theme (docs/design/theme.md section 8): the preview is the
+ * label, not a themed surface, so it ignores the palette. Only the 1 dp `--border` edge follows the theme, so a
+ * white sheet still reads as a page on the light ground.
  */
 @Composable
 fun LabelSheet(
@@ -48,7 +54,8 @@ fun LabelSheet(
                 .requiredSize(
                     width = (LabelLayout.A4_MM.widthMm * perMm).dp,
                     height = (LabelLayout.A4_MM.heightMm * perMm).dp,
-                ).background(Color.White),
+                ).border(1.dp, MaterialTheme.extended.border)
+                .background(Color.White),
         ) {
             placed.forEachIndexed { index, cell ->
                 LabelCell(

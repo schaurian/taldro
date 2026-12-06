@@ -4,11 +4,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -105,12 +103,12 @@ class BrowseControlsTest {
      * answer. `ValueChip`'s own KDoc calls the border "the load-bearing part"; this is what makes that true of
      * the build rather than of the comment.
      *
-     * The expected colour is read from `ButtonDefaults.outlinedButtonBorder` rather than named, so the case
-     * pins "the chip draws the outlined stroke" and not one Material release's choice of token for it — today
-     * that resolves to `colorScheme.outline`, the control boundary the palette picks for exactly this job.
+     * The expected colour is the foreground ink: theme.md section 3 makes a secondary a 1.5 dp
+     * `--foreground` outline, so the edge is what tells it from a filled primary, not M3's 1 dp `outline` grey.
      *
      * MUTATION: `OutlinedButton` -> `TextButton` in `ValueChip`, chevron and contentPadding kept. Both chips'
-     * left edges are then the bare ground the row sits on, and the first assertion fails on `browse.sort`.
+     * left edges are then the bare ground the row sits on, and the assertion fails on `browse.sort`. Dropping
+     * only `border = homeScanOutline()` fails it too: the edge is then M3's #767676 grey, not the ink.
      */
     @Test
     fun theValueChipsDrawTheBorderThatKeepsThemFromReadingAsAScopeButton() {
@@ -118,8 +116,7 @@ class BrowseControlsTest {
         var ground = Color.Unspecified
         compose.setContent {
             TaldroTheme(darkTheme = false) {
-                val brush = ButtonDefaults.outlinedButtonBorder(enabled = true).brush
-                stroke = (brush as? SolidColor)?.value ?: Color.Unspecified
+                stroke = MaterialTheme.colorScheme.onSurface
                 ground = MaterialTheme.colorScheme.background
                 Box(Modifier.width(PHONE_W.dp)) {
                     BrowseScopeSortRow(
@@ -133,7 +130,6 @@ class BrowseControlsTest {
         }
         compose.waitForIdle()
 
-        assertTrue("the outlined border is one solid colour, not $stroke", stroke != Color.Unspecified)
         for (tag in listOf(Tags.BROWSE_SORT, Tags.BROWSE_VIEW)) {
             val edge = leftEdgePixel(tag)
             assertTrue("$tag draws no outline: expected $stroke, measured $edge", near(stroke, edge))

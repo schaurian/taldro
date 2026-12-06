@@ -13,7 +13,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
 /**
- * Fixed light and dark schemes following the system; dynamic colour is off by design (spec section 10).
+ * Fixed monochrome light and dark schemes (docs/design/theme.md): black on white, white on black, one red for
+ * errors. The caller resolves Settings › Theme (System / Light / Dark) into [darkTheme]. Dynamic colour is off by
+ * design, because Material You would bring hue back on Android 12+, and `surfaceTint` is transparent with the root
+ * [Surface] at tonal elevation 0, so no surface is tinted.
  *
  * The root [Surface] is load-bearing, not decoration. `MaterialTheme` provides a colour scheme and a type scale
  * but **not** `LocalContentColor`, which material3 defaults to `Color.Black`; only a `Surface` (or a `Scaffold`,
@@ -37,12 +40,13 @@ fun TaldroTheme(
     CompositionLocalProvider(LocalExtendedColors provides extended) {
         MaterialTheme(
             colorScheme = scheme,
-            typography = TaldroTypography,
+            typography = taldroTypography(),
             shapes = TaldroShapes,
         ) {
             Surface(
                 modifier = Modifier.fillMaxSize(),
                 color = scheme.background,
+                tonalElevation = 0.dp,
                 content = content,
             )
         }
@@ -50,9 +54,9 @@ fun TaldroTheme(
 }
 
 /**
- * The radius tokens of docs/design-tokens.md, mapped onto the three M3 slots the app's own components read:
- * `sm` 6 (badges, code spans), `md` 10 (the default — inputs, cards, list rows), `lg` 14 (panels, the empty
- * state). `extraSmall` and `extraLarge` keep M3's defaults, because no token names them and nothing here reads
+ * The radius tokens of docs/design/theme.md section 2, mapped onto the three M3 slots the app's own components
+ * read: `sm` 6 (chips, badges), `md` 10 (controls: inputs, buttons, list rows), `lg` 16 (cards, sheets, panels, the
+ * empty state). `extraSmall` and `extraLarge` keep M3's defaults, because no token names them and nothing here reads
  * them.
  *
  * What this does NOT do, and the reason it is spelled out: it does not touch a `Button`. M3 resolves
@@ -69,12 +73,12 @@ val TaldroShapes: Shapes =
         large = RoundedCornerShape(RADIUS_LG_DP.dp),
     )
 
-/** docs/design-tokens.md, Radius: `sm` 6, `md` 10, `lg` 14. */
+/** docs/design/theme.md, Radius: chips 6, controls 10, cards and sheets 16. */
 const val RADIUS_SM_DP: Int = 6
 
 const val RADIUS_MD_DP: Int = 10
 
-const val RADIUS_LG_DP: Int = 14
+const val RADIUS_LG_DP: Int = 16
 
 /** `MaterialTheme.extended` beside `MaterialTheme.colorScheme`. */
 val MaterialTheme.extended: ExtendedColors

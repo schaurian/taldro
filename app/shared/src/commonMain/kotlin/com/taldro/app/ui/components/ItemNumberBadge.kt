@@ -23,11 +23,11 @@ import com.taldro.app.ui.theme.numberMono
  * The item's number beside its name: `№ 000-042`, in the monospace, tabular-figure token so a column of them
  * lines up digit under digit (`docs/design-tokens.md`, Type — never a font literal here).
  *
- * OUTLINED in the kraft `tertiary`, where [TagBadge] is filled `tertiaryContainer`: one decorative hue for the
- * things that label an item, told apart by fill. The two sit within a couple of centimetres of each
- * other on the Item screen and mean different things, and a number that reads as one more tag is exactly the
- * confusion the API's own wording ("the number is not among them") works to avoid. The web half makes the same
- * split for the same reason (`ui/web/src/components/ItemNumber.tsx`).
+ * OUTLINED in the `tertiary` ink, where [TagBadge] is a filled `--muted` chip (theme.md section 5): the
+ * things that label an item, told apart by fill and edge, never by hue. The two sit within a couple of
+ * centimetres of each other on the Item screen and mean different things, and a number that reads as one more
+ * tag is exactly the confusion the API's own wording ("the number is not among them") works to avoid. The web
+ * half makes the same split for the same reason (`ui/web/src/components/ItemNumber.tsx`).
  *
  * Nothing at all when the item has no number. An empty badge, or one reading `№ —`, would make "not numbered"
  * look like a number — and `numbering: off` inventories number nothing, so that is a state, not a gap.

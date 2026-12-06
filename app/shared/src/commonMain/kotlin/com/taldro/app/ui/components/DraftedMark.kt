@@ -11,7 +11,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.taldro.app.ai.AiCopy
-import com.taldro.app.ui.theme.extended
 
 /**
  * The word beside every field a draft wrote.
@@ -26,8 +25,9 @@ fun DraftedMark(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        color = MaterialTheme.extended.unknownContainer,
-        contentColor = MaterialTheme.extended.onUnknownContainer,
+        // A brand-tinted chip with the teal as its ink, as the web's drafted badge (theme.md section 6).
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.primary,
         shape = MaterialTheme.shapes.small,
         modifier = modifier.testTag(tag),
     ) {

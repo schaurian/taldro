@@ -13,9 +13,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * docs/design-tokens.md, Radius: `sm` 6, `md` 10, `lg` 14. The theme used to pass no `shapes` at all, so every
- * component reading `MaterialTheme.shapes` got M3's 8/12/16 — a `Theme.kt` that drops the parameter again
- * fails here on the first assertion.
+ * docs/design/theme.md, Radius: chips 6, controls 10, cards and sheets 16. The theme used to pass no `shapes`
+ * at all, so every component reading `MaterialTheme.shapes` got M3's 8/12/16 — a `Theme.kt` that drops the
+ * parameter again fails here on the first assertion.
  */
 @RunWith(RobolectricTestRunner::class)
 class ThemeShapesTest {
@@ -29,6 +29,6 @@ class ThemeShapesTest {
         compose.waitForIdle()
         assertEquals(RoundedCornerShape(6.dp), shapes.small)
         assertEquals(RoundedCornerShape(10.dp), shapes.medium)
-        assertEquals(RoundedCornerShape(14.dp), shapes.large)
+        assertEquals(RoundedCornerShape(16.dp), shapes.large)
     }
 }

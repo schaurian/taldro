@@ -1,5 +1,7 @@
 package com.taldro.app.android
 
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
@@ -14,6 +16,7 @@ import androidx.compose.ui.test.performScrollToNode
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.screens.ReceiptActions
 import com.taldro.app.ui.screens.ReceiptBody
+import com.taldro.app.ui.theme.LightColors
 import com.taldro.app.ui.theme.TaldroTheme
 import com.taldro.app.vm.ReceiptCopy
 import com.taldro.app.vm.ReceiptUiState
@@ -97,6 +100,22 @@ class ReceiptScreenTest {
     fun the_totals_warning() {
         show(ReceiptSamples.review(totalsAgree = false))
         scrolled(Tags.RECEIPT_TOTALS).assertTextEquals(ReceiptCopy.TOTALS)
+    }
+
+    /**
+     * theme.md section 5: the totals line is a warning, so it is the ink and never the one red. The darkest
+     * pixel of the line is a fully covered glyph pixel. MUTATION (R1): put `colorScheme.error` back as its colour
+     * -> the darkest pixel is #D70015.
+     */
+    @Test
+    fun the_totals_warning_is_the_ink_not_the_red() {
+        show(ReceiptSamples.review(totalsAgree = false))
+        val pixels = scrolled(Tags.RECEIPT_TOTALS).captureByPixelCopy().toPixelMap()
+        val darkest =
+            (0 until pixels.height)
+                .flatMap { y -> (0 until pixels.width).map { x -> pixels[x, y] } }
+                .minBy { it.luminance() }
+        assertEquals(LightColors.onSurface, darkest)
     }
 
     @Test

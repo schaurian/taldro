@@ -3,6 +3,7 @@ package com.taldro.app.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,10 +11,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -25,7 +29,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.taldro.app.platform.openAppSystemSettings
@@ -36,6 +39,9 @@ import com.taldro.app.scan.ScannedTag
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.PRIMARY_TARGET_DP
 import com.taldro.app.ui.components.SECONDARY_TARGET_DP
+import com.taldro.app.ui.theme.DarkColors
+import com.taldro.app.ui.theme.DarkExtendedColors
+import com.taldro.app.ui.theme.LocalExtendedColors
 import kotlinx.coroutines.launch
 
 /**
@@ -70,7 +76,7 @@ fun CameraPanel(
         if (decoding) scanner.codes.collect(onCode)
     }
 
-    Box(modifier.fillMaxSize().background(Color.Black)) {
+    CameraGround(modifier) {
         CameraPreview(scanner, Modifier.fillMaxSize())
         if (debug) {
             // Which format the decoder actually read, so a code that will not scan can be told from a code
@@ -78,7 +84,6 @@ fun CameraPanel(
             val format by scanner.lastFormat.collectAsState()
             Text(
                 text = format ?: "—",
-                color = Color.White,
                 modifier = Modifier.align(Alignment.TopStart).padding(16.dp).testTag(Tags.SCAN_CAMERA_FORMAT),
             )
         }
@@ -95,11 +100,14 @@ fun CameraPanel(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (torchAvailable) {
-                Button(
+                // Secondary: the outline, never a second fill (theme.md section 3).
+                OutlinedButton(
                     onClick = {
                         torchOn = !torchOn
                         scanner.setTorch(torchOn)
                     },
+                    shape = MaterialTheme.shapes.medium,
+                    border = homeScanOutline(),
                     modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.SCAN_TORCH),
                 ) {
                     Text(if (torchOn) "Torch off" else "Torch")
@@ -107,6 +115,7 @@ fun CameraPanel(
             }
             Button(
                 onClick = onClose,
+                shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.heightIn(min = PRIMARY_TARGET_DP.dp).testTag(Tags.SCAN_CAMERA_CLOSE),
             ) {
                 Text("Close")
@@ -129,6 +138,7 @@ private fun PermissionPanel(
                 Text("taldro needs the camera to read QR codes", style = MaterialTheme.typography.bodyLarge)
                 Button(
                     onClick = { openAppSystemSettings() },
+                    shape = MaterialTheme.shapes.medium,
                     modifier =
                         Modifier
                             .heightIn(min = SECONDARY_TARGET_DP.dp)
@@ -141,6 +151,7 @@ private fun PermissionPanel(
                 Text("taldro needs the camera to read QR codes", style = MaterialTheme.typography.bodyLarge)
                 Button(
                     onClick = onAllow,
+                    shape = MaterialTheme.shapes.medium,
                     modifier =
                         Modifier
                             .heightIn(min = PRIMARY_TARGET_DP.dp)
@@ -150,6 +161,32 @@ private fun PermissionPanel(
                 }
             }
         }
-        TextButton(onClick = {}, enabled = false) { Text("NFC keeps working") }
+        TextButton(onClick = {}, enabled = false, shape = MaterialTheme.shapes.medium) { Text("NFC keeps working") }
+    }
+}
+
+/**
+ * The dark ground a camera preview or a photograph sits on, in EITHER theme, and the dark scheme for every
+ * control drawn over it. The ground is the dark base ([com.taldro.app.ui.theme.DarkBase], as the web's camera
+ * letterbox) because a viewfinder is a dark room; the scheme has to follow, or in light mode the primary is a black
+ * fill on a dark ground. Inside, `primary` is white with dark-base words, outlines are white, the spinner is white,
+ * and `error` is the dark red that measures 6.17 on the base.
+ */
+@Composable
+fun CameraGround(
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    MaterialTheme(
+        colorScheme = DarkColors,
+        shapes = MaterialTheme.shapes,
+        typography = MaterialTheme.typography,
+    ) {
+        CompositionLocalProvider(
+            LocalExtendedColors provides DarkExtendedColors,
+            LocalContentColor provides DarkColors.onSurface,
+        ) {
+            Box(modifier.fillMaxSize().background(DarkColors.background), content = content)
+        }
     }
 }

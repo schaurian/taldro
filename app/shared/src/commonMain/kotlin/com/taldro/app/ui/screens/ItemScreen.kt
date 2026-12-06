@@ -1,5 +1,6 @@
 package com.taldro.app.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -655,7 +656,8 @@ private fun PhotoBlock(
         }
         if (state.flashing) {
             Surface(
-                color = MaterialTheme.extended.liveContainer,
+                // The ink, not a container: `liveContainer` is the same `--muted` grey as the photo box behind it.
+                color = MaterialTheme.extended.live,
                 modifier =
                     Modifier
                         .fillMaxWidth()
@@ -820,6 +822,7 @@ fun PrintContents(
     OutlinedButton(
         onClick = { onOpen(childIds) },
         shape = MaterialTheme.shapes.medium,
+        border = monoOutlineEdge(),
         modifier = Modifier.heightIn(min = SECONDARY_DP).testTag(Tags.ITEM_PRINT_CONTENTS),
     ) { Text("Print labels for contents") }
 }
@@ -841,6 +844,7 @@ private fun BrowseChildren(
     OutlinedButton(
         onClick = { navigator.openBrowse(BrowseRoute(parentId = vm.itemId)) },
         shape = MaterialTheme.shapes.medium,
+        border = monoOutlineEdge(),
         modifier = Modifier.heightIn(min = SECONDARY_DP).testTag(Tags.ITEM_BROWSE_CHILDREN),
     ) { Text(label) }
 }
@@ -856,7 +860,12 @@ private fun PropertiesBlock(
 ) {
     val adding = state.property?.takeIf { it.originalKey == null }
     if (state.properties.isEmpty() && adding == null && !state.editable) return
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.medium) {
+    // A card (theme.md section 7): `--card` with a 1 dp `--border` edge at the 16 radius, never a sheet's tone.
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = MaterialTheme.shapes.large,
+        border = BorderStroke(1.dp, MaterialTheme.extended.border),
+    ) {
         Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
             state.properties.forEachIndexed { index, entry ->
                 if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -1102,8 +1111,19 @@ private fun TagsBlock(
             ) { Text("Print label") }
         }
         if (state.linking) {
-            Surface(color = MaterialTheme.extended.unknownContainer, modifier = Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+            Surface(
+                color = MaterialTheme.extended.unknownContainer,
+                contentColor = MaterialTheme.extended.onUnknownContainer,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                // A status carries an icon and words, never a tint alone (theme.md section 5).
+                Row(
+                    Modifier.padding(start = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(TaldroIcons.Nfc, contentDescription = null, modifier = Modifier.size(ICON_DP.dp))
                     Text(
                         text = "Hold the new tag to the phone",
                         color = MaterialTheme.extended.onUnknownContainer,
@@ -1173,11 +1193,20 @@ private fun ItemThumbBar(
         // a read taken while a tag or a name is half typed is silent.
         if (state.queued) QueuedChip()
         if (state.trashed) {
-            Text(
-                text = state.item?.deletedAt?.let { "In the trash since ${formatDate(it)}" } ?: "In the trash",
-                color = MaterialTheme.extended.onTrashedContainer,
-                modifier = Modifier.fillMaxWidth().testTag(Tags.ITEM_TRASHED_BANNER),
-            )
+            // The icon and the words carry the state; the ink alone would not (theme.md section 5).
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(
+                    TaldroIcons.Trash,
+                    contentDescription = null,
+                    tint = MaterialTheme.extended.onTrashedContainer,
+                    modifier = Modifier.size(ICON_DP.dp),
+                )
+                Text(
+                    text = state.item?.deletedAt?.let { "In the trash since ${formatDate(it)}" } ?: "In the trash",
+                    color = MaterialTheme.extended.onTrashedContainer,
+                    modifier = Modifier.weight(1f).testTag(Tags.ITEM_TRASHED_BANNER),
+                )
+            }
         }
         when {
             state.dirty ->
@@ -1250,6 +1279,7 @@ fun ItemActionRow(
         OutlinedButton(
             onClick = onStowInto,
             shape = MaterialTheme.shapes.medium,
+            border = monoOutlineEdge(),
             modifier = Modifier.heightIn(min = SECONDARY_DP).weight(STOW_WEIGHT).testTag(Tags.ITEM_STOW_INTO),
         ) { Text("Put things in this") }
         if (hasChildren) {
@@ -1268,6 +1298,7 @@ fun ItemActionRow(
                 onClick = onTrash,
                 enabled = !busy,
                 shape = MaterialTheme.shapes.medium,
+                border = monoOutlineEdge(!busy),
                 modifier = Modifier.heightIn(min = SECONDARY_DP).weight(TRASH_WEIGHT).testTag(Tags.ITEM_TRASH),
             ) { Text("Trash") }
         }
@@ -1289,3 +1320,13 @@ private const val CELL_GAP_DP = 8
 
 /** The photoless **Add a photo** row: one secondary target plus the dashed panel's own padding. */
 private val ADD_PHOTO_DP = 72.dp
+
+/** A secondary (outline) button's edge, docs/design/theme.md section 3: 1.5 dp of ink; disabled, ink at 12 %. */
+@Composable
+private fun monoOutlineEdge(enabled: Boolean = true): BorderStroke {
+    val ink = MaterialTheme.colorScheme.onSurface
+    return BorderStroke(MONO_EDGE_DP.dp, if (enabled) ink else ink.copy(alpha = MONO_EDGE_DISABLED_ALPHA))
+}
+
+private const val MONO_EDGE_DP = 1.5f
+private const val MONO_EDGE_DISABLED_ALPHA = 0.12f

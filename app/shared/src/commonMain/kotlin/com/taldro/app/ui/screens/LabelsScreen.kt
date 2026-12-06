@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -24,6 +23,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.taldro.app.api.generated.models.LabelContent
+import com.taldro.app.print.PrintError
 import com.taldro.app.print.SendToPanel
 import com.taldro.app.print.printLabels
 import com.taldro.app.ui.Tags
@@ -36,7 +36,6 @@ import com.taldro.app.ui.components.ToggleRow
 import com.taldro.app.ui.labels.LabelLayout
 import com.taldro.app.ui.labels.LabelSheet
 import com.taldro.app.ui.labels.Placed
-import com.taldro.app.ui.theme.extended
 import com.taldro.app.vm.LabelsUiState
 import com.taldro.app.vm.LabelsViewModel
 import com.taldro.app.vm.SendState
@@ -108,16 +107,11 @@ fun LabelsScreen(
             titleStyle = MaterialTheme.typography.headlineMedium,
         )
         state.error?.let { message ->
-            Surface(
-                color = MaterialTheme.extended.unknownContainer,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = SHEET_GUTTER_DP.dp),
-            ) {
-                Text(
-                    text = message,
-                    color = MaterialTheme.extended.onUnknownContainer,
-                    modifier = Modifier.padding(8.dp).testTag(Tags.LABELS_ERROR),
-                )
-            }
+            PrintError(
+                message = message,
+                tag = Tags.LABELS_ERROR,
+                modifier = Modifier.padding(horizontal = SHEET_GUTTER_DP.dp),
+            )
         }
         // **Send to <printer>** (#420): the label printer beside the A4 sheet, above it; nothing without a printer.
         SendToPanel(

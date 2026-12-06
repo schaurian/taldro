@@ -5,11 +5,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.taldro.app.ui.Tags
 
@@ -25,15 +25,14 @@ object Legal {
     const val PRIVACY_URL = "https://taldro.com/privacy"
 }
 
-/** The privacy policy link, opening the system browser. */
+/** The privacy policy link, opening the system browser; ink and underlined (theme.md section 4). */
 @Composable
 fun LegalLinks(modifier: Modifier = Modifier) {
     val uri = LocalUriHandler.current
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextButton(
+        TaldroTextButton(
             onClick = { uri.openUri(Legal.PRIVACY_URL) },
-            shape = MaterialTheme.shapes.medium,
             modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.LEGAL_PRIVACY),
-        ) { Text(Legal.PRIVACY) }
+        ) { Text(Legal.PRIVACY, textDecoration = TextDecoration.Underline) }
     }
 }

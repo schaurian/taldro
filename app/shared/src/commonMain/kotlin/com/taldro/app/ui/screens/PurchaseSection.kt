@@ -1,5 +1,6 @@
 package com.taldro.app.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -121,6 +122,7 @@ fun PurchaseSection(
                 )
             purchase == null ->
                 TextButton(
+                    shape = MaterialTheme.shapes.medium,
                     onClick = { editing = true },
                     modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.PURCHASE_ADD),
                 ) { Text(PurchaseCopy.ADD) }
@@ -128,6 +130,7 @@ fun PurchaseSection(
                 PurchaseFacts(purchase)
                 if (editable) {
                     TextButton(
+                        shape = MaterialTheme.shapes.medium,
                         onClick = { editing = true },
                         modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.PURCHASE_EDIT),
                     ) { Text(PurchaseCopy.EDIT) }
@@ -162,6 +165,7 @@ private fun AiReceiptEntry(
     OutlinedButton(
         onClick = onClick,
         shape = MaterialTheme.shapes.medium,
+        border = monoOutlineEdge(),
         modifier =
             Modifier
                 .fillMaxWidth()
@@ -210,6 +214,7 @@ private fun ReceiptControls(
                 onClick = actions.attach,
                 enabled = !busy,
                 shape = MaterialTheme.shapes.medium,
+                border = monoOutlineEdge(!busy),
                 modifier = Modifier.fillMaxWidth().heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.PURCHASE_ATTACH),
             ) { Text(PurchaseCopy.ATTACH) }
         }
@@ -219,10 +224,12 @@ private fun ReceiptControls(
         Text(PurchaseCopy.DELETE_CONFIRM, modifier = Modifier.testTag(Tags.PURCHASE_DELETE_CONFIRM))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             TextButton(
+                shape = MaterialTheme.shapes.medium,
                 onClick = { setConfirm(false) },
                 modifier = Modifier.weight(1f).heightIn(min = SECONDARY_TARGET_DP.dp),
             ) { Text(PurchaseCopy.CANCEL) }
             Button(
+                shape = MaterialTheme.shapes.medium,
                 onClick = {
                     setConfirm(false)
                     actions.deleteReceipt()
@@ -243,10 +250,12 @@ private fun ReceiptControls(
             onClick = actions.open,
             enabled = !busy,
             shape = MaterialTheme.shapes.medium,
+            border = monoOutlineEdge(!busy),
             modifier = Modifier.weight(1f).heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.PURCHASE_RECEIPT),
         ) { Text(PurchaseCopy.RECEIPT) }
         if (editable) {
             TextButton(
+                shape = MaterialTheme.shapes.medium,
                 onClick = { setConfirm(true) },
                 enabled = !busy,
                 modifier = Modifier.weight(1f).heightIn(min = SECONDARY_TARGET_DP.dp),
@@ -314,6 +323,7 @@ private fun PurchaseForm(
     )
     if (canRemove) {
         TextButton(
+            shape = MaterialTheme.shapes.medium,
             onClick = onRemove,
             enabled = !busy,
             modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.PURCHASE_REMOVE),
@@ -321,6 +331,7 @@ private fun PurchaseForm(
     }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         TextButton(
+            shape = MaterialTheme.shapes.medium,
             onClick = onCancel,
             modifier = Modifier.weight(1f).heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.PURCHASE_CANCEL),
         ) { Text(PurchaseCopy.CANCEL) }
@@ -419,6 +430,7 @@ fun WarrantyBlock(
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PurchaseCopy.TERMS.forEach { term ->
                 FilterChip(
+                    shape = MaterialTheme.shapes.small,
                     selected = term == months,
                     onClick = { onPick(term) },
                     label = { Text(PurchaseCopy.term(term)) },
@@ -440,3 +452,13 @@ fun WarrantyBlock(
 }
 
 private const val CURRENCY_LENGTH = 3
+
+/** A secondary (outline) button's edge, docs/design/theme.md section 3: 1.5 dp of ink; disabled, ink at 12 %. */
+@Composable
+private fun monoOutlineEdge(enabled: Boolean = true): BorderStroke {
+    val ink = MaterialTheme.colorScheme.onSurface
+    return BorderStroke(MONO_EDGE_DP.dp, if (enabled) ink else ink.copy(alpha = MONO_EDGE_DISABLED_ALPHA))
+}
+
+private const val MONO_EDGE_DP = 1.5f
+private const val MONO_EDGE_DISABLED_ALPHA = 0.12f

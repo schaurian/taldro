@@ -16,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -153,11 +154,7 @@ fun MemberRow(
     // The signed-in user's own row carries no role control and no Remove: leaving is Settings › Leave
     // inventory, the one path that runs the inventory-gone rule of 6.8. Hidden, not disabled (3.3).
     val admin = state.isOwner && member.userId != state.meUserId
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.fillMaxWidth().testTag(Tags.membersRow(member.userId)),
-    ) {
+    AccountCard(Modifier.fillMaxWidth().testTag(Tags.membersRow(member.userId))) {
         Row(
             Modifier.heightIn(min = ROW_DP.dp).padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -238,8 +235,9 @@ private fun RoleChip(
     val shape = MaterialTheme.shapes.small
     if (onClick == null) {
         Surface(
-            color = MaterialTheme.colorScheme.secondaryContainer,
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            // A `--muted` chip (spec section 5); `secondaryContainer` is #333333 in dark, one step off it.
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            contentColor = MaterialTheme.colorScheme.onSurface,
             shape = shape,
             modifier = Modifier.testTag(tag),
         ) {
@@ -250,10 +248,13 @@ private fun RoleChip(
             )
         }
     } else {
-        TextButton(
+        // A control, so it has a control's edge (spec section 3, Secondary): the outline is what tells it from the
+        // read-only chip above, not a colour.
+        OutlinedButton(
             onClick = onClick,
             enabled = enabled,
             shape = shape,
+            border = accountOutlineBorder(enabled),
             contentPadding = CHIP_PADDING,
             modifier = Modifier.heightIn(min = COMPACT_TARGET_DP.dp).testTag(tag),
         ) { Text(label, style = MaterialTheme.typography.labelMedium) }
@@ -291,11 +292,7 @@ private fun InviteRow(
     vm: MembersViewModel,
     clipboard: ClipboardManager,
 ) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.fillMaxWidth().testTag(Tags.membersInvite(invite.id)),
-    ) {
+    AccountCard(Modifier.fillMaxWidth().testTag(Tags.membersInvite(invite.id))) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceVariant,

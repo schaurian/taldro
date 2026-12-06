@@ -4,106 +4,165 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
+import kotlin.math.roundToInt
 
-// The palette of docs/design-tokens.md ("tidewater") — the contract this app shares with the web UI. Warm neutrals,
-// a cool teal accent deliberately clear of the green/amber/red the semantic triple spends (see ExtendedColors), a
-// quiet blue-grey secondary, and a kraft tertiary that is DECORATIVE ONLY: the item number and the tag chips, never a
-// state.
+// The palette of docs/design/theme.md: dark text on white in light, white text on a configurable dark grey
+// ([DarkBase]) in dark, neutral greys for surfaces and edges, and taldro's colours as accents -- the teal brand
+// (`primary`), kraft for the decorative item number and tag chips (`tertiary`), and the red of `error`. Green and
+// amber (resolved / pending) live in [ExtendedColors]. `secondary` is the neutral ink, so Material never invents a
+// second accent.
 //
-// Every role the doc names carries the doc's hex verbatim. The roles it does not name are derived from the ramps it
-// publishes (brand, kraft, gray, dark; 0 lightest to 9 darkest) and are marked `derived: <ramp>[<index>]` so the
-// contract can absorb them. Nothing here is generated from a seed: a generated scheme is what produced the pale-peach
-// dark variant that was rejected.
+// Every M3 role is written out so Material never derives a tonal hue from a seed. `surfaceTint` is transparent so
+// elevated surfaces are never tinted. Dynamic colour stays off (Material You would replace the brand on Android 12+).
+//
+// Spec tokens that have no M3 role (`--border`, `--disabled-foreground`, the hover and pressed fills, the semantic
+// states, the chart series, the scrim's alpha) live in [ExtendedColors].
 
 val LightColors: ColorScheme =
     lightColorScheme(
+        // The brand: taldro's teal.
         primary = Color(0xFF0C6871),
         onPrimary = Color(0xFFFFFFFF),
         primaryContainer = Color(0xFFBFEBEF),
         onPrimaryContainer = Color(0xFF00363B),
-        // A desaturated blue-grey off the primary's hue: selected rows and quiet banners, which must not read as
-        // the accent itself.
-        secondary = Color(0xFF4D6366),
+        // The neutral ink: a selected row, a neutral filled control.
+        secondary = Color(0xFF000000),
         onSecondary = Color(0xFFFFFFFF),
-        secondaryContainer = Color(0xFFD3E6E8),
-        onSecondaryContainer = Color(0xFF0B1F21),
-        // Kraft: the cardboard of the mark's box. Decorative only — never a state.
+        secondaryContainer = Color(0xFFE0E0E0),
+        onSecondaryContainer = Color(0xFF000000),
+        // Kraft, the cardboard of the mark's box: DECORATIVE ONLY (item numbers, tag chips), never a state.
         tertiary = Color(0xFF7A5B30),
         onTertiary = Color(0xFFFFFFFF),
         tertiaryContainer = Color(0xFFF2E2C4),
         onTertiaryContainer = Color(0xFF2B1D07),
-        error = Color(0xFFA4212B),
+        // `--destructive`: errors and destructive actions only.
+        error = Color(0xFFD70015),
         onError = Color(0xFFFFFFFF),
-        errorContainer = Color(0xFFFFDAD8),
-        onErrorContainer = Color(0xFF410007),
-        background = Color(0xFFF6F3EE),
-        onBackground = Color(0xFF1A1714), // derived: gray[9] — the doc's onSurface, which is the same ink.
+        errorContainer = Color(0xFFFFE9E7),
+        onErrorContainer = Color(0xFFD70015),
+        background = Color(0xFFFFFFFF),
+        onBackground = Color(0xFF000000),
         surface = Color(0xFFFFFFFF),
-        onSurface = Color(0xFF1A1714),
-        surfaceVariant = Color(0xFFEDE7DE),
-        onSurfaceVariant = Color(0xFF554D44),
-        surfaceTint = Color(0xFF0C6871), // derived: brand[7] — primary, as M3 requires.
-        // The elevation ladder. M3 wants five distinct containers; the warm ramp's light end only reaches gray[2]
-        // before the pending ink drops under 4.5:1 on it, so the fourth step is the OKLab midpoint of gray[1] and
-        // gray[2].
-        surfaceDim = Color(0xFFE0D9CF), // derived: gray[2]
-        surfaceBright = Color(0xFFFFFFFF), // derived: surface
-        surfaceContainerLowest = Color(0xFFFFFFFF), // derived: surface
-        surfaceContainerLow = Color(0xFFF6F3EE), // derived: gray[0], the doc's background
-        surfaceContainer = Color(0xFFEDE7DE), // derived: gray[1], the doc's surfaceVariant
-        surfaceContainerHigh = Color(0xFFE6E0D6), // derived: midway gray[1] → gray[2]
-        surfaceContainerHighest = Color(0xFFE0D9CF), // derived: gray[2]
-        // M3's `outline` is the CONTROL boundary -- an OutlinedTextField's border, an OutlinedButton's,
-        // a Checkbox's -- and `outlineVariant` is the decorative edge. The doc's `outline` (#D4CCC0) is the
-        // decorative one and measures 1.59:1 against the surface: fine for a card, which is identified by
-        // what is inside it, and short of WCAG 1.4.11's 3:1 for a field whose edge is the only thing saying
-        // where the control is. So the two roles take the doc's two outline values rather than one value and
-        // a shade of it.
-        outline = Color(0xFF7A7268), // the doc's outlineStrong — gray[6], 4.74:1 on surface
-        outlineVariant = Color(0xFFD4CCC0), // the doc's outline — gray[3], the decorative edge
-        inverseSurface = Color(0xFF1D1A16), // derived: dark[7], the dark scheme's surface
-        inverseOnSurface = Color(0xFFF2EDE5), // derived: dark[0], the dark scheme's onSurface
-        inversePrimary = Color(0xFF4FC1CC), // derived: brand[4], the dark scheme's primary
+        onSurface = Color(0xFF000000),
+        surfaceVariant = Color(0xFFE0E0E0), // `--muted`
+        onSurfaceVariant = Color(0xFF525252), // `--muted-foreground`
+        surfaceTint = Color.Transparent,
+        surfaceDim = Color(0xFFE0E0E0),
+        surfaceBright = Color(0xFFFFFFFF),
+        surfaceContainerLowest = Color(0xFFFFFFFF), // `--background`
+        surfaceContainerLow = Color(0xFFFAFAFA), // `--card`
+        surfaceContainer = Color(0xFFF5F5F5), // `--popover`: sheets, menus
+        surfaceContainerHigh = Color(0xFFEBEBEB), // dialogs
+        surfaceContainerHighest = Color(0xFFE0E0E0), // `--muted`
+        // `outline` is the CONTROL edge (`--input`, WCAG 1.4.11); `outlineVariant` is the decorative `--divider`.
+        outline = Color(0xFF767676),
+        outlineVariant = Color(0xFFE5E5E5),
+        inverseSurface = Color(0xFF000000),
+        inverseOnSurface = Color(0xFFFFFFFF),
+        inversePrimary = Color(0xFF4FC1CC), // the dark scheme's primary, legible on inverseSurface
+        // Opaque on purpose: M3 components apply their own alpha with `scrim.copy(alpha = ...)`, which replaces
+        // any alpha baked in here. The spec's .40 / .70 is `MaterialTheme.extended.scrim`.
         scrim = Color(0xFF000000),
     )
 
-val DarkColors: ColorScheme =
+/**
+ * The dark scheme's ONE base colour. The owner asked for a dark grey rather than full black, and for it to be
+ * configurable (2026-12-06): change this value and every dark surface, edge and on-fill ink follows -- the same
+ * base as the web's `--dark-base` / `DARK_BASE` (ui/web/src/theme.ts), mixed the same way (docs/design/theme.md,
+ * "The dark base"). Text, control edges and the red are fixed and keep their contrast floors for a base up to about
+ * #222222. The Android night splash (values-night/colors.xml) and the iOS dark launch colour cannot read a Kotlin
+ * constant; LaunchColorsTest holds them to this one.
+ */
+val DarkBase: Color = Color(0xFF1A1A1A)
+
+/** The dark destructive red: #FF453A measured under 4.5:1 on the grey sheets, this one does not. */
+private val DarkRed = Color(0xFFFF6961)
+
+/** The dark accents: the teal brand and kraft. Green and amber are in [ExtendedColors]. */
+private val DarkTeal = Color(0xFF4FC1CC)
+private val DarkKraft = Color(0xFFDDB97F)
+
+/**
+ * `color-mix(in srgb, base, other percent%)`, rounded to 8 bits per channel the way a browser paints it, so a dark
+ * surface here is the same pixel as on the web. (Compose's `lerp` mixes in Oklab and would drift.)
+ */
+fun mixSrgb(
+    base: Color,
+    other: Color,
+    percent: Int,
+): Color {
+    fun ch(
+        b: Float,
+        o: Float,
+    ): Int = ((b * (PERCENT - percent) + o * percent) / PERCENT * CHANNEL_MAX).roundToInt()
+    return Color(ch(base.red, other.red), ch(base.green, other.green), ch(base.blue, other.blue))
+}
+
+private const val PERCENT = 100f
+private const val CHANNEL_MAX = 255f
+
+/** The dark surfaces and edges, as the percentage of white mixed into the base (the web's `darkSteps`). */
+object DarkSteps {
+    const val CARD = 3
+    const val POPOVER = 6
+    const val DIALOG = 9
+    const val DIVIDER = 10
+    const val MUTED = 12
+    const val BORDER = 16
+
+    /** The tinted containers: the percentage of their hue mixed into the base (the web's `darkTints`). */
+    const val PRIMARY_CONTAINER = 20
+    const val STATE_CONTAINER = 16
+    const val ERROR_CONTAINER = 12
+}
+
+/** base + [percent]% white. */
+fun darkStep(
+    percent: Int,
+    base: Color = DarkBase,
+): Color = mixSrgb(base, Color.White, percent)
+
+/** The whole dark scheme for a given [base]: [DarkColors] is this at [DarkBase]. */
+fun darkColors(base: Color): ColorScheme =
     darkColorScheme(
-        primary = Color(0xFF4FC1CC),
-        onPrimary = Color(0xFF00363B),
-        primaryContainer = Color(0xFF0A4F57),
+        primary = DarkTeal,
+        // The ink on every light fill is the base: nothing in the dark scheme is pure black.
+        onPrimary = base,
+        primaryContainer = mixSrgb(base, DarkTeal, DarkSteps.PRIMARY_CONTAINER),
         onPrimaryContainer = Color(0xFFBFEBEF),
-        secondary = Color(0xFFB2CBCE),
-        onSecondary = Color(0xFF1D3437),
-        secondaryContainer = Color(0xFF354B4E),
-        onSecondaryContainer = Color(0xFFD3E6E8),
-        tertiary = Color(0xFFDDB97F),
-        onTertiary = Color(0xFF3D2A0B),
-        tertiaryContainer = Color(0xFF5B4422),
+        secondary = Color(0xFFFFFFFF),
+        onSecondary = base,
+        secondaryContainer = darkStep(DarkSteps.BORDER, base),
+        onSecondaryContainer = Color(0xFFFFFFFF),
+        tertiary = DarkKraft,
+        onTertiary = base,
+        tertiaryContainer = mixSrgb(base, DarkKraft, DarkSteps.STATE_CONTAINER),
         onTertiaryContainer = Color(0xFFF2E2C4),
-        error = Color(0xFFF2796F),
-        onError = Color(0xFF5F000B),
-        errorContainer = Color(0xFF8B1A24),
-        onErrorContainer = Color(0xFFFFDAD8),
-        background = Color(0xFF13110E),
-        onBackground = Color(0xFFF2EDE5), // derived: dark[0] — the doc's onSurface, the same ink.
-        surface = Color(0xFF1D1A16),
-        onSurface = Color(0xFFF2EDE5),
-        surfaceVariant = Color(0xFF29251F),
-        onSurfaceVariant = Color(0xFFB8AFA3),
-        surfaceTint = Color(0xFF4FC1CC), // derived: brand[4] — primary.
-        surfaceDim = Color(0xFF13110E), // derived: dark[8], the doc's background
-        surfaceBright = Color(0xFF39342D), // derived: dark[5]
-        surfaceContainerLowest = Color(0xFF0B0A08), // derived: dark[9]
-        surfaceContainerLow = Color(0xFF13110E), // derived: dark[8]
-        surfaceContainer = Color(0xFF1D1A16), // derived: dark[7], the doc's surface
-        surfaceContainerHigh = Color(0xFF29251F), // derived: dark[6], the doc's surfaceVariant
-        surfaceContainerHighest = Color(0xFF39342D), // derived: dark[5]; dark[4] is outlineVariant, too pale here
-        // See the light scheme: `outline` is the control boundary and `outlineVariant` the decorative edge.
-        outline = Color(0xFF847B70), // the doc's outlineStrong — dark[3], 4.17:1 on surface
-        outlineVariant = Color(0xFF4A443B), // the doc's outline — dark[4], the decorative edge
-        inverseSurface = Color(0xFFF2EDE5), // derived: dark[0]
-        inverseOnSurface = Color(0xFF1D1A16), // derived: dark[7]
-        inversePrimary = Color(0xFF0C6871), // derived: brand[7], the light scheme's primary
+        error = DarkRed,
+        onError = base,
+        errorContainer = mixSrgb(base, DarkRed, DarkSteps.ERROR_CONTAINER),
+        onErrorContainer = DarkRed,
+        background = base,
+        onBackground = Color(0xFFFFFFFF),
+        surface = base,
+        onSurface = Color(0xFFFFFFFF),
+        surfaceVariant = darkStep(DarkSteps.MUTED, base),
+        onSurfaceVariant = Color(0xFFADADAD),
+        surfaceTint = Color.Transparent,
+        surfaceDim = base,
+        surfaceBright = darkStep(DarkSteps.MUTED, base),
+        surfaceContainerLowest = base,
+        surfaceContainerLow = darkStep(DarkSteps.CARD, base),
+        surfaceContainer = darkStep(DarkSteps.POPOVER, base),
+        surfaceContainerHigh = darkStep(DarkSteps.DIALOG, base),
+        surfaceContainerHighest = darkStep(DarkSteps.MUTED, base),
+        outline = Color(0xFF8A8A8A),
+        outlineVariant = darkStep(DarkSteps.DIVIDER, base),
+        inverseSurface = Color(0xFFFFFFFF),
+        inverseOnSurface = base,
+        inversePrimary = Color(0xFF0C6871),
+        // The scrim stays black: it is a translucent overlay (`MaterialTheme.extended.scrim`), not a surface.
         scrim = Color(0xFF000000),
     )
+
+val DarkColors: ColorScheme = darkColors(DarkBase)

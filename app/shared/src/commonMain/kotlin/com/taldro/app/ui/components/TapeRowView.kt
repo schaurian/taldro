@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,7 +57,7 @@ fun TapeRowView(
             (status == RowStatus.Done && row.effects.isNotEmpty()) ||
                 (status as? RowStatus.UndoFailed)?.retryable == true
         if (undoable) {
-            TextButton(
+            TaldroTextButton(
                 onClick = { onUndo(row.id) },
                 modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.tapeRowUndo(position)),
             ) {
@@ -66,7 +65,7 @@ fun TapeRowView(
             }
         }
         if ((status as? RowStatus.Failed)?.retryable == true) {
-            TextButton(
+            TaldroTextButton(
                 onClick = { onRetry(row.id) },
                 modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.tapeRowRetry(position)),
             ) {
@@ -74,7 +73,7 @@ fun TapeRowView(
             }
         }
         row.itemId?.let { id ->
-            TextButton(
+            TaldroTextButton(
                 onClick = { onOpen(id) },
                 modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.tapeRowOpen(position)),
             ) {

@@ -1,5 +1,6 @@
 package com.taldro.app.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -168,10 +169,14 @@ private fun TrashRow(
     onPurge: (String) -> Unit,
 ) {
     val answer = state.answers[entry.item.id]
+    // A card (theme.md section 7): `--card` with a 1 dp `--border` edge at the 16 radius. Not the
+    // `trashedContainer` chip grey, which is the photo box's `--muted` too and swallowed it; the screen already
+    // says every row is in the trash.
     Surface(
-        color = MaterialTheme.extended.trashedContainer,
-        contentColor = MaterialTheme.extended.onTrashedContainer,
-        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shape = MaterialTheme.shapes.large,
+        border = BorderStroke(1.dp, MaterialTheme.extended.border),
         modifier = Modifier.fillMaxWidth().testTag(Tags.browseRow(entry.item.id)),
     ) {
         if (answer != null) {
@@ -193,7 +198,7 @@ private fun TrashRow(
                     Text(
                         subtitle(entry),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.extended.onTrashedContainer.copy(alpha = DIM),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 if (state.canEdit) TrashActions(entry.item.id, state, onRestore, onPurge)
@@ -346,4 +351,3 @@ private fun TrashBar(
 private const val ROW_DP = 72
 private const val PHOTO_DP = 56
 private const val GUTTER_DP = 16
-private const val DIM = 0.75f
