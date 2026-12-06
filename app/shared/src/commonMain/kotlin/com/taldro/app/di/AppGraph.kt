@@ -74,6 +74,7 @@ import com.taldro.app.vm.ItemViewModel
 import com.taldro.app.vm.LabelsViewModel
 import com.taldro.app.vm.MembersViewModel
 import com.taldro.app.vm.PlanViewModel
+import com.taldro.app.vm.PrintersViewModel
 import com.taldro.app.vm.ReceiptInbox
 import com.taldro.app.vm.ReceiptViewModel
 import com.taldro.app.vm.ScanViewModel
@@ -81,7 +82,6 @@ import com.taldro.app.vm.SettingsViewModel
 import com.taldro.app.vm.SignInViewModel
 import com.taldro.app.vm.ThreadsViewModel
 import com.taldro.app.vm.TokensViewModel
-import com.taldro.app.vm.PrintersViewModel
 import com.taldro.app.vm.TrashViewModel
 import io.ktor.client.engine.HttpClientEngine
 import kotlinx.coroutines.CoroutineDispatcher

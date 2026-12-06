@@ -158,9 +158,14 @@ class PrintersViewModelTest {
             val sh = shelf("owner")
             val vm = sh.vm()
             advanceUntilIdle()
-            val waiting = vm.state.value.jobs[PrinterBodies.PRINTER_ID].orEmpty()
+            val waiting =
+                vm.state.value.jobs[PrinterBodies.PRINTER_ID]
+                    .orEmpty()
             assertEquals(listOf(PrinterBodies.JOB_ID, PrinterBodies.SECOND_JOB_ID), waiting.map { it.id })
-            assertFalse(PrinterBodies.SECOND_PRINTER_ID in vm.state.value.jobs, "no jobs fetched for a printer with none")
+            assertFalse(
+                PrinterBodies.SECOND_PRINTER_ID in vm.state.value.jobs,
+                "no jobs fetched for a printer with none",
+            )
             sh.g.server.clearRequests()
 
             vm.cancelAll(PrinterBodies.PRINTER_ID)
@@ -225,7 +230,11 @@ class PrintersViewModelTest {
 
             vm.rename(PrinterBodies.PRINTER_ID, " Keller ")
             advanceUntilIdle()
-            val body = sh.g.server.lastRequest("PATCH", sh.printer).body!!.jsonObject
+            val body =
+                sh.g.server
+                    .lastRequest("PATCH", sh.printer)
+                    .body!!
+                    .jsonObject
             assertEquals("Keller", body["name"]!!.jsonPrimitive.content)
             vm.makeDefault(PrinterBodies.SECOND_PRINTER_ID)
             advanceUntilIdle()
@@ -263,7 +272,10 @@ class PrintersViewModelTest {
             vm.pair()
             advanceUntilIdle()
             val pairing = vm.state.value.pairing!!
-            assertEquals("taldro-print pair https://api.test ABCD2345", PrintCopy.pairCommand(pairing.apiUrl, pairing.code))
+            assertEquals(
+                "taldro-print pair https://api.test ABCD2345",
+                PrintCopy.pairCommand(pairing.apiUrl, pairing.code),
+            )
             sh.g.close()
         }
 }

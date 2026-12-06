@@ -34,7 +34,11 @@ class PrinterRepositoryTest {
             val repo = g.graph.printerRepo
             val id = PrinterBodies.PRINTER_ID
 
-            fun last(): JsonObject = g.server.lastRequest("PATCH", path).body!!.jsonObject
+            fun last(): JsonObject =
+                g.server
+                    .lastRequest("PATCH", path)
+                    .body!!
+                    .jsonObject
 
             assertIs<ApiResult.Ok<*>>(repo.rename(id, "Keller"))
             assertEquals(setOf("name"), last().keys)
@@ -82,7 +86,11 @@ class PrinterRepositoryTest {
 
             assertEquals("ABCD2345", (repo.createPairing() as ApiResult.Ok).value.code)
             assertIs<ApiResult.Ok<*>>(repo.use(PrinterBodies.AGENT_ID, "ZEBRA"))
-            val use = g.server.lastRequest("POST", "$inv/printers").body!!.jsonObject
+            val use =
+                g.server
+                    .lastRequest("POST", "$inv/printers")
+                    .body!!
+                    .jsonObject
             assertEquals("ZEBRA", use["queue"]!!.jsonPrimitive.content)
             assertEquals(PrinterBodies.AGENT_ID, use["agent_id"]!!.jsonPrimitive.content)
             assertIs<ApiResult.Ok<*>>(repo.testPrint(PrinterBodies.PRINTER_ID))

@@ -250,11 +250,17 @@ class PrintersViewModel(
                     is TaldroError.Timeout -> "That took too long"
                     is TaldroError.Forbidden -> "Only the owner can change printers"
                     is TaldroError.NotFound -> "That is gone"
-                    is TaldroError.Conflict ->
-                        if (error.reason != null) AutoPrint.refusal(error) else error.message.ifBlank { "Something went wrong" }
+                    is TaldroError.Conflict -> conflictWords(error)
                     else -> error.message.ifBlank { "Something went wrong" }
                 },
         )
+
+    /** A print refusal in the web's words; any other conflict as the server put it. */
+    private fun conflictWords(error: TaldroError.Conflict): String =
+        when {
+            error.reason != null -> AutoPrint.refusal(error)
+            else -> error.message.ifBlank { "Something went wrong" }
+        }
 
     companion object {
         /** `PrinterPatch.name`: 1 to 100 characters. */

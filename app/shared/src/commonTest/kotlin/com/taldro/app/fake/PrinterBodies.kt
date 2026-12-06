@@ -88,12 +88,14 @@ object PrinterBodies {
         )
 
     /** The default printer's jobs: two waiting (one a test print) and one already printed. */
-    fun jobs(): JsonElement =
-        Json.parseToJsonElement(
-            """{"jobs":[${jobText("waiting")},
-               ${jobText("waiting").replace(JOB_ID, SECOND_JOB_ID).replace("\"item_name\":null", "\"item_name\":\"Drill\"")},
-               ${jobText("printed").replace(JOB_ID, "66666666-6666-7666-8666-000000000003")}]}""",
-        )
+    fun jobs(): JsonElement {
+        val drill =
+            jobText("waiting")
+                .replace(JOB_ID, SECOND_JOB_ID)
+                .replace("\"item_name\":null", "\"item_name\":\"Drill\"")
+        val printed = jobText("printed").replace(JOB_ID, "66666666-6666-7666-8666-000000000003")
+        return Json.parseToJsonElement("""{"jobs":[${jobText("waiting")},$drill,$printed]}""")
+    }
 
     fun printer(): JsonElement =
         Json.parseToJsonElement(

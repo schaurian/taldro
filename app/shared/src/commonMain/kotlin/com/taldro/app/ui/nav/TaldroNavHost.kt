@@ -34,12 +34,12 @@ import com.taldro.app.ui.screens.LabelsScreen
 import com.taldro.app.ui.screens.MembersScreen
 import com.taldro.app.ui.screens.PhotoScreen
 import com.taldro.app.ui.screens.PlanDestination
+import com.taldro.app.ui.screens.PrintersScreen
 import com.taldro.app.ui.screens.ReceiptScreen
 import com.taldro.app.ui.screens.ScanScreen
 import com.taldro.app.ui.screens.SettingsScreen
 import com.taldro.app.ui.screens.SignInScreen
 import com.taldro.app.ui.screens.ThreadsScreen
-import com.taldro.app.ui.screens.PrintersScreen
 import com.taldro.app.ui.screens.TrashScreen
 import com.taldro.app.vm.BrowseViewModel
 import com.taldro.app.vm.ItemViewModel

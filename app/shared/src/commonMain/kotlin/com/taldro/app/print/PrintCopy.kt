@@ -64,8 +64,8 @@ object PrintCopy {
         media: Media,
         source: MediaSource,
     ): String {
-        val length = media.lengthMm
-        val size = if (length == null) "${mm(media.widthMm)} mm continuous" else "${mm(media.widthMm)} × ${mm(length)} mm"
+        val width = mm(media.widthMm)
+        val size = media.lengthMm?.let { "$width × ${mm(it)} mm" } ?: "$width mm continuous"
         val from =
             when (source) {
                 MediaSource.PRINTER -> SOURCE_PRINTER

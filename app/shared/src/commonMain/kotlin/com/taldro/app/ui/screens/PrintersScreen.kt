@@ -306,7 +306,11 @@ private fun PrinterCard(
             MediaChoice(p, enabled = !state.busy) { media -> vm.setManualMedia(p.id, media) }
         }
         if (p.media != null && !p.fits) {
-            Text(PrintCopy.TOO_SMALL, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                PrintCopy.TOO_SMALL,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodyMedium,
+            )
         }
         if (owner) PrinterSettings(p, state, vm)
         val jobs = state.jobs[p.id].orEmpty()
@@ -500,7 +504,10 @@ private fun Jobs(
             }
         }
         jobs.forEach { job ->
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = COMPACT_TARGET_DP.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.heightIn(min = COMPACT_TARGET_DP.dp),
+            ) {
                 Text(
                     job.itemName ?: PrintCopy.TEST_PRINT,
                     style = MaterialTheme.typography.bodyLarge,
