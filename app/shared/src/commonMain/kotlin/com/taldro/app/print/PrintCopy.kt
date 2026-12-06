@@ -26,7 +26,8 @@ object PrintCopy {
 
     const val PRINTERS_TITLE = "Printers"
     const val PRINTERS_EMPTY =
-        "No printers yet. taldro-print, a small program on a computer next to the printer, fetches the labels and hands them to CUPS."
+        "No printers yet. taldro-print, a small program on a computer next to the printer, fetches the labels " +
+            "and hands them to CUPS."
     const val ADD_PRINTER = "Add printer"
     const val PAIRING_TITLE = "Pairing code"
     const val PAIRING_HELP =

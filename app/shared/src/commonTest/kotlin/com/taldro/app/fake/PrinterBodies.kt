@@ -82,7 +82,8 @@ object PrinterBodies {
                "media":null,"media_source":null,
                "manual_media":null,"online":false,"fits":true,"waiting":0}],
                "agents":[{"id":"$AGENT_ID","name":"werkbank","online":false,"version":"0.1.0","last_seen_at":null,
-               "queues":[{"queue":"QL700","printer_id":"$PRINTER_ID"},{"queue":"DYMO","printer_id":"$SECOND_PRINTER_ID"},
+               "queues":[{"queue":"QL700","printer_id":"$PRINTER_ID"},
+               {"queue":"DYMO","printer_id":"$SECOND_PRINTER_ID"},
                {"queue":"ZEBRA","make_model":"Zebra GK420d","printer_id":null}]}],
                "setup_url":null}""",
         )

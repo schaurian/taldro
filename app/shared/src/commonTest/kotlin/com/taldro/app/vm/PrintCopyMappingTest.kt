@@ -58,7 +58,8 @@ class PrintCopyMappingTest {
     fun every_word_of_the_printers_page_is_the_web_s_word() {
         assertEquals("Printers", PrintCopy.PRINTERS_TITLE)
         assertEquals(
-            "No printers yet. taldro-print, a small program on a computer next to the printer, fetches the labels and hands them to CUPS.",
+            "No printers yet. taldro-print, a small program on a computer next to the printer, " +
+                "fetches the labels and hands them to CUPS.",
             PrintCopy.PRINTERS_EMPTY,
         )
         assertEquals("Add printer", PrintCopy.ADD_PRINTER)
