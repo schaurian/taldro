@@ -83,7 +83,7 @@ export function Conversation({
           </Group>
 
           {turn.role === 'you' ? (
-            <Paper withBorder radius="md" p="sm" bg="var(--taldro-surface-variant)">
+            <Paper withBorder radius="lg" p="sm" bg="var(--muted)">
               <Text style={{ whiteSpace: 'pre-wrap' }}>{turn.body}</Text>
             </Paper>
           ) : (

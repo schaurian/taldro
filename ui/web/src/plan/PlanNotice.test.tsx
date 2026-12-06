@@ -39,6 +39,19 @@ describe('ErrorBanner with a plan refusal', () => {
     expect(alert).not.toHaveTextContent('the API said this')
   })
 
+  /**
+   * A plan refusal is a WARNING, not an error (monochrome spec §5): the triangle, not the red.
+   * Mutation: pass `icon={<CircleAlert />}` to `WarningAlert` -> the `data-icon` assertion fails.
+   */
+  it('wears the warning triangle, not the error mark', async () => {
+    await renderWithRouter(
+      <ErrorBanner error={forbidden({ reason: 'plan_items_exceeded', limit: 2000, used: 2104 })} />,
+    )
+    const alert = screen.getByRole('alert')
+    expect(alert.querySelector('[data-icon]')).toHaveAttribute('data-icon', 'triangle-alert')
+    expect(alert).toHaveAttribute('data-warning')
+  })
+
   /** A seat on somebody else's plan is theirs to free; a link to the reader's plan would mislead. */
   it('offers no way to the plan for a seat on somebody else’s plan', async () => {
     await renderWithRouter(
