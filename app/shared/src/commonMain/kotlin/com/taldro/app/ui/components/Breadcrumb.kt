@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
@@ -53,7 +52,7 @@ fun Breadcrumb(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (root != null) {
-            TextButton(
+            TaldroTextButton(
                 onClick = onRoot,
                 modifier = Modifier.heightIn(min = 48.dp).testTag(rootTag.orEmpty()),
             ) {
@@ -62,7 +61,7 @@ fun Breadcrumb(
         }
         crumbs.forEach { entry ->
             Text(text = "›", style = MaterialTheme.typography.body)
-            TextButton(
+            TaldroTextButton(
                 onClick = { onCrumb(entry.id) },
                 modifier = Modifier.heightIn(min = 48.dp).testTag(tagFor(entry.id)),
             ) {

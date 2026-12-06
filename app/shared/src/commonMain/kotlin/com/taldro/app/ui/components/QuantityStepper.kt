@@ -1,9 +1,9 @@
 package com.taldro.app.ui.components
 
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,13 +35,13 @@ fun QuantityStepper(
     enabled: Boolean = true,
 ) {
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
-        // `shape` explicitly, on both halves: M3's `ButtonDefaults.shape` is `shapes.full`, a pill, whatever
-        // `MaterialTheme.shapes` says — so a button that does not pass one ignores the radius tokens entirely
-        // (docs/design-tokens.md: "never a pill on anything that holds text").
-        FilledTonalButton(
+        // The secondary (outlined) variant on both halves: the spec tells variants apart by fill, edge or none,
+        // and a tonal grey fill is none of the three. `TaldroOutlinedButton` also carries the 10 radius that M3's
+        // pill `ButtonDefaults.shape` would ignore. Zero padding: a 48 dp square has no room for M3's 24 dp sides.
+        TaldroOutlinedButton(
             onClick = { onDelta(-1) },
             enabled = enabled && value > MIN_QUANTITY,
-            shape = MaterialTheme.shapes.medium,
+            contentPadding = PaddingValues(0.dp),
             modifier =
                 Modifier
                     .size(48.dp)
@@ -55,10 +55,10 @@ fun QuantityStepper(
             style = MaterialTheme.typography.itemName,
             modifier = Modifier.padding(horizontal = 16.dp).testTag(valueTag),
         )
-        FilledTonalButton(
+        TaldroOutlinedButton(
             onClick = { onDelta(1) },
             enabled = enabled && value < MAX_QUANTITY,
-            shape = MaterialTheme.shapes.medium,
+            contentPadding = PaddingValues(0.dp),
             modifier =
                 Modifier
                     .size(48.dp)

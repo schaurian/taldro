@@ -1,5 +1,6 @@
 package com.taldro.app.ui.components
 
+import com.taldro.app.ui.theme.extended
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -45,6 +46,7 @@ fun HoldToConfirm(
     enabled: Boolean = true,
     holdMillis: Long = 600L,
     minHeight: Dp = PRIMARY_TARGET_DP.dp,
+    ringColor: Color = MaterialTheme.colorScheme.error,
     content: @Composable RowScope.() -> Unit,
 ) {
     val manager = LocalAccessibilityManager.current
@@ -118,7 +120,7 @@ fun HoldToConfirm(
         if (progress.value > 0f) {
             CircularProgressIndicator(
                 progress = { progress.value },
-                color = MaterialTheme.colorScheme.error,
+                color = ringColor,
                 modifier = Modifier.padding(end = 16.dp).align(Alignment.CenterEnd),
             )
         }
@@ -151,6 +153,8 @@ fun HoldToConfirm(
         modifier = modifier,
         enabled = enabled,
         minHeight = if (dense) COMPACT_TARGET_DP.dp else PRIMARY_TARGET_DP.dp,
+        // The one red is spent on destructive actions only (monochrome.md section 1); any other hold fills in ink.
+        ringColor = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
     ) {
         // Not an `OutlinedButton`. The parent owns the gesture, so a button here has to be `enabled = false` to
         // let the press through — and Material then paints it with the *disabled* palette whatever the wrapper's
@@ -162,23 +166,20 @@ fun HoldToConfirm(
             if (enabled) {
                 accent
             } else {
-                MaterialTheme.colorScheme.onSurface.copy(alpha = DISABLED_CONTENT_ALPHA)
+                MaterialTheme.extended.disabledForeground
             }
-        // A destructive hold outlines itself in `error` rather than in the neutral `outline`: the tint is the
-        // second signal after the border, and the word alone was carrying both.
-        val edge = if (destructive) accent else MaterialTheme.colorScheme.outline
+        // The secondary variant's edge (monochrome.md section 3): 1.5 dp of ink, or of `error` for a destructive
+        // hold, where the red is the second signal after the word.
+        val edge = if (destructive) accent else MaterialTheme.colorScheme.onSurface
         Surface(
             color = Color.Transparent,
             contentColor = content,
             border =
-                BorderStroke(
-                    1.dp,
-                    if (enabled) {
-                        edge
-                    } else {
-                        MaterialTheme.colorScheme.onSurface.copy(alpha = DISABLED_OUTLINE_ALPHA)
-                    },
-                ),
+                if (enabled) {
+                    BorderStroke(OUTLINE_DP.dp, edge)
+                } else {
+                    BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = DISABLED_EDGE_ALPHA))
+                },
             // The `md` radius, not a pill: docs/design-tokens.md, Radius — "never a pill on anything that holds
             // text — a pill hides where the text starts". It comes from the theme so the value lives in one place.
             shape = MaterialTheme.shapes.medium,
@@ -219,5 +220,3 @@ fun HoldToConfirm(
 const val ROW_ACTION_MAX_DP: Int = 132
 
 /** Material 3's disabled content and outline opacities, so a disabled hold reads as the system's disabled. */
-private const val DISABLED_CONTENT_ALPHA = 0.38f
-private const val DISABLED_OUTLINE_ALPHA = 0.12f

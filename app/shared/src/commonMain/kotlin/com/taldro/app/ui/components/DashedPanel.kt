@@ -1,5 +1,6 @@
 package com.taldro.app.ui.components
 
+import com.taldro.app.ui.theme.extended
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.padding
@@ -16,7 +17,7 @@ import androidx.compose.ui.unit.dp
 import com.taldro.app.ui.theme.RADIUS_MD_DP
 
 /**
- * The MINI empty state: one dashed `outlineVariant` outline on a transparent ground, holding one control.
+ * The MINI empty state: one dashed `--border` outline on a transparent ground, holding one control.
  * [EmptyState] is the full-size panel with a title and a sentence; this is what a single field or a single
  * section uses when it has nothing yet — **Add a photo** inside the reserved photo box, **Add a description**
  * where the description would be, **Open inside** for a box with nothing in it (redesign spec 3.4).
@@ -30,7 +31,7 @@ fun DashedPanel(
     content: @Composable BoxScope.() -> Unit,
 ) {
     Box(
-        modifier = modifier.dashedBorder(MaterialTheme.colorScheme.outlineVariant).padding(PADDING_DP.dp),
+        modifier = modifier.dashedBorder(MaterialTheme.extended.border).padding(PADDING_DP.dp),
         contentAlignment = Alignment.Center,
         content = content,
     )

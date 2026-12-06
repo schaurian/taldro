@@ -18,7 +18,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.taldro.app.ai.AiCopy
 import com.taldro.app.ui.icons.TaldroIcons
-import com.taldro.app.ui.theme.extended
 
 /**
  * The "drafted" mark, and its undo, as ONE control beside the field it belongs to.
@@ -28,9 +27,9 @@ import com.taldro.app.ui.theme.extended
  * it by hand. "The model wrote this and I do not want it" is one thought, so it is one control.
  *
  * A WORD and a dismiss, never a tint. Status in this app is never carried by colour alone, and a chip that only
- * tinted the field would say nothing to a screen reader and nothing to anyone who cannot tell teal from grey.
- * The container is the same `unknownContainer` teal [DraftedMark] already uses, so the form has one chip
- * language rather than two, and the palette does not move.
+ * tinted the field would say nothing to a screen reader and nothing to anyone who cannot tell one grey from another.
+ * The container is the same `--muted` grey [DraftedMark] uses, so the form has one chip language
+ * rather than two.
  *
  * **Its width is bounded, and that is load-bearing.** It sits in a `Row` beside a `weight(1f)` text field, and a
  * `Row` measures an unweighted child against the whole remaining width before it gives the weighted ones what is
@@ -50,8 +49,9 @@ fun DraftedChip(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        color = MaterialTheme.extended.unknownContainer,
-        contentColor = MaterialTheme.extended.onUnknownContainer,
+        // A `--muted` chip with `--foreground` text (monochrome.md section 5): told apart by its word, not a tint.
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         shape = MaterialTheme.shapes.small,
         modifier = modifier.widthIn(max = ROW_ACTION_MAX_DP.dp).testTag(tag),
     ) {

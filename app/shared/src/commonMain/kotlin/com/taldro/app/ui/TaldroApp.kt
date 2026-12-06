@@ -1,5 +1,8 @@
 package com.taldro.app.ui
 
+import com.taldro.app.ui.components.floatingShadowElevation
+import com.taldro.app.ui.theme.extended
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -302,26 +305,12 @@ fun ResolveSheetHost(
     // is where flow 06 stopped once `imePadding` had lifted the sheet clear of the keyboard at all.
     val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     Box(modifier = Modifier.fillMaxSize()) {
-        // Tap outside dismisses (4.4): a real control, so the scrim carries its own tag. It stays full-screen;
-        // the insets below belong to the sheet, not to the dim behind it.
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .testTag(Tags.RESOLVE_SCRIM)
-                    // Not a control a screen reader should land on: a full-screen nameless target. The panel's
-                    // own Close (and Back) are the accessible way out.
-                    .semantics { hideFromAccessibility() }
-                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        // 4.3 and 5.9: as far as a WAITING scan is concerned the scrim, the Dismiss button
-                        // and Back are one gesture. `Queued × Dismiss` and `Queued × Back` both answer `Idle`,
-                        // so the scan survives only the settle `sheetBack` tries first — and neither the scrim
-                        // nor the button went through it, so either one threw the waiting scan away in silence.
-                    ) { sheetBack(scanContext, vm, ownsTheDirtyField) },
-        )
+        // Tap outside dismisses (4.4). It stays full-screen; the insets below belong to the sheet, not to the dim
+        // behind it. 4.3 and 5.9: as far as a WAITING scan is concerned the scrim, the Dismiss button and Back are
+        // one gesture. `Queued × Dismiss` and `Queued × Back` both answer `Idle`, so the scan survives only the
+        // settle `sheetBack` tries first — and neither the scrim nor the button went through it, so either one
+        // threw the waiting scan away in silence.
+        SheetScrim(onDismiss = { sheetBack(scanContext, vm, ownsTheDirtyField) })
         // The window is edge-to-edge (`MainActivity` sets no `decorFitsSystemWindows`), so the sheet has to
         // keep itself off both bars. `imePadding`: the name field asks for focus the moment an `Unknown` sheet
         // opens, and without this the keyboard covers the sheet it just opened — field, **Create** and
@@ -355,6 +344,32 @@ fun ResolveSheetHost(
 }
 
 /**
+ * The dim behind the resolve sheet: a real control, so it carries its own tag, and the spec's scrim — black at
+ * .40 in light and .70 in dark (monochrome.md section 1) — rather than M3's `scrim` at its own 0.32.
+ */
+@Composable
+fun SheetScrim(
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier =
+            modifier
+                .fillMaxSize()
+                .testTag(Tags.RESOLVE_SCRIM)
+                // Not a control a screen reader should land on: a full-screen nameless target. The panel's own
+                // Close (and Back) are the accessible way out.
+                .semantics { hideFromAccessibility() }
+                .background(MaterialTheme.extended.scrim)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss,
+                ),
+    )
+}
+
+/**
  * The sheet itself: its height, and the handle that changes it. Split out of [ResolveSheetHost] because the
  * height and the handle's accessibility action have to be the same decision — `atFullHeight` below is read
  * twice and written nowhere else — and because no test can make a real soft keyboard appear, while [imeVisible]
@@ -377,9 +392,14 @@ fun SheetSurface(
             targetValue = if (atFullHeight) EXPANDED_FRACTION else collapsed,
             label = "resolveSheetHeight",
         )
+        // A floating layer (monochrome.md section 7): `--popover` on a 1 dp `--border` edge at the 16 radius,
+        // casting its shadow in light only; no tonal elevation, so Material never tints it.
         Surface(
-            shape = MaterialTheme.shapes.extraLarge,
-            tonalElevation = 3.dp,
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            tonalElevation = 0.dp,
+            shadowElevation = floatingShadowElevation(),
+            border = BorderStroke(1.dp, MaterialTheme.extended.border),
             modifier = Modifier.fillMaxWidth().fillMaxHeight(fraction).align(Alignment.BottomCenter),
         ) {
             Column(modifier = Modifier.fillMaxSize()) {

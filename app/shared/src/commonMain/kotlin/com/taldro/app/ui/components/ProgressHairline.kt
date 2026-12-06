@@ -1,5 +1,7 @@
 package com.taldro.app.ui.components
 
+import com.taldro.app.ui.theme.extended
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.LinearProgressIndicator
@@ -22,7 +24,10 @@ fun ProgressHairline(
 ) {
     if (visible) {
         // Named and live: a 2 dp bar is all a sighted person needs, and nothing at all to anyone else.
+        // An ink fill on the chart track (monochrome.md section 6): no hue, and no tonal secondary track.
         LinearProgressIndicator(
+            color = MaterialTheme.colorScheme.onSurface,
+            trackColor = MaterialTheme.extended.chartTrack,
             modifier =
                 modifier.fillMaxWidth().height(2.dp).semantics {
                     contentDescription = LOADING

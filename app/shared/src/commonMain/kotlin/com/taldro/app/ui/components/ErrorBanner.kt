@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -19,7 +18,6 @@ import com.taldro.app.net.TaldroError
 import com.taldro.app.plan.PlanCopy
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.nav.LocalOpenPlan
-import com.taldro.app.ui.theme.extended
 
 /**
  * Errors are banners in the thumb zone, never dialogs (3.3). Every one carries the API `code` in a sibling
@@ -30,7 +28,7 @@ import com.taldro.app.ui.theme.extended
  * A plan refusal (#186) is an explanation, not a fault: its text is already the plan's sentence
  * (`TaldroError.PlanRefused.message`), and the banner adds what a sentence cannot carry -- **See your plan** where
  * the reader's own plan is the lever and a signed-in graph provides the way ([LocalOpenPlan]), no **Retry** (the
- * same request would be refused again), and the `pending` palette the web uses instead of `errorContainer`.
+ * same request would be refused again), and the neutral `--muted` alert instead of `errorContainer`.
  */
 @Composable
 fun ErrorBanner(
@@ -44,9 +42,12 @@ fun ErrorBanner(
     val plan = error as? TaldroError.PlanRefused
     val openPlan = LocalOpenPlan.current
     Surface(
-        color = if (plan != null) MaterialTheme.extended.trashedContainer else MaterialTheme.colorScheme.errorContainer,
+        // The spec's two alert variants (monochrome.md section 5): a plan refusal is `neutral` (`--muted`, ink), a
+        // fault is `destructive` (the error container and its red ink). The words carry the meaning either way.
+        color =
+            if (plan != null) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.errorContainer,
         contentColor =
-            if (plan != null) MaterialTheme.extended.onTrashedContainer else MaterialTheme.colorScheme.onErrorContainer,
+            if (plan != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onErrorContainer,
         modifier = modifier.fillMaxWidth().testTag(tag),
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
@@ -63,13 +64,13 @@ fun ErrorBanner(
                 modifier = Modifier.testTag(codeTag),
             )
             if (plan != null && openPlan != null && PlanCopy.offersPlanLink(plan)) {
-                TextButton(
+                TaldroTextButton(
                     onClick = openPlan,
                     modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.planLinkOf(tag)),
                 ) { Text(PlanCopy.PLAN_LINK) }
             }
             if (plan == null && onRetry != null && retryTag != null) {
-                TextButton(
+                TaldroTextButton(
                     onClick = onRetry,
                     modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(retryTag),
                 ) {

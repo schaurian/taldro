@@ -14,13 +14,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +42,7 @@ import com.taldro.app.api.generated.models.ProposalState
 import com.taldro.app.api.generated.models.ProposalView
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.icons.TaldroIcons
+import com.taldro.app.ui.theme.extended
 import com.taldro.app.ui.theme.body
 import com.taldro.app.vm.ProposalCardState
 import kotlin.time.Instant
@@ -93,7 +90,7 @@ fun ProposalCard(
     Column(
         modifier
             .fillMaxWidth()
-            .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), MaterialTheme.shapes.medium)
+            .border(BorderStroke(1.dp, MaterialTheme.extended.border), MaterialTheme.shapes.large)
             .padding(12.dp)
             .testTag(Tags.ASK_PROPOSAL),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -125,19 +122,17 @@ fun ProposalCard(
             style = MaterialTheme.typography.body,
         )
         ProposalLines.leftOf(view).forEach { left ->
-            TextButton(
+            TaldroTextButton(
                 onClick = { actions.onOpenItem(left.item.id) },
-                shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp),
             ) {
                 Text(ProposalLines.leftLine(left))
             }
         }
         if (ProposalLines.canUndo(view, now)) {
-            OutlinedButton(
+            TaldroOutlinedButton(
                 onClick = actions.onUndo,
                 enabled = !card.busy,
-                shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.ASK_PROPOSAL_UNDO),
             ) {
                 Text(if (card.undoing) AiCopy.ACTION_UNDOING else AiCopy.ACTION_UNDO)
@@ -154,20 +149,11 @@ private fun Buttons(
 ) {
     val danger = ProposalLines.isDanger(view, card.unchecked)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        // The theme's danger colour, as the web's `color="danger"`: the same hexes as the M3 error role.
-        Button(
+        // The one hue, as the web's `color="danger"`: a destructive confirm is the spec's filled red (section 3).
+        TaldroButton(
             onClick = actions.onDoIt,
             enabled = !card.busy && ProposalLines.canConfirm(view, card.picks, card.unchecked),
-            shape = MaterialTheme.shapes.medium,
-            colors =
-                if (danger) {
-                    ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError,
-                    )
-                } else {
-                    ButtonDefaults.buttonColors()
-                },
+            destructive = danger,
             modifier =
                 Modifier
                     .heightIn(min = SECONDARY_TARGET_DP.dp)
@@ -176,10 +162,9 @@ private fun Buttons(
         ) {
             Text(ProposalLines.doItLabel(view, card.unchecked))
         }
-        OutlinedButton(
+        TaldroOutlinedButton(
             onClick = actions.onCancel,
             enabled = !card.busy,
-            shape = MaterialTheme.shapes.medium,
             modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.ASK_PROPOSAL_CANCEL),
         ) {
             Text(AiCopy.ACTION_CANCEL)
@@ -225,9 +210,8 @@ private fun LineRow(
         if (!proposed && op.items.isNotEmpty()) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 op.items.forEach { item ->
-                    OutlinedButton(
+                    TaldroOutlinedButton(
                         onClick = { actions.onOpenItem(item.id) },
-                        shape = MaterialTheme.shapes.medium,
                         modifier = Modifier.heightIn(min = COMPACT_TARGET_DP.dp),
                     ) {
                         Text(item.name, style = MaterialTheme.typography.labelMedium, maxLines = 1)
@@ -272,9 +256,8 @@ private fun Contents(contents: List<AskItem>) {
     }
     val more = contents.size - shown.size
     if (more > 0) {
-        TextButton(
+        TaldroTextButton(
             onClick = { all = true },
-            shape = MaterialTheme.shapes.medium,
             modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp),
         ) {
             Text(AiCopy.actionMore(more))
