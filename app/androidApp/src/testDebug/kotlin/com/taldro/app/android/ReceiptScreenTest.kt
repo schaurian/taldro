@@ -103,7 +103,7 @@ class ReceiptScreenTest {
     }
 
     /**
-     * monochrome.md section 5: the totals line is a warning, so it is the ink and never the one red. The darkest
+     * theme.md section 5: the totals line is a warning, so it is the ink and never the one red. The darkest
      * pixel of the line is a fully covered glyph pixel. MUTATION (R1): put `colorScheme.error` back as its colour
      * -> the darkest pixel is #D70015.
      */

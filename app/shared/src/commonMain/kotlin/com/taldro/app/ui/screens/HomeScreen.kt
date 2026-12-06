@@ -1291,7 +1291,7 @@ private const val FOOTER_KEY = "home.footer"
 private const val MEANING_HEADER_KEY = "home.meaningHeader"
 
 /**
- * A secondary button's edge on the screens of Home, scan and browse (monochrome.md section 3): 1.5 dp of the
+ * A secondary button's edge on the screens of Home, scan and browse (theme.md section 3): 1.5 dp of the
  * foreground ink rather than M3's 1 dp `outline` grey, because the variants are told apart by fill, outline or
  * none and the outline has to read as one. Disabled, the edge is the foreground at 12 %.
  */

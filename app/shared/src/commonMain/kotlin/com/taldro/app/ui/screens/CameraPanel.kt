@@ -29,7 +29,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.taldro.app.platform.openAppSystemSettings
@@ -101,7 +100,7 @@ fun CameraPanel(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (torchAvailable) {
-                // Secondary: the outline, never a second fill (monochrome.md section 3).
+                // Secondary: the outline, never a second fill (theme.md section 3).
                 OutlinedButton(
                     onClick = {
                         torchOn = !torchOn
@@ -167,11 +166,11 @@ private fun PermissionPanel(
 }
 
 /**
- * The black ground a camera preview or a photograph sits on, in EITHER theme, and the dark scheme for every
- * control drawn over it. The ground stays black because a viewfinder is a dark room (monochrome.md lets the
- * camera keep it); the scheme has to follow, or in light mode the primary is a black fill on a black ground and
- * the text is black on black. Inside, `primary` is white with black words, outlines are white, the spinner is
- * white, and `error` is the dark red that measures 6.16 on black.
+ * The dark ground a camera preview or a photograph sits on, in EITHER theme, and the dark scheme for every
+ * control drawn over it. The ground is the dark base ([com.taldro.app.ui.theme.DarkBase], as the web's camera
+ * letterbox) because a viewfinder is a dark room; the scheme has to follow, or in light mode the primary is a black
+ * fill on a dark ground. Inside, `primary` is white with dark-base words, outlines are white, the spinner is white,
+ * and `error` is the dark red that measures 6.17 on the base.
  */
 @Composable
 fun CameraGround(
@@ -187,7 +186,7 @@ fun CameraGround(
             LocalExtendedColors provides DarkExtendedColors,
             LocalContentColor provides DarkColors.onSurface,
         ) {
-            Box(modifier.fillMaxSize().background(Color.Black), content = content)
+            Box(modifier.fillMaxSize().background(DarkColors.background), content = content)
         }
     }
 }

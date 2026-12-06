@@ -110,7 +110,7 @@ class PurchaseSectionTest {
     }
 
     /**
-     * monochrome.md section 3: a secondary button is a 1.5 dp edge in the foreground ink, not M3's grey
+     * theme.md section 3: a secondary button is a 1.5 dp edge in the foreground ink, not M3's grey
      * `outline`. Down the middle of **Attach**'s top quarter (above the label), the darkest pixel is the ink.
      * MUTATION (P1): make `monoOutlineEdge` return `MaterialTheme.colorScheme.outline` -> #767676.
      */

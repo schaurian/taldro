@@ -169,7 +169,7 @@ private fun TrashRow(
     onPurge: (String) -> Unit,
 ) {
     val answer = state.answers[entry.item.id]
-    // A card (monochrome.md section 7): `--card` with a 1 dp `--border` edge at the 16 radius. Not the
+    // A card (theme.md section 7): `--card` with a 1 dp `--border` edge at the 16 radius. Not the
     // `trashedContainer` chip grey, which is the photo box's `--muted` too and swallowed it; the screen already
     // says every row is in the trash.
     Surface(

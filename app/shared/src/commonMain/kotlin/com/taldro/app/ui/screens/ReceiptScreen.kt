@@ -432,7 +432,7 @@ private fun ReviewNotes(state: ReceiptUiState) {
     val facts = state.facts ?: return
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (!facts.totalsAgree) {
-            // A warning, not an error (monochrome.md section 5): the ink at 600, never red. Nothing is lost if
+            // A warning, not an error (theme.md section 5): the ink at 600, never red. Nothing is lost if
             // nobody acts; the lines are still offered as they are.
             Text(
                 ReceiptCopy.TOTALS,
@@ -714,7 +714,7 @@ private const val GUTTER_DP = 16
 private const val SECTION_GAP_DP = 12
 private const val PASTE_LINES = 4
 
-/** A secondary (outline) button's edge, docs/design/monochrome.md section 3: 1.5 dp of ink; disabled, ink at 12 %. */
+/** A secondary (outline) button's edge, docs/design/theme.md section 3: 1.5 dp of ink; disabled, ink at 12 %. */
 @Composable
 private fun monoOutlineEdge(enabled: Boolean = true): BorderStroke {
     val ink = MaterialTheme.colorScheme.onSurface

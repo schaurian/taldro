@@ -136,7 +136,7 @@ class HomeSurfacesTest {
      * is on. The strip's ground is the state's container colour, and the review measured 3.6-3.9 against the
      * four of them in dark — under AA's 4.5. The word must take the ink the band was built with.
      *
-     * In the monochrome palette (docs/design/monochrome.md) the band's ink and `primary` are the same white, so
+     * In the monochrome palette (docs/design/theme.md) the band's ink and `primary` are the same white, so
      * this case no longer tells them apart; it holds the ink to the band's own and to AA, and the refused case
      * below (red ink, not primary) is the one that still fails if the button falls back to `primary`.
      */
@@ -265,7 +265,7 @@ class HomeSurfacesTest {
     // --- the monochrome floating layers, the camera's ground, the control radius ---
 
     /**
-     * Look up is a sheet over Home (monochrome.md section 7): its scrim is the spec's black at .40 in light,
+     * Look up is a sheet over Home (theme.md section 7): its scrim is the spec's black at .40 in light,
      * not the 0.32 the panel used to hard-code, and its ground is `--popover` (`surfaceContainer`), the
      * floating-layer surface, not the dialog step above it.
      *

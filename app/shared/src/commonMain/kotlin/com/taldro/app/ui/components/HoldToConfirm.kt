@@ -153,7 +153,7 @@ fun HoldToConfirm(
         modifier = modifier,
         enabled = enabled,
         minHeight = if (dense) COMPACT_TARGET_DP.dp else PRIMARY_TARGET_DP.dp,
-        // The one red is spent on destructive actions only (monochrome.md section 1); any other hold fills in ink.
+        // The one red is spent on destructive actions only (theme.md section 1); any other hold fills in ink.
         ringColor = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
     ) {
         // Not an `OutlinedButton`. The parent owns the gesture, so a button here has to be `enabled = false` to
@@ -168,7 +168,7 @@ fun HoldToConfirm(
             } else {
                 MaterialTheme.extended.disabledForeground
             }
-        // The secondary variant's edge (monochrome.md section 3): 1.5 dp of ink, or of `error` for a destructive
+        // The secondary variant's edge (theme.md section 3): 1.5 dp of ink, or of `error` for a destructive
         // hold, where the red is the second signal after the word.
         val edge = if (destructive) accent else MaterialTheme.colorScheme.onSurface
         Surface(

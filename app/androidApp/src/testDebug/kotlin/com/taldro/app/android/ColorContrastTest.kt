@@ -15,7 +15,7 @@ import kotlin.math.min
 import kotlin.math.pow
 
 /**
- * The palette against WCAG AA, in both schemes, by the rule docs/design/monochrome.md sets: computed from sRGB
+ * The palette against WCAG AA, in both schemes, by the rule docs/design/theme.md sets: computed from sRGB
  * relative luminance, never estimated. Text pairs need 4.5:1 (1.4.3); a control's identifying edge or state
  * mark needs 3:1 (1.4.11). The pairs are the ones this app actually paints: every "on" colour on its role, the
  * inks the screens put on each surface they use, and the switch's unchecked thumb on the track [ToggleRow] gives

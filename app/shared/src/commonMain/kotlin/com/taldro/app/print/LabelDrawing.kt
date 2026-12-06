@@ -28,7 +28,7 @@ object LabelDrawing {
     private const val MARK_STROKE = 12f
 
     /**
-     * The mark's one ink on paper, as 0xRRGGBB: black, like the rest of the label (docs/design/monochrome.md section 8,
+     * The mark's one ink on paper, as 0xRRGGBB: black, like the rest of the label (docs/design/theme.md section 8,
      * the mark is outline strokes in a single colour; `scripts/brand-assets.py`'s `LIGHT`).
      */
     const val MARK_INK: Int = 0x000000

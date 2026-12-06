@@ -20,7 +20,7 @@ import com.taldro.app.ui.Tags
  * state's `resume` is a `Resolved` (task 8), the Stow panel inside Stow (task 9), and `ScanIdleContent`
  * otherwise.
  *
- * A status chip, not a control: `--muted` with `--foreground` text (monochrome.md section 5). It used to be a
+ * A status chip, not a control: `--muted` with `--foreground` text (theme.md section 5). It used to be a
  * DISABLED `AssistChip`, which wrote the words at the 38 % disabled ink — a status that read as switched off.
  */
 @Composable

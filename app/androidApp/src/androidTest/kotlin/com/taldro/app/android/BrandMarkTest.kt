@@ -80,19 +80,18 @@ class BrandMarkTest {
         assertTrue("box corner is cut off", light[cornerX, cornerY] == light[x, y])
         assertTrue("box corner is cut off in the dark theme", night[cornerX, cornerY] == night[x, y])
         assertTrue(paper[x, y] == nightPaper[x, y])
-        // Monochrome (docs/design/monochrome.md section 8): one ink, black on light and white on dark, so every pixel
-        // of either capture is a neutral grey; antialiasing blends black and white, never a hue. Mutation (B1): put
-        // the teal #0C6871 back as an arm stroke in taldro_mark_light.xml -> the light capture finds a hue.
-        for ((name, pixels) in listOf("light" to light, "dark" to night, "paper" to paper)) {
-            for (py in 0 until pixels.height) {
-                for (px in 0 until pixels.width) {
-                    val c = pixels[px, py]
-                    assertTrue("$name mark pixel ($px, $py) is not neutral: $c", c.red == c.green && c.green == c.blue)
-                }
+        // The printed mark stays one ink (labels are black on white paper), so every pixel of the paper capture is a
+        // neutral grey. Mutation (B1): put the teal #0C6871 as an arm stroke in the label's mark -> a hue is found.
+        for (py in 0 until paper.height) {
+            for (px in 0 until paper.width) {
+                val c = paper[px, py]
+                assertTrue("paper mark pixel ($px, $py) is not neutral: $c", c.red == c.green && c.green == c.blue)
             }
         }
-        assertTrue("the light box stroke is black", light[x, y].red == 0f)
-        assertTrue("the dark box stroke is white", night[x, y].red == 1f)
+        // On screen the mark is taldro's own (docs/design/theme.md section 9): a kraft box, teal arms, the dark
+        // scheme's lighter pair at night. Mutation (B3): make the box of taldro_mark_light.xml black -> fails.
+        assertEquals("the light box stroke is kraft", Color(0xFFBB9864).toArgb(), light[x, y].toArgb())
+        assertEquals("the dark box stroke is the light kraft", Color(0xFFDDB97F).toArgb(), night[x, y].toArgb())
     }
 
     @Test
@@ -123,7 +122,7 @@ class BrandMarkTest {
 
     /**
      * The preview is the label, not a themed surface: white paper and black ink under the dark theme too
-     * (docs/design/monochrome.md section 8), so what the screen shows is what the printer gets. The cell's corner
+     * (docs/design/theme.md section 8), so what the screen shows is what the printer gets. The cell's corner
      * is the QR's white quiet zone; every pixel is a neutral grey (black, white or their antialiased blend).
      * Mutation (P1): paint the sheet's ground with `MaterialTheme.colorScheme.background` in LabelSheet -> the
      * dark capture's quiet zone is black.
@@ -152,7 +151,7 @@ class BrandMarkTest {
     }
 
     /**
-     * A refusal on the label sheet is the one red plus words (docs/design/monochrome.md section 5): a
+     * A refusal on the label sheet is the one red plus words (docs/design/theme.md section 5): a
      * `--destructive` bar and glyph beside `--foreground` text, in both themes. Mutation (P2): put LabelsScreen's
      * error back on the neutral `extended.unknownContainer` Surface -> no pixel carries the theme's error red.
      */

@@ -42,7 +42,7 @@ fun AiConsentDialog(
     AlertDialog(
         onDismissRequest = consent::notNow,
         modifier = Modifier.testTag(Tags.AI_CONSENT_DIALOG),
-        // A dialog is a floating layer at the 16 radius (monochrome.md sections 2 and 7), never M3's 28.
+        // A dialog is a floating layer at the 16 radius (theme.md sections 2 and 7), never M3's 28.
         shape = MaterialTheme.shapes.large,
         title = { Text(AiCopy.CONSENT_TITLE) },
         text = {

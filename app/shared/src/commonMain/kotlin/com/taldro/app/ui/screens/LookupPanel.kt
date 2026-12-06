@@ -134,7 +134,7 @@ fun LookupPanel(
                     .imePadding(),
             contentAlignment = Alignment.BottomCenter,
         ) {
-            // A sheet: `--popover`, a `--border` edge and the light-mode shadow (monochrome.md section 7).
+            // A sheet: `--popover`, a `--border` edge and the light-mode shadow (theme.md section 7).
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainer,
                 shape = MaterialTheme.shapes.large,

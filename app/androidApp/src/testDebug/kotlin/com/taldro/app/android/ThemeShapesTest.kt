@@ -13,7 +13,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * docs/design/monochrome.md, Radius: chips 6, controls 10, cards and sheets 16. The theme used to pass no `shapes`
+ * docs/design/theme.md, Radius: chips 6, controls 10, cards and sheets 16. The theme used to pass no `shapes`
  * at all, so every component reading `MaterialTheme.shapes` got M3's 8/12/16 — a `Theme.kt` that drops the
  * parameter again fails here on the first assertion.
  */

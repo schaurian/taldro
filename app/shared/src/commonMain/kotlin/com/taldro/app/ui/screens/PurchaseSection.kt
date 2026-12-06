@@ -453,7 +453,7 @@ fun WarrantyBlock(
 
 private const val CURRENCY_LENGTH = 3
 
-/** A secondary (outline) button's edge, docs/design/monochrome.md section 3: 1.5 dp of ink; disabled, ink at 12 %. */
+/** A secondary (outline) button's edge, docs/design/theme.md section 3: 1.5 dp of ink; disabled, ink at 12 %. */
 @Composable
 private fun monoOutlineEdge(enabled: Boolean = true): BorderStroke {
     val ink = MaterialTheme.colorScheme.onSurface

@@ -345,7 +345,7 @@ fun ResolveSheetHost(
 
 /**
  * The dim behind the resolve sheet: a real control, so it carries its own tag, and the spec's scrim — black at
- * .40 in light and .70 in dark (monochrome.md section 1) — rather than M3's `scrim` at its own 0.32.
+ * .40 in light and .70 in dark (theme.md section 1) — rather than M3's `scrim` at its own 0.32.
  */
 @Composable
 fun SheetScrim(
@@ -392,7 +392,7 @@ fun SheetSurface(
             targetValue = if (atFullHeight) EXPANDED_FRACTION else collapsed,
             label = "resolveSheetHeight",
         )
-        // A floating layer (monochrome.md section 7): `--popover` on a 1 dp `--border` edge at the 16 radius,
+        // A floating layer (theme.md section 7): `--popover` on a 1 dp `--border` edge at the 16 radius,
         // casting its shadow in light only; no tonal elevation, so Material never tints it.
         Surface(
             shape = MaterialTheme.shapes.large,

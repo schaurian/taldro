@@ -78,7 +78,7 @@ fun InventoryPickSheet(
                             ).testTag(Tags.sharePickRow(index)),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        // Unchecked: the `--input` control edge; checked: the foreground (monochrome.md section 4).
+                        // Unchecked: the `--input` control edge; checked: the foreground (theme.md section 4).
                         RadioButton(
                             selected = picked == inv.id,
                             onClick = null,

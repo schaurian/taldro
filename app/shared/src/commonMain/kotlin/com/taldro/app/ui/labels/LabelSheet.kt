@@ -36,7 +36,7 @@ import com.taldro.app.ui.theme.extended
  * The page scales to whatever width it is given, so a phone shows the whole A4 at once; every measurement below
  * is a millimetre multiplied by that one factor.
  *
- * Paper is white and ink is black in either theme (docs/design/monochrome.md section 8): the preview is the
+ * Paper is white and ink is black in either theme (docs/design/theme.md section 8): the preview is the
  * label, not a themed surface, so it ignores the palette. Only the 1 dp `--border` edge follows the theme, so a
  * white sheet still reads as a page on the light ground.
  */

@@ -47,7 +47,7 @@ import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
 
 /**
- * The account and admin screens in the monochrome tokens (docs/design/monochrome.md): cards are `--card` with a
+ * The account and admin screens in the monochrome tokens (docs/design/theme.md): cards are `--card` with a
  * `--border` edge, chips are `--muted`, the segmented control raises its selected segment, the secondary button
  * has a 1.5 dp foreground edge, the warning is outlined in the foreground, and the progress bar is 6 dp on the
  * `--divider` track. Dark is where most of these differ from the roles they replaced, so most cases render dark.

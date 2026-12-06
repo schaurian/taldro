@@ -42,7 +42,7 @@ fun VerificationBanner(
 ) {
     if (!state.show) return
     Surface(
-        // A neutral notice (monochrome.md section 5): `--muted` with `--foreground` text, the words carrying it.
+        // A neutral notice (theme.md section 5): `--muted` with `--foreground` text, the words carrying it.
         color = MaterialTheme.colorScheme.surfaceVariant,
         contentColor = MaterialTheme.colorScheme.onSurface,
         shape = MaterialTheme.shapes.medium,

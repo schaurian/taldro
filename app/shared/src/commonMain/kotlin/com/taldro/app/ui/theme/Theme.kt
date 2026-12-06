@@ -13,7 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
 /**
- * Fixed monochrome light and dark schemes (docs/design/monochrome.md): black on white, white on black, one red for
+ * Fixed monochrome light and dark schemes (docs/design/theme.md): black on white, white on black, one red for
  * errors. The caller resolves Settings › Theme (System / Light / Dark) into [darkTheme]. Dynamic colour is off by
  * design, because Material You would bring hue back on Android 12+, and `surfaceTint` is transparent with the root
  * [Surface] at tonal elevation 0, so no surface is tinted.
@@ -54,7 +54,7 @@ fun TaldroTheme(
 }
 
 /**
- * The radius tokens of docs/design/monochrome.md section 2, mapped onto the three M3 slots the app's own components
+ * The radius tokens of docs/design/theme.md section 2, mapped onto the three M3 slots the app's own components
  * read: `sm` 6 (chips, badges), `md` 10 (controls: inputs, buttons, list rows), `lg` 16 (cards, sheets, panels, the
  * empty state). `extraSmall` and `extraLarge` keep M3's defaults, because no token names them and nothing here reads
  * them.
@@ -73,7 +73,7 @@ val TaldroShapes: Shapes =
         large = RoundedCornerShape(RADIUS_LG_DP.dp),
     )
 
-/** docs/design/monochrome.md, Radius: chips 6, controls 10, cards and sheets 16. */
+/** docs/design/theme.md, Radius: chips 6, controls 10, cards and sheets 16. */
 const val RADIUS_SM_DP: Int = 6
 
 const val RADIUS_MD_DP: Int = 10

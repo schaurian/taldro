@@ -243,7 +243,7 @@ private fun SettingsGroup(
 }
 
 /**
- * A card of the account and admin screens (docs/design/monochrome.md section 7): `--card` with a 1 dp `--border`
+ * A card of the account and admin screens (docs/design/theme.md section 7): `--card` with a 1 dp `--border`
  * edge at the 16 radius and no shadow. In dark the `--card` step (#0A0A0A) and the #333333 edge are the elevation,
  * since a shadow is invisible on black. Never `surfaceContainer`: that is `--popover`, the sheet step.
  */

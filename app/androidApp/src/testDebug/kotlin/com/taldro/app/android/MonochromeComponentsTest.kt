@@ -39,7 +39,7 @@ import org.robolectric.RobolectricTestRunner
 import kotlin.math.abs
 
 /**
- * The shared components and the shell, painted from docs/design/monochrome.md and nothing else: variants told
+ * The shared components and the shell, painted from docs/design/theme.md and nothing else: variants told
  * apart by fill, edge or none (section 3), `--muted` chips with ink text (section 5), cards on a `--border` edge
  * and floating layers on `--popover` (section 7), and the spec's scrim (section 1). Each test names the mutation
  * that turns it red.

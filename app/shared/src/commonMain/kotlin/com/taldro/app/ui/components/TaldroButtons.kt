@@ -20,7 +20,7 @@ import androidx.compose.ui.unit.dp
 import com.taldro.app.ui.theme.extended
 
 /*
- * The app's one button family, docs/design/monochrome.md section 3. Every screen composes these instead of M3's
+ * The app's one button family, docs/design/theme.md section 3. Every screen composes these instead of M3's
  * `Button` / `OutlinedButton` / `TextButton` directly, for two reasons the raw M3 controls get wrong on their own:
  *
  * - M3 resolves `ButtonDefaults.shape` from the `CornerFull` token straight to a pill and never reads

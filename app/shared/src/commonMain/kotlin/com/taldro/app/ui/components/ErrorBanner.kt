@@ -42,7 +42,7 @@ fun ErrorBanner(
     val plan = error as? TaldroError.PlanRefused
     val openPlan = LocalOpenPlan.current
     Surface(
-        // The spec's two alert variants (monochrome.md section 5): a plan refusal is `neutral` (`--muted`, ink), a
+        // The spec's two alert variants (theme.md section 5): a plan refusal is `neutral` (`--muted`, ink), a
         // fault is `destructive` (the error container and its red ink). The words carry the meaning either way.
         color =
             if (plan != null) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.errorContainer,

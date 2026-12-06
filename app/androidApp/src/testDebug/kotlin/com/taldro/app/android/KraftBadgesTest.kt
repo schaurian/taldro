@@ -25,7 +25,7 @@ import org.robolectric.RobolectricTestRunner
 
 /**
  * The tag chips and the number badge are painted in the TERTIARY roles: a `--muted` chip with `--foreground` text and
- * a foreground-outlined number (docs/design/monochrome.md section 5). The class keeps its old kraft name.
+ * a foreground-outlined number (docs/design/theme.md section 5). The class keeps its old kraft name.
  */
 @RunWith(RobolectricTestRunner::class)
 class KraftBadgesTest {

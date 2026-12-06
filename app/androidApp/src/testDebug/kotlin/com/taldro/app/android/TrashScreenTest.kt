@@ -303,7 +303,7 @@ class TrashScreenTest {
     }
 
     /**
-     * monochrome.md section 7: a row is a card, `--card` with a 1 dp `--border` edge, so the `--muted` photo box
+     * theme.md section 7: a row is a card, `--card` with a 1 dp `--border` edge, so the `--muted` photo box
      * inside it stays visible. MUTATION (T1): put `extended.trashedContainer` back as the row's colour -> the
      * fill is the photo box's own #E0E0E0 and the box vanishes into it. MUTATION (T2): drop the row's `border`.
      */

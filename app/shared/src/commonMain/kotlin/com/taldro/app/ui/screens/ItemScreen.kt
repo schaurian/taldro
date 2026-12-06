@@ -860,7 +860,7 @@ private fun PropertiesBlock(
 ) {
     val adding = state.property?.takeIf { it.originalKey == null }
     if (state.properties.isEmpty() && adding == null && !state.editable) return
-    // A card (monochrome.md section 7): `--card` with a 1 dp `--border` edge at the 16 radius, never a sheet's tone.
+    // A card (theme.md section 7): `--card` with a 1 dp `--border` edge at the 16 radius, never a sheet's tone.
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = MaterialTheme.shapes.large,
@@ -1117,7 +1117,7 @@ private fun TagsBlock(
                 shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                // A status carries an icon and words, never a tint alone (monochrome.md section 5).
+                // A status carries an icon and words, never a tint alone (theme.md section 5).
                 Row(
                     Modifier.padding(start = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1193,7 +1193,7 @@ private fun ItemThumbBar(
         // a read taken while a tag or a name is half typed is silent.
         if (state.queued) QueuedChip()
         if (state.trashed) {
-            // The icon and the words carry the state; the ink alone would not (monochrome.md section 5).
+            // The icon and the words carry the state; the ink alone would not (theme.md section 5).
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(
                     TaldroIcons.Trash,
@@ -1321,7 +1321,7 @@ private const val CELL_GAP_DP = 8
 /** The photoless **Add a photo** row: one secondary target plus the dashed panel's own padding. */
 private val ADD_PHOTO_DP = 72.dp
 
-/** A secondary (outline) button's edge, docs/design/monochrome.md section 3: 1.5 dp of ink; disabled, ink at 12 %. */
+/** A secondary (outline) button's edge, docs/design/theme.md section 3: 1.5 dp of ink; disabled, ink at 12 %. */
 @Composable
 private fun monoOutlineEdge(enabled: Boolean = true): BorderStroke {
     val ink = MaterialTheme.colorScheme.onSurface

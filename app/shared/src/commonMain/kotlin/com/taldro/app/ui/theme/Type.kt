@@ -11,7 +11,7 @@ import com.taldro.app.brand.resources.Res
 import com.taldro.app.brand.resources.dejavu_sans_bold
 import org.jetbrains.compose.resources.Font
 
-// The type scale of docs/design/monochrome.md, section 2: brand comes from type, not colour. Large title 28/700,
+// The type scale of docs/design/theme.md, section 2: brand comes from type, not colour. Large title 28/700,
 // headings 700, body 15/400, a section label 13/600 (in `onSurfaceVariant`, the spec's `--muted-foreground`), button
 // labels 15/600, and numbers in tabular figures. The older sizes of docs/design-tokens.md (12/14/18/22, headings
 // 21/18) stay for the slots the spec does not name. Weights: body 400, a title or a row's name 600, a heading 700,
@@ -67,7 +67,7 @@ val TaldroTypography: Typography =
 
 /**
  * [TaldroTypography] with the display and headline slots in DejaVu Sans Bold, the face the ᵔ▭ᵔ mark is drawn in
- * (docs/design/monochrome.md section 2: brand comes from type, not colour). Body and labels keep the system sans.
+ * (docs/design/theme.md section 2: brand comes from type, not colour). Body and labels keep the system sans.
  * The font is the stock DejaVu Sans Bold (Bitstream Vera licence, notice in the file's name table), bundled because
  * neither platform ships it.
  */
@@ -90,13 +90,13 @@ internal fun Typography.withDisplay(display: FontFamily): Typography =
 /** Item names (spec 3.3). */
 val Typography.itemName: TextStyle get() = headlineSmall
 
-/** Body copy: 15/400 (docs/design/monochrome.md section 2). */
+/** Body copy: 15/400 (docs/design/theme.md section 2). */
 val Typography.body: TextStyle get() = bodyLarge
 
-/** The large title: 28/700 (docs/design/monochrome.md section 2). */
+/** The large title: 28/700 (docs/design/theme.md section 2). */
 val Typography.largeTitle: TextStyle get() = headlineLarge
 
-/** A section label: 13/600, painted in `onSurfaceVariant` by the call site (docs/design/monochrome.md section 2). */
+/** A section label: 13/600, painted in `onSurfaceVariant` by the call site (docs/design/theme.md section 2). */
 val Typography.sectionLabel: TextStyle get() = labelMedium
 
 /** The scan status line (spec 3.3). */

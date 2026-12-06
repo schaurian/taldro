@@ -7,14 +7,10 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
 /**
- * The tokens of docs/design/monochrome.md that M3's ColorScheme has no role for, plus the four scan/item state
- * groups the screens already read.
- *
- * The state groups are ALIASES now. The spec allows one hue, and only for errors (section 5): a state is told apart
- * by its icon and its words, never by colour. So [live], [trashed] and [unknown] are the foreground ink on a `--muted`
- * chip ([trashed] takes `--muted-foreground`, a shade and not a hue), and [refused] is the scheme's error roles. Each
- * is read from the [ColorScheme] rather than copied, so a palette change cannot leave one behind. Screens that told
- * states apart by colour alone (the Scan screen's dots) need an icon or pattern from their area lane.
+ * The tokens of docs/design/theme.md that M3's ColorScheme has no role for, plus the four scan/item state groups
+ * the screens read: [live] is the success green, [trashed] the warning amber, [unknown] the brand (the scheme's
+ * primary roles) and [refused] the scheme's error roles. Every state also carries an icon and words (spec section 6),
+ * so colour is never the only cue. The dark containers are tints of [DarkBase], so they follow it.
  */
 @Immutable
 @Suppress("LongParameterList")
@@ -55,19 +51,23 @@ data class ExtendedColors(
     val scrim: Color,
 )
 
-private fun monochromeExtended(
+/** The extended tokens for a scheme: [lightExtended] or [darkExtended]. */
+fun themeExtended(
     s: ColorScheme,
     dark: Boolean,
-): ExtendedColors =
+): ExtendedColors = if (dark) darkExtended(s) else lightExtended(s)
+
+/** The light scheme's: the semantic triple on white, neutral steps as fixed greys. */
+private fun lightExtended(s: ColorScheme): ExtendedColors =
     ExtendedColors(
-        live = s.onSurface,
-        onLive = s.surface,
-        liveContainer = s.surfaceVariant,
-        onLiveContainer = s.onSurface,
-        trashed = s.onSurfaceVariant,
-        onTrashed = s.surface,
-        trashedContainer = s.surfaceVariant,
-        onTrashedContainer = s.onSurface,
+        live = LightGreen,
+        onLive = Color(0xFFFFFFFF),
+        liveContainer = Color(0xFFC6EED6),
+        onLiveContainer = LightGreen,
+        trashed = LightAmber,
+        onTrashed = Color(0xFFFFFFFF),
+        trashedContainer = Color(0xFFFFE2A8),
+        onTrashedContainer = Color(0xFF6A4400),
         unknown = s.primary,
         onUnknown = s.onPrimary,
         unknownContainer = s.primaryContainer,
@@ -76,24 +76,67 @@ private fun monochromeExtended(
         onRefused = s.onError,
         refusedContainer = s.errorContainer,
         onRefusedContainer = s.onErrorContainer,
-        border = if (dark) Color(0xFF333333) else Color(0xFFD4D4D4),
-        disabledForeground = if (dark) Color(0xFF737373) else Color(0xFF8A8A8A),
-        primaryHover = if (dark) Color(0xFFD9D9D9) else Color(0xFF262626),
-        primaryPressed = if (dark) Color(0xFFBFBFBF) else Color(0xFF404040),
-        switchTrackOff = if (dark) Color(0xFF333333) else Color(0xFFE0E0E0),
-        segmentSelected = if (dark) Color(0xFF333333) else s.background,
-        series1 = s.onSurface,
-        series2 = if (dark) Color(0xFFBFBFBF) else Color(0xFF404040),
-        series3 = if (dark) Color(0xFF8C8C8C) else Color(0xFF737373),
+        border = Color(0xFFD4D4D4),
+        disabledForeground = Color(0xFF8A8A8A),
+        primaryHover = Color(0xFF0A4F57),
+        primaryPressed = Color(0xFF053A40),
+        switchTrackOff = Color(0xFFE0E0E0),
+        segmentSelected = s.background,
+        series1 = s.primary,
+        series2 = LightGreen,
+        series3 = LightAmber,
         chartTrack = s.outlineVariant,
-        scrim = Color.Black.copy(alpha = if (dark) SCRIM_ALPHA_DARK else SCRIM_ALPHA_LIGHT),
+        scrim = Color.Black.copy(alpha = SCRIM_ALPHA_LIGHT),
     )
+
+/** The dark scheme's: every container and neutral step read from the scheme, so they follow [DarkBase]. */
+private fun darkExtended(s: ColorScheme): ExtendedColors =
+    ExtendedColors(
+        live = DarkGreen,
+        onLive = s.background,
+        liveContainer = stateContainer(s, DarkGreen),
+        onLiveContainer = DarkGreen,
+        trashed = DarkAmber,
+        onTrashed = s.background,
+        trashedContainer = stateContainer(s, DarkAmber),
+        onTrashedContainer = DarkAmber,
+        unknown = s.primary,
+        onUnknown = s.onPrimary,
+        unknownContainer = s.primaryContainer,
+        onUnknownContainer = s.onPrimaryContainer,
+        refused = s.error,
+        onRefused = s.onError,
+        refusedContainer = s.errorContainer,
+        onRefusedContainer = s.onErrorContainer,
+        border = s.secondaryContainer,
+        disabledForeground = Color(0xFF737373),
+        primaryHover = Color(0xFF79CFD8),
+        primaryPressed = Color(0xFF9DDDE3),
+        switchTrackOff = s.secondaryContainer,
+        segmentSelected = s.secondaryContainer,
+        series1 = s.primary,
+        series2 = DarkGreen,
+        series3 = DarkAmber,
+        chartTrack = s.outlineVariant,
+        scrim = Color.Black.copy(alpha = SCRIM_ALPHA_DARK),
+    )
+
+private val LightGreen = Color(0xFF1F6F43)
+private val LightAmber = Color(0xFF7A4F00)
+private val DarkGreen = Color(0xFF4DBE85)
+private val DarkAmber = Color(0xFFE0A93F)
+
+/** A dark state container: its hue tinting the scheme's base, as the web's `color-mix`. */
+private fun stateContainer(
+    s: ColorScheme,
+    hue: Color,
+): Color = mixSrgb(s.background, hue, DarkSteps.STATE_CONTAINER)
 
 const val SCRIM_ALPHA_LIGHT: Float = 0.40f
 const val SCRIM_ALPHA_DARK: Float = 0.70f
 
-val LightExtendedColors: ExtendedColors = monochromeExtended(LightColors, dark = false)
+val LightExtendedColors: ExtendedColors = themeExtended(LightColors, dark = false)
 
-val DarkExtendedColors: ExtendedColors = monochromeExtended(DarkColors, dark = true)
+val DarkExtendedColors: ExtendedColors = themeExtended(DarkColors, dark = true)
 
 val LocalExtendedColors: ProvidableCompositionLocal<ExtendedColors> = staticCompositionLocalOf { LightExtendedColors }

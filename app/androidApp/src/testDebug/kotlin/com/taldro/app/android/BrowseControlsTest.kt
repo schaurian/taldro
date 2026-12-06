@@ -103,7 +103,7 @@ class BrowseControlsTest {
      * answer. `ValueChip`'s own KDoc calls the border "the load-bearing part"; this is what makes that true of
      * the build rather than of the comment.
      *
-     * The expected colour is the foreground ink: monochrome.md section 3 makes a secondary a 1.5 dp
+     * The expected colour is the foreground ink: theme.md section 3 makes a secondary a 1.5 dp
      * `--foreground` outline, so the edge is what tells it from a filled primary, not M3's 1 dp `outline` grey.
      *
      * MUTATION: `OutlinedButton` -> `TextButton` in `ValueChip`, chevron and contentPadding kept. Both chips'

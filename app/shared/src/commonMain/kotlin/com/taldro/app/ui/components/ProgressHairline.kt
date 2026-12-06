@@ -24,7 +24,7 @@ fun ProgressHairline(
 ) {
     if (visible) {
         // Named and live: a 2 dp bar is all a sighted person needs, and nothing at all to anyone else.
-        // An ink fill on the chart track (monochrome.md section 6): no hue, and no tonal secondary track.
+        // An ink fill on the chart track (theme.md section 6): no hue, and no tonal secondary track.
         LinearProgressIndicator(
             color = MaterialTheme.colorScheme.onSurface,
             trackColor = MaterialTheme.extended.chartTrack,

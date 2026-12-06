@@ -25,7 +25,7 @@ object Legal {
     const val PRIVACY_URL = "https://taldro.com/privacy"
 }
 
-/** The privacy policy link, opening the system browser; ink and underlined (monochrome.md section 4). */
+/** The privacy policy link, opening the system browser; ink and underlined (theme.md section 4). */
 @Composable
 fun LegalLinks(modifier: Modifier = Modifier) {
     val uri = LocalUriHandler.current

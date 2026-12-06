@@ -27,7 +27,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * The type scale of docs/design/monochrome.md section 2, as the theme provides it: headings in the bundled DejaVu
+ * The type scale of docs/design/theme.md section 2, as the theme provides it: headings in the bundled DejaVu
  * Sans display face at 700, a 28/700 large title, a 13/600 section label, 15/400 body and 15/600 button labels.
  *
  * Mutation (T1): pass `typography = TaldroTypography` in `TaldroTheme` -> the display-face assertion fails.

@@ -111,7 +111,7 @@ fun PhotoScreen(
             // Set together by the view model: an API code, a client-side one, or 6.7's in-flight 413 notice,
             // which shows here beside the spinner while the smaller re-send is running.
             state.errorMessage?.let { message ->
-                // The one hue, spent on the one thing it is for: an error, in words (monochrome.md section 5).
+                // The one hue, spent on the one thing it is for: an error, in words (theme.md section 5).
                 Text(
                     text = message,
                     style = MaterialTheme.typography.bodyLarge,

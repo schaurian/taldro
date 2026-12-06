@@ -8,7 +8,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * The monochrome contract (docs/design/monochrome.md, section 1) held in the Compose schemes: every token's hex in
+ * The monochrome contract (docs/design/theme.md, section 1) held in the Compose schemes: every token's hex in
  * both schemes, no hue anywhere but the error roles, no surface tint, and the state aliases read from the scheme.
  */
 class PaletteTest {
@@ -34,12 +34,12 @@ class PaletteTest {
             "surfaceVariant" to (LightColors.surfaceVariant to 0xFFE0E0E0),
             "outline" to (LightColors.outline to 0xFF767676),
             "outlineVariant" to (LightColors.outlineVariant to 0xFFE5E5E5),
-            "primary" to (LightColors.primary to 0xFF000000),
+            "primary" to (LightColors.primary to 0xFF0C6871),
             "secondary" to (LightColors.secondary to 0xFF000000),
-            "tertiary" to (LightColors.tertiary to 0xFF000000),
+            "tertiary" to (LightColors.tertiary to 0xFF7A5B30),
             "onPrimary" to (LightColors.onPrimary to 0xFFFFFFFF),
-            "primaryContainer" to (LightColors.primaryContainer to 0xFFE0E0E0),
-            "onPrimaryContainer" to (LightColors.onPrimaryContainer to 0xFF000000),
+            "primaryContainer" to (LightColors.primaryContainer to 0xFFBFEBEF),
+            "onPrimaryContainer" to (LightColors.onPrimaryContainer to 0xFF00363B),
             "inverseSurface" to (LightColors.inverseSurface to 0xFF000000),
             "inverseOnSurface" to (LightColors.inverseOnSurface to 0xFFFFFFFF),
             "error" to (LightColors.error to 0xFFD70015),
@@ -50,72 +50,121 @@ class PaletteTest {
             "surfaceBright" to (LightColors.surfaceBright to 0xFFFFFFFF),
             "border" to (LightExtendedColors.border to 0xFFD4D4D4),
             "disabledForeground" to (LightExtendedColors.disabledForeground to 0xFF8A8A8A),
-            "primaryHover" to (LightExtendedColors.primaryHover to 0xFF262626),
-            "primaryPressed" to (LightExtendedColors.primaryPressed to 0xFF404040),
+            "primaryHover" to (LightExtendedColors.primaryHover to 0xFF0A4F57),
+            "primaryPressed" to (LightExtendedColors.primaryPressed to 0xFF053A40),
             "switchTrackOff" to (LightExtendedColors.switchTrackOff to 0xFFE0E0E0),
             "segmentSelected" to (LightExtendedColors.segmentSelected to 0xFFFFFFFF),
-            "series1" to (LightExtendedColors.series1 to 0xFF000000),
-            "series2" to (LightExtendedColors.series2 to 0xFF404040),
-            "series3" to (LightExtendedColors.series3 to 0xFF737373),
+            "series1" to (LightExtendedColors.series1 to 0xFF0C6871),
+            "series2" to (LightExtendedColors.series2 to 0xFF1F6F43),
+            "series3" to (LightExtendedColors.series3 to 0xFF7A4F00),
             "chartTrack" to (LightExtendedColors.chartTrack to 0xFFE5E5E5),
             "scrim" to (LightExtendedColors.scrim to 0x66000000L),
+            "tertiaryContainer" to (LightColors.tertiaryContainer to 0xFFF2E2C4),
+            "live" to (LightExtendedColors.live to 0xFF1F6F43),
+            "liveContainer" to (LightExtendedColors.liveContainer to 0xFFC6EED6),
+            "trashed" to (LightExtendedColors.trashed to 0xFF7A4F00),
+            "trashedContainer" to (LightExtendedColors.trashedContainer to 0xFFFFE2A8),
         )
     private val darkTokens =
         mapOf(
-            "background" to (DarkColors.background to 0xFF000000),
-            "surface" to (DarkColors.surface to 0xFF000000),
-            "surfaceContainerLowest" to (DarkColors.surfaceContainerLowest to 0xFF000000),
+            "background" to (DarkColors.background to 0xFF1A1A1A),
+            "surface" to (DarkColors.surface to 0xFF1A1A1A),
+            "surfaceContainerLowest" to (DarkColors.surfaceContainerLowest to 0xFF1A1A1A),
             "onBackground" to (DarkColors.onBackground to 0xFFFFFFFF),
             "onSurface" to (DarkColors.onSurface to 0xFFFFFFFF),
-            "onSurfaceVariant" to (DarkColors.onSurfaceVariant to 0xFFA3A3A3),
-            "surfaceContainerLow" to (DarkColors.surfaceContainerLow to 0xFF0A0A0A),
-            "surfaceContainer" to (DarkColors.surfaceContainer to 0xFF141414),
-            "surfaceContainerHigh" to (DarkColors.surfaceContainerHigh to 0xFF1F1F1F),
-            "surfaceContainerHighest" to (DarkColors.surfaceContainerHighest to 0xFF292929),
-            "surfaceVariant" to (DarkColors.surfaceVariant to 0xFF292929),
+            "onSurfaceVariant" to (DarkColors.onSurfaceVariant to 0xFFADADAD),
+            "surfaceContainerLow" to (DarkColors.surfaceContainerLow to 0xFF212121),
+            "surfaceContainer" to (DarkColors.surfaceContainer to 0xFF282828),
+            "surfaceContainerHigh" to (DarkColors.surfaceContainerHigh to 0xFF2F2F2F),
+            "surfaceContainerHighest" to (DarkColors.surfaceContainerHighest to 0xFF353535),
+            "surfaceVariant" to (DarkColors.surfaceVariant to 0xFF353535),
             "outline" to (DarkColors.outline to 0xFF8A8A8A),
-            "outlineVariant" to (DarkColors.outlineVariant to 0xFF262626),
-            "primary" to (DarkColors.primary to 0xFFFFFFFF),
+            "outlineVariant" to (DarkColors.outlineVariant to 0xFF313131),
+            "primary" to (DarkColors.primary to 0xFF4FC1CC),
             "secondary" to (DarkColors.secondary to 0xFFFFFFFF),
-            "tertiary" to (DarkColors.tertiary to 0xFFFFFFFF),
-            "onPrimary" to (DarkColors.onPrimary to 0xFF000000),
-            "primaryContainer" to (DarkColors.primaryContainer to 0xFF333333),
-            "onPrimaryContainer" to (DarkColors.onPrimaryContainer to 0xFFFFFFFF),
+            "tertiary" to (DarkColors.tertiary to 0xFFDDB97F),
+            "onPrimary" to (DarkColors.onPrimary to 0xFF1A1A1A),
+            "primaryContainer" to (DarkColors.primaryContainer to 0xFF253B3E),
+            "onPrimaryContainer" to (DarkColors.onPrimaryContainer to 0xFFBFEBEF),
             "inverseSurface" to (DarkColors.inverseSurface to 0xFFFFFFFF),
-            "inverseOnSurface" to (DarkColors.inverseOnSurface to 0xFF000000),
-            "error" to (DarkColors.error to 0xFFFF453A),
-            "onError" to (DarkColors.onError to 0xFF000000),
-            "errorContainer" to (DarkColors.errorContainer to 0xFF3D0A08),
-            "onErrorContainer" to (DarkColors.onErrorContainer to 0xFFFF453A),
-            "surfaceDim" to (DarkColors.surfaceDim to 0xFF000000),
-            "surfaceBright" to (DarkColors.surfaceBright to 0xFF292929),
-            "border" to (DarkExtendedColors.border to 0xFF333333),
+            "inverseOnSurface" to (DarkColors.inverseOnSurface to 0xFF1A1A1A),
+            "error" to (DarkColors.error to 0xFFFF6961),
+            "onError" to (DarkColors.onError to 0xFF1A1A1A),
+            "errorContainer" to (DarkColors.errorContainer to 0xFF352323),
+            "onErrorContainer" to (DarkColors.onErrorContainer to 0xFFFF6961),
+            "surfaceDim" to (DarkColors.surfaceDim to 0xFF1A1A1A),
+            "surfaceBright" to (DarkColors.surfaceBright to 0xFF353535),
+            "border" to (DarkExtendedColors.border to 0xFF3F3F3F),
             "disabledForeground" to (DarkExtendedColors.disabledForeground to 0xFF737373),
-            "primaryHover" to (DarkExtendedColors.primaryHover to 0xFFD9D9D9),
-            "primaryPressed" to (DarkExtendedColors.primaryPressed to 0xFFBFBFBF),
-            "switchTrackOff" to (DarkExtendedColors.switchTrackOff to 0xFF333333),
-            "segmentSelected" to (DarkExtendedColors.segmentSelected to 0xFF333333),
-            "series1" to (DarkExtendedColors.series1 to 0xFFFFFFFF),
-            "series2" to (DarkExtendedColors.series2 to 0xFFBFBFBF),
-            "series3" to (DarkExtendedColors.series3 to 0xFF8C8C8C),
-            "chartTrack" to (DarkExtendedColors.chartTrack to 0xFF262626),
+            "primaryHover" to (DarkExtendedColors.primaryHover to 0xFF79CFD8),
+            "primaryPressed" to (DarkExtendedColors.primaryPressed to 0xFF9DDDE3),
+            "switchTrackOff" to (DarkExtendedColors.switchTrackOff to 0xFF3F3F3F),
+            "segmentSelected" to (DarkExtendedColors.segmentSelected to 0xFF3F3F3F),
+            "series1" to (DarkExtendedColors.series1 to 0xFF4FC1CC),
+            "series2" to (DarkExtendedColors.series2 to 0xFF4DBE85),
+            "series3" to (DarkExtendedColors.series3 to 0xFFE0A93F),
+            "chartTrack" to (DarkExtendedColors.chartTrack to 0xFF313131),
             "scrim" to (DarkExtendedColors.scrim to 0xB3000000),
+            "tertiaryContainer" to (DarkColors.tertiaryContainer to 0xFF39332A),
+            "live" to (DarkExtendedColors.live to 0xFF4DBE85),
+            "liveContainer" to (DarkExtendedColors.liveContainer to 0xFF22342B),
+            "trashed" to (DarkExtendedColors.trashed to 0xFFE0A93F),
+            "trashedContainer" to (DarkExtendedColors.trashedContainer to 0xFF3A3120),
         )
 
     /**
-     * One hue: every role but the four `error*` ones is a neutral grey (R = G = B), and `surfaceTint` is
-     * transparent so Material never tints an elevated surface.
+     * The owner's dark grey (2026-12-06): ONE base, [DarkBase], and every dark surface derived from it with the web's
+     * sRGB mix, so changing that one value rethemes the dark scheme -- and lands on the same pixels as the web's
+     * `color-mix(in srgb, var(--dark-base), #fff N%)`.
+     *
+     * MUST-RUN mutation (D1): write `surfaceContainerLow = Color(0xFF212121)` in `darkColors` -> "probe card" fails.
+     * Mutation (D2): set `onPrimary = Color(0xFF000000)` in `darkColors` -> the pure-black assertion fails.
+     */
+    @Test
+    fun theDarkSchemeDerivesFromOneBase() {
+        assertEquals("ff1a1a1a", DarkBase.toArgbHex())
+        val probe = Color(0xFF202020)
+        val moved = darkColors(probe)
+        val ext = themeExtended(moved, dark = true)
+        assertNear(probe, moved.background, "probe background")
+        assertNear(probe, moved.onPrimary, "probe onPrimary")
+        assertNear(probe, moved.inverseOnSurface, "probe inverseOnSurface")
+        assertNear(probe, moved.onError, "probe onError")
+        assertNear(mixSrgb(probe, Color.White, DarkSteps.CARD), moved.surfaceContainerLow, "probe card")
+        assertNear(mixSrgb(probe, Color.White, DarkSteps.POPOVER), moved.surfaceContainer, "probe popover")
+        assertNear(mixSrgb(probe, Color.White, DarkSteps.DIALOG), moved.surfaceContainerHigh, "probe dialog")
+        assertNear(mixSrgb(probe, Color.White, DarkSteps.MUTED), moved.surfaceVariant, "probe muted")
+        assertNear(mixSrgb(probe, Color.White, DarkSteps.DIVIDER), moved.outlineVariant, "probe divider")
+        assertNear(mixSrgb(probe, Color.White, DarkSteps.BORDER), ext.border, "probe border")
+        // The inks do not move.
+        assertNear(DarkColors.onSurface, moved.onSurface, "probe onSurface")
+        assertNear(DarkColors.onSurfaceVariant, moved.onSurfaceVariant, "probe onSurfaceVariant")
+        // The web's numbers for the default base: 26 + 3% of the way to 255 is 32.87, painted 33.
+        assertEquals("ff212121", mixSrgb(DarkBase, Color.White, DarkSteps.CARD).toArgbHex())
+        roles(DarkColors).filterKeys { it != "scrim" }.forEach { (role, c) ->
+            assertTrue(c.toArgbHex() != "ff000000", "dark $role is pure black")
+        }
+    }
+
+    /**
+     * Colour only where a role names it: the brand (`primary`, `inversePrimary`), kraft (`tertiary`) and the error
+     * roles carry hue; every other role -- surfaces, edges, text, the neutral `secondary` -- is a grey (R = G = B).
+     * `surfaceTint` is transparent so Material never tints an elevated surface.
      *
      * Mutation (M2): set `DarkColors.secondaryContainer` to `Color(0xFF354B4E)` -> "dark secondaryContainer" fails.
      * Mutation (M3): set `LightColors.surfaceTint` back to `Color(0xFF000000)` -> the tint assertion fails.
      */
     @Test
-    fun nothingButTheErrorRolesCarriesAHue() {
+    fun onlyTheBrandKraftAndErrorRolesCarryAHue() {
+        val hued = Regex("(?i)primary|tertiary|rror")
         for ((name, scheme) in listOf("light" to LightColors, "dark" to DarkColors)) {
             assertEquals(Color.Transparent, scheme.surfaceTint, "$name surfaceTint")
-            roles(scheme).filterKeys { !it.contains("rror") }.forEach { (role, c) ->
-                assertTrue(c.red == c.green && c.green == c.blue, "$name $role is not neutral: $c")
-            }
+            roles(scheme)
+                .filterKeys { !hued.containsMatchIn(it) || it in setOf("onPrimary", "onTertiary") }
+                .forEach { (role, c) ->
+                    assertTrue(c.red == c.green && c.green == c.blue, "$name $role is not neutral: $c")
+                }
+            assertTrue(scheme.primary.red != scheme.primary.blue, "$name primary is the teal, not an ink")
         }
     }
 
@@ -123,7 +172,7 @@ class PaletteTest {
      * The state groups are aliases of scheme roles, not copies. `unknown` is the primary and its container pair;
      * `refused` is the error roles.
      *
-     * Mutation (P1): set `unknown = Color(0xFF0F6E77)` in `monochromeExtended` -> fails.
+     * Mutation (P1): set `unknown = Color(0xFF0F6E77)` in `lightExtended` -> fails.
      */
     @Test
     fun theStateGroupsAliasTheSchemeRoles() {
@@ -138,8 +187,8 @@ class PaletteTest {
             assertEquals(scheme.error, extended.refused, "$name refused")
             assertEquals(scheme.errorContainer, extended.refusedContainer, "$name refusedContainer")
             assertEquals(scheme.onErrorContainer, extended.onRefusedContainer, "$name onRefusedContainer")
-            assertEquals(scheme.onSurface, extended.live, "$name live")
-            assertEquals(scheme.surfaceVariant, extended.liveContainer, "$name liveContainer")
+            assertEquals(extended.series2, extended.live, "$name live is the success green")
+            assertEquals(extended.series3, extended.trashed, "$name trashed is the warning amber")
         }
     }
 

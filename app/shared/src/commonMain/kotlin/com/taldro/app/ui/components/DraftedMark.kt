@@ -25,7 +25,7 @@ fun DraftedMark(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        // A `--muted` chip with `--foreground` text (monochrome.md section 5): told apart by its word, not a tint.
+        // A `--muted` chip with `--foreground` text (theme.md section 5): told apart by its word, not a tint.
         color = MaterialTheme.colorScheme.surfaceVariant,
         contentColor = MaterialTheme.colorScheme.onSurface,
         shape = MaterialTheme.shapes.small,

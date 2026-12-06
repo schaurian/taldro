@@ -142,7 +142,7 @@ fun SendToPanel(
 }
 
 /**
- * A print failure (docs/design/monochrome.md section 5): the `--popover` ground with a 1 dp `--border` edge, a
+ * A print failure (docs/design/theme.md section 5): the `--popover` ground with a 1 dp `--border` edge, a
  * 4 dp `--destructive` bar on the leading edge, a circle-alert glyph in `--destructive` and the words in
  * `--foreground`. The red is never the only signal: the glyph and the sentence say it too. [tag] lands on the
  * text, which is also the polite live region, so a screen reader hears the failure when it appears.
