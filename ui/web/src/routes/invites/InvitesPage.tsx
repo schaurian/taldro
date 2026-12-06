@@ -10,6 +10,7 @@ import { ErrorBanner } from '@/components/ErrorBanner'
 import { QrCode } from '@/components/QrCode'
 import { useToast } from '@/components/Toasts'
 import { formatRelative } from '@/lib/format'
+import { TrashIcon } from '@/routes/inventories/icons'
 
 import { inviteUrl, useCreateInvite, useInvites, useRevokeInvite } from './useInvites'
 
@@ -98,7 +99,7 @@ function OwnerInvites({ inventory }: { inventory: InventorySummary }) {
       </Title>
       <ErrorBanner error={list.error} onRetry={() => void list.refetch()} />
 
-      <Paper withBorder radius="lg" p="md" bg="var(--taldro-surface)">
+      <Paper withBorder radius="lg" p="md" bg="var(--card)">
         <form
           noValidate
           onSubmit={(e) => {
@@ -166,14 +167,7 @@ function OwnerInvites({ inventory }: { inventory: InventorySummary }) {
 
       <Stack component="ul" gap="sm" p={0} style={{ listStyle: 'none' }} aria-label="Invite codes">
         {(list.data ?? []).map((i) => (
-          <Card
-            component="li"
-            key={i.id}
-            withBorder
-            radius="md"
-            padding="sm"
-            bg="var(--taldro-surface)"
-          >
+          <Card component="li" key={i.id} withBorder radius="md" padding="sm" bg="var(--card)">
             <Group gap="md" wrap="wrap" align="center">
               <div style={{ flex: '1 1 14rem', minWidth: 0 }}>
                 <Code style={{ overflowWrap: 'anywhere' }}>{inviteUrl(i.code)}</Code>
@@ -199,9 +193,10 @@ function OwnerInvites({ inventory }: { inventory: InventorySummary }) {
                 </Button>
                 <Button
                   type="button"
-                  variant="light"
+                  variant="subtle"
                   color="danger"
                   size="compact-md"
+                  leftSection={<TrashIcon />}
                   onClick={() => setRevoking(i)}
                 >
                   Revoke

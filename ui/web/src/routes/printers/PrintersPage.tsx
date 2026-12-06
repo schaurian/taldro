@@ -16,6 +16,7 @@ import { useState } from 'react'
 import { useInventory } from '@/api/roles'
 import type { LabelContent, Media, Printer, PrinterAgent } from '@/api/types'
 import { ErrorBanner } from '@/components/ErrorBanner'
+import { ErrorText, PresenceDot, TrashIcon } from '@/routes/inventories/icons'
 
 import * as copy from './printCopy'
 import {
@@ -62,13 +63,7 @@ export function PrintersPage() {
         </Group>
       ) : null}
       {owner && pairing.data ? (
-        <Paper
-          withBorder
-          radius="lg"
-          p="md"
-          bg="var(--taldro-surface)"
-          data-testid="printers.pairing"
-        >
+        <Paper withBorder radius="lg" p="md" bg="var(--card)" data-testid="printers.pairing">
           <Title order={2} fz="lg">
             {copy.PAIRING_TITLE}
           </Title>
@@ -109,21 +104,15 @@ function PrinterCard({
   const patch = (body: Parameters<typeof update.mutate>[0]['patch']) =>
     update.mutate({ id: p.id, patch: body })
   return (
-    <Paper
-      withBorder
-      radius="lg"
-      p="md"
-      bg="var(--taldro-surface)"
-      data-testid={`printers.printer.${p.id}`}
-    >
+    <Paper withBorder radius="lg" p="md" bg="var(--card)" data-testid={`printers.printer.${p.id}`}>
       <Stack gap="xs">
         <Group justify="space-between">
           <Group gap="xs">
             <Title order={2} fz="lg">
               {p.name}
             </Title>
-            {p.is_default ? <Badge>{copy.DEFAULT_BADGE}</Badge> : null}
-            <Badge color={p.online ? 'ok' : 'gray'} variant="dot">
+            {p.is_default ? <Badge variant="light">{copy.DEFAULT_BADGE}</Badge> : null}
+            <Badge variant="light" leftSection={<PresenceDot online={p.online} />}>
               {p.online ? copy.ONLINE : copy.OFFLINE}
             </Badge>
           </Group>
@@ -135,7 +124,7 @@ function PrinterCard({
         </Group>
         <ErrorBanner error={update.error ?? remove.error ?? test.error} />
         {test.error && reasonOf(test.error) === 'print_queue_full' ? (
-          <Text c="danger">{copy.QUEUE_FULL}</Text>
+          <ErrorText>{copy.QUEUE_FULL}</ErrorText>
         ) : null}
         {/* Unknown media is asked once: an owner gets the question as the choice's label below. */}
         {(p.media && p.media_source) || !owner ? (
@@ -154,7 +143,7 @@ function PrinterCard({
             onChange={(m) => patch({ manual_media: m })}
           />
         ) : null}
-        {p.media && !p.fits ? <Text c="danger">{copy.TOO_SMALL}</Text> : null}
+        {p.media && !p.fits ? <ErrorText>{copy.TOO_SMALL}</ErrorText> : null}
         {owner ? (
           <>
             <TextInput
@@ -185,7 +174,12 @@ function PrinterCard({
               >
                 {copy.TEST_PRINT}
               </Button>
-              <Button variant="subtle" color="danger" onClick={() => remove.mutate(p.id)}>
+              <Button
+                variant="subtle"
+                color="danger"
+                leftSection={<TrashIcon />}
+                onClick={() => remove.mutate(p.id)}
+              >
                 {copy.REMOVE_PRINTER}
               </Button>
             </Group>
@@ -260,7 +254,7 @@ function AgentCard({ agent, inv, owner }: { agent: PrinterAgent; inv: string; ow
       withBorder
       radius="lg"
       p="md"
-      bg="var(--taldro-surface)"
+      bg="var(--card)"
       data-testid={`printers.agent.${agent.id}`}
     >
       <Stack gap="xs">
@@ -268,7 +262,7 @@ function AgentCard({ agent, inv, owner }: { agent: PrinterAgent; inv: string; ow
           <Text fw={600}>
             {agent.name} · taldro-print {agent.version}
           </Text>
-          <Badge color={agent.online ? 'ok' : 'gray'} variant="dot">
+          <Badge variant="light" leftSection={<PresenceDot online={agent.online} />}>
             {agent.online ? copy.ONLINE : copy.OFFLINE}
           </Badge>
         </Group>
@@ -294,7 +288,12 @@ function AgentCard({ agent, inv, owner }: { agent: PrinterAgent; inv: string; ow
           ))}
         {owner ? (
           <Group>
-            <Button variant="subtle" color="danger" onClick={() => remove.mutate(agent.id)}>
+            <Button
+              variant="subtle"
+              color="danger"
+              leftSection={<TrashIcon />}
+              onClick={() => remove.mutate(agent.id)}
+            >
               {copy.REMOVE_AGENT}
             </Button>
           </Group>
