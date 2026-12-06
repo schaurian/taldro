@@ -9,18 +9,17 @@ decision; everything else is prepared and needs only to be done.*
 - [ ] **The licence (#183).** AGPL-3.0 stands unless the owner says otherwise
   (`docs/strategy/2026-09-18-pricing-and-licence.md`, "Licence"). This must be settled **before** the repository
   goes public: moving to BUSL is only possible while nothing has been distributed.
-- [ ] **Who the provider is**: sole trader or company, and the VAT status. Decides the Impressum and who the
-  privacy notice names.
-- [ ] **Fill in `docs/legal/impressum.md`**: every `[[OWNER: …]]` (name or company, summonable address, email and a
-  second direct contact, register and VAT ID if any, the person responsible for content).
-- [ ] **Fill in `docs/legal/privacy.md`**: every `[[OWNER: …]]`, in both languages. Among them:
+- [ ] **Who the provider is**: sole trader or company, and the VAT status. Decides who the privacy notice
+  names.
+- [ ] **Fill in the privacy policy** (`https://taldro.com/privacy`; its source is no longer kept in this
+  repository): every `[[OWNER: …]]`, in both languages. Among them:
   - accept the data processing agreements: Hetzner (Console → the project's DPA; covers the cluster and the
     Storage Box), Proton (business DPA), Anthropic (the commercial terms' data processing addendum);
   - name the transfer basis for Anthropic (Data Privacy Framework listing, or the SCCs in Anthropic's DPA);
   - confirm the Storage Box location (Falkenstein or Helsinki);
   - decide how long `ai_usage` rows are kept (today: forever);
   - the supervisory authority of the owner's federal state; which language version binds.
-- [ ] **Optional: a lawyer's read** of both pages. They are drafts written against the code, not legal advice.
+- [ ] **Optional: a lawyer's read** of the privacy policy. It is a draft written against the code, not legal advice.
 
 ## 2. The site (k8s repo)
 
@@ -28,15 +27,14 @@ decision; everything else is prepared and needs only to be done.*
   find by photo, placement, duplicate hints and label printers described; find by photo counted as an AI action)
   and the og:image. Prices are unchanged: they match the pricing doc's working numbers. If the numbers change
   before launch, change both the pricing doc and `site/index.html`'s `#prices` section.
-- [ ] **Add `/impressum` and `/privacy` to the site** from the two filled-in documents, as plain pages in the
-  site's style (no script, no external request; the nginx CSP allows nothing else), and link both from the
-  footer of `index.html` and `404.html`. Add each page to the `taldro-site-pages` ConfigMap in
-  `kustomization.yaml`.
+- [ ] **Add `/privacy` to the site** from the filled-in policy, as a plain page in the site's style (no script,
+  no external request; the nginx CSP allows nothing else), and link it from the footer of `index.html` and
+  `404.html`. Add the page to the `taldro-site-pages` ConfigMap in `kustomization.yaml`.
 - [ ] **Link the privacy notice from the apps**: the web app's sign-in and account pages and the Android app's
   Settings → About. The Play listing needs the URL too.
 - [x] **Fix the apps' AI privacy sentence** (done 2026-10-02): "Nothing is stored there" is not true for Anthropic, which deletes API
   data within 30 days. Suggested: "The provider deletes them within 30 days and does not train on them." (see the
-  end of `docs/legal/privacy.md`).
+  end of the privacy policy).
 
 ## 3. The repository and the images
 
@@ -119,7 +117,7 @@ rewrite. `LICENSE`, `CONTRIBUTING.md`, `SECURITY.md`, issue templates and the PR
 > `basic-auth` Middleware and its SOPS Secret stay, unused, so a preview can be closed again by putting the
 > middleware back after the redirect.
 >
-> Merge only when everything above it in taldro `docs/launch/checklist.md` is done: Impressum and privacy pages
+> Merge only when everything above it in taldro `docs/launch/checklist.md` is done: the privacy page
 > live on the site, the repository and the images public, the timed self-host run (#184) passed, the licence
 > (#183) confirmed.
 >

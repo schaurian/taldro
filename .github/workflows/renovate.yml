@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   renovate:
-    runs-on: [self-hosted, Linux, X64] # k8s-home's scale set taldro-home or w0, whichever is free (owner, 2026-10-16)
+    runs-on: main-ha-taldro # ARC scale set on main-ha (schaurian/k8s clusters/main-ha/apps/ci-runners)
     container:
       image: renovate/renovate:41@sha256:e998e1218fe572e23278d8808186a310784f7cb2ac8055307183ffc51d3a59e5 # 41.x
     steps:

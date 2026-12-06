@@ -1,8 +1,6 @@
-# Without this actionlint rejects every job, because the only runner this
-# repository uses is our own ARC scale set and not a GitHub-hosted label.
+# Without this actionlint rejects every job, because the runners this repository uses are our own,
+# not GitHub-hosted labels.
 self-hosted-runner:
   labels:
-    - arc-runner-taldro
-    - taldro-home # the ARC scale set on k8s-home (k8s-home docs/taldro-ci-runner.md); Linux jobs ask for [self-hosted, Linux, X64]
-    - w0 # the four runners on the w0 build box; they share [self-hosted, Linux, X64] with taldro-home
+    - main-ha-taldro # the ARC scale set on main-ha (schaurian/k8s clusters/main-ha/apps/ci-runners): every Linux job
     - w7 # the Mac: the only runner that can link a framework, run xcodebuild or boot a simulator

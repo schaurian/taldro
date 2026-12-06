@@ -57,7 +57,7 @@ defaults:
 
 jobs:
   mutants:
-    runs-on: [self-hosted, Linux, X64] # k8s-home's scale set taldro-home or w0, whichever is free (owner, 2026-10-16)
+    runs-on: main-ha-taldro # ARC scale set on main-ha (schaurian/k8s clusters/main-ha/apps/ci-runners)
     # Three hours, and the step below gives cargo-mutants less than that on purpose so that an
     # overrun still reports what it found instead of being killed with its findings in it.
     timeout-minutes: 180
