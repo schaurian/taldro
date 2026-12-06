@@ -41,7 +41,7 @@ describe('ErrorBanner with a plan refusal', () => {
 
   /**
    * A plan refusal is a WARNING, not an error (monochrome spec §5): the triangle, not the red.
-   * Mutation: pass `icon={<CircleAlert />}` to `WarningAlert` -> the `data-icon` assertion fails.
+   * Mutation: drop `WarningAlert`'s `icon` -> the `data-icon` assertion fails.
    */
   it('wears the warning triangle, not the error mark', async () => {
     await renderWithRouter(
