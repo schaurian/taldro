@@ -539,9 +539,7 @@ function ReceiptFlow({
               onChange={(e) => void pick(e.currentTarget.files?.[0])}
             />
           </div>
-          {fileError === null ? null : (
-            <ErrorText role="alert">{fileError}</ErrorText>
-          )}
+          {fileError === null ? null : <ErrorText role="alert">{fileError}</ErrorText>}
         </Stack>
       )}
       {inputs.text ? (

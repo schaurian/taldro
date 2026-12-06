@@ -616,9 +616,7 @@ function PlaceStrip({
               gap={2}
               w={72}
               style={
-                isSelf
-                  ? { outline: '2px solid var(--foreground)', borderRadius: 8 }
-                  : undefined
+                isSelf ? { outline: '2px solid var(--foreground)', borderRadius: 8 } : undefined
               }
             >
               <Photo image={t.image ?? null} alt={t.name} size="thumb" />

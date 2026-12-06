@@ -293,9 +293,7 @@ export function DetailPage({ id }: { id: string }) {
       {/* After **Add** on a duplicate hint (#378): what was added, and its Undo. */}
       <AddedLine inv={inv} id={id} name={item.name} />
       <ErrorBanner error={banner} />
-      {cycle ? (
-        <ErrorText role="alert">That item contains this box</ErrorText>
-      ) : null}
+      {cycle ? <ErrorText role="alert">That item contains this box</ErrorText> : null}
 
       <form
         noValidate

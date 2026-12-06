@@ -123,9 +123,7 @@ export function DuplicateHints({
                     ×
                   </ActionIcon>
                 </Group>
-                {failed === m.id ? (
-                  <ErrorText>{dupAddFailed(m.name)}</ErrorText>
-                ) : null}
+                {failed === m.id ? <ErrorText>{dupAddFailed(m.name)}</ErrorText> : null}
               </Stack>
             )
           })}
@@ -150,14 +148,12 @@ export function AddedLine({ inv, id, name }: { inv: string; id: string; name: st
   const navigate = useNavigate()
   const [outcome, setOutcome] = useState<{ id: string; ok: boolean } | null>(null)
   if (outcome !== null && outcome.id === id) {
-    return (
-      outcome.ok ? (
-        <Text size="sm" c="dimmed" data-testid="item.added">
-          {dupUndone(name)}
-        </Text>
-      ) : (
-        <ErrorText data-testid="item.added">{dupUndoFailed(name)}</ErrorText>
-      )
+    return outcome.ok ? (
+      <Text size="sm" c="dimmed" data-testid="item.added">
+        {dupUndone(name)}
+      </Text>
+    ) : (
+      <ErrorText data-testid="item.added">{dupUndoFailed(name)}</ErrorText>
     )
   }
   if (added === undefined || added <= 0) return null

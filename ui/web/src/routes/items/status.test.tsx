@@ -38,9 +38,7 @@ describe('the inventory screens', () => {
    */
   it('write no raw colour literal', () => {
     for (const [path, text] of Object.entries(sources)) {
-      expect(String(text), path).not.toMatch(
-        /#[0-9a-f]{6}(?:[0-9a-f]{2})?\b|\brgba?\(|\bhsla?\(/i,
-      )
+      expect(String(text), path).not.toMatch(/#[0-9a-f]{6}(?:[0-9a-f]{2})?\b|\brgba?\(|\bhsla?\(/i)
     }
   })
 

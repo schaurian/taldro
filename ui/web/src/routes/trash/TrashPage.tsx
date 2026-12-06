@@ -144,14 +144,7 @@ export function TrashPage() {
 
       <Stack component="ul" gap="sm" p={0} style={{ listStyle: 'none' }} aria-label="Trashed items">
         {entries.map(({ item, contains }) => (
-          <Card
-            component="li"
-            key={item.id}
-            withBorder
-            radius="md"
-            padding="sm"
-            bg="var(--card)"
-          >
+          <Card component="li" key={item.id} withBorder radius="md" padding="sm" bg="var(--card)">
             <Group gap="md" wrap="wrap" align="center">
               <div style={{ width: 64, flex: '0 0 auto' }}>
                 <Photo image={item.image ?? null} alt={item.name} size="thumb" />

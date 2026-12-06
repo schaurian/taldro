@@ -126,9 +126,7 @@ export function ReceiptReview({
               {RECEIPT_TOTAL}: {formatMoney(h.totalMinor, h.currency)}
             </Text>
           )}
-          {totalsAgree ? null : (
-            <WarningNote role="note">{RECEIPT_TOTALS}</WarningNote>
-          )}
+          {totalsAgree ? null : <WarningNote role="note">{RECEIPT_TOTALS}</WarningNote>}
           {more ? <Text size="sm">{receiptMore(maxLines)}</Text> : null}
         </Stack>
       </Paper>
@@ -144,9 +142,7 @@ export function ReceiptReview({
         onChange={(e) => onChange({ ...review, keep: e.currentTarget.checked })}
       />
 
-      {limited ? (
-        <ErrorNote>{RECEIPT_LIMIT}</ErrorNote>
-      ) : null}
+      {limited ? <ErrorNote>{RECEIPT_LIMIT}</ErrorNote> : null}
 
       <Stack
         component="ul"
