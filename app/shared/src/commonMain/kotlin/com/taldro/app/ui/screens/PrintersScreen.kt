@@ -43,7 +43,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
@@ -94,6 +93,8 @@ object PrintersTags {
     fun printer(id: String) = "printers.printer.$id"
 
     fun name(id: String) = "printers.name.$id"
+
+    fun saveName(id: String) = "printers.saveName.$id"
 
     fun makeDefault(id: String) = "printers.makeDefault.$id"
 
@@ -423,7 +424,7 @@ private fun PrinterSettings(
     state: PrintersUiState,
     vm: PrintersViewModel,
 ) {
-    NameField(p, vm)
+    NameField(p, state.busy, vm)
     Text(PrintCopy.CONTENT_LABEL, style = MaterialTheme.typography.labelLarge)
     CONTENTS.forEach { (content, label) ->
         ChoiceRow(label, selected = p.content == content, enabled = !state.busy) {
@@ -459,16 +460,24 @@ private fun PrinterSettings(
 }
 
 /**
- * The name, committed the web's way: on leaving the field (and on Done), trimmed, and only when it changed. Keyed
- * by the printer's id and its name, so the 10 s refetch does not reset what is being typed.
+ * The name, saved by **Save name** or the keyboard's Done, trimmed, and only when it changed. Not on leaving the
+ * field as the web does: on a phone the field keeps its focus while the next control is tapped, so a save on
+ * focus loss raced that control's own write and one of the two was dropped. Keyed by the printer's id and its
+ * name, so the 10 s refetch does not reset what is being typed.
  */
 @Composable
 private fun NameField(
     p: Printer,
+    busy: Boolean,
     vm: PrintersViewModel,
 ) {
     var name by remember(p.id, p.name) { mutableStateOf(p.name) }
     val focus = LocalFocusManager.current
+    val dirty = name.trim().isNotEmpty() && name.trim() != p.name
+    val save = {
+        focus.clearFocus()
+        vm.rename(p.id, name)
+    }
     OutlinedTextField(
         value = name,
         onValueChange = { name = it.take(PrintersViewModel.MAX_NAME_LENGTH) },
@@ -476,13 +485,18 @@ private fun NameField(
         singleLine = true,
         shape = MaterialTheme.shapes.medium,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .onFocusChanged { if (!it.isFocused) vm.rename(p.id, name) }
-                .testTag(PrintersTags.name(p.id)),
+        keyboardActions = KeyboardActions(onDone = { save() }),
+        modifier = Modifier.fillMaxWidth().testTag(PrintersTags.name(p.id)),
     )
+    if (dirty) {
+        OutlinedButton(
+            onClick = save,
+            enabled = !busy,
+            shape = MaterialTheme.shapes.medium,
+            border = accountOutlineBorder(enabled = !busy),
+            modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(PrintersTags.saveName(p.id)),
+        ) { Text(PrintersCopy.SAVE_NAME) }
+    }
 }
 
 @Composable
