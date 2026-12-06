@@ -51,6 +51,7 @@ import { useDemo } from '@/demo/useDemo'
 
 import { draftOf, withDate, withWarranty, writeOf } from './purchaseForm'
 import type { PurchaseDraft } from './purchaseForm'
+import { TrashIcon } from './status'
 
 const RECEIPT_ACCEPT = 'image/png,image/jpeg,application/pdf'
 
@@ -202,7 +203,7 @@ export function PurchaseSection({
   const busy = write.isPending || attach.isPending || remove.isPending
 
   return (
-    <Paper component="section" withBorder radius="lg" p="md" bg="var(--taldro-surface)">
+    <Paper component="section" withBorder radius="lg" p="md" bg="var(--card)">
       <Stack gap="sm">
         <Title order={2} fz="lg">
           {PURCHASE_TITLE}
@@ -242,6 +243,7 @@ export function PurchaseSection({
                     type="button"
                     variant="subtle"
                     color="danger"
+                    leftSection={<TrashIcon />}
                     onClick={() => write.mutate(null)}
                     disabled={busy}
                   >
@@ -277,6 +279,7 @@ export function PurchaseSection({
             <Button
               variant="subtle"
               color="danger"
+              leftSection={<TrashIcon />}
               onClick={() => setDeleting(true)}
               disabled={busy}
             >

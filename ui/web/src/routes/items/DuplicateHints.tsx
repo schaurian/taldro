@@ -18,6 +18,7 @@ import {
 } from './duplicateCopy'
 import { addCount } from './duplicateState'
 import { useAddToQuantity } from './useItem'
+import { ErrorText } from './status'
 
 /**
  * The quiet line under the Name field (#378): *You may already have this: Bohrmaschine, in
@@ -123,9 +124,7 @@ export function DuplicateHints({
                   </ActionIcon>
                 </Group>
                 {failed === m.id ? (
-                  <Text size="sm" c="danger">
-                    {dupAddFailed(m.name)}
-                  </Text>
+                  <ErrorText>{dupAddFailed(m.name)}</ErrorText>
                 ) : null}
               </Stack>
             )
@@ -152,9 +151,13 @@ export function AddedLine({ inv, id, name }: { inv: string; id: string; name: st
   const [outcome, setOutcome] = useState<{ id: string; ok: boolean } | null>(null)
   if (outcome !== null && outcome.id === id) {
     return (
-      <Text size="sm" c={outcome.ok ? 'dimmed' : 'danger'} data-testid="item.added">
-        {outcome.ok ? dupUndone(name) : dupUndoFailed(name)}
-      </Text>
+      outcome.ok ? (
+        <Text size="sm" c="dimmed" data-testid="item.added">
+          {dupUndone(name)}
+        </Text>
+      ) : (
+        <ErrorText data-testid="item.added">{dupUndoFailed(name)}</ErrorText>
+      )
     )
   }
   if (added === undefined || added <= 0) return null

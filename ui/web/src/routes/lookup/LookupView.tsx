@@ -135,7 +135,7 @@ export function LookupView({
         {inv === null ? 'Find a tag anywhere' : 'Find a tag'}
       </Title>
 
-      <Paper withBorder radius="lg" p="md" bg="var(--taldro-surface)">
+      <Paper withBorder radius="lg" p="md" bg="var(--card)">
         <form
           onSubmit={(e) => {
             e.preventDefault()
@@ -179,7 +179,7 @@ export function LookupView({
           and that screen has none. The `ai.find` guard is what makes the option disappear on a
           server with no provider, where its only possible answer would be a 503. */}
       {inv !== null && ai.find ? (
-        <Paper withBorder radius="lg" p="md" bg="var(--taldro-surface)">
+        <Paper withBorder radius="lg" p="md" bg="var(--card)">
           <Stack gap="sm">
             {/* The opener is replaced by the surface rather than standing beside it: the
                 surface's own action carries the same name -- it is the control that spends --
@@ -487,7 +487,7 @@ function Hit({
         />
       ) : null}
 
-      <Card withBorder radius="md" padding="sm" bg="var(--taldro-surface)">
+      <Card withBorder radius="md" padding="sm" bg="var(--card)">
         <Stack gap="sm">
           <Group gap="md" wrap="nowrap" align="center">
             <Box64>
@@ -617,7 +617,7 @@ function PlaceStrip({
               w={72}
               style={
                 isSelf
-                  ? { outline: '2px solid var(--mantine-primary-color-filled)', borderRadius: 8 }
+                  ? { outline: '2px solid var(--foreground)', borderRadius: 8 }
                   : undefined
               }
             >

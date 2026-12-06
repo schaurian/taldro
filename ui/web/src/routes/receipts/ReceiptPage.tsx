@@ -1,4 +1,4 @@
-import { Alert, Button, Group, Stack, Text, Textarea, Title } from '@mantine/core'
+import { Button, Group, Stack, Text, Textarea, Title } from '@mantine/core'
 import { useQueryClient } from '@tanstack/react-query'
 import { useBlocker, useNavigate } from '@tanstack/react-router'
 import { useId, useRef, useState } from 'react'
@@ -59,6 +59,7 @@ import {
 } from './receiptState'
 import type { Review, StepResult } from './receiptState'
 import { defaultWarranty } from './warranty'
+import { ErrorNote, ErrorText, WarningNote } from '@/routes/items/status'
 
 /** What a server that publishes nothing reads: nothing. */
 const NO_INPUTS: ReceiptInputs = { photo: 'off', pdf: false, text: false, max_lines: 40 }
@@ -359,13 +360,9 @@ function ReceiptFlow({
         {title}
         {consent.dialog}
         {noText ? (
-          <Alert color="danger" variant="light" role="alert">
-            {RECEIPT_NO_TEXT}
-          </Alert>
+          <ErrorNote>{RECEIPT_NO_TEXT}</ErrorNote>
         ) : failed ? (
-          <Alert color="danger" variant="light" role="alert">
-            {RECEIPT_FAILED}
-          </Alert>
+          <ErrorNote>{RECEIPT_FAILED}</ErrorNote>
         ) : (
           <ErrorBanner error={e} planContext="ai" />
         )}
@@ -424,9 +421,9 @@ function ReceiptFlow({
         {title}
         {nothing ? (
           <>
-            <Alert color="pending" variant="light" role="status">
+            <WarningNote role="status">
               {answer.document === 'other' ? RECEIPT_NOT_RECEIPT : RECEIPT_NOTHING}
-            </Alert>
+            </WarningNote>
             {item !== undefined ? (
               <Group>
                 <Button
@@ -543,9 +540,7 @@ function ReceiptFlow({
             />
           </div>
           {fileError === null ? null : (
-            <Text size="sm" c="danger" role="alert">
-              {fileError}
-            </Text>
+            <ErrorText role="alert">{fileError}</ErrorText>
           )}
         </Stack>
       )}

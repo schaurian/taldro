@@ -44,6 +44,7 @@ import { DemoLock } from '@/demo/DemoLock'
 import { AddedLine } from './DuplicateHints'
 import { PurchaseSection } from './PurchaseSection'
 import { useItemQuery, useTrashItem, useUpdateItem } from './useItem'
+import { ErrorText, TrashIcon } from './status'
 
 /**
  * The trash dialog's second sentence. Three cases rather than one string with a pluralised noun:
@@ -293,9 +294,7 @@ export function DetailPage({ id }: { id: string }) {
       <AddedLine inv={inv} id={id} name={item.name} />
       <ErrorBanner error={banner} />
       {cycle ? (
-        <Text size="sm" c="danger" role="alert">
-          That item contains this box
-        </Text>
+        <ErrorText role="alert">That item contains this box</ErrorText>
       ) : null}
 
       <form
@@ -310,7 +309,7 @@ export function DetailPage({ id }: { id: string }) {
         }}
       >
         <Stack gap="md">
-          <Paper withBorder radius="lg" p="md" bg="var(--taldro-surface)">
+          <Paper withBorder radius="lg" p="md" bg="var(--card)">
             <Stack gap="md">
               <div>
                 <TextInput
@@ -423,7 +422,7 @@ export function DetailPage({ id }: { id: string }) {
         months={inventory.default_warranty_months ?? 24}
       />
 
-      <Paper component="section" withBorder radius="lg" p="md" bg="var(--taldro-surface)">
+      <Paper component="section" withBorder radius="lg" p="md" bg="var(--card)">
         <Stack gap="sm" align="flex-start">
           <Title order={2} fz="lg">
             {insideHeading(item.child_count)}
@@ -493,7 +492,13 @@ export function DetailPage({ id }: { id: string }) {
           </Text>
           {/* The ellipsis is the screen's word for "this opens a dialog", as on Move… above --
               and it keeps this control's name distinct from the dialog's own confirm button. */}
-          <Button type="button" color="danger" onClick={() => setConfirming(true)}>
+          <Button
+            type="button"
+            variant="subtle"
+            color="danger"
+            leftSection={<TrashIcon />}
+            onClick={() => setConfirming(true)}
+          >
             Trash…
           </Button>
         </DangerZone>
@@ -586,7 +591,7 @@ function ReadOnlyFacts({
   properties: Record<string, string>
 }) {
   return (
-    <Paper withBorder radius="lg" p="md" bg="var(--taldro-surface)">
+    <Paper withBorder radius="lg" p="md" bg="var(--card)">
       <Stack gap="sm">
         <Title order={2} fz="lg">
           Tags
