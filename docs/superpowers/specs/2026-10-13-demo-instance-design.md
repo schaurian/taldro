@@ -178,8 +178,8 @@ and that are not templates (items, tags, images, threads, proposals, trash go by
 
 What a guest enters and photographs is stored for at most 30 minutes (plus at most one minute for the sweep) and
 then deleted with no backup. AI features send the photo or text to Anthropic, as on prod. The network address is
-kept only as a hash for two days, for the start limits. **Follow-up (not in this work):** `docs/legal/privacy.md`
-gets a short "Demo (demo.taldro.com)" section saying exactly this; the final task files it as an issue with this
+kept only as a hash for two days, for the start limits. **Follow-up (not in this work):** the privacy policy
+(`https://taldro.com/privacy`) gets a short "Demo (demo.taldro.com)" section saying exactly this; the final task files it as an issue with this
 paragraph as the draft.
 
 ## Testing
@@ -211,4 +211,4 @@ k8s app → site button and monitors. Prod is unaffected at every step: the mode
 2. Make `demo.taldro.com` resolve to the cluster's ingress (no DNS automation was found in k8s or k8s-infra).
 3. The k8s and k8s-infra repos' `CLAUDE.md` forbid committing or pushing without the owner's confirmation: give
    it for the deploy and the site/monitoring changes.
-4. Approve the privacy paragraph above for `docs/legal/privacy.md`.
+4. Approve the privacy paragraph above for the privacy policy.
