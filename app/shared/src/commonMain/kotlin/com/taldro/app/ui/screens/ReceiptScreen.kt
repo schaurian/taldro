@@ -1,5 +1,6 @@
 package com.taldro.app.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -272,6 +273,7 @@ private fun ChooseStage(
                     OutlinedButton(
                         onClick = actions.pick,
                         shape = MaterialTheme.shapes.medium,
+                        border = monoOutlineEdge(),
                         modifier =
                             Modifier
                                 .fillMaxWidth()
@@ -401,6 +403,7 @@ private fun ReviewStage(
         if (rest.isNotEmpty()) {
             item {
                 TextButton(
+                    shape = MaterialTheme.shapes.medium,
                     onClick = actions.toggleNotAdded,
                     modifier =
                         Modifier
@@ -504,6 +507,7 @@ private fun GoesIn(
             Text(state.placeName ?: PlaceCopy.TOP, style = MaterialTheme.typography.bodyLarge)
         }
         TextButton(
+            shape = MaterialTheme.shapes.medium,
             onClick = actions.changePlace,
             modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.RECEIPT_PLACE_CHANGE),
         ) { Text(PlaceCopy.CHANGE) }
@@ -610,6 +614,7 @@ private fun LineRow(
                             modifier = Modifier.weight(1f).testTag(Tags.receiptRowState(index)),
                         )
                         TextButton(
+                            shape = MaterialTheme.shapes.medium,
                             onClick = actions.save,
                             enabled = !state.saving,
                             modifier =
@@ -655,6 +660,7 @@ private fun DiscardPanel(actions: ReceiptActions) {
     )
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         TextButton(
+            shape = MaterialTheme.shapes.medium,
             onClick = actions.discard,
             modifier = Modifier.weight(1f).heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.RECEIPT_DISCARD_YES),
         ) { Text(ReceiptCopy.DISCARD_YES) }
@@ -690,6 +696,7 @@ private fun Secondary(
     OutlinedButton(
         onClick = onClick,
         shape = MaterialTheme.shapes.medium,
+        border = monoOutlineEdge(),
         modifier = Modifier.fillMaxWidth().heightIn(min = SECONDARY_TARGET_DP.dp).testTag(tag),
     ) { Text(label) }
 }
@@ -702,3 +709,13 @@ private const val PICK_READ_LIMIT = 4 * ReceiptLimits.DOCUMENT_MAX_BYTES
 private const val GUTTER_DP = 16
 private const val SECTION_GAP_DP = 12
 private const val PASTE_LINES = 4
+
+/** A secondary (outline) button's edge, docs/design/monochrome.md section 3: 1.5 dp of ink; disabled, ink at 12 %. */
+@Composable
+private fun monoOutlineEdge(enabled: Boolean = true): BorderStroke {
+    val ink = MaterialTheme.colorScheme.onSurface
+    return BorderStroke(MONO_EDGE_DP.dp, if (enabled) ink else ink.copy(alpha = MONO_EDGE_DISABLED_ALPHA))
+}
+
+private const val MONO_EDGE_DP = 1.5f
+private const val MONO_EDGE_DISABLED_ALPHA = 0.12f

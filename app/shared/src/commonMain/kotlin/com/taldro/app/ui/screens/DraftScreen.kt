@@ -1,5 +1,6 @@
 package com.taldro.app.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -263,6 +264,7 @@ private fun CaptureStage(
             OutlinedButton(
                 onClick = onReceipt,
                 shape = MaterialTheme.shapes.medium,
+                border = monoOutlineEdge(),
                 modifier =
                     Modifier
                         .align(Alignment.TopCenter)
@@ -469,6 +471,7 @@ fun DraftForm(
             OutlinedButton(
                 onClick = { actions.acceptTag(tag) },
                 shape = MaterialTheme.shapes.medium,
+                border = monoOutlineEdge(),
                 modifier =
                     Modifier
                         .heightIn(min = SECONDARY_TARGET_DP.dp)
@@ -663,6 +666,7 @@ fun PlaceRow(
                 if (path.isNotEmpty()) Text(path, style = MaterialTheme.typography.bodySmall)
             }
             TextButton(
+                shape = MaterialTheme.shapes.medium,
                 onClick = onChange,
                 modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.DRAFT_PLACE_CHANGE),
             ) { Text(PlaceCopy.CHANGE) }
@@ -705,6 +709,7 @@ fun PlacePicker(
             modifier = Modifier.semantics { heading() },
         )
         OutlinedTextField(
+            shape = MaterialTheme.shapes.medium,
             value = picker.query,
             onValueChange = actions.setQuery,
             singleLine = true,
@@ -726,10 +731,12 @@ fun PlacePicker(
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             TextButton(
+                shape = MaterialTheme.shapes.medium,
                 onClick = actions.cancel,
                 modifier = Modifier.weight(1f).heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.PLACE_PICKER_CANCEL),
             ) { Text(PlaceCopy.PICK_CANCEL) }
             Button(
+                shape = MaterialTheme.shapes.medium,
                 onClick = actions.confirm,
                 enabled = picker.picked != null,
                 modifier = Modifier.weight(1f).heightIn(min = PRIMARY_TARGET_DP.dp).testTag(Tags.PLACE_PICKER_CONFIRM),
@@ -763,3 +770,13 @@ private const val NOTE_SEPARATOR = " · "
 private const val GUTTER_DP = 16
 private const val PREVIEW_DP = 220
 private const val SECTION_GAP_DP = 12
+
+/** A secondary (outline) button's edge, docs/design/monochrome.md section 3: 1.5 dp of ink; disabled, ink at 12 %. */
+@Composable
+private fun monoOutlineEdge(enabled: Boolean = true): BorderStroke {
+    val ink = MaterialTheme.colorScheme.onSurface
+    return BorderStroke(MONO_EDGE_DP.dp, if (enabled) ink else ink.copy(alpha = MONO_EDGE_DISABLED_ALPHA))
+}
+
+private const val MONO_EDGE_DP = 1.5f
+private const val MONO_EDGE_DISABLED_ALPHA = 0.12f

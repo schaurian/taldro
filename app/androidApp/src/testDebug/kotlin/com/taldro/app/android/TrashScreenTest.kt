@@ -1,5 +1,8 @@
 package com.taldro.app.android
 
+import com.taldro.app.ui.theme.LightExtendedColors
+import com.taldro.app.ui.theme.LightColors
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -297,5 +300,30 @@ class TrashScreenTest {
         compose.onNodeWithText(TrashCopy.EMPTIED).assertIsDisplayed()
         compose.onNodeWithText(TrashCopy.EMPTY_TITLE).assertDoesNotExist()
         compose.onNodeWithText(TrashCopy.EMPTY_BODY).assertIsDisplayed()
+    }
+
+    /**
+     * monochrome.md section 7: a row is a card, `--card` with a 1 dp `--border` edge, so the `--muted` photo box
+     * inside it stays visible. MUTATION (T1): put `extended.trashedContainer` back as the row's colour -> the
+     * fill is the photo box's own #E0E0E0 and the box vanishes into it. MUTATION (T2): drop the row's `border`.
+     */
+    @Test
+    fun a_row_is_a_card_with_an_edge_and_its_photo_box_stands_out() {
+        compose.setContent {
+            TaldroTheme(darkTheme = false) {
+                TrashScreen(state = filled(), onBack = {}, onRestore = {}, onPurge = {}, onEmpty = {})
+            }
+        }
+        val pixels = compose.onNodeWithTag(Tags.browseRow("itm-1")).captureByPixelCopy().toPixelMap()
+        val mid = pixels.height / 2
+        // At 420 dpi: the 1 dp edge is about 2.6 px, the row's 8 dp padding about 21 px, then the 56 dp box.
+        assertEquals("edge", LightExtendedColors.border, pixels[pixels.width / 2, 0])
+        assertEquals("fill", LightColors.surfaceContainerLow, pixels[EDGE_TO_PADDING_PX, mid])
+        assertEquals("photo box", LightColors.surfaceVariant, pixels[INSIDE_PHOTO_BOX_PX, mid])
+    }
+
+    private companion object {
+        const val EDGE_TO_PADDING_PX = 10
+        const val INSIDE_PHOTO_BOX_PX = 40
     }
 }

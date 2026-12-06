@@ -70,10 +70,15 @@ fun DuplicateRow(
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = onOpen, modifier = Modifier.testTag(Tags.DUP_OPEN)) { Text(DuplicateCopy.OPEN) }
+            TextButton(
+                onClick = onOpen,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.testTag(Tags.DUP_OPEN),
+            ) { Text(DuplicateCopy.OPEN) }
             if (addCount != null) {
                 TextButton(
                     onClick = { onAdd(addCount) },
+                    shape = MaterialTheme.shapes.medium,
                     enabled = !adding,
                     modifier = Modifier.testTag(Tags.DUP_ADD),
                 ) { Text(DuplicateCopy.add(addCount)) }
@@ -114,6 +119,7 @@ fun ItemAddedLine(
         if (line.undoable) {
             TextButton(
                 onClick = onUndo,
+                shape = MaterialTheme.shapes.medium,
                 enabled = line.phase == AddedLine.Phase.OFFERED,
                 modifier = Modifier.testTag(Tags.ITEM_ADDED_UNDO),
             ) { Text(DuplicateCopy.UNDO) }
