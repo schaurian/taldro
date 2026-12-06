@@ -20,12 +20,7 @@ export function AuthPanel({ title, children }: { title?: string; children: React
             own sign-in screen: the three clients share one look, and this is the first screen. */}
         <Group gap="xs" justify="center" wrap="nowrap" mb="lg">
           <BrandMark />
-          <Text
-            fw={750}
-            fz={26}
-            c="var(--foreground)"
-            style={{ letterSpacing: '-0.02em' }}
-          >
+          <Text fw={750} fz={26} c="var(--foreground)" style={{ letterSpacing: '-0.02em' }}>
             taldro
           </Text>
         </Group>

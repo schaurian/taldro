@@ -93,7 +93,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               <StatusIcon
                 name={t.tone === 'error' ? 'circle-alert' : 'info'}
                 size="1.25em"
-                {...(t.tone === 'error' ? { color: 'var(--destructive)' } : {})}
+                {...(t.tone === 'error' ? { tone: 'destructive' as const } : {})}
               />
               <span>{t.message}</span>
             </Group>

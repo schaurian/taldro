@@ -404,7 +404,9 @@ describe('the legacy variables', () => {
       if (typeof text !== 'string') continue
       for (const m of text.matchAll(/var\((--taldro-[\w-]+)\)/g)) read.add(m[1] ?? '')
     }
-    expect(read.size).toBeGreaterThan(3)
+    // The scan read the tree, not that the aliases are still read: the area lanes retire them one
+    // by one, and the last one going is the goal, not a failure.
+    expect(Object.keys(sources).length).toBeGreaterThan(30)
     for (const name of read) {
       if (/^--taldro-(on-filled|switch-on)-/.test(name)) continue
       expect(vars.light[name], name).toBeDefined()

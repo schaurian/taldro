@@ -47,12 +47,12 @@ const inline: CSSProperties = { verticalAlign: '-0.15em', marginInlineEnd: '0.35
 export function StatusIcon({
   name,
   size = '1em',
-  color,
+  tone,
 }: {
   name: StatusIconName
   size?: string | number
-  /** A spec token, e.g. `var(--destructive)`; the surrounding ink when absent. */
-  color?: string
+  /** `destructive` paints the glyph the one red; otherwise it takes the surrounding ink. */
+  tone?: 'destructive'
 }) {
   return (
     <svg
@@ -67,7 +67,7 @@ export function StatusIcon({
       strokeWidth={2}
       strokeLinecap="round"
       strokeLinejoin="round"
-      style={color === undefined ? inline : { ...inline, color }}
+      style={tone === 'destructive' ? { ...inline, color: 'var(--destructive)' } : inline}
     >
       {paths[name]}
     </svg>

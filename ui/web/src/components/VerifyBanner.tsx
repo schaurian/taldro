@@ -73,7 +73,7 @@ export function VerifyBanner(): ReactNode {
             red is the glyph, a non-text mark that needs 3:1. */}
         {refusal === null ? null : (
           <Text size="sm" role="status">
-            <StatusIcon name="circle-alert" color="var(--destructive)" />
+            <StatusIcon name="circle-alert" tone="destructive" />
             {refusal}
           </Text>
         )}
