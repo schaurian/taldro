@@ -22,6 +22,7 @@ import type { LoopEnd, PhotoPlan } from './photoLoop'
 import { useImportInventory } from './useImportInventory'
 import type { ImportSummary } from './useImportInventory'
 import { useInventories } from './useInventories'
+import { CircleAlertIcon } from './icons'
 
 type Phase =
   | { kind: 'idle' }
@@ -237,7 +238,7 @@ function Panel({ user }: { user: string }) {
   const continuing = owed !== undefined || phase.kind === 'paused'
 
   return (
-    <Paper withBorder radius="lg" p="md" bg="var(--taldro-surface)" maw={480}>
+    <Paper withBorder radius="lg" p="md" bg="var(--card)" maw={480}>
       <Stack gap="sm">
         <Title order={2} fz="lg">
           {copy.TITLE}
@@ -323,7 +324,7 @@ function Panel({ user }: { user: string }) {
             <Text role="status">{phase.sentence}</Text>
             <Group>
               <Button
-                variant="light"
+                variant="default"
                 onClick={() => void navigate({ to: '/inv/$inv', params: { inv: phase.inventory } })}
               >
                 {copy.openInventory(phase.name)}
@@ -344,12 +345,12 @@ function Panel({ user }: { user: string }) {
         {phase.kind !== 'refused' ? null : phase.error !== null && offersPlanLink(phase.error) ? (
           <PlanNotice line={phase.sentence} link requestId={phase.error.requestId} />
         ) : (
-          <Alert role="alert" color="danger" variant="light">
+          <Alert role="alert" color="danger" variant="light" icon={<CircleAlertIcon />}>
             {phase.sentence}
           </Alert>
         )}
         {wrongFile && owed !== undefined ? (
-          <Alert role="alert" color="danger" variant="light">
+          <Alert role="alert" color="danger" variant="light" icon={<CircleAlertIcon />}>
             {copy.wrongFile(owed.name)}
           </Alert>
         ) : null}

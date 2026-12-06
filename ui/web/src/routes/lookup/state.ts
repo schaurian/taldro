@@ -8,6 +8,8 @@
  * Web parity checklist rows R1, R3, R7.
  */
 
+import type { StatusIconName } from '@/components/StatusIcon'
+
 /**
  * Which answer the screen is showing. `{ several: n }` rather than a bare `'several'` because
  * that sentence carries the count — `Resolution.Several` renders `r.matches.size`.
@@ -41,6 +43,27 @@ export function lookupStateLabel(s: LookupState): string {
       return 'That number is retired'
     case 'failed':
       return 'Could not read that tag'
+  }
+}
+
+/**
+ * The glyph beside the state line (spec section 5: every status carries an icon AND words). A
+ * hit here is a success, a read that failed the one error, the trash a warning -- the item is
+ * gone unless somebody restores it -- and every other answer plain information.
+ */
+export function lookupStateIcon(s: LookupState): StatusIconName {
+  if (typeof s === 'object') return 'info'
+  switch (s) {
+    case 'here':
+      return 'circle-check'
+    case 'trashed':
+      return 'triangle-alert'
+    case 'failed':
+      return 'circle-alert'
+    case 'elsewhere':
+    case 'unknown':
+    case 'retired':
+      return 'info'
   }
 }
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Batched mutations for PR #551 -- legal links on web and app, robots.txt on the UI host, og:image.
+# Since the Impressum was taken down, the legal nav carries the privacy policy only (M2b, M7b).
 #
 #   w0-build app-legal-links 'cd ui/web && npm ci --silent >/dev/null && cd ../.. && bash scripts/mut-legal-links.sh; echo "EXIT=$?"'
 #
@@ -55,7 +56,7 @@ web() { # web <test file> <test name>
   local out rc
   out=$(cd ui/web && npx vitest run "$1" -t "$2" 2>&1)
   rc=$?
-  verdict $rc "$out" "AssertionError|TestingLibraryElementError|expect\(element\)"
+  verdict $rc "$out" "AssertionError|TestingLibraryElementError|expect\(element\)|Expected the element"
 }
 
 rust() { # rust <test binary> <test name>
@@ -91,34 +92,48 @@ mutate "M1 no robots.txt route" ui/server/src/lib.rs \
   '        .route("/robots.txt", get(assets::robots_txt))' '' \
   rust robots robots_txt_disallows_every_crawler
 
-mutate "M2 web URLs swapped" ui/web/src/components/LegalLinks.tsx \
-  "export const IMPRESSUM_URL = 'https://taldro.com/impressum'" \
-  "export const IMPRESSUM_URL = 'https://taldro.com/privacy'" \
-  web src/components/LegalLinks.test.tsx 'links the Impressum'
+mutate "M2 web privacy URL wrong" ui/web/src/components/LegalLinks.tsx \
+  "export const PRIVACY_URL = 'https://taldro.com/privacy'" \
+  "export const PRIVACY_URL = 'https://taldro.com/datenschutz'" \
+  web src/components/LegalLinks.test.tsx 'links only the privacy policy'
+
+mutate "M2b web second legal link" ui/web/src/components/LegalLinks.tsx \
+  '        Privacy
+      </Anchor>' \
+  '        Privacy
+      </Anchor>
+      <Anchor href="https://taldro.com/">Other</Anchor>' \
+  web src/components/LegalLinks.test.tsx 'links only the privacy policy'
 
 mutate "M3 AuthPanel without links (sign in)" ui/web/src/components/AuthPanel.tsx \
   '        <LegalLinks />' '' \
-  web src/auth/SignInPage.test.tsx 'links the Impressum'
+  web src/auth/SignInPage.test.tsx 'links the privacy policy'
 
 mutate "M4 AuthPanel without links (register)" ui/web/src/components/AuthPanel.tsx \
   '        <LegalLinks />' '' \
-  web src/auth/RegisterPage.test.tsx 'links the Impressum'
+  web src/auth/RegisterPage.test.tsx 'links the privacy policy'
 
 mutate "M5 account page without links" ui/web/src/routes/account/AccountPage.tsx \
   '      <LegalLinks />' '' \
-  web src/routes/account/AccountPage.test.tsx 'links the Impressum'
+  web src/routes/account/AccountPage.test.tsx 'links the privacy policy'
 
 mutate "M6 og:image relative again" ui/web/index.html \
   'content="https://ui.taldro.com/opengraph.png"' 'content="/opengraph.png"' \
   web src/indexHtml.test.ts 'absolute https og:image'
 
-mutate "M7 app URLs swapped" app/shared/src/commonMain/kotlin/com/taldro/app/ui/components/LegalLinks.kt \
-  'onClick = { uri.openUri(Legal.IMPRESSUM_URL) }' 'onClick = { uri.openUri(Legal.PRIVACY_URL) }' \
-  kt '*LegalLinksTest.eachLinkOpensItsPageOnTaldroCom'
+mutate "M7 app privacy URL wrong" app/shared/src/commonMain/kotlin/com/taldro/app/ui/components/LegalLinks.kt \
+  'const val PRIVACY_URL = "https://taldro.com/privacy"' 'const val PRIVACY_URL = "https://taldro.com/datenschutz"' \
+  kt '*LegalLinksTest.theOnlyLinkOpensThePrivacyPageOnTaldroCom'
+
+mutate "M7b app second legal link" app/shared/src/commonMain/kotlin/com/taldro/app/ui/components/LegalLinks.kt \
+  '        ) { Text(Legal.PRIVACY, textDecoration = TextDecoration.Underline) }' \
+  '        ) { Text(Legal.PRIVACY, textDecoration = TextDecoration.Underline) }
+        TaldroTextButton(onClick = {}) { Text("Other") }' \
+  kt '*LegalLinksTest.theOnlyLinkOpensThePrivacyPageOnTaldroCom'
 
 mutate "M8 sign-in screen without links" app/shared/src/commonMain/kotlin/com/taldro/app/ui/screens/SignInScreen.kt \
   '        LegalLinks(Modifier.align(Alignment.CenterHorizontally))' '' \
-  kt '*LegalLinksTest.theSignInScreenCarriesBothLinks'
+  kt '*LegalLinksTest.theSignInScreenCarriesThePrivacyLink'
 
 git diff --quiet -- "${FILES[@]}" || {
   echo "DIRTY: a mutation did not revert"

@@ -15,6 +15,7 @@ import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { EmptyState } from '@/components/EmptyState'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { useToast } from '@/components/Toasts'
+import { Eye, KeyRound, LogOut, Monitor, Trash2 } from '@/plan/icons'
 
 import { CreateTokenDialog } from './CreateTokenDialog'
 import { useRevokeToken, useTokens } from './useAccount'
@@ -65,32 +66,43 @@ export function TokensPage({ onSignedOut }: { onSignedOut: () => void }) {
 
       <Stack component="ul" gap="sm" p={0} style={{ listStyle: 'none' }} aria-label={TOKENS_TITLE}>
         {list.map((t) => (
-          <Card
-            component="li"
-            key={t.id}
-            withBorder
-            radius="md"
-            padding="sm"
-            bg="var(--taldro-surface)"
-          >
+          <Card component="li" key={t.id} withBorder radius="lg" padding="sm" bg="var(--card)">
             <Group gap="md" wrap="wrap" align="center">
               <div style={{ flex: '1 1 14rem', minWidth: 0 }}>
                 <Group gap="xs">
                   <Text fw={600}>{t.name}</Text>
                   {t.current ? (
-                    <Badge size="sm" variant="light" color="brand" tt="none">
+                    <Badge
+                      size="sm"
+                      variant="light"
+                      radius="sm"
+                      tt="none"
+                      leftSection={<Monitor size={12} />}
+                    >
                       {BADGE_THIS_DEVICE}
                     </Badge>
                   ) : null}
                   {/* An absent `kind` is a session: the API's own default, and what every row
                       written before this column existed means. */}
                   {t.kind === 'api' ? (
-                    <Badge size="sm" variant="light" color="pending" tt="none">
+                    <Badge
+                      size="sm"
+                      variant="light"
+                      radius="sm"
+                      tt="none"
+                      leftSection={<KeyRound size={12} />}
+                    >
                       {BADGE_API_TOKEN}
                     </Badge>
                   ) : null}
                   {t.read_only === true ? (
-                    <Badge size="sm" variant="light" color="gray" tt="none">
+                    <Badge
+                      size="sm"
+                      variant="light"
+                      radius="sm"
+                      tt="none"
+                      leftSection={<Eye size={12} />}
+                    >
                       {BADGE_READ_ONLY}
                     </Badge>
                   ) : null}
@@ -106,9 +118,10 @@ export function TokensPage({ onSignedOut }: { onSignedOut: () => void }) {
                   app's own redesign note records fixing. */}
               <Button
                 type="button"
-                variant="light"
+                variant="subtle"
                 color="danger"
                 size="compact-md"
+                leftSection={t.current ? <LogOut /> : <Trash2 />}
                 aria-label={t.current ? `Sign out ${t.name}` : `Revoke ${t.name}`}
                 onClick={() => {
                   // A refusal from the last attempt would otherwise arm the next dialog with a

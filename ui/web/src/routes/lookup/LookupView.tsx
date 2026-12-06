@@ -16,6 +16,7 @@ import { ItemPicker } from '@/components/ItemPicker'
 import { AnchorLink, ButtonLink, MenuItemLink } from '@/components/links'
 import { Photo } from '@/components/Photo'
 import { QrScanner } from '@/components/QrScanner'
+import { StatusIcon } from '@/components/StatusIcon'
 import { useToast } from '@/components/Toasts'
 import { normaliseCodePayload } from '@/lib/codePayload'
 import { formatDate } from '@/lib/format'
@@ -24,7 +25,7 @@ import { useInventories } from '@/routes/inventories/useInventories'
 import { useAttachTag, useItemQuery } from '@/routes/items/useItem'
 import { STALE_ROW, isStaleRow, useRestoreItem } from '@/routes/trash/useTrash'
 
-import { lookupStateLabel, notRecordedCopy, stripHeading } from './state'
+import { lookupStateIcon, lookupStateLabel, notRecordedCopy, stripHeading } from './state'
 import type { LookupState } from './state'
 import { useGlobalLookup, useScopedLookup } from './useLookup'
 
@@ -135,7 +136,7 @@ export function LookupView({
         {inv === null ? 'Find a tag anywhere' : 'Find a tag'}
       </Title>
 
-      <Paper withBorder radius="lg" p="md" bg="var(--taldro-surface)">
+      <Paper withBorder radius="lg" p="md" bg="var(--card)">
         <form
           onSubmit={(e) => {
             e.preventDefault()
@@ -179,7 +180,7 @@ export function LookupView({
           and that screen has none. The `ai.find` guard is what makes the option disappear on a
           server with no provider, where its only possible answer would be a 503. */}
       {inv !== null && ai.find ? (
-        <Paper withBorder radius="lg" p="md" bg="var(--taldro-surface)">
+        <Paper withBorder radius="lg" p="md" bg="var(--card)">
           <Stack gap="sm">
             {/* The opener is replaced by the surface rather than standing beside it: the
                 surface's own action carries the same name -- it is the control that spends --
@@ -246,6 +247,10 @@ export function LookupView({
 
       {state === null ? null : (
         <Text fw={600} data-testid="lookup-state">
+          <StatusIcon
+            name={lookupStateIcon(state)}
+            {...(state === 'failed' ? { tone: 'destructive' as const } : {})}
+          />
           {lookupStateLabel(state)}
         </Text>
       )}
@@ -487,7 +492,7 @@ function Hit({
         />
       ) : null}
 
-      <Card withBorder radius="md" padding="sm" bg="var(--taldro-surface)">
+      <Card withBorder radius="lg" padding="sm" bg="var(--card)">
         <Stack gap="sm">
           <Group gap="md" wrap="nowrap" align="center">
             <Box64>
@@ -606,7 +611,14 @@ function PlaceStrip({
       <Text size="sm" fw={600} c="dimmed">
         {stripHeading(item.child_count, parentName)}
       </Text>
-      <Group component="ul" gap="xs" p={0} style={{ listStyle: 'none' }} aria-label="Around it">
+      <Group
+        component="ul"
+        gap="sm"
+        p={0}
+        align="flex-start"
+        style={{ listStyle: 'none' }}
+        aria-label="Around it"
+      >
         {tiles.map((t) => {
           const isSelf = t.id === item.id
           return (
@@ -616,8 +628,9 @@ function PlaceStrip({
               gap={2}
               w={72}
               style={
+                // Offset, so the ring sits clear of the photo and the words rather than on them.
                 isSelf
-                  ? { outline: '2px solid var(--mantine-primary-color-filled)', borderRadius: 8 }
+                  ? { outline: '2px solid var(--foreground)', outlineOffset: 3, borderRadius: 8 }
                   : undefined
               }
             >

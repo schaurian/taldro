@@ -6,6 +6,7 @@ import type { ImageInfo, ImageWrite } from '@/api/types'
 import { toImageWrite } from '@/lib/imageWrite'
 
 import { Photo } from './Photo'
+import { StatusIcon } from './StatusIcon'
 
 /** What the create form says about the photo it is about to save. */
 const DEFAULT_NOTE =
@@ -139,6 +140,7 @@ export function ImagePicker({
       {busy ? <Text role="status">Resizing the photo…</Text> : null}
       {error === null ? null : (
         <Text size="sm" c="danger" role="alert">
+          <StatusIcon name="circle-alert" />
           {error}
         </Text>
       )}

@@ -118,4 +118,28 @@ describe('ConfirmDialog', () => {
     await userEvent.keyboard('{Escape}')
     expect(onCancel).toHaveBeenCalled()
   })
+
+  /**
+   * Spec sections 1 and 7: the scrim is the `--scrim` token, not Mantine's 60% black, and the page
+   * behind is dimmed, never blurred.
+   *
+   * Mutation (D2): put `overlayProps={{ backgroundOpacity: 0.6, blur: 2 }}` back on the Modal ->
+   * the overlay paints black at 60% with a blur filter and this fails.
+   */
+  it('dims the page with the scrim token and blurs nothing', () => {
+    render(
+      <ConfirmDialog
+        open
+        title="Delete Kitchen"
+        body="This cannot be undone."
+        confirmLabel="Delete inventory"
+        onConfirm={() => {}}
+        onCancel={() => {}}
+      />,
+    )
+    const overlay = document.querySelector<HTMLElement>('.mantine-Modal-overlay')
+    expect(overlay).not.toBeNull()
+    expect(overlay?.style.getPropertyValue('--overlay-bg')).toContain('var(--scrim)')
+    expect(overlay?.style.getPropertyValue('--overlay-filter')).toBe('')
+  })
 })

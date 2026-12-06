@@ -15,9 +15,11 @@ import { LegalLinks } from '@/components/LegalLinks'
 import { useToast } from '@/components/Toasts'
 import { AnchorLink } from '@/components/links'
 import { PlanCard } from '@/plan/PlanCard'
+import { AppearanceCard } from '@/routes/account/AppearanceCard'
 import { EmailCard } from '@/routes/account/EmailCard'
 import { DemoLock } from '@/demo/DemoLock'
 import { useInventories } from '@/routes/inventories/useInventories'
+import { CircleAlert, Trash2, inline } from '@/plan/icons'
 
 import { useChangePassword, useDeleteMe, useUpdateMe } from './useAccount'
 
@@ -61,6 +63,7 @@ function LastOwnerNote({ entries }: { entries: LastOwner[] }) {
   if (entries.length === 0) {
     return (
       <Text size="sm" c="danger" role="alert">
+        <CircleAlert style={inline} />
         An inventory always has to keep at least one owner. Make somebody else an owner, then try
         again.
       </Text>
@@ -69,6 +72,7 @@ function LastOwnerNote({ entries }: { entries: LastOwner[] }) {
   const pronoun = entries.length === 1 ? 'it' : 'them'
   return (
     <Text size="sm" c="danger" role="alert">
+      <CircleAlert style={inline} />
       You are the only owner of{' '}
       {entries.map((e, i) => (
         <Fragment key={e.id}>
@@ -149,7 +153,7 @@ export function AccountPage({ onDeleted }: { onDeleted: () => void }) {
         <Text c="dimmed">{email}</Text>
       </Stack>
 
-      <Paper withBorder radius="lg" p="md" bg="var(--taldro-surface)">
+      <Paper withBorder radius="lg" p="md" bg="var(--card)">
         <form
           noValidate
           onSubmit={(e) => {
@@ -188,7 +192,9 @@ export function AccountPage({ onDeleted }: { onDeleted: () => void }) {
 
       <EmailCard />
 
-      <Paper withBorder radius="lg" p="md" bg="var(--taldro-surface)">
+      <AppearanceCard />
+
+      <Paper withBorder radius="lg" p="md" bg="var(--card)">
         <form
           noValidate
           onSubmit={(e) => {
@@ -316,7 +322,15 @@ export function AccountPage({ onDeleted }: { onDeleted: () => void }) {
           owner there, or delete that inventory, first.
         </Text>
         <DemoLock>
-          <Button type="button" color="danger" onClick={() => setDeleting(true)}>
+          {/* The spec's destructive INLINE button (§3): red text and a bin on no fill. The filled
+              red is the confirm dialog's own, one press further on. */}
+          <Button
+            type="button"
+            variant="subtle"
+            color="danger"
+            leftSection={<Trash2 />}
+            onClick={() => setDeleting(true)}
+          >
             Delete my account
           </Button>
         </DemoLock>

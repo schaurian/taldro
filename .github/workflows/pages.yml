@@ -27,7 +27,7 @@ concurrency:
 jobs:
   deploy:
     if: github.event.repository.visibility == 'public'
-    runs-on: ubuntu-latest
+    runs-on: main-ha-taldro
     timeout-minutes: 10
     permissions:
       contents: read

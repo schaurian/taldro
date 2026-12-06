@@ -98,7 +98,12 @@ describe('PropertiesEditor', () => {
     const onChange = vi.fn()
     render(<Host initial={{ alpha: '1', beta: '2' }} onChange={onChange} />)
 
-    await userEvent.click(screen.getByRole('button', { name: 'Remove property alpha' }))
+    // An inline destructive control carries `Trash2`, never the red alone (spec section 3).
+    // Mutation (P2): put the bare `×` back -> no svg and this fails.
+    const remove = screen.getByRole('button', { name: 'Remove property alpha' })
+    expect(remove.querySelector('svg')).not.toBeNull()
+    expect(remove).not.toHaveTextContent('×')
+    await userEvent.click(remove)
 
     expect(onChange).toHaveBeenLastCalledWith({ beta: '2' })
     expect(keys()).toEqual(['beta'])

@@ -2,6 +2,7 @@ import { ActionIcon, Button, Fieldset, Group, Stack, Text, TextInput, Title } fr
 import { useId, useState } from 'react'
 
 import { draftedMark } from '@/ai/draftState'
+import { TrashIcon } from '@/routes/items/status'
 
 import { FieldError, fieldError, fieldId } from './FieldErrors'
 
@@ -108,7 +109,8 @@ export function PropertiesEditor({
                   onChange(next)
                 }}
               >
-                ×
+                {/* An inline destructive control carries `Trash2`, never the red alone (section 3). */}
+                <TrashIcon />
               </ActionIcon>
             </Group>
           </li>

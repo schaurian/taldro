@@ -1,6 +1,8 @@
-import { Notification, Stack } from '@mantine/core'
+import { Group, Notification, Stack } from '@mantine/core'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+
+import { StatusIcon } from './StatusIcon'
 
 interface Toast {
   id: number
@@ -77,12 +79,24 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             // this app's error banners. The announcement is the region's job; the notification
             // is the box it is drawn in.
             role="presentation"
+            // Monochrome (spec section 5): an error is the sheet colour with the red bar on its
+            // left edge and the alert glyph; anything else is the inverted surface. The words
+            // stay the ink either way, and the glyph says which one it is without the colour.
             color={t.tone === 'error' ? 'danger' : 'brand'}
+            className="toast"
+            data-tone={t.tone}
             withCloseButton={false}
             withBorder
             radius="md"
           >
-            {t.message}
+            <Group gap={0} wrap="nowrap" align="flex-start">
+              <StatusIcon
+                name={t.tone === 'error' ? 'circle-alert' : 'info'}
+                size="1.25em"
+                {...(t.tone === 'error' ? { tone: 'destructive' as const } : {})}
+              />
+              <span>{t.message}</span>
+            </Group>
           </Notification>
         ))}
       </Stack>

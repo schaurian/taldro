@@ -123,10 +123,13 @@ export function AppShell({ children }: { children: ReactNode }) {
                 rather than in the inventory nav -- it is not scoped to one, and it is the only
                 screen that answers "where is this label" when the reader has no idea which
                 inventory to look in. */}
-            <AnchorLink to="/scan" search={{}} size="sm">
+            {/* The router calls a link current when the location is UNDER it, with the same
+                search: so Account read as current on Devices too, and Scan not at all once a tag
+                was in the search. Exact for Account, any search for Scan. */}
+            <AnchorLink to="/scan" search={{}} size="sm" activeOptions={{ includeSearch: false }}>
               Scan
             </AnchorLink>
-            <AnchorLink to="/account" size="sm">
+            <AnchorLink to="/account" size="sm" activeOptions={{ exact: true }}>
               Account
             </AnchorLink>
             <AnchorLink to="/account/tokens" size="sm">

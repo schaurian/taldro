@@ -5,6 +5,7 @@ import type { ReactNode } from 'react'
 import type { ApiError } from '@/api/errors'
 import type { AskItem, LeftItem, ProposalView } from '@/api/types'
 import { AnchorLink } from '@/components/links'
+import { Trash2 } from '@/plan/icons'
 
 import {
   ACTION_CANCEL,
@@ -158,8 +159,9 @@ export function ProposalCard({
   return (
     <Paper
       withBorder
-      radius="md"
+      radius="lg"
       p="sm"
+      bg="var(--card)"
       component="section"
       aria-label={ACTION_HEADER}
       data-testid="proposal-card"
@@ -190,7 +192,7 @@ export function ProposalCard({
           <Group gap="sm">
             <Button
               type="button"
-              {...(danger ? { color: 'danger' } : {})}
+              {...(danger ? { color: 'danger', leftSection: <Trash2 /> } : {})}
               data-danger={danger ? 'true' : undefined}
               disabled={busy || !canConfirm(view, picks, unchecked)}
               onClick={doIt}

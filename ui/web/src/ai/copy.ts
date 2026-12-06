@@ -205,7 +205,7 @@ export function consentWho(generic: boolean): string {
  * The new-item form's four sections, in the order they are read (spec, *New item*).
  *
  * Headings, not a second set of cards: the form's four blocks are already this app's
- * `--taldro-surface` panels, and another radius inside one of them reads as a second app. The
+ * `--card` panels, and another radius inside one of them reads as a second app. The
  * photo comes first because it is what the person has in their hand and what the AI action runs
  * on; the details last because somebody may never open them.
  *

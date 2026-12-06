@@ -20,16 +20,11 @@ export function AuthPanel({ title, children }: { title?: string; children: React
             own sign-in screen: the three clients share one look, and this is the first screen. */}
         <Group gap="xs" justify="center" wrap="nowrap" mb="lg">
           <BrandMark />
-          <Text
-            fw={750}
-            fz={26}
-            c="var(--mantine-primary-color-filled)"
-            style={{ letterSpacing: '-0.02em' }}
-          >
+          <Text fw={750} fz={26} c="var(--foreground)" style={{ letterSpacing: '-0.02em' }}>
             taldro
           </Text>
         </Group>
-        <Paper withBorder radius="lg" p="lg" bg="var(--taldro-surface)">
+        <Paper withBorder radius="lg" p="lg" bg="var(--card)">
           <Stack gap="md">
             {title === undefined ? null : (
               <Title order={1} fz="xl">

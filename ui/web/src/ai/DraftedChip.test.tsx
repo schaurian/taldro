@@ -28,6 +28,18 @@ describe('draftedChip', () => {
   })
 
   /**
+   * Every chip is the same `--muted` grey now (monochrome spec §5), so the drafted mark is told
+   * from a tag by its icon and its word, not by a hue.
+   * Mutation: drop the chip's `Sparkles` -> `querySelector` returns null.
+   */
+  it('carries the drafted icon beside the word', () => {
+    const chip = draftedChip(new Set(['name']), 'name', 'Name', vi.fn())
+    render(<div>{chip.description}</div>)
+    const root = screen.getByText(DRAFTED).closest('.mantine-Badge-root')
+    expect(root?.querySelector('[data-icon="sparkles"]')).not.toBeNull()
+  })
+
+  /**
    * The dismiss names its FIELD. Four drafted chips on one form are four dismisses, and four
    * controls all called "Clear" are a list a screen reader cannot choose from.
    * Mutation: use a constant `aria-label="Clear"` -> both names below fail.
