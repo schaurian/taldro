@@ -29,10 +29,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.taldro.app.auth.Role
+import com.taldro.app.print.PrintCopy
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.ErrorLine
 import com.taldro.app.ui.components.ScreenHeader
 import com.taldro.app.ui.icons.TaldroIcons
+import com.taldro.app.ui.text.PrintersCopy
 import com.taldro.app.ui.text.formatRelative
 import com.taldro.app.vm.HubUiState
 import com.taldro.app.vm.HubViewModel
@@ -60,6 +62,7 @@ fun HubScreen(
     onSettings: () -> Unit,
     onSwitch: () -> Unit,
     onAccount: () -> Unit,
+    onPrinters: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -74,6 +77,7 @@ fun HubScreen(
         onSettings = onSettings,
         onSwitch = onSwitch,
         onAccount = onAccount,
+        onPrinters = onPrinters,
         modifier = modifier,
     )
 }
@@ -112,6 +116,7 @@ fun HubScreen(
     onSwitch: () -> Unit,
     onAccount: () -> Unit,
     modifier: Modifier = Modifier,
+    onPrinters: () -> Unit = {},
 ) {
     Column(
         modifier
@@ -171,6 +176,14 @@ fun HubScreen(
                 sentence = "Rename it, leave it, delete it.",
                 tag = Tags.HUB_SETTINGS,
                 onClick = onSettings,
+            )
+            // Every role: `list_printers` is a Viewer operation (decided question 26); the screen hides the writes.
+            HubTile(
+                icon = TaldroIcons.Printer,
+                title = PrintCopy.PRINTERS_TITLE,
+                sentence = PrintersCopy.HUB_SENTENCE,
+                tag = PrintersTags.HUB_TILE,
+                onClick = onPrinters,
             )
             HubTile(
                 icon = TaldroIcons.Box,

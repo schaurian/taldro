@@ -210,6 +210,10 @@ class Navigator(
         nav.navigate(TrashRoute)
     }
 
+    fun openPrinters() {
+        nav.navigate(PrintersRoute)
+    }
+
     /** From Home's place bar, or from a row of the conversations list. */
     fun openAsk(threadId: String? = null) {
         nav.navigate(AskRoute(threadId))

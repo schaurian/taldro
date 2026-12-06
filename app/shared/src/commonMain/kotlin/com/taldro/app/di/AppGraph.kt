@@ -81,6 +81,7 @@ import com.taldro.app.vm.SettingsViewModel
 import com.taldro.app.vm.SignInViewModel
 import com.taldro.app.vm.ThreadsViewModel
 import com.taldro.app.vm.TokensViewModel
+import com.taldro.app.vm.PrintersViewModel
 import com.taldro.app.vm.TrashViewModel
 import io.ktor.client.engine.HttpClientEngine
 import kotlinx.coroutines.CoroutineDispatcher
@@ -513,6 +514,9 @@ class AppGraph(
             trash = trash,
             active = activeInventory,
         )
+
+    /** Printers (#420), the web's `PrintersPage`; one per entry, polled by the screen while it is in front. */
+    fun printersViewModel(): PrintersViewModel = PrintersViewModel(repo = printerRepo, active = activeInventory)
 
     fun signInViewModel(): SignInViewModel =
         SignInViewModel(
