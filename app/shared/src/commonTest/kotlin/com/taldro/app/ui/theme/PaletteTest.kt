@@ -58,7 +58,7 @@ class PaletteTest {
             "series2" to (LightExtendedColors.series2 to 0xFF404040),
             "series3" to (LightExtendedColors.series3 to 0xFF737373),
             "chartTrack" to (LightExtendedColors.chartTrack to 0xFFE5E5E5),
-            "scrim" to (LightExtendedColors.scrim to 0x66000000),
+            "scrim" to (LightExtendedColors.scrim to 0x66000000L),
         )
     private val darkTokens =
         mapOf(
