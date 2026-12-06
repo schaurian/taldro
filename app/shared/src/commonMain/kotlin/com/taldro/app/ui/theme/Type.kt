@@ -1,10 +1,15 @@
 package com.taldro.app.ui.theme
 
 import androidx.compose.material3.Typography
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.taldro.app.brand.resources.Res
+import com.taldro.app.brand.resources.dejavu_sans_bold
+import org.jetbrains.compose.resources.Font
 
 // The type scale of docs/design/monochrome.md, section 2: brand comes from type, not colour. Large title 28/700,
 // headings 700, body 15/400, a section label 13/600 (in `onSurfaceVariant`, the spec's `--muted-foreground`), button
@@ -58,6 +63,28 @@ val TaldroTypography: Typography =
         labelLarge = scale(15, 22.5, Title),
         labelMedium = scale(13, 18.2, Title),
         labelSmall = scale(12, 16.2, Title),
+    )
+
+/**
+ * [TaldroTypography] with the display and headline slots in DejaVu Sans Bold, the face the ᵔ▭ᵔ mark is drawn in
+ * (docs/design/monochrome.md section 2: brand comes from type, not colour). Body and labels keep the system sans.
+ * The font is the stock DejaVu Sans Bold (Bitstream Vera licence, notice in the file's name table), bundled because
+ * neither platform ships it.
+ */
+@Composable
+fun taldroTypography(): Typography {
+    val display = FontFamily(Font(Res.font.dejavu_sans_bold, FontWeight.Bold))
+    return remember(display) { TaldroTypography.withDisplay(display) }
+}
+
+internal fun Typography.withDisplay(display: FontFamily): Typography =
+    copy(
+        displayLarge = displayLarge.copy(fontFamily = display),
+        displayMedium = displayMedium.copy(fontFamily = display),
+        displaySmall = displaySmall.copy(fontFamily = display),
+        headlineLarge = headlineLarge.copy(fontFamily = display),
+        headlineMedium = headlineMedium.copy(fontFamily = display),
+        headlineSmall = headlineSmall.copy(fontFamily = display),
     )
 
 /** Item names (spec 3.3). */

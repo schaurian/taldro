@@ -40,7 +40,7 @@ fun TaldroTheme(
     CompositionLocalProvider(LocalExtendedColors provides extended) {
         MaterialTheme(
             colorScheme = scheme,
-            typography = TaldroTypography,
+            typography = taldroTypography(),
             shapes = TaldroShapes,
         ) {
             Surface(
