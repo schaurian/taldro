@@ -315,7 +315,7 @@ describe('RegisterPage', () => {
     expect(onRegistered).not.toHaveBeenCalled()
   })
 
-  it('links the Impressum and the privacy policy', async () => {
+  it('links the privacy policy', async () => {
     await renderWithRouter(<RegisterPage onRegistered={() => {}} />)
     expectLegalLinks()
   })

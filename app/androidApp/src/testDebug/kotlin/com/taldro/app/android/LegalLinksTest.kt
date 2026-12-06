@@ -3,8 +3,11 @@ package com.taldro.app.android
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodes
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -22,9 +25,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * The Impressum and the privacy policy, reachable from inside the app (the Play Store asks for the privacy
- * policy before an account exists). Each link must open the marketing site's page in the browser, and the
- * sign-in screen must carry both. Settings' About carries the same composable; flow 12 asserts it there.
+ * The privacy policy, reachable from inside the app (the Play Store asks for it before an account exists). The
+ * link must open the marketing site's page in the browser and be the only legal link, and the sign-in screen
+ * must carry it. Settings' About carries the same composable; flow 12 asserts it there.
  */
 @RunWith(RobolectricTestRunner::class)
 class LegalLinksTest {
@@ -43,22 +46,25 @@ class LegalLinksTest {
     @Before
     fun composeResources() = installComposeResourcesContext()
 
-    /** Mutation: swap the two URLs in `LegalLinks` -> "expected:<[https://taldro.com/impressum, ...". */
+    /**
+     * Mutation: point `PRIVACY_URL` elsewhere -> "expected:<[https://taldro.com/privacy]>"; add a second
+     * `TextButton` to `LegalLinks` -> "Expected '1' nodes but found '2'".
+     */
     @Test
-    fun eachLinkOpensItsPageOnTaldroCom() {
+    fun theOnlyLinkOpensThePrivacyPageOnTaldroCom() {
         compose.setContent {
             CompositionLocalProvider(LocalUriHandler provides uriHandler) {
                 TaldroTheme(darkTheme = false) { LegalLinks() }
             }
         }
-        compose.onNodeWithTag(Tags.LEGAL_IMPRESSUM).performClick()
+        compose.onAllNodes(hasClickAction()).assertCountEquals(1)
         compose.onNodeWithTag(Tags.LEGAL_PRIVACY).performClick()
-        assertEquals(listOf("https://taldro.com/impressum", "https://taldro.com/privacy"), opened)
+        assertEquals(listOf("https://taldro.com/privacy"), opened)
     }
 
     /** Mutation: drop `LegalLinks(...)` from `SignInScreen` -> "Failed to perform performScrollTo... legal.privacy". */
     @Test
-    fun theSignInScreenCarriesBothLinks() {
+    fun theSignInScreenCarriesThePrivacyLink() {
         compose.setContent {
             CompositionLocalProvider(LocalUriHandler provides uriHandler) {
                 TaldroTheme(darkTheme = false) {
@@ -66,7 +72,6 @@ class LegalLinksTest {
                 }
             }
         }
-        compose.onNodeWithTag(Tags.LEGAL_IMPRESSUM).performScrollTo().assertIsDisplayed()
         compose
             .onNodeWithTag(Tags.LEGAL_PRIVACY)
             .performScrollTo()

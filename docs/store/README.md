@@ -2,7 +2,7 @@
 
 *Prepared 2026-10-02 for issue #145 (iOS) and the Play listing. Everything here is ready to paste or upload;
 submitting needs the owner's store accounts, so the console steps at the end are the owner's. Facts are checked
-against the code of 0.18.0 and `docs/legal/privacy.md`; where a store answer depends on something only the owner
+against the code of 0.18.0 and the privacy policy at `https://taldro.com/privacy`; where a store answer depends on something only the owner
 can confirm, it says so.*
 
 ## What is where
@@ -68,7 +68,7 @@ phone size.
 | | Google Play | App Store |
 |---|---|---|
 | Privacy policy | `https://taldro.com/privacy` | `https://taldro.com/privacy` |
-| Support / contact | website `https://taldro.com`, email `taldro@schauer.to` | Support URL `https://taldro.com/impressum` (the page with the contact details; the launch checklist defines no `/support`), Marketing URL `https://taldro.com` |
+| Support / contact | website `https://taldro.com`, email `taldro@schauer.to` | Support URL `https://taldro.com` (the launch checklist defines no `/support`), Marketing URL `https://taldro.com` |
 | Account deletion URL (Play only) | `https://ui.taldro.com/account` (sign in, **Delete this account**) | in-app: Settings → **Delete this account** |
 | Category | **House & Home** | Primary **Productivity**, secondary **Lifestyle** |
 | Price | Free, no in-app purchases, no ads | Free, no in-app purchases |
@@ -77,7 +77,7 @@ Contains ads: **No**. Government app: No. Financial features: None. Health: None
 
 ## Data safety (Play) and App Privacy (Apple)
 
-What leaves the device and is kept, per `docs/legal/privacy.md`: the account (email, display name, password hash),
+What leaves the device and is kept, per the privacy policy (`https://taldro.com/privacy`): the account (email, display name, password hash),
 everything the user puts into an inventory (names, descriptions, properties, photos), Ask taldro conversations (30
 days after last use), a usage entry per AI action (no content), and the server's access log (IP address, user
 agent, the requested path, which includes search terms; 31 days). Photos and questions go to Anthropic only when an
@@ -259,7 +259,7 @@ placeholder.
    rating (the answers above), privacy policy URL; add the German (Germany) localisation with `appstore/de-DE/*`.
 3. App Privacy: the answers above.
 4. Version 1.x: description, keywords, promotional text, support and marketing URLs, the 6.9" and 6.5" screenshots
-   per language, copyright `2026 <provider name from the Impressum>`.
+   per language, copyright `2026 <provider name>`.
 5. App Review Information: the demo account, the notes, the three QR attachments; contact name, phone and email.
 6. Pricing and Availability: free, all territories where the owner can provide support (or start with DE, AT, CH).
 7. Fix blockers 1, 2 and 7 first, then Submit for Review.

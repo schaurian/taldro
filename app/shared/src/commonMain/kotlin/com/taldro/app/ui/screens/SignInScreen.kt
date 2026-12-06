@@ -202,7 +202,7 @@ fun SignInScreen(
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_PROGRESS))
         }
         // Last, under everything a thumb is aiming for: the privacy policy the store asks to be reachable
-        // before an account exists, and the Impressum beside it.
+        // before an account exists.
         LegalLinks(Modifier.align(Alignment.CenterHorizontally))
     }
 }
