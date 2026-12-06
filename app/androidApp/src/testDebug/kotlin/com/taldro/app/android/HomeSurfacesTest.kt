@@ -124,15 +124,17 @@ class HomeSurfacesTest {
      * `TextButton`'s default content colour is the scheme's `primary`, which knows nothing about the ground it
      * is on. The strip's ground is the state's container colour, and the review measured 3.6-3.9 against the
      * four of them in dark — under AA's 4.5. The word must take the ink the band was built with.
+     *
+     * In the monochrome palette (docs/design/monochrome.md) the band's ink and `primary` are the same white, so
+     * this case no longer tells them apart; it holds the ink to the band's own and to AA, and the refused case
+     * below (red ink, not primary) is the one that still fails if the button falls back to `primary`.
      */
     @Test
     fun theLookUpWordTakesTheStripsOwnInkAndNotTheSchemesPrimary() {
         var extended: ExtendedColors? = null
-        var primary = Color.Unspecified
         compose.setContent {
             TaldroTheme(darkTheme = true) {
                 extended = MaterialTheme.extended
-                primary = MaterialTheme.colorScheme.primary
                 ScanStrip(
                     state = ScanState.Idle,
                     scanner = ScannerState.Armed,
@@ -148,7 +150,6 @@ class HomeSurfacesTest {
         val ink = dominantInk(background = colors.unknownContainer)
 
         assertEquals("the word is not painted in the band's own ink", colors.onUnknownContainer.value, ink.value)
-        assertTrue("the word is still the scheme's primary", ink.value != primary.value)
         val ratio = contrast(ink, colors.unknownContainer)
         assertTrue("contrast $ratio is under AA's 4.5 against the strip", ratio >= AA_CONTRAST)
     }

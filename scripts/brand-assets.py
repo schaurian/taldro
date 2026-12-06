@@ -11,10 +11,12 @@ BRAND = ROOT / "docs/brand"
 SVG = "http://www.w3.org/2000/svg"
 ET.register_namespace("", SVG)
 MARK = ET.parse(BRAND / "taldro-mark.svg").getroot()
-# (background, box, arms). The app's own tokens (docs/design-tokens.md): the warm background of each scheme, the
-# kraft ramp for the box (kraft[5] light, kraft[4] dark) and the brand primary for the arms.
-LIGHT = ("#F6F3EE", "#BB9864", "#0C6871")
-DARK = ("#13110E", "#DDB97F", "#4FC1CC")
+# (background, box, arms). Monochrome (docs/design/monochrome.md section 8): the mark is outline strokes in one
+# colour, the scheme's foreground on its background. App icons, the launcher and the PNG favicons are a white mark on
+# a #000000 tile in every theme.
+LIGHT = ("#FFFFFF", "#000000", "#000000")
+DARK = ("#000000", "#FFFFFF", "#FFFFFF")
+TILE = ("#000000", "#FFFFFF", "#FFFFFF")
 
 
 def write(path, data):
@@ -73,12 +75,12 @@ def vector(palette, launcher=False, monochrome=False):
 
 for name, palette in (("light", LIGHT), ("dark", DARK)):
     suffix = "" if name == "light" else "-dark"
-    icon = svg(512, 512, palette, "translate(71.7 140.8) scale(1.152)", True, True)
+    icon = svg(512, 512, TILE, "translate(71.7 140.8) scale(1.152)", True, True)
     write(f"docs/brand/taldro-icon{suffix}.svg", icon)
     write(f"ui/web/public/taldro-mark{suffix}.svg", svg(320, 200, palette))
     write(f"app/shared/src/commonMain/composeResources/drawable/taldro_mark_{name}.xml", vector(palette))
     # The OS applies its own icon mask. iOS icons must have an opaque, square background.
-    square = svg(512, 512, palette, "translate(71.7 140.8) scale(1.152)", True)
+    square = svg(512, 512, TILE, "translate(71.7 140.8) scale(1.152)", True)
     png(f"app/iosApp/taldro/Assets.xcassets/AppIcon.appiconset/AppIcon{suffix}-1024.png", square, 1024, 1024)
     for scale in (1, 2, 3):
         png(f"app/iosApp/taldro/Assets.xcassets/LaunchMark.imageset/mark{suffix}@{scale}x.png",
@@ -90,8 +92,9 @@ icon = svg(512, 512, LIGHT, "translate(71.7 140.8) scale(1.152)", True, True)
 icon = icon.replace("</svg>", f'<style>@media(prefers-color-scheme:dark){{rect[fill="{LIGHT[0]}"]{{fill:{DARK[0]}}}'
                     f'rect[stroke]{{stroke:{DARK[1]}}}path{{stroke:{DARK[2]}}}}}</style></svg>')
 write("ui/web/public/favicon.svg", icon)
-png("ui/web/public/favicon-32.png", icon, 32, 32)
-png("ui/web/public/apple-touch-icon.png", svg(512, 512, LIGHT, "translate(71.7 140.8) scale(1.152)", True), 180, 180)
+tile = svg(512, 512, TILE, "translate(71.7 140.8) scale(1.152)", True)
+png("ui/web/public/favicon-32.png", tile, 32, 32)
+png("ui/web/public/apple-touch-icon.png", tile, 180, 180)
 og = svg(1200, 630, LIGHT, "translate(280 81) scale(2)", True)
 write("docs/brand/opengraph.svg", og)
 png("ui/web/public/opengraph.png", og, 1200, 630)
@@ -103,7 +106,7 @@ def social_preview():
     root = ET.fromstring(svg(width, height, LIGHT, "translate(288 -63.4) scale(2.2)", True))
     words = {p.get("id"): p for p in ET.parse(BRAND / "social-preview-text.svg").getroot()}
     # The stack is 406 px tall and centred: mark (154), 56, wordmark ascender (110), 52, tagline (34).
-    for ident, baseline, fill in (("wordmark", 437, "#1A1714"), ("tagline", 523, "#554D44")):
+    for ident, baseline, fill in (("wordmark", 437, "#000000"), ("tagline", 523, "#525252")):
         x = (width - float(words[ident].get("data-width"))) / 2
         ET.SubElement(root, f"{{{SVG}}}path", {
             "transform": f"translate({x:.2f} {baseline})", "fill": fill, "d": words[ident].get("d"),
@@ -114,8 +117,8 @@ def social_preview():
 preview = social_preview()
 write("docs/brand/social-preview.svg", preview)
 png("docs/brand/social-preview.png", preview, 1280, 640)
-write("app/androidApp/src/main/res/drawable/ic_launcher_foreground.xml", vector(LIGHT, True))
-write("app/androidApp/src/main/res/drawable/ic_launcher_monochrome.xml", vector(LIGHT, True, True))
+write("app/androidApp/src/main/res/drawable/ic_launcher_foreground.xml", vector(TILE, True))
+write("app/androidApp/src/main/res/drawable/ic_launcher_monochrome.xml", vector(TILE, True, True))
 images = []
 for dark in (False, True):
     for scale in (1, 2, 3):
@@ -130,13 +133,14 @@ write("app/iosApp/taldro/Assets.xcassets/LaunchMark.imageset/Contents.json",
 def android_colors(background, launcher):
     lines = ['<?xml version="1.0" encoding="utf-8"?>', "<resources>"]
     if launcher:
-        lines.append(f'    <color name="ic_launcher_background">{background}</color>')
+        lines.append(f'    <color name="ic_launcher_background">{TILE[0]}</color>')
     lines.append(f'    <color name="splash_background">{background}</color>')
     lines.append("</resources>")
     return "\n".join(lines)
 
 
-# The splash and launcher grounds are the app's own backgrounds, so the first frame matches the first screen.
+# The splash grounds are the app's own backgrounds, so the first frame matches the first screen; the launcher tile is
+# black in every theme.
 write("app/androidApp/src/main/res/values/colors.xml", android_colors(LIGHT[0], True))
 write("app/androidApp/src/main/res/values-night/colors.xml", android_colors(DARK[0], False))
 
@@ -158,7 +162,6 @@ write("app/iosApp/taldro/Assets.xcassets/LaunchBackground.colorset/Contents.json
 
 # The Play listing's graphics: the full-bleed square icon (Play applies its own mask) and the 1024 x 500 feature
 # graphic, which is the social preview's composition with its 2:1 frame trimmed to Play's 2.048:1.
-png("docs/store/screenshots/play/graphics/icon-512.png",
-    svg(512, 512, LIGHT, "translate(71.7 140.8) scale(1.152)", True), 512, 512)
+png("docs/store/screenshots/play/graphics/icon-512.png", tile, 512, 512)
 feature = preview.replace('viewBox="0 0 1280 640"', 'viewBox="0 7.5 1280 625"', 1)
 png("docs/store/screenshots/play/graphics/feature-graphic.png", feature, 1024, 500)

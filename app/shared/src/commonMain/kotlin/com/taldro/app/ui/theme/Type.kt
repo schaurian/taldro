@@ -6,17 +6,18 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-// The type scale of docs/design-tokens.md. Five sizes (12/14/16/18/22) plus three headings (28/21/18), each with the
-// line height the doc fixes, and four weights: body 400, a card title or a row's name 600, a heading 650, the wordmark
-// 750. There is no 500 and no 700 — a fifth weight is a difference nobody can see at these sizes.
+// The type scale of docs/design/monochrome.md, section 2: brand comes from type, not colour. Large title 28/700,
+// headings 700, body 15/400, a section label 13/600 (in `onSurfaceVariant`, the spec's `--muted-foreground`), button
+// labels 15/600, and numbers in tabular figures. The older sizes of docs/design-tokens.md (12/14/18/22, headings
+// 21/18) stay for the slots the spec does not name. Weights: body 400, a title or a row's name 600, a heading 700,
+// the wordmark 750.
 //
-// The system font, deliberately: no webfont on either platform. Tracking is 0 everywhere rather than M3's own per-slot
-// letter spacing, because the contract specifies size, line height and weight only, and the two platforms have to
-// agree on what is left.
+// Tracking is 0 everywhere rather than M3's own per-slot letter spacing, because the contract specifies size, line
+// height and weight only, and the two platforms have to agree on what is left.
 
 private val Body = FontWeight(400)
 private val Title = FontWeight(600)
-private val Heading = FontWeight(650)
+private val Heading = FontWeight(700)
 
 /** The wordmark's weight (design tokens, Type). Nothing on Android draws the wordmark yet; the web header does. */
 val WordmarkWeight: FontWeight = FontWeight(750)
@@ -37,7 +38,7 @@ private fun scale(
 /** The Material 3 type scale, mapped onto the design tokens. */
 val TaldroTypography: Typography =
     Typography(
-        // Headings, weight 650. h1 28/1.22, h2 21/1.3, h3 18/1.35; `xl` 22/1.6 is the panel heading.
+        // Headings, weight 700. Large title 28/1.22, h2 21/1.3, h3 18/1.35; `xl` 22/1.6 is the panel heading.
         displayLarge = scale(28, 34.2, Heading),
         displayMedium = scale(28, 34.2, Heading),
         displaySmall = scale(22, 35.2, Heading),
@@ -48,21 +49,28 @@ val TaldroTypography: Typography =
         titleLarge = scale(22, 35.2, Title),
         titleMedium = scale(18, 27.9, Title),
         titleSmall = scale(16, 24.0, Title),
-        // Body, weight 400. bodyLarge is `md` 16/1.5 — the doc's floor for anything a person types into.
-        bodyLarge = scale(16, 24.0, Body),
+        // Body, weight 400. bodyLarge is the spec's body, 15/1.5.
+        bodyLarge = scale(15, 22.5, Body),
         bodyMedium = scale(14, 19.6, Body),
         bodySmall = scale(12, 16.2, Body),
-        // Labels, weight 600. labelLarge is button text, and a button is a control, so it is 16 and not M3's 14.
-        labelLarge = scale(16, 24.0, Title),
-        labelMedium = scale(14, 19.6, Title),
+        // Labels, weight 600. labelLarge is button text, 15/600 (spec section 3); labelMedium is the 13/600
+        // section label.
+        labelLarge = scale(15, 22.5, Title),
+        labelMedium = scale(13, 18.2, Title),
         labelSmall = scale(12, 16.2, Title),
     )
 
 /** Item names (spec 3.3). */
 val Typography.itemName: TextStyle get() = headlineSmall
 
-/** Body copy (spec 3.3), and the 16px floor for anything a person types into. */
+/** Body copy: 15/400 (docs/design/monochrome.md section 2). */
 val Typography.body: TextStyle get() = bodyLarge
+
+/** The large title: 28/700 (docs/design/monochrome.md section 2). */
+val Typography.largeTitle: TextStyle get() = headlineLarge
+
+/** A section label: 13/600, painted in `onSurfaceVariant` by the call site (docs/design/monochrome.md section 2). */
+val Typography.sectionLabel: TextStyle get() = labelMedium
 
 /** The scan status line (spec 3.3). */
 val Typography.scanStatus: TextStyle get() = displaySmall

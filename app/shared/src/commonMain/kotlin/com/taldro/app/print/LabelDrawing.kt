@@ -28,11 +28,10 @@ object LabelDrawing {
     private const val MARK_STROKE = 12f
 
     /**
-     * Cardboard and teal, the logo's two colours on light, as 0xRRGGBB: `scripts/brand-assets.py`'s `LIGHT` — kraft[5]
-     * and the light primary (docs/design-tokens.md).
+     * The mark's one ink on paper, as 0xRRGGBB: black, like the rest of the label (docs/design/monochrome.md section 8,
+     * the mark is outline strokes in a single colour; `scripts/brand-assets.py`'s `LIGHT`).
      */
-    const val CARDBOARD: Int = 0xBB9864
-    const val TEAL: Int = 0x0C6871
+    const val MARK_INK: Int = 0x000000
 
     val pageWidthPt: Float get() = (LabelLayout.A4_MM.widthMm * MM_TO_PT).toFloat()
     val pageHeightPt: Float get() = (LabelLayout.A4_MM.heightMm * MM_TO_PT).toFloat()
@@ -141,9 +140,9 @@ object LabelDrawing {
         fun y(v: Float) = top + v * scale
         val stroke = MARK_STROKE * scale
         return listOf(
-            Op.MarkBox(x(112f), y(88f), x(208f), y(146f), stroke, CARDBOARD),
-            Op.MarkArc(x(66f), y(118f), 28f * scale, stroke, TEAL),
-            Op.MarkArc(x(254f), y(118f), 28f * scale, stroke, TEAL),
+            Op.MarkBox(x(112f), y(88f), x(208f), y(146f), stroke, MARK_INK),
+            Op.MarkArc(x(66f), y(118f), 28f * scale, stroke, MARK_INK),
+            Op.MarkArc(x(254f), y(118f), 28f * scale, stroke, MARK_INK),
         )
     }
 

@@ -1,26 +1,20 @@
 package com.taldro.app.ui.theme
 
+import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
 /**
- * State colours beside the M3 ColorScheme (spec section 10): live `Here` and `Done` rows; trashed; unknown / elsewhere
- * (also the Linking banner and the queued chip); refused / error. State is never carried by colour alone.
+ * The tokens of docs/design/monochrome.md that M3's ColorScheme has no role for, plus the four scan/item state
+ * groups the screens already read.
  *
- * Three of the four are the semantic triple of docs/design-tokens.md, at the indices that file fixes — 7 in light and
- * 4 in dark, containers at 1 and 8:
- *
- *  - [live] is `ok` (resolved / restored / success)
- *  - [trashed] is `pending` (pending / expiring / caution)
- *  - [refused] is `danger` (destructive / refused / error), the same hexes as the M3 `error` role
- *
- * [unknown] has no entry in the contract — the web UI has no fourth state — so it IS the scheme's primary role and its
- * container pair, read from [LightColors] / [DarkColors] rather than copied, so a palette change cannot leave it
- * behind. The brand teal is the only hue the contract leaves unspent on state (kraft is decorative and never a
- * state), and this sits as a fourth dot beside the other three on the Scan screen, so it has to be legibly none of
- * them.
+ * The state groups are ALIASES now. The spec allows one hue, and only for errors (section 5): a state is told apart
+ * by its icon and its words, never by colour. So [live], [trashed] and [unknown] are the foreground ink on a `--muted`
+ * chip ([trashed] takes `--muted-foreground`, a shade and not a hue), and [refused] is the scheme's error roles. Each
+ * is read from the [ColorScheme] rather than copied, so a palette change cannot leave one behind. Screens that told
+ * states apart by colour alone (the Scan screen's dots) need an icon or pattern from their area lane.
  */
 @Immutable
 @Suppress("LongParameterList")
@@ -41,46 +35,65 @@ data class ExtendedColors(
     val onRefused: Color,
     val refusedContainer: Color,
     val onRefusedContainer: Color,
+    /** `--border`: a card's or sheet's 1 dp edge. Decorative, never the only edge of a control. */
+    val border: Color,
+    /** `--disabled-foreground`: disabled text and icons (exempt from 1.4.3). */
+    val disabledForeground: Color,
+    /** `--primary-hover` / `--primary-pressed`: a filled primary button's fill under hover and press. */
+    val primaryHover: Color,
+    val primaryPressed: Color,
+    /** The Switch's off track (spec section 4); its thumb is white with an `outline` edge. */
+    val switchTrackOff: Color,
+    /** The selected segment of a segmented control, on a `--muted` track. */
+    val segmentSelected: Color,
+    /** Chart series inks S1..S3 and the track/grid (spec section 6); neighbours also differ by pattern. */
+    val series1: Color,
+    val series2: Color,
+    val series3: Color,
+    val chartTrack: Color,
+    /** The spec's scrim: black at .40 (light) / .70 (dark). */
+    val scrim: Color,
 )
 
-val LightExtendedColors: ExtendedColors =
+private fun monochromeExtended(
+    s: ColorScheme,
+    dark: Boolean,
+): ExtendedColors =
     ExtendedColors(
-        live = Color(0xFF1F6F43), // ok[7]
-        onLive = Color(0xFFFFFFFF),
-        liveContainer = Color(0xFFC6EED6), // ok[1]
-        onLiveContainer = Color(0xFF04301A), // ok[9]
-        trashed = Color(0xFF8A5A00), // pending[7]
-        onTrashed = Color(0xFFFFFFFF),
-        trashedContainer = Color(0xFFFFE2A8), // pending[1]
-        onTrashedContainer = Color(0xFF3A2600), // pending[9]
-        unknown = LightColors.primary,
-        onUnknown = LightColors.onPrimary,
-        unknownContainer = LightColors.primaryContainer,
-        onUnknownContainer = LightColors.onPrimaryContainer,
-        refused = Color(0xFFA4212B), // danger[7]
-        onRefused = Color(0xFFFFFFFF),
-        refusedContainer = Color(0xFFFFDAD8), // danger[1]
-        onRefusedContainer = Color(0xFF410007), // danger[9]
+        live = s.onSurface,
+        onLive = s.surface,
+        liveContainer = s.surfaceVariant,
+        onLiveContainer = s.onSurface,
+        trashed = s.onSurfaceVariant,
+        onTrashed = s.surface,
+        trashedContainer = s.surfaceVariant,
+        onTrashedContainer = s.onSurface,
+        unknown = s.primary,
+        onUnknown = s.onPrimary,
+        unknownContainer = s.primaryContainer,
+        onUnknownContainer = s.onPrimaryContainer,
+        refused = s.error,
+        onRefused = s.onError,
+        refusedContainer = s.errorContainer,
+        onRefusedContainer = s.onErrorContainer,
+        border = if (dark) Color(0xFF333333) else Color(0xFFD4D4D4),
+        disabledForeground = if (dark) Color(0xFF737373) else Color(0xFF8A8A8A),
+        primaryHover = if (dark) Color(0xFFD9D9D9) else Color(0xFF262626),
+        primaryPressed = if (dark) Color(0xFFBFBFBF) else Color(0xFF404040),
+        switchTrackOff = if (dark) Color(0xFF333333) else Color(0xFFE0E0E0),
+        segmentSelected = if (dark) Color(0xFF333333) else s.background,
+        series1 = s.onSurface,
+        series2 = if (dark) Color(0xFFBFBFBF) else Color(0xFF404040),
+        series3 = if (dark) Color(0xFF8C8C8C) else Color(0xFF737373),
+        chartTrack = s.outlineVariant,
+        scrim = Color.Black.copy(alpha = if (dark) SCRIM_ALPHA_DARK else SCRIM_ALPHA_LIGHT),
     )
 
-val DarkExtendedColors: ExtendedColors =
-    ExtendedColors(
-        live = Color(0xFF4DBE85), // ok[4]
-        onLive = Color(0xFF04301A), // ok[9]
-        liveContainer = Color(0xFF1B5334), // the doc's dark resolved container
-        onLiveContainer = Color(0xFFC6EED6), // ok[1]
-        trashed = Color(0xFFE0A93F), // pending[4]
-        onTrashed = Color(0xFF3A2600), // pending[9]
-        trashedContainer = Color(0xFF6A4400), // pending[8]
-        onTrashedContainer = Color(0xFFFFE2A8), // pending[1]
-        unknown = DarkColors.primary,
-        onUnknown = DarkColors.onPrimary,
-        unknownContainer = DarkColors.primaryContainer,
-        onUnknownContainer = DarkColors.onPrimaryContainer,
-        refused = Color(0xFFF2796F), // danger[4]
-        onRefused = Color(0xFF5F000B), // the doc's dark onError
-        refusedContainer = Color(0xFF8B1A24), // the doc's dark destructive container
-        onRefusedContainer = Color(0xFFFFDAD8), // danger[1]
-    )
+const val SCRIM_ALPHA_LIGHT: Float = 0.40f
+const val SCRIM_ALPHA_DARK: Float = 0.70f
+
+val LightExtendedColors: ExtendedColors = monochromeExtended(LightColors, dark = false)
+
+val DarkExtendedColors: ExtendedColors = monochromeExtended(DarkColors, dark = true)
 
 val LocalExtendedColors: ProvidableCompositionLocal<ExtendedColors> = staticCompositionLocalOf { LightExtendedColors }

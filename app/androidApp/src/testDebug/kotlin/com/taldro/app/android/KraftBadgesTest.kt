@@ -24,15 +24,18 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * The tag chips and the number badge are painted in the kraft TERTIARY (docs/design-tokens.md): decorative, the
- * things that label an item, never a state -- the same split the web makes with its `kraft` palette.
+ * The tag chips and the number badge are painted in the TERTIARY roles: a `--muted` chip with `--foreground` text and
+ * a foreground-outlined number (docs/design/monochrome.md section 5). The class keeps its old kraft name.
  */
 @RunWith(RobolectricTestRunner::class)
 class KraftBadgesTest {
     @get:Rule
     val compose = createComposeRule()
 
-    /** Mutation (K1): put `primaryContainer` back as `TagBadge`'s colour -> the dominant pixel is the old fill. */
+    /**
+     * Mutation (K1): put `primaryContainer` back as `TagBadge`'s colour -> the dark case fails (#333333, not the
+     * #292929 `--muted`); in light the two roles are the same grey.
+     */
     @Test
     fun aTagIsFilledWithTheTertiaryContainerInBothSchemes() {
         var dark by mutableStateOf(false)
