@@ -509,7 +509,12 @@ export const theme: MantineThemeOverride = createTheme({
   defaultRadius: 'md',
   radius: { xs: '4px', sm: '6px', md: '10px', lg: '16px', xl: '20px' },
 
-  spacing: { xs: '6px', sm: '10px', md: '16px', lg: '24px', xl: '36px' },
+  /**
+   * The spec's spacing scale is 4, 8, 12, 16, 24, 32 (section 4) and the app paints the same steps.
+   * Mantine has five keys for six values: `md` stays 16 because it is Mantine's default gap and
+   * padding nearly everywhere, so 12 is the one step without a key (write `12px` where it is meant).
+   */
+  spacing: { xs: '4px', sm: '8px', md: '16px', lg: '24px', xl: '32px' },
 
   /**
    * `md` is 16px and `md` is the default control size (see `components` below). Never below 16px

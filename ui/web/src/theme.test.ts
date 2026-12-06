@@ -549,3 +549,14 @@ describe('a dialog', () => {
     expect(anchors.dark.scrim).toBe('rgba(0, 0, 0, 0.7)')
   })
 })
+
+describe('the spacing scale', () => {
+  // Mutation: set `spacing.xs` back to Mantine's 6px (or `xl` to 36px) -> this fails.
+  it('maps every Mantine key onto the spec steps 4, 8, 12, 16, 24, 32', () => {
+    const steps = new Set(['4px', '8px', '12px', '16px', '24px', '32px'])
+    const keys = ['xs', 'sm', 'md', 'lg', 'xl'] as const
+    for (const key of keys) {
+      expect(steps.has(merged.spacing[key]), `spacing.${key} = ${merged.spacing[key]}`).toBe(true)
+    }
+  })
+})
