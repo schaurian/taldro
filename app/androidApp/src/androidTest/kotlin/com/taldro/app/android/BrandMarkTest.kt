@@ -9,10 +9,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -53,16 +55,19 @@ class BrandMarkTest {
                 }
             }
         }
-        val light = compose.onNodeWithContentDescription("taldro").captureToImage().toPixelMap()
-        val paper = compose.onNodeWithTag("paper").captureToImage().toPixelMap()
+        val light = drawnMark { compose.onNodeWithContentDescription("taldro") }
+        val paper = drawnMark { compose.onNodeWithTag("paper") }
         save("android-mark-light")
         compose.runOnIdle { dark.value = true }
-        val night = compose.onNodeWithContentDescription("taldro").captureToImage().toPixelMap()
+        val night = drawnMark { compose.onNodeWithContentDescription("taldro") }
+        // The paper mark is black on the black ground here, so there is no "drawn" to wait for; its vector is the
+        // light one, already loaded above.
         val nightPaper = compose.onNodeWithTag("paper").captureToImage().toPixelMap()
+        save("android-mark-dark")
         // Sample the middle of the box's top stroke, away from antialiased edges.
         val x = light.width / 2
         val y = light.height * 88 / 200
-        assertTrue(night[x, y].red > light[x, y].red)
+        assertTrue("dark stroke ${night[x, y]} is not lighter than ${light[x, y]}", night[x, y].red > light[x, y].red)
         // The box has square corners, as in the approved SVG. (108, 84) in the 320x200 viewport lies inside the
         // outer corner of a mitred stroke and outside a bevelled one; a bevel is what Compose draws when the
         // vector leaves strokeMiterLimit at the parser's default of 1.
@@ -84,7 +89,6 @@ class BrandMarkTest {
         }
         assertTrue("the light box stroke is black", light[x, y].red == 0f)
         assertTrue("the dark box stroke is white", night[x, y].red == 1f)
-        save("android-mark-dark")
     }
 
     @Test
@@ -175,6 +179,21 @@ class BrandMarkTest {
         save("android-labels-error")
     }
 
+    /**
+     * The mark's capture once its vector is on screen. Compose resources load a drawable off the composition, so
+     * the first frame after `setContent` or a theme flip can still be the bare ground, and a capture taken then
+     * reads the ground's colour where the box's top stroke belongs (an emulator run saw white for the light
+     * theme's black stroke). Drawn means the stroke's sample differs from the ground in the capture's corner.
+     */
+    private fun drawnMark(find: () -> SemanticsNodeInteraction): PixelMap {
+        var pixels = find().captureToImage().toPixelMap()
+        compose.waitUntil(MARK_LOAD_MS) {
+            pixels = find().captureToImage().toPixelMap()
+            pixels[pixels.width / 2, pixels.height * 88 / 200] != pixels[0, 0]
+        }
+        return pixels
+    }
+
     private fun save(name: String) {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val directory = File(context.filesDir, "brand-screenshots").apply { mkdirs() }
@@ -184,3 +203,5 @@ class BrandMarkTest {
 }
 
 private val COFFEE_GRINDER = Label("https://ui.taldro.com/t/tt-abcdefghijklmn23", "000-041", "Coffee grinder")
+
+private const val MARK_LOAD_MS = 5_000L
