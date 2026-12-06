@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -126,10 +125,6 @@ fun ScanScreen(
                         .navigationBarsPadding()
                         .imePadding(),
             ) {
-                if (debug) {
-                    // Renders ScanState.name verbatim, as Home does in every other mode (9.1).
-                    Text(text = state.name, modifier = Modifier.testTag(Tags.SCAN_STATE))
-                }
                 if (state is ScanState.Queued) QueuedChip()
                 StowPanel(
                     state = stow,
@@ -152,6 +147,8 @@ fun ScanScreen(
                     modifier = Modifier.weight(1f),
                 )
             }
+            // `ScanState.name` verbatim (9.1), as Home draws it: laid over the panel and painted in no colour.
+            if (debug) ScanStateProbe(state.name, Modifier.statusBarsPadding())
         } else {
             HomeScreen(
                 vm = home,

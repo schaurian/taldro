@@ -34,6 +34,8 @@ import org.robolectric.RobolectricTestRunner
  * Mutation (T2): set `bodyLarge` back to `scale(16, 24.0, Body)` -> the body assertion fails.
  * Mutation (T3): point `taldroTypography()` at `FontFamily.Default` instead of the bundled font -> the rendered
  * heading is as wide as the system sans and the second case fails.
+ * Mutation (T4, parity L5): drop `titleMedium` from `withDisplay` -> the title-face assertion fails.
+ * Mutation (T5, parity L5): set `bodyMedium` back to `scale(14, 19.6, Body)` -> the bodyMedium assertion fails.
  */
 @RunWith(RobolectricTestRunner::class)
 class TypographyTest {
@@ -58,6 +60,23 @@ class TypographyTest {
         assertEquals("body weight", FontWeight(400), t.bodyLarge.fontWeight)
         assertEquals("button label size", 15.sp, t.labelLarge.fontSize)
         assertEquals("button label weight", FontWeight(600), t.labelLarge.fontWeight)
+    }
+
+    /** Titles are headings on the web (h1-h6 in DejaVu Sans 700), and bodyMedium is body: 15, not 14. */
+    @Test
+    fun titlesAreInTheDisplayFaceAndBodyMediumIsTheSpecsBody() {
+        var type: Typography? = null
+        compose.setContent { TaldroTheme(darkTheme = false) { type = MaterialTheme.typography } }
+        compose.waitForIdle()
+        val t = requireNotNull(type)
+
+        listOf(t.titleLarge, t.titleMedium, t.titleSmall).forEach { title ->
+            assertEquals("titles share the headings' face", t.headlineLarge.fontFamily, title.fontFamily)
+            assertEquals("titles are 700 like the web's headings", FontWeight(700), title.fontWeight)
+        }
+        assertEquals("labels stay in the system sans", FontFamily.Default, t.labelLarge.fontFamily)
+        assertEquals("bodyMedium size", 15.sp, t.bodyMedium.fontSize)
+        assertEquals("bodyMedium weight", FontWeight(400), t.bodyMedium.fontWeight)
     }
 
     /** The bundled face actually loads and lays out: DejaVu Sans Bold sets this line wider than the system sans. */

@@ -224,15 +224,6 @@ fun HomeScreen(
                         stripHeightPx = coords.size.height
                     },
             )
-            if (debug) {
-                // Renders `ScanState.name` verbatim, as the idle content did in every mode (9.1). Not composed
-                // in release builds; the Maestro flows read it to assert the machine's state.
-                Text(
-                    text = scanState.name,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(horizontal = GUTTER_DP.dp).testTag(Tags.SCAN_STATE),
-                )
-            }
             // Task 4's line, kept verbatim and kept HERE: AccessLost / Offline lives on this screen and
             // nowhere else (6.2, 6.8), and losing access to an inventory becomes visible through it.
             noticeText(notice)?.let { line ->
@@ -328,6 +319,11 @@ fun HomeScreen(
                 onDraftFromPhoto = onDraftFromPhoto,
             )
         }
+        if (debug) {
+            // `ScanState.name` verbatim (9.1) for the Maestro flows. It was a bare "Idle" line under the scan
+            // strip; it is now laid over the place bar and painted in no colour. Not composed in release builds.
+            ScanStateProbe(scanState.name, Modifier.statusBarsPadding().padding(horizontal = GUTTER_DP.dp))
+        }
         // The owner's answer to 9.2. Painted over the content and under the resolve sheet, with no pointer
         // modifier at all, so every control stays tappable for the whole 800 ms.
         ScanStateBloom(
@@ -385,7 +381,7 @@ fun HomeScreen(
  * every flow that switches inventory keeps working.
  */
 @Composable
-private fun PlaceBar(
+fun PlaceBar(
     state: HomeUiState,
     onInventories: () -> Unit,
     onHub: () -> Unit,
@@ -411,12 +407,14 @@ private fun PlaceBar(
                         text = state.inventoryName,
                         style = MaterialTheme.typography.headlineSmall,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = state.inventoryLine,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 // The way in to "ask taldro". It is here and not on the hub, which is a list of administration
@@ -1319,3 +1317,23 @@ private const val OUTLINE_BUTTON_DP = 1.5f
 private const val DISABLED_EDGE_ALPHA = 0.12f
 private const val FLOATING_SHADOW_DP = 3
 private const val HALF_LUMINANCE = 0.5f
+
+/**
+ * The debug-only `scan.state` node: [name] is `ScanState.name`, which the Maestro flows and the instrumented tests
+ * assert on. It keeps real bounds inside the insets — Maestro reports a zero-size node, or one under the status
+ * bar, as not visible — but paints its text in no colour, and the caller lays it OVER its content (a child of the
+ * screen's Box, not of its Column) so it takes no line of its own. Transparent TEXT rather than `alpha(0f)`: a zero-alpha layer can mark the node as hidden to
+ * the accessibility tree, which is what Maestro and UiAutomator read.
+ */
+@Composable
+fun ScanStateProbe(
+    name: String,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = name,
+        style = MaterialTheme.typography.bodySmall,
+        color = Color.Transparent,
+        modifier = modifier.testTag(Tags.SCAN_STATE),
+    )
+}

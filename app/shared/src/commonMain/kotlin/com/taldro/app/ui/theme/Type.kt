@@ -14,7 +14,7 @@ import org.jetbrains.compose.resources.Font
 // The type scale of docs/design/theme.md, section 2: brand comes from type, not colour. Large title 28/700,
 // headings 700, body 15/400, a section label 13/600 (in `onSurfaceVariant`, the spec's `--muted-foreground`), button
 // labels 15/600, and numbers in tabular figures. The older sizes of docs/design-tokens.md (12/14/18/22, headings
-// 21/18) stay for the slots the spec does not name. Weights: body 400, a title or a row's name 600, a heading 700,
+// 21/18) stay for the slots the spec does not name. Weights: body 400, a label 600, a title or a heading 700,
 // the wordmark 750.
 //
 // Tracking is 0 everywhere rather than M3's own per-slot letter spacing, because the contract specifies size, line
@@ -50,13 +50,16 @@ val TaldroTypography: Typography =
         headlineLarge = scale(28, 34.2, Heading),
         headlineMedium = scale(21, 27.3, Heading),
         headlineSmall = scale(18, 24.3, Heading),
-        // Titles, weight 600: `xl` 22, `lg` 18 (a card's title), `md` 16.
-        titleLarge = scale(22, 35.2, Title),
-        titleMedium = scale(18, 27.9, Title),
-        titleSmall = scale(16, 24.0, Title),
-        // Body, weight 400. bodyLarge is the spec's body, 15/1.5.
+        // Titles are headings too (the web sets h1-h6 in DejaVu Sans 700), so weight 700 in the display face:
+        // `xl` 22, `lg` 18 (a card's title), `md` 16. 700 and not 600 because the bundled face is Bold only.
+        titleLarge = scale(22, 35.2, Heading),
+        titleMedium = scale(18, 27.9, Heading),
+        titleSmall = scale(16, 24.0, Heading),
+        // Body, weight 400. bodyLarge and bodyMedium are both the spec's body, 15/1.5 (the spec's floor; the
+        // web's 16 is the iOS zoom floor for typed text). bodySmall stays the 12 caption, which item numbers
+        // and tags also build on.
         bodyLarge = scale(15, 22.5, Body),
-        bodyMedium = scale(14, 19.6, Body),
+        bodyMedium = scale(15, 22.5, Body),
         bodySmall = scale(12, 16.2, Body),
         // Labels, weight 600. labelLarge is button text, 15/600 (spec section 3); labelMedium is the 13/600
         // section label.
@@ -66,8 +69,9 @@ val TaldroTypography: Typography =
     )
 
 /**
- * [TaldroTypography] with the display and headline slots in DejaVu Sans Bold, the face the ᵔ▭ᵔ mark is drawn in
- * (docs/design/theme.md section 2: brand comes from type, not colour). Body and labels keep the system sans.
+ * [TaldroTypography] with the display, headline and title slots in DejaVu Sans Bold, the face the ᵔ▭ᵔ mark is
+ * drawn in (docs/design/theme.md section 4: brand comes from type, not colour), as the web sets every h1-h6 in it.
+ * Body and labels keep the system sans.
  * The font is the stock DejaVu Sans Bold (Bitstream Vera licence, notice in the file's name table), bundled because
  * neither platform ships it.
  */
@@ -85,6 +89,9 @@ internal fun Typography.withDisplay(display: FontFamily): Typography =
         headlineLarge = headlineLarge.copy(fontFamily = display),
         headlineMedium = headlineMedium.copy(fontFamily = display),
         headlineSmall = headlineSmall.copy(fontFamily = display),
+        titleLarge = titleLarge.copy(fontFamily = display),
+        titleMedium = titleMedium.copy(fontFamily = display),
+        titleSmall = titleSmall.copy(fontFamily = display),
     )
 
 /** Item names (spec 3.3). */
