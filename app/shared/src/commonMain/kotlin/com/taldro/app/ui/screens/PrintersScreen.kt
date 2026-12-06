@@ -287,6 +287,7 @@ private fun PrinterCard(
                     onClick = { vm.makeDefault(p.id) },
                     enabled = !state.busy,
                     shape = MaterialTheme.shapes.medium,
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                     modifier = Modifier.heightIn(min = COMPACT_TARGET_DP.dp).testTag(PrintersTags.makeDefault(p.id)),
                 ) { Text(PrintCopy.MAKE_DEFAULT, style = MaterialTheme.typography.labelMedium) }
@@ -449,7 +450,8 @@ private fun PrinterSettings(
                 onClick = { vm.testPrint(p.id) },
                 enabled = canTest,
                 shape = MaterialTheme.shapes.medium,
-                border = accountOutlineBorder(enabled = canTest),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+                        border = accountOutlineBorder(enabled = canTest),
                 modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(PrintersTags.test(p.id)),
             ) { Text(PrintCopy.TEST_PRINT) }
             DestructiveInline(PrintCopy.REMOVE_PRINTER, !state.busy, PrintersTags.remove(p.id)) {
@@ -493,7 +495,8 @@ private fun NameField(
             onClick = save,
             enabled = !busy,
             shape = MaterialTheme.shapes.medium,
-            border = accountOutlineBorder(enabled = !busy),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+                        border = accountOutlineBorder(enabled = !busy),
             modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(PrintersTags.saveName(p.id)),
         ) { Text(PrintersCopy.SAVE_NAME) }
     }
@@ -563,6 +566,7 @@ private fun AgentCard(
                         onClick = { vm.usePrinter(agent.id, q.queue) },
                         enabled = !state.busy,
                         shape = MaterialTheme.shapes.medium,
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
                         border = accountOutlineBorder(enabled = !state.busy),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                         modifier = Modifier.heightIn(min = COMPACT_TARGET_DP.dp).testTag(PrintersTags.use(q.queue)),
@@ -607,6 +611,7 @@ private fun ConfirmRemoval(
         TextButton(
             onClick = vm::dismissRemoval,
             shape = MaterialTheme.shapes.medium,
+            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
             modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(PrintersTags.keep(id)),
         ) { Text(PrintersCopy.KEEP) }
     }
@@ -643,6 +648,7 @@ private fun Ghost(
         onClick = onClick,
         enabled = enabled,
         shape = MaterialTheme.shapes.medium,
+        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
         modifier = Modifier.heightIn(min = COMPACT_TARGET_DP.dp).testTag(tag),
     ) { Text(label, style = MaterialTheme.typography.labelMedium) }
