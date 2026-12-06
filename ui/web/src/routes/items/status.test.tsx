@@ -22,7 +22,7 @@ describe('the inventory screens', () => {
     // A glob that matched nothing would pass every check below.
     expect(Object.keys(sources)).toEqual(
       expect.arrayContaining([
-        '../items/DetailPage.tsx',
+        './DetailPage.tsx',
         '../lookup/LookupView.tsx',
         '../receipts/ReceiptPage.tsx',
         '../trash/TrashPage.tsx',
