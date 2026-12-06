@@ -19,7 +19,7 @@ export function PlanCard(): ReactNode {
   if (plan.data === undefined) return null
   const view = planView(plan.data)
   return (
-    <Paper withBorder radius="lg" p="md" bg="var(--taldro-surface)">
+    <Paper withBorder radius="lg" p="md" bg="var(--card)">
       <Stack gap="xs">
         <Title order={2} fz="lg">
           {PLAN_CARD_TITLE}

@@ -19,6 +19,7 @@ import {
   useRestoreItem,
   useTrash,
 } from './useTrash'
+import { TrashIcon } from '@/routes/items/status'
 
 /** The most entries `GET /trash` returns for one inventory (API spec section 9). */
 const TRASH_CAP = 1000
@@ -143,14 +144,7 @@ export function TrashPage() {
 
       <Stack component="ul" gap="sm" p={0} style={{ listStyle: 'none' }} aria-label="Trashed items">
         {entries.map(({ item, contains }) => (
-          <Card
-            component="li"
-            key={item.id}
-            withBorder
-            radius="md"
-            padding="sm"
-            bg="var(--taldro-surface)"
-          >
+          <Card component="li" key={item.id} withBorder radius="lg" padding="sm" bg="var(--card)">
             <Group gap="md" wrap="wrap" align="center">
               <div style={{ width: 64, flex: '0 0 auto' }}>
                 <Photo image={item.image ?? null} alt={item.name} size="thumb" />
@@ -200,9 +194,10 @@ export function TrashPage() {
                       the dialog's own confirm button, which is what a reader is asked to press. */}
                   <Button
                     type="button"
-                    variant="light"
+                    variant="subtle"
                     color="danger"
                     size="compact-md"
+                    leftSection={<TrashIcon />}
                     onClick={() => setPurging({ item, contains })}
                   >
                     Delete forever…
@@ -220,7 +215,13 @@ export function TrashPage() {
             This permanently removes every item in this list and everything filed inside them. It
             cannot be undone.
           </Text>
-          <Button type="button" color="danger" onClick={() => setEmptying(true)}>
+          <Button
+            type="button"
+            variant="subtle"
+            color="danger"
+            leftSection={<TrashIcon />}
+            onClick={() => setEmptying(true)}
+          >
             Empty the trash…
           </Button>
         </DangerZone>

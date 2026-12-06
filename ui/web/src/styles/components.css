@@ -16,7 +16,7 @@
 .thumb {
   aspect-ratio: 1;
   max-width: 100%;
-  background: var(--taldro-surface-variant);
+  background: var(--muted);
   border-radius: var(--mantine-radius-md);
 }
 /* `Photo` writes width={256} height={256}, which are presentational hints, and `.thumb` caps the
@@ -32,7 +32,7 @@ img.thumb {
   height: auto;
   aspect-ratio: 4 / 3;
   object-fit: contain;
-  background: var(--taldro-surface-variant);
+  background: var(--muted);
   border-radius: var(--mantine-radius-md);
 }
 
@@ -59,7 +59,10 @@ img.thumb {
   aspect-ratio: 3 / 4;
   max-block-size: 60vh;
   object-fit: cover;
-  background: #000;
+  /* The dark base in BOTH schemes, deliberately not the page colour: this is the camera's
+     letterbox, and a white one would flash around the picture. Never pure black (owner,
+     2026-12-06); `--dark-base` is on `:root` in both schemes. */
+  background: var(--dark-base);
   border-radius: var(--mantine-radius-md);
 }
 /* `hidden` stopped hiding it. Mantine's reset sets `display: block` on media elements, and an
@@ -82,7 +85,7 @@ img.thumb {
   border-radius: var(--mantine-radius-md);
 }
 .fileInputWrap:focus-within {
-  outline: 2px solid var(--mantine-primary-color-filled);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 .fileInput {
@@ -109,7 +112,11 @@ img.thumb {
 :root[data-mantine-color-scheme='dark']
   .mantine-Input-wrapper:not([data-error])
   .mantine-Input-input {
-  --input-bd: var(--taldro-outline-strong);
+  --input-bd: var(--input);
+}
+/* The spec's input is filled with the page colour; Mantine's dark default is the raised grey. */
+:root[data-mantine-color-scheme] .mantine-Input-input {
+  --input-bg: var(--background);
 }
 
 /* That rule outranks two more of Mantine's own swaps, so it leaves them alone (the `:not`) or
@@ -132,4 +139,182 @@ img.thumb {
 p .mantine-Anchor-root {
   text-decoration: underline;
   text-underline-offset: 0.15em;
+}
+
+/* --- monochrome (docs/design/theme.md) --- */
+/* What `theme.ts` cannot reach: places Mantine's stylesheet hard-codes white on the primary fill,
+   which is white itself in the dark scheme, and the few spec values Mantine has no variable for. */
+
+/* Links: the ink, always underlined, 1px at a 3px offset and 2px on hover (section 4). */
+.mantine-Anchor-root {
+  text-underline-offset: 3px;
+}
+.mantine-Anchor-root:hover {
+  text-decoration-thickness: 2px;
+}
+
+/* A Select's highlighted option sits on the primary fill: its label is the fill's ink. */
+[data-combobox-selected] {
+  color: var(--primary-foreground);
+}
+
+/* A notification's icon disc is the palette fill; the glyph takes that fill's ink. */
+.mantine-Notification-icon {
+  color: var(--primary-foreground);
+}
+
+/* Switch (section 4): off, a white thumb with a 1px control edge; on, the thumb is the page
+   colour on the ink track -- white on black, black on white. */
+.mantine-Switch-thumb {
+  border: 1px solid var(--input);
+}
+.mantine-Switch-input:checked + * > .mantine-Switch-thumb {
+  --switch-thumb-bg: var(--background);
+  border-color: transparent;
+}
+
+/* Checkbox: an unchecked box's edge is the control edge (3:1); Mantine's dark default is the
+   decorative #333. */
+.mantine-Checkbox-input:not(:checked),
+.mantine-Radio-radio:not(:checked) {
+  border-color: var(--input);
+}
+
+/* Cards are `--card` with a `--border` edge, no shadow (section 7). */
+.mantine-Card-root {
+  background-color: var(--card);
+}
+
+/* --- monochrome: the shell and its status surfaces (shell-components lane) --- */
+
+/* The header and the nav column are the page colour with a divider edge (section 7). */
+.mantine-AppShell-root {
+  --app-shell-border-color: var(--divider);
+}
+.mantine-AppShell-header,
+.mantine-AppShell-navbar {
+  background-color: var(--background);
+}
+
+/* The current nav entry (section 4): an ink bar on its leading edge and weight 600, beside the
+   `--muted` fill and `aria-current="page"` -- so the fill is never the only cue. */
+.mantine-NavLink-root[data-active] {
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+.mantine-NavLink-root[data-active] .mantine-NavLink-label {
+  font-weight: 600;
+}
+
+/* An invalid field (section 4): a 2px red edge at rest, not only while focused. The glyph and the
+   message come with it from `fieldError`. */
+:root[data-mantine-color-scheme] .mantine-Input-wrapper[data-error] .mantine-Input-input {
+  box-shadow: 0 0 0 1px var(--destructive);
+}
+/* ...which is also what Mantine's focused field looks like, so a focused invalid field gets the
+   focus ring every other control has: the ink, offset from the red edge, never red itself. Without
+   it, tabbing into a field that came back invalid changed nothing on screen (WCAG 2.4.7). */
+:root[data-mantine-color-scheme]
+  .mantine-Input-wrapper[data-error]
+  .mantine-Input-input:is(:focus, :focus-within) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* Toasts (section 5). An error is a sheet (`--popover`, `--border` edge) with a 4px red bar on its
+   leading edge and the ink for its words; anything else is the inverted surface. Mantine's own
+   bar is 6px in the palette colour, its sheet the white or `dark-6` grey. */
+.mantine-Notification-root.toast {
+  background-color: var(--popover);
+  border-color: var(--border);
+  color: var(--foreground);
+  box-shadow: none;
+}
+.mantine-Notification-root.toast::before {
+  width: 4px;
+}
+.mantine-Notification-root.toast[data-tone='info'] {
+  background-color: var(--inverse-surface);
+  border-color: var(--inverse-surface);
+  color: var(--inverse-on-surface);
+  padding-inline-start: var(--mantine-spacing-md);
+}
+.mantine-Notification-root.toast[data-tone='info']::before {
+  display: none;
+}
+.mantine-Notification-root.toast .mantine-Notification-description {
+  color: inherit;
+}
+
+/* A warning (section 5): the warning container with a 1px amber edge; the triangle and weight 600 are in
+   `VerifyBanner`. */
+.mantine-Alert-root.statusWarning {
+  border: 1px solid var(--warning);
+}
+
+/* --- monochrome: review fixes --- */
+
+/* Dialogs (sections 1 and 7): the dialog surface with a 1px edge. Mantine paints the content and
+   its sticky header the page colour, which in the dark scheme is black on the black scrim -- a
+   dialog with no boundary at all. Light keeps the floating layer's two-layer shadow; dark has no
+   shadow, because a shadow does not show on black, and the surface step and the edge carry it. */
+:root .mantine-Modal-content,
+:root .mantine-Modal-header {
+  background-color: var(--surface-container-high);
+}
+:root .mantine-Modal-content {
+  border: 1px solid var(--border);
+}
+:root[data-mantine-color-scheme='light'] .mantine-Modal-content {
+  box-shadow:
+    0 1px 2px color-mix(in srgb, var(--foreground) 6%, transparent),
+    0 8px 24px color-mix(in srgb, var(--foreground) 10%, transparent);
+}
+:root[data-mantine-color-scheme='dark'] .mantine-Modal-content {
+  box-shadow: none;
+}
+
+/* Buttons (section 3): 44px, or 36px for the small and compact sizes -- never the 22-34px of
+   Mantine's compact and `xs` steps. (No invisible 44px hit band for the 36px ones: Mantine's
+   button clips its overflow, which clips a pseudo-element's hit area with it.) */
+:root .mantine-Button-root {
+  --button-height-md: 44px;
+  --button-height-sm: 36px;
+  --button-height-xs: 36px;
+  --button-height-compact-xs: 36px;
+  --button-height-compact-sm: 36px;
+  --button-height-compact-md: 36px;
+}
+
+/* Pressed (section 3) is not hover: `--taldro-pressed` is set per palette and variant in
+   `theme.ts`. Mantine paints `:active` with the hover fill. */
+:root .mantine-Button-root:active:where(:not([data-loading], :disabled, [data-disabled])),
+:root .mantine-ActionIcon-root:active:where(:not([data-loading], :disabled, [data-disabled])) {
+  background-color: var(--taldro-pressed, var(--button-hover, var(--ai-hover)));
+}
+
+/* Disabled (section 3): the 12% edge on every variant. Mantine's button stylesheet hard-codes a
+   transparent border there, so a disabled outline button lost its shape entirely. */
+:root .mantine-Button-root:where(:disabled, [data-disabled]):not([data-loading]) {
+  border: 1px solid var(--disabled-border);
+}
+
+/* A close button is a ghost: the 8% wash on hover and 12% pressed. */
+:root .mantine-CloseButton-root:where(:not(:disabled, [data-disabled])):hover {
+  background-color: var(--state-hover);
+}
+:root .mantine-CloseButton-root:where(:not(:disabled, [data-disabled])):active {
+  background-color: var(--state-pressed);
+}
+
+/* An unchecked Chip is a control, so its edge is the control edge (3:1), not the decorative
+   `--border` Mantine gives it (1.48:1 light, 1.66:1 dark). */
+:root .mantine-Chip-label:not([data-checked], [data-disabled]) {
+  border-color: var(--input);
+}
+
+/* The header's account links (section 4): the current one is weight 600 with a 2px underline
+   bar, beside `aria-current`, so a sighted reader sees which page this is. */
+nav[aria-label='Account'] .mantine-Anchor-root[aria-current='page'] {
+  font-weight: 600;
+  text-decoration-thickness: 2px;
 }

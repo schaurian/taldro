@@ -109,6 +109,48 @@ describe('AppShell', () => {
     )
   })
 
+  /**
+   * Exactly one entry is the current page, and it is the section the reader is in (monochrome
+   * spec, section 4: the active entry carries `aria-current`, an ink bar and weight 600). The
+   * router on its own calls Overview (`/inv/$inv`) active under every screen of the inventory,
+   * and Mantine highlights `[aria-current]` the same as `active` -- two lit entries at once.
+   * Mutation: restore `MantineNavLinkAnchor` to a plain `<NavLink component="a" {...props} />` ->
+   * the Overview assertion fails, `aria-current="page"` is on it.
+   */
+  it('marks only the section the reader is in as the current page', async () => {
+    await mountAt(`/inv/${inventory.id}/trash`)
+    const nav = await screen.findByRole('navigation', { name: 'Inventory' })
+    expect(within(nav).getByRole('link', { name: 'Trash' })).toHaveAttribute('aria-current', 'page')
+    expect(within(nav).getByRole('link', { name: 'Overview' })).not.toHaveAttribute('aria-current')
+    expect(nav.querySelectorAll('[aria-current]')).toHaveLength(1)
+  })
+
+  /**
+   * The header's account links follow the same rule (spec section 4): one current page. The
+   * router calls `/account` active under `/account/tokens` too, so Devices lit two links at once.
+   * Mutation (N1): drop `activeOptions={{ exact: true }}` from the Account link -> the Account
+   * assertion fails, `aria-current="page"` is on it.
+   */
+  it('marks only the account screen the reader is on as the current page', async () => {
+    const tokens = await mountAt('/account/tokens')
+    let nav = await screen.findByRole('navigation', { name: 'Account' })
+    expect(within(nav).getByRole('link', { name: 'Devices' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    expect(within(nav).getByRole('link', { name: 'Account' })).not.toHaveAttribute('aria-current')
+    expect(nav.querySelectorAll('[aria-current]')).toHaveLength(1)
+    tokens.unmount()
+
+    await mountAt('/account')
+    nav = await screen.findByRole('navigation', { name: 'Account' })
+    expect(within(nav).getByRole('link', { name: 'Account' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    expect(nav.querySelectorAll('[aria-current]')).toHaveLength(1)
+  })
+
   it('puts the demo banner first on a demo and nothing off it', async () => {
     server.use(
       http.get(`${base}/server`, () => HttpResponse.json(demoServer({ ai_actions: 0 }))),

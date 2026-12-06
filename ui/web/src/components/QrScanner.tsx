@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { hasFrame, makeQrReader } from '@/lib/qr'
 
+import { StatusIcon } from './StatusIcon'
+
 /**
  * How many decode attempts in a row may reject before the scanner stops and says so. A decoder
  * that works rejects on none of them -- "no code in this frame" is a `null`, not a throw -- so
@@ -270,7 +272,6 @@ export function QrScanner({
       centered
       radius="lg"
       padding="lg"
-      overlayProps={{ backgroundOpacity: 0.6, blur: 2 }}
       // Duration 0, as on the confirm dialogs: Mantine's transition mounts its children a frame
       // late, and this dialog's camera effect needs the `<video>` element to exist the moment
       // `open` turns true. The native `<dialog>` this replaces opened synchronously.
@@ -280,6 +281,7 @@ export function QrScanner({
       <Stack gap="md">
         {error === null ? null : (
           <Text size="sm" c="danger" role="alert">
+            <StatusIcon name="circle-alert" />
             {error}
           </Text>
         )}

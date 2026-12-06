@@ -176,6 +176,11 @@ describe('LookupView', () => {
     // A lookup finds a trashed item too, with `deleted_at` set, precisely so the restore can be
     // offered from here rather than sending the reader to the trash screen to find it again.
     expect(await screen.findByText(/^In the trash since /)).toBeInTheDocument()
+    // Every status carries a glyph beside its words (spec section 5). Mutation (L1): drop the
+    // `StatusIcon` from the state line -> the query returns null.
+    const stateLine = screen.getByTestId('lookup-state')
+    expect(stateLine).toHaveTextContent('In the trash')
+    expect(stateLine.querySelector('[data-icon="triangle-alert"]')).not.toBeNull()
     await userEvent.click(screen.getByRole('button', { name: 'Restore' }))
 
     await vi.waitFor(() => expect(restored).toBe(1))

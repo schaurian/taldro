@@ -67,7 +67,7 @@ export function CandidateRow({
   where: ReactNode
 }) {
   return (
-    <Card component="li" withBorder radius="md" padding="sm" bg="var(--taldro-surface)">
+    <Card component="li" withBorder radius="lg" padding="sm" bg="var(--card)">
       <Group gap="md" wrap="nowrap" align="center">
         <Box64>
           <Photo image={image} alt={name} size="thumb" />

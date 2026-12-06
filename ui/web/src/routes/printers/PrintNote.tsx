@@ -1,9 +1,18 @@
 import { Alert, Button, Group, Text } from '@mantine/core'
 import { useEffect, useState } from 'react'
 
+import { CircleAlertIcon, CircleCheckIcon, InfoIcon } from '@/routes/inventories/icons'
+
 import { PRINT_AGAIN, refusal } from './printCopy'
 import { clearNote, noteView, setNote, useNote } from './printNotes'
 import { reasonOf, usePrintItem, usePrintJob } from './usePrinters'
+
+/** Spec section 5: an error carries `CircleAlert`, a success `CircleCheck`, a wait `Info`. */
+const NOTE_ICON = {
+  failed: <CircleAlertIcon />,
+  sent: <CircleCheckIcon />,
+  waiting: <InfoIcon />,
+} as const
 
 /** The note under an item saved with **Print label** on (decided question 24). */
 export function PrintNote({ inv, item }: { inv: string; item: string }) {
@@ -44,7 +53,11 @@ export function PrintNote({ inv, item }: { inv: string; item: string }) {
       },
     )
   return (
-    <Alert color={view.kind === 'failed' ? 'danger' : 'gray'} data-testid="item.printNote">
+    <Alert
+      color={view.kind === 'failed' ? 'danger' : view.kind === 'sent' ? 'ok' : 'gray'}
+      icon={NOTE_ICON[view.kind]}
+      data-testid="item.printNote"
+    >
       <Group justify="space-between">
         <Text>{view.text}</Text>
         {view.kind === 'failed' ? (

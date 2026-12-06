@@ -72,8 +72,8 @@ export function DemoBanner(): ReactNode {
       px="md"
       py="xs"
       mb="md"
-      bg="var(--taldro-primary-container)"
-      c="var(--taldro-on-primary-container)"
+      bg="var(--primary-container)"
+      c="var(--on-primary-container)"
     >
       <Group gap="sm" justify="space-between" wrap="wrap">
         <Text fw={550} size="sm">

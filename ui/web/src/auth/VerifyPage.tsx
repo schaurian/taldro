@@ -5,6 +5,7 @@ import { useEffect, useRef } from 'react'
 import { toApiError } from '@/api/errors'
 import { AuthPanel } from '@/components/AuthPanel'
 import { AnchorLink } from '@/components/links'
+import { CircleAlert, inline } from '@/plan/icons'
 
 import {
   ASK_AGAIN_VERIFY,
@@ -67,6 +68,7 @@ export function VerifyPage({ token: raw }: { token: string | undefined }): React
       <AuthPanel title={VERIFY_DONE_TITLE}>
         <Stack gap="md">
           <Text c="danger" role="alert">
+            <CircleAlert style={inline} />
             {linkFailure(e)}
           </Text>
           <Text size="sm" c="dimmed">

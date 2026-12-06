@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 
 import { useToast } from '@/components/Toasts'
 import { DemoLock } from '@/demo/DemoLock'
+import { CircleAlert, inline } from './icons'
 
 import {
   KEY_DESCRIPTION,
@@ -83,6 +84,7 @@ export function KeyForm({ hint }: { hint: string }): ReactNode {
             paste is fixed with one edit. */}
         {redeem.isError ? (
           <Text size="sm" c="danger" role="alert">
+            <CircleAlert style={inline} />
             {keyRefusalLine(redeem.error)}
           </Text>
         ) : null}

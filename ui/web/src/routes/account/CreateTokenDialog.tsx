@@ -40,6 +40,7 @@ import { ErrorBanner } from '@/components/ErrorBanner'
 import { codeError, fieldError, useFieldErrors } from '@/components/FieldErrors'
 import { useToast } from '@/components/Toasts'
 import { copyToClipboard } from '@/lib/clipboard'
+import { CircleAlert, TriangleAlert, inline } from '@/plan/icons'
 
 import { CREATE_TOKEN_MUTATION, useCreateToken } from './useAccount'
 
@@ -97,7 +98,6 @@ export function CreateTokenDialog({
       centered
       radius="lg"
       padding="lg"
-      overlayProps={{ backgroundOpacity: 0.6, blur: 2 }}
       // No enter transition, for the reason `ConfirmDialog` documents: every caller and every
       // test reaches for a control in the same tick as the click that opened the dialog.
       transitionProps={{ duration: 0 }}
@@ -140,7 +140,8 @@ function Body({
             the same treatment `InvitesPage` gives an invite URL. It is selectable text, so a
             browser with no Clipboard API still has a way to take it. */}
         <Code style={{ overflowWrap: 'anywhere' }}>{made.token}</Code>
-        <Text size="sm" c="danger">
+        <Text size="sm" fw={600}>
+          <TriangleAlert style={inline} />
           {TOKEN_SECRET_ONCE}
         </Text>
         <Group justify="flex-end" gap="sm">
@@ -180,6 +181,7 @@ function Body({
         <ErrorBanner error={banner} />
         {ours === null || nameTaken ? null : (
           <Text size="sm" c="danger" role="alert">
+            <CircleAlert style={inline} />
             {ours}
           </Text>
         )}

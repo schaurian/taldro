@@ -2,6 +2,7 @@ import { Button, Stack, Text } from '@mantine/core'
 import type { ReactNode } from 'react'
 
 import type { ApiError } from '@/api/errors'
+import { CircleAlert, inline } from '@/plan/icons'
 
 import { GENERIC_MODEL, failureLine } from './copy'
 import type { AiCounter } from './copy'
@@ -82,6 +83,7 @@ export function AiAction({
       )}
       {line === null ? null : (
         <Text size="sm" c="danger" role="alert">
+          <CircleAlert style={inline} />
           {line}
         </Text>
       )}

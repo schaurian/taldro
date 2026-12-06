@@ -23,7 +23,7 @@ export function ItemCard({
   onToggle?: (id: string) => void
 }) {
   return (
-    <Card component="li" withBorder radius="md" padding="sm" bg="var(--taldro-surface)">
+    <Card component="li" withBorder radius="lg" padding="sm" bg="var(--card)">
       {onToggle === undefined ? null : (
         <Checkbox
           checked={selected === true}

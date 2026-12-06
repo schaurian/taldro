@@ -21,7 +21,7 @@ export function EmptyState({
       p="xl"
       my="md"
       bg="transparent"
-      style={{ borderStyle: 'dashed', borderColor: 'var(--taldro-outline)' }}
+      style={{ borderStyle: 'dashed', borderColor: 'var(--border)' }}
     >
       <Stack align="center" gap="xs" ta="center">
         <Title order={2} fz="lg">

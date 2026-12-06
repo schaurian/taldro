@@ -4,6 +4,8 @@ import { useMemo } from 'react'
 
 import { toApiError } from '@/api/errors'
 
+import { StatusIcon } from './StatusIcon'
+
 /** field path -> message, from a validation_failed. Empty for anything else. */
 export function useFieldErrors(error: unknown): Map<string, string> {
   return useMemo(() => {
@@ -46,9 +48,22 @@ export function fieldId(field: string): string {
 export function fieldError(
   errors: Map<string, string>,
   field: string,
-): { error?: string; 'aria-invalid'?: 'true' } {
+): { error?: ReactNode; 'aria-invalid'?: 'true' } {
   const message = errors.get(field)
-  return message === undefined ? {} : { error: message, 'aria-invalid': 'true' }
+  return message === undefined ? {} : { error: withAlertIcon(message), 'aria-invalid': 'true' }
+}
+
+/**
+ * A message in Mantine's error slot, behind the spec's `CircleAlert` (docs/design/theme.md,
+ * sections 4 and 5): the red border is never the only signal, and neither is the red text.
+ */
+function withAlertIcon(message: ReactNode): ReactNode {
+  return (
+    <>
+      <StatusIcon name="circle-alert" />
+      {message}
+    </>
+  )
 }
 
 /**
@@ -60,6 +75,7 @@ export function FieldError({ errors, field }: { errors: Map<string, string>; fie
   if (message === undefined) return null
   return (
     <Text size="sm" c="danger" id={fieldId(field)} mt={4}>
+      <StatusIcon name="circle-alert" />
       {message}
     </Text>
   )
@@ -74,5 +90,5 @@ export function codeError(
   when: boolean,
   message: ReactNode,
 ): { error?: ReactNode; 'aria-invalid'?: 'true' } {
-  return when ? { error: message, 'aria-invalid': 'true' } : {}
+  return when ? { error: withAlertIcon(message), 'aria-invalid': 'true' } : {}
 }

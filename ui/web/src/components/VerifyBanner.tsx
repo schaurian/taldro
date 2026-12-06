@@ -7,6 +7,8 @@ import { RESEND, RESEND_BUSY, RESEND_DONE, mailFailure, verifyBanner } from '@/a
 import { useResendVerification } from '@/auth/useMail'
 import { useSession } from '@/auth/useSession'
 
+import { StatusIcon } from './StatusIcon'
+
 /**
  * "Verify your email — we sent a link to k@example.com", on every signed-in page while the address
  * is unconfirmed, with **Resend** beside it.
@@ -35,10 +37,20 @@ export function VerifyBanner(): ReactNode {
   const refusal = err === null ? null : (mailFailure(err) ?? err.message)
 
   return (
-    <Alert role="presentation" color="pending" variant="light" radius="md" mb="md">
+    // A warning (theme spec, section 5): amber, the triangle and weight 600 on the warning
+    // container with a 1px warning edge (`.statusWarning`).
+    <Alert
+      role="presentation"
+      color="pending"
+      variant="light"
+      radius="md"
+      mb="md"
+      className="statusWarning"
+      icon={<StatusIcon name="triangle-alert" size="1.25em" />}
+    >
       <Stack gap={6}>
         <Group gap="sm" wrap="wrap" align="center">
-          <Text>{verifyBanner(me.email)}</Text>
+          <Text fw={600}>{verifyBanner(me.email)}</Text>
           <Button
             type="button"
             size="compact-md"
@@ -57,8 +69,11 @@ export function VerifyBanner(): ReactNode {
             {RESEND_DONE}
           </Text>
         ) : null}
+        {/* The ink rather than the red: the red text on `--muted` is about 4.1:1, under 4.5. The
+            red is the glyph, a non-text mark that needs 3:1. */}
         {refusal === null ? null : (
-          <Text size="sm" c="danger" role="status">
+          <Text size="sm" role="status">
+            <StatusIcon name="circle-alert" tone="destructive" />
             {refusal}
           </Text>
         )}

@@ -79,12 +79,13 @@ await mkdir(OUT, { recursive: true })
 const browser = await chromium.launch({
   args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
 })
-for (const scheme of ['light', 'dark']) {
-  for (const s of SHOTS) {
-    const page = await browser.newPage({
-      viewport: { width: s.w, height: s.h },
-      deviceScaleFactor: 2,
-    })
+/** One shot. Throws if the page never reaches the state the shot is of. */
+async function shoot(s, scheme) {
+  const page = await browser.newPage({
+    viewport: { width: s.w, height: s.h },
+    deviceScaleFactor: 2,
+  })
+  try {
     await page.goto(`${BASE}?screen=${s.screen}&scheme=${scheme}`, { waitUntil: 'networkidle' })
     await page.waitForTimeout(400)
     if (s.click) {
@@ -94,8 +95,23 @@ for (const scheme of ['light', 'dark']) {
       await page.waitForTimeout(s.settle ?? 300)
     }
     await page.screenshot({ path: `${OUT}/${s.name}-${scheme}.png` })
-    console.log(`${s.name}-${scheme}.png`)
+  } finally {
     await page.close()
+  }
+}
+
+// A loaded build host stalls a click past its timeout now and then (one in 84 under a load
+// average of 18), and one stall used to abort the whole run. Each shot gets a second try; a shot
+// that fails twice is a real failure and still ends the run.
+for (const scheme of ['light', 'dark']) {
+  for (const s of SHOTS) {
+    try {
+      await shoot(s, scheme)
+    } catch (err) {
+      console.warn(`${s.name}-${scheme}: retrying after ${err.message.split('\n')[0]}`)
+      await shoot(s, scheme)
+    }
+    console.log(`${s.name}-${scheme}.png`)
   }
 }
 await browser.close()

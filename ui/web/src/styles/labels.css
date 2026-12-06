@@ -1,4 +1,7 @@
-/* Exact millimetres, and nothing between the sheet and the paper. `size: A4` is the only way to tell a
+/* The A4 sheet is paper, not a screen: pure black on white in either colour scheme, so these two
+   literals are deliberate and stay outside the theme tokens (docs/design/theme.md).
+
+   Exact millimetres, and nothing between the sheet and the paper. `size: A4` is the only way to tell a
    browser which sheet these 25 mm squares were measured for. */
 @page {
   size: A4;

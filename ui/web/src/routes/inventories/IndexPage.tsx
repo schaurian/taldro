@@ -51,14 +51,7 @@ export function IndexPage() {
         style={{ listStyle: 'none' }}
       >
         {(list.data ?? []).map((i) => (
-          <Card
-            component="li"
-            key={i.id}
-            withBorder
-            radius="md"
-            padding="md"
-            bg="var(--taldro-surface)"
-          >
+          <Card component="li" key={i.id} withBorder radius="md" padding="md" bg="var(--card)">
             <Stack gap={4}>
               <AnchorLink to="/inv/$inv" params={{ inv: i.id }} fw={650} fz="lg">
                 {i.name}
@@ -73,7 +66,7 @@ export function IndexPage() {
         ))}
       </SimpleGrid>
 
-      <Paper withBorder radius="lg" p="md" bg="var(--taldro-surface)" maw={480}>
+      <Paper withBorder radius="lg" p="md" bg="var(--card)" maw={480}>
         <form
           noValidate
           onSubmit={(e) => {

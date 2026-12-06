@@ -10,6 +10,7 @@ import { DangerZone } from '@/components/DangerZone'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { formatDate } from '@/lib/format'
 import { DemoLock } from '@/demo/DemoLock'
+import { ErrorText, LogOutIcon, TrashIcon } from '@/routes/inventories/icons'
 
 import { useLeaveInventory, useMembers, useRemoveMember, useUpdateMember } from './useMembers'
 
@@ -26,10 +27,10 @@ function isLastOwner(error: ApiError | null): boolean {
 
 function LastOwnerNote({ inventory }: { inventory: string }) {
   return (
-    <Text size="sm" c="danger" role="alert">
+    <ErrorText size="sm" role="alert">
       An inventory always has to keep at least one owner. Make somebody else an owner in {inventory}{' '}
       first, then try again.
-    </Text>
+    </ErrorText>
   )
 }
 
@@ -104,20 +105,13 @@ export function MembersPage({ onLeft }: { onLeft: () => void }) {
 
       <Stack component="ul" gap="sm" p={0} style={{ listStyle: 'none' }} aria-label="People">
         {(list.data ?? []).map((m) => (
-          <Card
-            component="li"
-            key={m.user_id}
-            withBorder
-            radius="md"
-            padding="sm"
-            bg="var(--taldro-surface)"
-          >
+          <Card component="li" key={m.user_id} withBorder radius="md" padding="sm" bg="var(--card)">
             <Group gap="md" wrap="wrap" align="center">
               <div style={{ flex: '1 1 14rem', minWidth: 0 }}>
                 <Group gap="xs">
                   <Text fw={600}>{m.display_name}</Text>
                   {m.user_id === meId ? (
-                    <Badge size="sm" variant="light" color="brand" tt="none">
+                    <Badge size="sm" variant="light" tt="none">
                       you
                     </Badge>
                   ) : null}
@@ -148,9 +142,10 @@ export function MembersPage({ onLeft }: { onLeft: () => void }) {
                     <DemoLock>
                       <Button
                         type="button"
-                        variant="light"
+                        variant="subtle"
                         color="danger"
                         size="compact-md"
+                        leftSection={<TrashIcon />}
                         onClick={() => setRemoving(m)}
                       >
                         Remove {m.display_name}
@@ -172,7 +167,13 @@ export function MembersPage({ onLeft }: { onLeft: () => void }) {
         <DangerZone title="Leave">
           <Text>You lose access to every item, photo and tag in {inventory.name}.</Text>
           <DemoLock>
-            <Button type="button" color="danger" onClick={() => setLeaving(true)}>
+            <Button
+              type="button"
+              variant="subtle"
+              color="danger"
+              leftSection={<LogOutIcon />}
+              onClick={() => setLeaving(true)}
+            >
               Leave this inventory
             </Button>
           </DemoLock>

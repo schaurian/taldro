@@ -8,6 +8,7 @@ import { AuthPanel } from '@/components/AuthPanel'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { fieldError, useFieldErrors } from '@/components/FieldErrors'
 import { AnchorLink } from '@/components/links'
+import { CircleAlert, inline } from '@/plan/icons'
 
 import {
   FORGOT_BODY,
@@ -95,6 +96,7 @@ export function ForgotPage(): ReactNode {
           <ErrorBanner error={banner} />
           {ours === null ? null : (
             <Text size="sm" c="danger" role="alert">
+              <CircleAlert style={inline} />
               {ours}
             </Text>
           )}
