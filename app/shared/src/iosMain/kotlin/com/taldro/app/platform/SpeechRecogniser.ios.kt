@@ -258,6 +258,8 @@ internal fun recognitionCandidates(
 /** The app's language: the first of the app's preferred languages, which a per-app language setting changes. */
 internal fun appLanguageTag(): String = (NSLocale.preferredLanguages.firstOrNull() as? String) ?: "en"
 
+private val NOTIFY_OTHERS = AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation
+
 private class SfRecognitionEngine : RecognitionEngine {
     private val recogniser: SFSpeechRecognizer? by lazy {
         val supported = SFSpeechRecognizer.supportedLocales().mapNotNull { (it as? NSLocale)?.localeIdentifier }
@@ -307,7 +309,7 @@ private class SfRecognitionEngine : RecognitionEngine {
         ) {
             return null
         }
-        if (!session.setActive(true, withOptions = AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation, error = null)) {
+        if (!session.setActive(true, withOptions = NOTIFY_OTHERS, error = null)) {
             return null
         }
         val request =
@@ -324,7 +326,7 @@ private class SfRecognitionEngine : RecognitionEngine {
         audio.prepare()
         if (!audio.startAndReturnError(null)) {
             input.removeTapOnBus(0u)
-            session.setActive(false, withOptions = AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation, error = null)
+            session.setActive(false, withOptions = NOTIFY_OTHERS, error = null)
             return null
         }
         val task: SFSpeechRecognitionTask =
@@ -351,7 +353,7 @@ private class SfRecognitionEngine : RecognitionEngine {
                 input.removeTapOnBus(0u)
                 request.endAudio()
                 task.cancel()
-                session.setActive(false, withOptions = AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation, error = null)
+                session.setActive(false, withOptions = NOTIFY_OTHERS, error = null)
             }
         }
     }
