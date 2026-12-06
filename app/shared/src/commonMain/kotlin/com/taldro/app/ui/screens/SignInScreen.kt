@@ -17,9 +17,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -160,7 +160,7 @@ fun SignInScreen(
                 text = "taldro",
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.onSurface,
                 letterSpacing = (-0.02).em,
             )
         }
@@ -168,6 +168,7 @@ fun SignInScreen(
             Text(text = "Signed out — your token was revoked", style = MaterialTheme.typography.bodyMedium)
         }
         OutlinedTextField(
+            shape = MaterialTheme.shapes.medium,
             value = state.baseUrl,
             onValueChange = actions.setBaseUrl,
             label = { Text("Server") },
@@ -185,6 +186,7 @@ fun SignInScreen(
             Text(text = AuthCopy.FORGOT_BODY, style = MaterialTheme.typography.bodyMedium)
         }
         OutlinedTextField(
+            shape = MaterialTheme.shapes.medium,
             value = state.email,
             onValueChange = actions.setEmail,
             label = { Text("Email") },
@@ -193,13 +195,13 @@ fun SignInScreen(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
             modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_EMAIL),
         )
-        state.fieldErrors["email"]?.let { Text(text = it, style = MaterialTheme.typography.labelSmall) }
+        state.fieldErrors["email"]?.let { FieldErrorLine(it) }
         if (state.mode != SignInMode.Forgot) PasswordAndChoices(state, actions)
         if (state.registering) RegisterFields(state, actions)
         if (state.mode == SignInMode.Forgot) ForgotControls(state, actions)
         SignInMessage(state)
         if (state.busy) {
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_PROGRESS))
+            AccountProgressBar(progress = null, modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_PROGRESS))
         }
         // Last, under everything a thumb is aiming for: the privacy policy the store asks to be reachable
         // before an account exists, and the Impressum beside it.
@@ -258,6 +260,7 @@ private fun PasswordAndChoices(
     actions: SignInActions,
 ) {
     OutlinedTextField(
+        shape = MaterialTheme.shapes.medium,
         value = state.password,
         onValueChange = actions.setPassword,
         label = { Text("Password") },
@@ -268,17 +271,32 @@ private fun PasswordAndChoices(
             KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
         modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_PASSWORD),
     )
-    state.fieldErrors["password"]?.let { Text(text = it, style = MaterialTheme.typography.labelSmall) }
-    Button(
-        onClick = actions.submit,
-        enabled = !state.busy,
-        modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_SUBMIT),
-    ) {
-        Text("Sign in")
+    state.fieldErrors["password"]?.let { FieldErrorLine(it) }
+    // One filled primary per view (spec section 3): while the register fields are open, Register is it.
+    if (state.registering) {
+        OutlinedButton(
+            onClick = actions.submit,
+            enabled = !state.busy,
+            shape = MaterialTheme.shapes.medium,
+            border = accountOutlineBorder(enabled = !state.busy),
+            modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_SUBMIT),
+        ) {
+            Text("Sign in")
+        }
+    } else {
+        Button(
+            onClick = actions.submit,
+            enabled = !state.busy,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_SUBMIT),
+        ) {
+            Text("Sign in")
+        }
     }
     // Hidden, not disabled, where the server sends no mail: there is nothing behind it but a 503.
     if (state.capability.email) {
         TextButton(
+            shape = MaterialTheme.shapes.medium,
             onClick = actions.openForgot,
             modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_FORGOT),
         ) {
@@ -288,6 +306,7 @@ private fun PasswordAndChoices(
         ForgotLinkPlace()
     }
     TextButton(
+        shape = MaterialTheme.shapes.medium,
         onClick = actions.toggleRegister,
         modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_REGISTER_TOGGLE),
     ) {
@@ -322,7 +341,12 @@ private fun PasswordAndChoices(
 @Composable
 private fun ForgotLinkPlace() {
     Box(modifier = Modifier.fillMaxWidth().alpha(0f).clearAndSetSemantics {}) {
-        TextButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) {
+        TextButton(
+            onClick = {},
+            enabled = false,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
             Text(AuthCopy.FORGOT_LINK)
         }
     }
@@ -335,6 +359,7 @@ private fun RegisterFields(
     actions: SignInActions,
 ) {
     OutlinedTextField(
+        shape = MaterialTheme.shapes.medium,
         value = state.inviteCode,
         onValueChange = actions.setInviteCode,
         label = { Text("Invite code") },
@@ -364,6 +389,7 @@ private fun RegisterFields(
         )
     }
     OutlinedTextField(
+        shape = MaterialTheme.shapes.medium,
         value = state.displayName,
         onValueChange = actions.setDisplayName,
         label = { Text("Your name") },
@@ -372,8 +398,9 @@ private fun RegisterFields(
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_DISPLAY_NAME),
     )
-    state.fieldErrors["display_name"]?.let { Text(text = it, style = MaterialTheme.typography.labelSmall) }
+    state.fieldErrors["display_name"]?.let { FieldErrorLine(it) }
     Button(
+        shape = MaterialTheme.shapes.medium,
         onClick = actions.register,
         // Never off for a missing code. An `invite` server refuses one with 403 for every account but the
         // very first on an empty instance -- and that first one is exactly the account a freshly self-hosted
@@ -393,6 +420,7 @@ private fun ForgotControls(
     actions: SignInActions,
 ) {
     Button(
+        shape = MaterialTheme.shapes.medium,
         onClick = actions.sendReset,
         enabled = !state.busy,
         modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_FORGOT_SUBMIT),
@@ -400,6 +428,7 @@ private fun ForgotControls(
         Text(AuthCopy.FORGOT_SUBMIT)
     }
     TextButton(
+        shape = MaterialTheme.shapes.medium,
         onClick = actions.closeForgot,
         modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_FORGOT_BACK),
     ) {
@@ -431,4 +460,10 @@ private fun SignInMessage(state: SignInUiState) {
             ErrorRequestId(state.error?.requestId, Tags.SIGNIN_ERROR)
         }
     }
+}
+
+/** A field's refusal under it (spec section 4, Invalid input): the message in `--destructive`, in words. */
+@Composable
+private fun FieldErrorLine(message: String) {
+    Text(text = message, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
 }

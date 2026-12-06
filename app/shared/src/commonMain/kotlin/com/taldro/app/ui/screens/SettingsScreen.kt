@@ -1,6 +1,9 @@
 package com.taldro.app.ui.screens
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -8,6 +11,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -15,12 +19,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -35,7 +43,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -43,6 +53,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -71,6 +82,7 @@ import com.taldro.app.ui.components.ToggleRow
 import com.taldro.app.ui.nav.Sections
 import com.taldro.app.ui.text.COUNTER_EXHAUSTED
 import com.taldro.app.ui.theme.body
+import com.taldro.app.ui.theme.extended
 import com.taldro.app.vm.NEXT_NUMBER_FIELD
 import com.taldro.app.vm.NUMBERING_FIELD
 import com.taldro.app.vm.PlanViewModel
@@ -79,10 +91,11 @@ import com.taldro.app.vm.SettingsEvent
 import com.taldro.app.vm.SettingsUiState
 import com.taldro.app.vm.SettingsViewModel
 import com.taldro.app.vm.TokensViewModel
+import androidx.compose.ui.semantics.Role as SemanticsRole
 
 /**
- * Spec 4.8, rebuilt to redesign spec 3.7: four grouped blocks on `surfaceContainer` at the `md` radius, each
- * under a 14/600 `onSurfaceVariant` heading, then a fifth under a heading in `error` — "These cannot be undone" —
+ * Spec 4.8, rebuilt to redesign spec 3.7: four grouped blocks, each an [AccountCard] (monochrome spec section 7)
+ * under a 13/600 `onSurfaceVariant` heading, then a fifth under a heading in `error` — "These cannot be undone" —
  * and an About block. The `ThumbBar` keeps ONE control, **Sign out**; every Save and every destructive hold moved
  * next to the thing it acts on, which is what stopped the bar from being five stacked reds with no hierarchy.
  * A **Plan** group sits under *Your account* (#186) and the About block names the plan (plans plan, decided
@@ -202,8 +215,8 @@ fun SettingsScreen(
 }
 
 /**
- * One block: a 14/600 heading, then a tonal card at the `md` radius. The heading is outside the card, because a
- * heading inside one reads as its first row.
+ * One block: a 13/600 section label in `--muted-foreground`, then an [AccountCard]. The heading is outside the
+ * card, because a heading inside one reads as its first row.
  */
 @Composable
 private fun SettingsGroup(
@@ -219,16 +232,122 @@ private fun SettingsGroup(
             style = MaterialTheme.typography.labelMedium,
             color = if (headingColor == Color.Unspecified) MaterialTheme.colorScheme.onSurfaceVariant else headingColor,
         )
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
+        AccountCard(Modifier.fillMaxWidth()) {
             Column(
                 Modifier.padding(CARD_PAD_DP.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 content = content,
             )
+        }
+    }
+}
+
+/**
+ * A card of the account and admin screens (docs/design/monochrome.md section 7): `--card` with a 1 dp `--border`
+ * edge at the 16 radius and no shadow. In dark the `--card` step (#0A0A0A) and the #333333 edge are the elevation,
+ * since a shadow is invisible on black. Never `surfaceContainer`: that is `--popover`, the sheet step.
+ */
+@Composable
+internal fun AccountCard(
+    modifier: Modifier = Modifier,
+    border: BorderStroke = BorderStroke(1.dp, MaterialTheme.extended.border),
+    content: @Composable () -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = MaterialTheme.shapes.large,
+        border = border,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        modifier = modifier,
+        content = content,
+    )
+}
+
+/**
+ * The Secondary button's edge (spec section 3): 1.5 dp of `--foreground`, not M3's 1 dp `outline`. Disabled, the
+ * edge is the foreground at 12 %, as the spec's Disabled row says.
+ */
+@Composable
+fun accountOutlineBorder(enabled: Boolean = true): BorderStroke {
+    val ink = MaterialTheme.colorScheme.onSurface
+    return BorderStroke(OUTLINE_DP.dp, if (enabled) ink else ink.copy(alpha = DISABLED_EDGE_ALPHA))
+}
+
+/**
+ * The spec's progress bar (section 6): 6 dp tall, a 3 dp radius, a `--foreground` fill on the `--divider` track,
+ * without M3's gap and stop dot. [progress] null is the indeterminate bar.
+ */
+@Composable
+internal fun AccountProgressBar(
+    progress: (() -> Float)?,
+    modifier: Modifier = Modifier,
+) {
+    val shaped = modifier.height(BAR_DP.dp).clip(RoundedCornerShape(BAR_RADIUS_DP.dp))
+    val ink = MaterialTheme.colorScheme.onSurface
+    val track = MaterialTheme.extended.chartTrack
+    if (progress == null) {
+        LinearProgressIndicator(
+            modifier = shaped,
+            color = ink,
+            trackColor = track,
+            strokeCap = StrokeCap.Butt,
+            gapSize = 0.dp,
+        )
+    } else {
+        LinearProgressIndicator(
+            progress = progress,
+            modifier = shaped,
+            color = ink,
+            trackColor = track,
+            strokeCap = StrokeCap.Butt,
+            gapSize = 0.dp,
+            drawStopIndicator = {},
+        )
+    }
+}
+
+/**
+ * A segmented control (spec section 4): a `--muted` track, the selected segment in `segmentSelected` (the page
+ * colour in light, #333333 in dark) with its label at 600. Each segment is `selectable` in one `selectableGroup`,
+ * so a screen reader hears "selected" on one of them and the tags stay one node per option.
+ */
+@Composable
+fun <T> AccountSegments(
+    options: List<T>,
+    selected: T,
+    label: (T) -> String,
+    tag: (T) -> String,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier
+            .clip(MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .padding(SEGMENT_INSET_DP.dp)
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(SEGMENT_INSET_DP.dp),
+    ) {
+        options.forEach { option ->
+            val on = option == selected
+            Box(
+                Modifier
+                    .weight(1f)
+                    .heightIn(min = (SECONDARY_TARGET_DP - 2 * SEGMENT_INSET_DP).dp)
+                    .clip(RoundedCornerShape(SEGMENT_RADIUS_DP.dp))
+                    .background(if (on) MaterialTheme.extended.segmentSelected else Color.Transparent)
+                    .selectable(selected = on, role = SemanticsRole.RadioButton, onClick = { onSelect(option) })
+                    .testTag(tag(option)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    label(option),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
         }
     }
 }
@@ -273,10 +392,11 @@ private fun InventoryBlock(
             modifier = Modifier.fillMaxWidth().testTag(Tags.SETTINGS_INVENTORY_NAME_FIELD),
         )
         FieldError(state, "name")
-        Button(
+        OutlinedButton(
             onClick = vm::saveInventoryName,
             enabled = state.inventoryNameDirty && !state.inventoryNameBusy,
             shape = MaterialTheme.shapes.medium,
+            border = accountOutlineBorder(enabled = state.inventoryNameDirty && !state.inventoryNameBusy),
             modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.SETTINGS_INVENTORY_NAME_SAVE),
         ) { Text("Save name") }
         BlockDivider()
@@ -363,10 +483,11 @@ private fun ExportRow(
     vm: SettingsViewModel,
 ) {
     val exporter = rememberFileExporter()
-    Button(
+    OutlinedButton(
         onClick = { vm.exportInventory(exporter) },
         enabled = !state.exportBusy,
         shape = MaterialTheme.shapes.medium,
+        border = accountOutlineBorder(enabled = !state.exportBusy),
         modifier =
             Modifier
                 .fillMaxWidth()
@@ -446,10 +567,11 @@ private fun NumberingBlock(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     FieldError(state, REUSE_NUMBERS_FIELD)
-    Button(
+    OutlinedButton(
         onClick = vm::saveNumbering,
         enabled = state.canSaveNumbering,
         shape = MaterialTheme.shapes.medium,
+        border = accountOutlineBorder(enabled = state.canSaveNumbering),
         modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.SETTINGS_NUMBERING_SAVE),
     ) { Text(if (state.numberingBusy) "Saving…" else "Save numbering") }
 }
@@ -512,10 +634,11 @@ private fun AccountBlock(
         modifier = Modifier.fillMaxWidth().testTag(Tags.SETTINGS_DISPLAY_NAME_FIELD),
     )
     FieldError(state, "display_name")
-    Button(
+    OutlinedButton(
         onClick = vm::saveDisplayName,
         enabled = state.displayNameDirty && !state.displayNameBusy,
         shape = MaterialTheme.shapes.medium,
+        border = accountOutlineBorder(enabled = state.displayNameDirty && !state.displayNameBusy),
         modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.SETTINGS_DISPLAY_NAME_SAVE),
     ) { Text("Save name") }
     BlockDivider()
@@ -546,10 +669,11 @@ private fun AccountBlock(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    Button(
+    OutlinedButton(
         onClick = vm::savePassword,
         enabled = state.passwordDirty && !state.passwordBusy,
         shape = MaterialTheme.shapes.medium,
+        border = accountOutlineBorder(enabled = state.passwordDirty && !state.passwordBusy),
         modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.SETTINGS_PASSWORD_SAVE),
     ) { Text("Change password") }
 }
@@ -648,9 +772,10 @@ private fun SwitchRow(
 }
 
 /**
- * System / Light / Dark, the owner's request. Three nodes rather than one cycling chip, because a preference the
- * user reaches for once should not need two taps to land on the value they can already see. `System` is the
- * default and is what `TaldroApp` resolves through `isSystemInDarkTheme()`; the other two override it.
+ * System / Light / Dark, the owner's request, as the spec's segmented control ([AccountSegments]). Three nodes
+ * rather than one cycling chip, because a preference the user reaches for once should not need two taps to land on
+ * the value they can already see. `System` is the default and is what `TaldroApp` resolves through
+ * `isSystemInDarkTheme()`; the other two override it.
  */
 @Composable
 private fun ThemeRow(
@@ -663,17 +788,14 @@ private fun ThemeRow(
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        ThemeChoice.entries.forEach { choice ->
-            FilterChip(
-                selected = state.theme == choice,
-                onClick = { vm.setTheme(choice) },
-                label = { Text(choice.label) },
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.settingsTheme(choice)),
-            )
-        }
-    }
+    AccountSegments(
+        options = ThemeChoice.entries,
+        selected = state.theme,
+        label = { it.label },
+        tag = { Tags.settingsTheme(it) },
+        onSelect = vm::setTheme,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 /**
@@ -798,3 +920,9 @@ private const val GUTTER_DP = 16
 private const val GROUP_GAP_DP = 24
 private const val CARD_PAD_DP = 12
 private const val ABOUT_LABEL_DP = 120
+private const val OUTLINE_DP = 1.5f
+private const val DISABLED_EDGE_ALPHA = 0.12f
+private const val BAR_DP = 6
+private const val BAR_RADIUS_DP = 3
+private const val SEGMENT_INSET_DP = 4
+private const val SEGMENT_RADIUS_DP = 8
