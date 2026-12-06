@@ -38,7 +38,7 @@ env:
 jobs:
   release-please:
     if: github.event_name == 'push'
-    runs-on: [self-hosted, Linux, X64] # k8s-home's scale set taldro-home or w0, whichever is free (owner, 2026-10-16)
+    runs-on: main-ha-taldro # ARC scale set on main-ha (schaurian/k8s clusters/main-ha/apps/ci-runners)
     timeout-minutes: 10
     permissions:
       contents: write
@@ -62,7 +62,7 @@ jobs:
   meta:
     needs: release-please
     if: ${{ !cancelled() }}
-    runs-on: [self-hosted, Linux, X64] # k8s-home's scale set taldro-home or w0, whichever is free (owner, 2026-10-16)
+    runs-on: main-ha-taldro # ARC scale set on main-ha (schaurian/k8s clusters/main-ha/apps/ci-runners)
     timeout-minutes: 5
     outputs:
       publish: ${{ steps.m.outputs.publish }}
@@ -92,7 +92,7 @@ jobs:
     # `!cancelled()` on purpose: on a dispatch the release-please job is skipped, and a plain
     # condition implies success() over the whole needs chain, which skipped publish and apk.
     if: ${{ !cancelled() && needs.meta.outputs.publish == 'true' }}
-    runs-on: [self-hosted, Linux, X64] # k8s-home's scale set taldro-home or w0, whichever is free (owner, 2026-10-16)
+    runs-on: main-ha-taldro # ARC scale set on main-ha (schaurian/k8s clusters/main-ha/apps/ci-runners)
     # ~6 minutes with a warm buildx cache was the plan; measured it is ~29 (v0.12.0: api image 15 min, ui 4.5, two
     # smoke tests), and on a loaded w0 it is more: v0.13.0's publish was cancelled at 30 minutes TWICE (buildx setup
     # alone took 8.5 minutes, the api image 19), so the chart never reached the registry and prod did not move.
