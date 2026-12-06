@@ -1,8 +1,7 @@
 package com.taldro.app.android
 
-import com.taldro.app.ui.theme.LightColors
-import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
@@ -17,6 +16,7 @@ import androidx.compose.ui.test.performScrollToNode
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.screens.ReceiptActions
 import com.taldro.app.ui.screens.ReceiptBody
+import com.taldro.app.ui.theme.LightColors
 import com.taldro.app.ui.theme.TaldroTheme
 import com.taldro.app.vm.ReceiptCopy
 import com.taldro.app.vm.ReceiptUiState
@@ -112,7 +112,8 @@ class ReceiptScreenTest {
         show(ReceiptSamples.review(totalsAgree = false))
         val pixels = scrolled(Tags.RECEIPT_TOTALS).captureByPixelCopy().toPixelMap()
         val darkest =
-            (0 until pixels.height).flatMap { y -> (0 until pixels.width).map { x -> pixels[x, y] } }
+            (0 until pixels.height)
+                .flatMap { y -> (0 until pixels.width).map { x -> pixels[x, y] } }
                 .minBy { it.luminance() }
         assertEquals(LightColors.onSurface, darkest)
     }
