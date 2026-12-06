@@ -487,7 +487,7 @@ function Hit({
         />
       ) : null}
 
-      <Card withBorder radius="md" padding="sm" bg="var(--card)">
+      <Card withBorder radius="lg" padding="sm" bg="var(--card)">
         <Stack gap="sm">
           <Group gap="md" wrap="nowrap" align="center">
             <Box64>

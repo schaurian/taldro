@@ -203,7 +203,7 @@ function LineRow({
   const currency = review.header.currency
   const failed = typeof row.saved === 'object' ? row.saved.error : null
   return (
-    <Paper component="li" withBorder radius="md" p="sm" bg="var(--card)">
+    <Paper component="li" withBorder radius="lg" p="sm" bg="var(--card)">
       <Stack gap="xs">
         <Checkbox
           label={receiptAdd(row.name)}

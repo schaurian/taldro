@@ -48,6 +48,8 @@ describe('the inventory screens', () => {
    *
    * MUST-RUN mutation (S2): put `bg="var(--taldro-surface)"` back on DetailPage's Tags card ->
    * fails. Mutation (S3): put `color="pending"` back on ReceiptReview's totals note -> fails.
+   * Mutation (S8): put `var(--mantine-primary-color-filled)` back as LookupView's self-tile
+   * outline -> fails.
    */
   it('use the spec tokens, not the legacy names or the status hues', () => {
     for (const [path, text] of Object.entries(sources)) {
