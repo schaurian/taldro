@@ -1,5 +1,6 @@
 package com.taldro.app.ui.screens
 
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -431,9 +432,12 @@ private fun ReviewNotes(state: ReceiptUiState) {
     val facts = state.facts ?: return
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (!facts.totalsAgree) {
+            // A warning, not an error (monochrome.md section 5): the ink at 600, never red. Nothing is lost if
+            // nobody acts; the lines are still offered as they are.
             Text(
                 ReceiptCopy.TOTALS,
-                color = MaterialTheme.colorScheme.error,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.testTag(Tags.RECEIPT_TOTALS),
             )
         }
