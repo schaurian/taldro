@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 
 /**
  * The few lucide glyphs the inventory administration and printing screens need (spec
- * `docs/design/monochrome.md` sections 3 and 5: an error carries `CircleAlert`, an inline delete
+ * `docs/design/theme.md` sections 3 and 5: an error carries `CircleAlert`, an inline delete
  * `Trash2` (lucide's current `trash`), information `Info`, success `CircleCheck`). The app has no
  * icon dependency yet, so these are lucide's 24px stroke glyphs (ISC) written out by hand, drawn
  * in `currentColor` so every glyph takes the ink of the words beside it.

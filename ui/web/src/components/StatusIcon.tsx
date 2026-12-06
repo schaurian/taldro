@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react'
 
 /**
- * The four status glyphs of the monochrome spec (docs/design/monochrome.md, section 5): every
+ * The four status glyphs of the monochrome spec (docs/design/theme.md, section 5): every
  * status carries an icon AND words, so colour never carries the meaning alone.
  *
  * Drawn inline rather than from `lucide-react`: the paths are lucide's (ISC), and four glyphs do

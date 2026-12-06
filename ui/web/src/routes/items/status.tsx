@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 
 /**
  * The status vocabulary of the inventory screens (items, look-up, receipts, trash), drawn to
- * docs/design/monochrome.md section 5: every status carries an icon AND words, colour never
+ * docs/design/theme.md section 5: every status carries an icon AND words, colour never
  * carries meaning alone, and the one red is for errors and destructive actions only.
  *
  * The icons are lucide's geometry (ISC), inlined rather than added as a dependency: four glyphs
@@ -69,22 +69,19 @@ export function TrashIcon({ size = 16 }: { size?: number }) {
 type NoteRole = 'note' | 'status' | 'alert'
 
 /**
- * A warning (section 5): `TriangleAlert` in the foreground, weight 600, on `--muted` with a 1px
- * foreground edge. No amber -- a warning does not lose data, so it does not escalate to red.
+ * A warning (section 5): amber, `TriangleAlert`, weight 600, on the warning container with a 1px
+ * warning edge. Not red -- a warning does not lose data, so it does not escalate to the error.
  */
 export function WarningNote({ role, children }: { role: NoteRole; children: ReactNode }) {
   return (
     <Alert
-      color="gray"
+      color="pending"
       variant="light"
       role={role}
       icon={<TriangleAlertIcon size={20} />}
       data-status="warning"
-      styles={{
-        root: { background: 'var(--muted)', border: '1px solid var(--foreground)' },
-        icon: { color: 'var(--foreground)' },
-        message: { color: 'var(--foreground)', fontWeight: 600 },
-      }}
+      className="statusWarning"
+      styles={{ message: { fontWeight: 600 } }}
     >
       {children}
     </Alert>

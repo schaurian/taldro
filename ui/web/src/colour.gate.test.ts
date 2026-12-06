@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 /**
- * The monochrome spec's CI gate (docs/design/monochrome.md, section 10.5), over ALL of `src/`
+ * The monochrome spec's CI gate (docs/design/theme.md, section 10.5), over ALL of `src/`
  * rather than one lane's folders: no `#rrggbb`, `rgb(` or `rgba(` outside the token file and the
  * few places a literal is the point, and no backdrop blur anywhere (section 7).
  *

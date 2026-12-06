@@ -37,8 +37,8 @@ export function VerifyBanner(): ReactNode {
   const refusal = err === null ? null : (mailFailure(err) ?? err.message)
 
   return (
-    // A warning (monochrome spec, section 5): the triangle in the ink, weight 600, on `--muted`
-    // with a 1px ink edge (`.statusWarning`). No amber: the glyph and the words carry it.
+    // A warning (theme spec, section 5): amber, the triangle and weight 600 on the warning
+    // container with a 1px warning edge (`.statusWarning`).
     <Alert
       role="presentation"
       color="pending"

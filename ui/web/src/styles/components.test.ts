@@ -35,13 +35,13 @@ async function declarations(...parts: string[]): Promise<string> {
 
 describe('components.css', () => {
   /**
-   * Section 4: the current nav entry carries an ink bar and weight 600 beside the `--muted` fill,
+   * Section 5: the current nav entry carries a teal bar and weight 600 beside the tonal fill,
    * so the fill is never the only cue.
-   * Mutation (C1): `box-shadow: inset 3px 0 0 var(--foreground)` -> `box-shadow: none` -> fails.
+   * Mutation (C1): `box-shadow: inset 3px 0 0 var(--primary)` -> `box-shadow: none` -> fails.
    */
-  it('marks the current nav entry with an ink bar and weight 600', async () => {
+  it('marks the current nav entry with a brand bar and weight 600', async () => {
     expect(await declarations('.mantine-NavLink-root[data-active]')).toContain(
-      'box-shadow: inset 3px 0 0 var(--foreground)',
+      'box-shadow: inset 3px 0 0 var(--primary)',
     )
     expect(await declarations('[data-active]', '.mantine-NavLink-label')).toContain(
       'font-weight: 600',

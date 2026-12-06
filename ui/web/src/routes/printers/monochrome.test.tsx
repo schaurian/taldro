@@ -14,7 +14,7 @@ import * as copy from './printCopy'
 import { PrintersPage } from './PrintersPage'
 
 /**
- * The monochrome redesign (docs/design/monochrome.md) took the hue out of every status here, so
+ * The monochrome redesign (docs/design/theme.md) took the hue out of every status here, so
  * what told them apart has to be something else: a shape, a glyph and the words (sections 3, 5
  * and 6). These pin that the cue survived the colour.
  */

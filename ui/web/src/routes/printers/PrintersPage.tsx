@@ -112,7 +112,11 @@ function PrinterCard({
               {p.name}
             </Title>
             {p.is_default ? <Badge variant="light">{copy.DEFAULT_BADGE}</Badge> : null}
-            <Badge variant="light" leftSection={<PresenceDot online={p.online} />}>
+            <Badge
+              variant="light"
+              color={p.online ? 'ok' : 'gray'}
+              leftSection={<PresenceDot online={p.online} />}
+            >
               {p.online ? copy.ONLINE : copy.OFFLINE}
             </Badge>
           </Group>
@@ -262,7 +266,11 @@ function AgentCard({ agent, inv, owner }: { agent: PrinterAgent; inv: string; ow
           <Text fw={600}>
             {agent.name} · taldro-print {agent.version}
           </Text>
-          <Badge variant="light" leftSection={<PresenceDot online={agent.online} />}>
+          <Badge
+            variant="light"
+            color={agent.online ? 'ok' : 'gray'}
+            leftSection={<PresenceDot online={agent.online} />}
+          >
             {agent.online ? copy.ONLINE : copy.OFFLINE}
           </Badge>
         </Group>

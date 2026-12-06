@@ -6,11 +6,23 @@ import {
 } from '@mantine/core'
 import { describe, expect, it } from 'vitest'
 
-import { anchors, contrastRatio, cssVariablesResolver, theme, tokenVar } from '@/theme'
+import {
+  anchors,
+  contrastRatio,
+  cssVariablesResolver,
+  DARK_BASE,
+  darkAnchors,
+  darkCss,
+  darkSteps,
+  darkTints,
+  mixSrgb,
+  theme,
+  tokenVar,
+} from '@/theme'
 import type { Token } from '@/theme'
 
 /**
- * The monochrome spec (`docs/design/monochrome.md`) held to the theme that implements it.
+ * The monochrome spec (`docs/design/theme.md`) held to the theme that implements it.
  *
  * `effective()` is the set of CSS variables that WIN, merged the way `MantineProvider` merges them
  * (`getMergedVariables`: Mantine's default resolver, then ours on top). Read from the merge rather
@@ -36,8 +48,13 @@ function effective(): { light: Record<string, string>; dark: Record<string, stri
   }
 }
 
-/** Follows `var(--x)` through `vars` down to a literal colour. */
+/**
+ * Follows `var(--x)` through `vars` down to a literal colour, and computes the dark scheme's
+ * `color-mix(in srgb, var(--dark-base), #rrggbb N%)` the way the browser does.
+ */
 function resolve(value: string, vars: Record<string, string>): string {
+  const mix = /^color-mix\(in srgb, (var\(--[\w-]+\)), (#[0-9a-f]{6}) (\d+)%\)$/i.exec(value.trim())
+  if (mix?.[1] && mix[2] && mix[3]) return mixSrgb(resolve(mix[1], vars), mix[2], Number(mix[3]))
   const m = /^var\((--[\w-]+)\)$/.exec(value.trim())
   if (!m?.[1]) return /^#[0-9a-f]{3}$/i.test(value) ? value.replace(/[0-9a-f]/gi, '$&$&') : value
   const next = vars[m[1]]
@@ -53,6 +70,51 @@ function achromatic(hex: string): boolean {
 
 describe('the spec tokens', () => {
   /**
+   * The owner's dark grey (2026-12-06): ONE base, `--dark-base`, and every dark surface derived
+   * from it, so changing it (in `theme.ts` or live in the page) rethemes everything at once.
+   *
+   * MUST-RUN mutation (D1): publish `--card` as the literal `#212121` instead of `darkCss` ->
+   * the card no longer reads `--dark-base` and this fails.
+   * Mutation (D2): drop the `--mantine-color-dark-N` overrides -> Mantine's own dark surfaces
+   * keep the tuple's hex and this fails.
+   */
+  it('derive every dark surface from the one dark base', () => {
+    const dark = effective().dark
+    const derived: Token[] = [
+      'background',
+      'primaryForeground',
+      'inverseOnSurface',
+      'destructiveForeground',
+      'successForeground',
+      'warningForeground',
+      'tertiaryForeground',
+      'inkForeground',
+      ...(Object.keys(darkTints) as Token[]),
+      ...(Object.keys(darkSteps) as Token[]),
+    ]
+    for (const t of derived) {
+      expect(dark[tokenVar(t)], t).toBe(darkCss(t))
+      expect(dark[tokenVar(t)], t).toContain('var(--dark-base)')
+    }
+    for (let i = 0; i < 10; i++) expect(dark[`--mantine-color-dark-${i}`]).toMatch(/^var\(--/)
+    // Re-resolve under another base: every derived token moves, the inks stay.
+    const probe = { ...dark, '--dark-base': '#202020' }
+    const moved = darkAnchors('#202020')
+    for (const t of derived) expect(resolve(dark[tokenVar(t)] ?? '', probe), t).toBe(moved[t])
+    expect(moved.card).not.toBe(anchors.dark.card)
+    expect(Object.keys(anchors.dark).sort()).toEqual(Object.keys(anchors.light).sort())
+    expect(resolve(dark['--mantine-color-body'] ?? '', probe)).toBe('#202020')
+  })
+
+  /** Mutation (D3): set `primaryForeground` back to `#000000` -> fails. */
+  it('paint nothing pure black in the dark scheme', () => {
+    for (const [token, value] of Object.entries(anchors.dark)) {
+      if (value.startsWith('rgba(')) continue
+      expect(value, token).not.toBe('#000000')
+    }
+  })
+
+  /**
    * Every section 1 token is a CSS variable under the spec's own name, with that scheme's value,
    * so an area lane writes `var(--muted)` and gets the spec.
    *
@@ -63,43 +125,43 @@ describe('the spec tokens', () => {
     const vars = effective()
     for (const scheme of schemes) {
       for (const [token, value] of Object.entries(anchors[scheme])) {
-        expect(vars[scheme][tokenVar(token as Token)], `${scheme} ${token}`).toBe(value)
+        const v = vars[scheme][tokenVar(token as Token)] ?? ''
+        expect(resolve(v, vars[scheme]), `${scheme} ${token}`).toBe(value)
       }
     }
     expect(tokenVar('mutedForeground')).toBe('--muted-foreground')
     expect(effective().light['--background']).toBe('#ffffff')
-    expect(effective().dark['--background']).toBe('#000000')
+    expect(effective().dark['--background']).toBe('var(--dark-base)')
+    expect(effective().dark['--dark-base']).toBe(DARK_BASE)
   })
 
-  it('are black on white and white on black', () => {
+  it('are dark on white, and white on the configurable dark grey, with the teal brand', () => {
     expect([anchors.light.foreground, anchors.light.background]).toEqual(['#000000', '#ffffff'])
-    expect([anchors.dark.foreground, anchors.dark.background]).toEqual(['#ffffff', '#000000'])
-    expect(anchors.light.primary).toBe(anchors.light.foreground)
-    expect(anchors.dark.primary).toBe(anchors.dark.foreground)
+    expect([anchors.dark.foreground, anchors.dark.background]).toEqual(['#ffffff', DARK_BASE])
+    expect(DARK_BASE).toBe('#1a1a1a')
+    expect([anchors.light.primary, anchors.dark.primary]).toEqual(['#0c6871', '#4fc1cc'])
   })
 
   /**
-   * One hue. Every token but the red family has no hue, and every shade of every palette but the
-   * red has none either -- Mantine's stock palettes included, so a stray `color="teal"` paints grey.
+   * Colour only where a role names it. Every neutral token (surfaces, edges, the ink, the text)
+   * has no hue, and so does every shade of every neutral palette -- Mantine's stock palettes
+   * included, so a stray `color="teal"` paints grey rather than Mantine's own teal.
    *
-   * MUST-RUN mutation (M2): put the old teal `#0c6871` back as `neutral[7]` -> this fails.
+   * MUST-RUN mutation (M2): put the teal `#0c6871` in as `neutral[7]` -> this fails.
    * Mutation (M3): drop `...stock` from `colors` -> Mantine's teal is back and this fails.
    */
-  it('carry no hue but the one red', () => {
-    const red = new Set<Token>([
-      'destructive',
-      'destructiveHover',
-      'errorContainer',
-      'onErrorContainer',
-    ])
+  it('carry hue only in the brand, the states and kraft', () => {
+    const hued = /^(on)?(primary|success|warning|tertiary|destructive|error)/i
     for (const scheme of schemes) {
       for (const [token, value] of Object.entries(anchors[scheme])) {
-        if (red.has(token as Token) || value.startsWith('rgba(')) continue
+        if (hued.test(token) || value.startsWith('rgba(')) continue
         expect(achromatic(value), `${scheme} ${token} ${value}`).toBe(true)
       }
+      // ...and the accents ARE coloured: the brand is teal, not an ink.
+      expect(achromatic(anchors[scheme].primary), `${scheme} primary`).toBe(false)
     }
     for (const name of allPalettes) {
-      if (name === 'danger' || name === 'red') continue
+      if (['brand', 'ok', 'pending', 'kraft', 'danger', 'red'].includes(name)) continue
       for (const shade of merged.colors[name] ?? []) {
         expect(achromatic(shade), `${name} ${shade}`).toBe(true)
       }
@@ -112,11 +174,34 @@ describe('the spec tokens', () => {
       const a = anchors[scheme]
       const surfaces = [a.background, a.card, a.popover, a.surfaceContainerHigh, a.muted]
       for (const surface of surfaces) {
-        expect(contrastRatio(a.foreground, surface), `${scheme} fg/${surface}`).toBeGreaterThan(14)
+        expect(contrastRatio(a.foreground, surface), `${scheme} fg/${surface}`).toBeGreaterThan(12)
         expect(
           contrastRatio(a.mutedForeground, surface),
           `${scheme} muted-fg/${surface}`,
         ).toBeGreaterThanOrEqual(4.5)
+      }
+      // The brand, green, amber and kraft read on every surface, `--muted` included.
+      for (const ink of [a.primary, a.success, a.warning, a.tertiary]) {
+        for (const surface of surfaces) {
+          expect(contrastRatio(ink, surface), `${scheme} ${ink}/${surface}`).toBeGreaterThanOrEqual(
+            4.5,
+          )
+        }
+      }
+      // Each tinted container's ink on it, and each fill's label on it.
+      for (const [ink, fill] of [
+        [a.onPrimaryContainer, a.primaryContainer],
+        [a.onSuccessContainer, a.successContainer],
+        [a.onWarningContainer, a.warningContainer],
+        [a.onTertiaryContainer, a.tertiaryContainer],
+        [a.primaryForeground, a.primary],
+        [a.primaryForeground, a.primaryHover],
+        [a.successForeground, a.success],
+        [a.warningForeground, a.warning],
+        [a.tertiaryForeground, a.tertiary],
+        [a.inkForeground, a.ink],
+      ] as const) {
+        expect(contrastRatio(ink, fill), `${scheme} ${ink}/${fill}`).toBeGreaterThanOrEqual(4.5)
       }
       // The red is never set on `--muted` (4.1:1); everywhere else it reads.
       for (const surface of [a.background, a.card, a.popover, a.errorContainer]) {
@@ -166,7 +251,7 @@ describe('Mantine’s own variables', () => {
       expect(at('--mantine-color-text'), scheme).toBe(a.foreground)
       expect(at('--mantine-color-dimmed'), scheme).toBe(a.mutedForeground)
       expect(at('--mantine-color-placeholder'), scheme).toBe(a.mutedForeground)
-      expect(at('--mantine-color-anchor'), scheme).toBe(a.foreground)
+      expect(at('--mantine-color-anchor'), scheme).toBe(a.primary)
       expect(at('--mantine-color-error'), scheme).toBe(a.destructive)
       expect(at('--mantine-primary-color-filled'), scheme).toBe(a.primary)
       expect(at('--mantine-color-default-color'), scheme).toBe(a.foreground)
@@ -190,26 +275,37 @@ describe('Mantine’s own variables', () => {
 
 describe('the palettes', () => {
   /**
-   * A `color=` prop picks a role. `danger` and Mantine's `red` are the destructive token; every
-   * other palette -- `brand`, `kraft`, `ok`, `pending` and the stock ones -- is the ink.
+   * A `color=` prop picks a role: `brand` the teal, `ok` green, `pending` amber, `kraft` the
+   * decorative tertiary, `danger` and Mantine's `red` the destructive red; every other palette --
+   * `gray`, `dark` and the stock ones -- is the neutral ink.
    *
    * MUST-RUN mutation (P1): drop the `paletteVariables` loop from `schemeVariables` -> Mantine's
-   * shade-derived `brand-light` (black at 10%) and `danger-text` win and this fails.
+   * shade-derived `brand-light` and `danger-text` win and this fails.
+   * Mutation (P2): map `ok` onto the warning tokens in `roles` -> fails.
    */
-  it('paint the ink, or the red for `danger`, in both schemes', () => {
+  it('paint each role its own tokens in both schemes', () => {
     const vars = effective()
+    const roleTokens: Record<string, [Token, Token, Token, Token]> = {
+      brand: ['primary', 'primary', 'primaryContainer', 'primary'],
+      ok: ['success', 'success', 'successContainer', 'onSuccessContainer'],
+      pending: ['warning', 'warning', 'warningContainer', 'onWarningContainer'],
+      kraft: ['tertiary', 'tertiary', 'tertiaryContainer', 'onTertiaryContainer'],
+      danger: ['destructive', 'destructive', 'errorContainer', 'onErrorContainer'],
+      red: ['destructive', 'destructive', 'errorContainer', 'onErrorContainer'],
+    }
+    const neutralTokens: [Token, Token, Token, Token] = ['foreground', 'ink', 'muted', 'foreground']
     for (const scheme of schemes) {
       const v = vars[scheme]
       const a = anchors[scheme]
       for (const name of allPalettes) {
-        const red = name === 'danger' || name === 'red'
+        const [ink, fill, light, lightColor] = roleTokens[name] ?? neutralTokens
         const at = (s: string) => resolve(v[`--mantine-color-${name}-${s}`] ?? '', v)
         const where = `${scheme} ${name}`
-        expect(at('text'), where).toBe(red ? a.destructive : a.foreground)
-        expect(at('filled'), where).toBe(red ? a.destructive : a.primary)
-        expect(at('light'), where).toBe(red ? a.errorContainer : a.muted)
-        expect(at('light-color'), where).toBe(red ? a.destructive : a.foreground)
-        expect(at('outline'), where).toBe(red ? a.destructive : a.foreground)
+        expect(at('text'), where).toBe(a[ink])
+        expect(at('filled'), where).toBe(a[fill])
+        expect(at('light'), where).toBe(a[light])
+        expect(at('light-color'), where).toBe(a[lightColor])
+        expect(at('outline'), where).toBe(a[ink])
       }
     }
   })
@@ -409,19 +505,22 @@ describe('a pressed button', () => {
     vars?.(merged, p, undefined).root?.['--taldro-pressed']
 
   /**
-   * Spec section 3: pressed is its own state, not the hover. A filled neutral goes to
-   * `primaryPressed`; every unfilled neutral to the ghost's 12% wash; an unfilled red stays on
-   * the one container its ink keeps 4.5:1 on. `components.css` paints `:active` from it.
+   * Spec section 5: pressed is its own state, not the hover. A filled control goes to its role's
+   * pressed fill; an unfilled neutral to the ghost's 12% wash; an unfilled coloured control stays
+   * on the one container its ink keeps 4.5:1 on. `components.css` paints `:active` from it.
    *
    * Mutation (B1): return `{}` from `pressedVars` -> every case is undefined and this fails.
    */
   it('takes the spec pressed fill for its palette and variant', () => {
     expect(pressed(button, {})).toBe('var(--primary-pressed)')
+    expect(pressed(button, { color: 'gray' })).toBe('var(--ink-pressed)')
     expect(pressed(button, { variant: 'default' })).toBe('var(--muted)')
-    expect(pressed(button, { variant: 'subtle' })).toBe('var(--state-pressed)')
+    expect(pressed(button, { variant: 'default', color: 'gray' })).toBe('var(--muted)')
+    expect(pressed(button, { variant: 'subtle', color: 'gray' })).toBe('var(--state-pressed)')
+    expect(pressed(button, { variant: 'subtle' })).toBe('var(--primary-container)')
     expect(pressed(button, { variant: 'subtle', color: 'danger' })).toBe('var(--error-container)')
     expect(pressed(button, { color: 'danger' })).toBe('var(--destructive-hover)')
-    expect(pressed(actionIcon, {})).toBe('var(--state-pressed)')
+    expect(pressed(actionIcon, { color: 'gray' })).toBe('var(--state-pressed)')
     expect(pressed(actionIcon, { color: 'danger' })).toBe('var(--error-container)')
     expect(button?.(merged, { color: '#123456' }, undefined).root).toEqual({})
     // The pressed fill differs from the hover it replaces, in both schemes.

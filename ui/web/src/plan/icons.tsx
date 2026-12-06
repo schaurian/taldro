@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react'
 
 /**
- * The status and action icons of the monochrome spec (`docs/design/monochrome.md` §3 and §5), for
+ * The status and action icons of the monochrome spec (`docs/design/theme.md` §3 and §5), for
  * the account, plan, sign-in and AI screens.
  *
  * Inline SVG with lucide's geometry (ISC licence) rather than a dependency: the app has no icon

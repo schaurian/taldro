@@ -8,7 +8,7 @@ import { ErrorBanner } from './ErrorBanner'
 import { FieldError, codeError, fieldError } from './FieldErrors'
 
 /**
- * The shell's half of the monochrome redesign (docs/design/monochrome.md): what every screen
+ * The shell's half of the monochrome redesign (docs/design/theme.md): what every screen
  * inherits from `src/components/`, the demo pages and the screenshot harness.
  */
 
@@ -77,15 +77,16 @@ describe('the shell is monochrome', () => {
   })
 
   /**
-   * `components.css` holds one literal: the scanner's letterbox, black in both schemes, because a
-   * white one in the dark scheme would flash around the camera picture.
+   * `components.css` holds no literal. The scanner's letterbox is the dark base in both schemes
+   * (a white one would flash around the camera picture), and never pure black.
    * Mutation: put `background: #e0e0e0` back on `.thumb` -> the list gains `#e0e0e0`.
+   * Mutation: put `background: #000` back on `.scanner` -> fails.
    */
-  it('keeps the stylesheet to tokens, but for the scanner letterbox', async () => {
+  it('keeps the stylesheet to tokens, the scanner letterbox included', async () => {
     const css = (await stylesheet('../styles/components.css')).replace(/\/\*[\s\S]*?\*\//g, '')
-    expect(css.match(/#[0-9a-f]{3,8}\b/gi)).toEqual(['#000'])
+    expect(css.match(/#[0-9a-f]{3,8}\b/gi)).toBeNull()
     expect(css).not.toMatch(/\b(?:rgba?|hsla?)\(/i)
-    expect(css).toMatch(/\.scanner \{[^}]*background: #000;/)
+    expect(css).toMatch(/\.scanner \{[^}]*background: var\(--dark-base\);/)
   })
 })
 

@@ -1,18 +1,20 @@
 # taldro design tokens
 
-**The spec is [`design/monochrome.md`](design/monochrome.md).** Black on white in light, white on
-black in dark, greys for surfaces, edges and secondary text, and one red for errors and destructive
-actions. This file records how the web UI (Mantine) carries it; the spec's section 1 table is the
-value list both platforms read.
+**The spec is [`design/theme.md`](design/theme.md).** Dark text on white in light, white text on a
+configurable dark grey in dark (`DARK_BASE` / `--dark-base`, default #1A1A1A), neutral greys for
+surfaces and edges, and taldro's colours as accents: the teal brand, green / amber / red for
+states, kraft for decoration. This file records how the web UI (Mantine) carries it; the spec's
+tables are the value list both platforms read.
 
 - Web: `ui/web/src/theme.ts`. The spec tokens are exported as `anchors` and published per scheme
   under the spec's own CSS names (`--background`, `--foreground`, `--muted-foreground`, `--card`,
-  `--popover`, `--muted`, `--input`, `--border`, `--divider`, `--primary`, `--destructive`,
-  `--ring`, …). New code reads those names.
+  `--popover`, `--muted`, `--input`, `--border`, `--divider`, `--primary`, `--success`,
+  `--warning`, `--tertiary`, `--destructive`, `--ring`, …). New code reads those names. In the dark
+  scheme every surface, edge, tinted container and on-fill ink is a `color-mix()` of `--dark-base`
+  (published on `:root`); `--mantine-color-dark-0..9` point at the same tokens, so Mantine's own
+  dark surfaces follow it too.
 - Android / iOS (`app/`): Compose Material 3 `lightColorScheme()` / `darkColorScheme()` built from
-  the spec's M3 column, `dynamicColor = false`. **Parity:** until the `app/` lane of the monochrome
-  redesign lands, the Compose scheme still carries the old teal palette; it follows the spec, not
-  this file.
+  the same values (`DarkBase`, `darkColors(base)`), `dynamicColor = false`.
 
 ## How the spec lands on Mantine
 
@@ -32,26 +34,27 @@ value list both platforms read.
 | checked Switch track (`--taldro-switch-on-<palette>`) | `--foreground` (red: `--destructive`); thumb `--background` |
 
 Tokens the spec's table does not name, added for Mantine: `--destructive-hover` (#B00012 /
-#FF6961, label 7.4:1 both), `--secondary-hover` (#F5F5F5 / #1F1F1F, the spec's Secondary hover),
+#FF8A84, label 7.4:1 / 7.6:1), `--secondary-hover` (#F5F5F5 / base + 9%, the spec's Secondary hover),
 `--state-hover` / `--state-pressed` (fg at 8% / 12%) and `--disabled-border` (fg at 12%).
 
-**Palettes are roles, not hues.** `danger` (and Mantine's stock `red`) is the destructive red.
-`brand`, `pending`, `gray`, `dark` and every other stock palette are the neutral ink,
-so a `color=` prop picks neutral or destructive and nothing else. `theme.tokens.test.ts` still
-refuses a `color` prop that names a stock hue (`teal`, `red`), and `theme.test.ts` fails if any
-shade outside the red has a hue.
+**Palettes are roles, not hues.** `brand` is the teal (`--primary`), `ok` the success green,
+`pending` the warning amber, `kraft` the decorative tertiary and `danger` (and Mantine's stock
+`red`) the destructive red; `gray`, `dark` and every other stock palette are the neutral ink
+(`--ink`). `theme.ts` maps each through its `roles` table onto the tokens, so a `color=` prop picks
+a meaning and nothing else. `theme.tokens.test.ts` refuses a `color` prop that names a stock hue
+(`teal`, `red`), and `theme.test.ts` fails if a neutral palette has a hue.
 
-**Ramps are laid out by slot.** Mantine reads a ramp by index, so the neutral ramp has the light
-primary at 7 (hover 8) and the dark primary at 4 (hover 3); the `gray` and `dark` ramps put the
+**Ramps are laid out by slot.** Mantine reads a ramp by index, so every coloured ramp has the light
+ink at 7 (hover 8) and the dark ink at 4 (hover 3); the `gray` and `dark` ramps put the
 spec's surfaces where Mantine paints from (`gray-0` hover, `gray-1` segment track, `gray-3`
 edges, `gray-4` control edge; `dark-4` edges, `dark-5` hover and selected segment, `dark-6`
 popover, `dark-7` body, `dark-8` segment track). That is why two ramps are not monotonic.
 
-**Legacy names.** The pre-monochrome `--taldro-*` aliases (`--taldro-surface`, `--taldro-outline`,
-...) and the `kraft` / `ok` palettes are retired: nothing defines them, and `theme.test.ts` fails if a
-call site reads one. Read the spec names.
+**Legacy names.** The pre-redesign `--taldro-*` aliases (`--taldro-surface`, `--taldro-outline`,
+...) are retired: nothing defines them, and `theme.test.ts` fails if a call site reads one. Read
+the spec names.
 
-**The colour-literal gate.** `src/monochrome.gate.test.ts` fails on any `#rrggbb`, `rgb(` or
+**The colour-literal gate.** `src/colour.gate.test.ts` fails on any `#rrggbb`, `rgb(` or
 `rgba(` anywhere under `src/` outside `theme.ts` and its short list of exceptions (the QR code,
 the print sheet, the boot fallback, the camera letterbox, screenshot fixtures), and on any blur.
 

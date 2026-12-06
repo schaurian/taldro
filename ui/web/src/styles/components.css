@@ -59,9 +59,10 @@ img.thumb {
   aspect-ratio: 3 / 4;
   max-block-size: 60vh;
   object-fit: cover;
-  /* Black in BOTH schemes, deliberately not a token: this is the camera's letterbox, and a
-     white one in the dark scheme would flash around the picture. */
-  background: #000;
+  /* The dark base in BOTH schemes, deliberately not the page colour: this is the camera's
+     letterbox, and a white one would flash around the picture. Never pure black (owner,
+     2026-12-06); `--dark-base` is on `:root` in both schemes. */
+  background: var(--dark-base);
   border-radius: var(--mantine-radius-md);
 }
 /* `hidden` stopped hiding it. Mantine's reset sets `display: block` on media elements, and an
@@ -140,7 +141,7 @@ p .mantine-Anchor-root {
   text-underline-offset: 0.15em;
 }
 
-/* --- monochrome (docs/design/monochrome.md) --- */
+/* --- monochrome (docs/design/theme.md) --- */
 /* What `theme.ts` cannot reach: places Mantine's stylesheet hard-codes white on the primary fill,
    which is white itself in the dark scheme, and the few spec values Mantine has no variable for. */
 
@@ -198,7 +199,7 @@ p .mantine-Anchor-root {
 /* The current nav entry (section 4): an ink bar on its leading edge and weight 600, beside the
    `--muted` fill and `aria-current="page"` -- so the fill is never the only cue. */
 .mantine-NavLink-root[data-active] {
-  box-shadow: inset 3px 0 0 var(--foreground);
+  box-shadow: inset 3px 0 0 var(--primary);
 }
 .mantine-NavLink-root[data-active] .mantine-NavLink-label {
   font-weight: 600;
@@ -244,10 +245,10 @@ p .mantine-Anchor-root {
   color: inherit;
 }
 
-/* A warning (section 5): `--muted` with a 1px ink edge; the triangle and weight 600 are in
+/* A warning (section 5): the warning container with a 1px amber edge; the triangle and weight 600 are in
    `VerifyBanner`. */
 .mantine-Alert-root.statusWarning {
-  border: 1px solid var(--foreground);
+  border: 1px solid var(--warning);
 }
 
 /* --- monochrome: review fixes --- */

@@ -4,7 +4,7 @@ import type { MantineColorScheme } from '@mantine/core'
 import { anchors } from '@/theme'
 
 /**
- * The reader's appearance choice (docs/design/monochrome.md, section 9): System, Light or Dark,
+ * The reader's appearance choice (docs/design/theme.md, section 9): System, Light or Dark,
  * kept in `localStorage["theme"]` as Mantine's own `auto` / `light` / `dark`.
  *
  * `public/theme-init.js` reads the same key before the bundle loads, so a forced scheme is on the

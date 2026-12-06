@@ -2,6 +2,8 @@ import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
+import { DARK_BASE } from '@/theme'
+
 import { render } from '../../../test/render'
 
 import { AppearanceCard } from './AppearanceCard'
@@ -16,7 +18,7 @@ describe('AppearanceCard', () => {
     document.head.insertAdjacentHTML(
       'beforeend',
       '<meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">' +
-        '<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">',
+        '<meta name="theme-color" content="#1A1A1A" media="(prefers-color-scheme: dark)">',
     )
   })
   afterEach(() => {
@@ -43,7 +45,7 @@ describe('AppearanceCard', () => {
     await userEvent.click(screen.getByRole('radio', { name: 'Dark' }))
     expect(window.localStorage.getItem('theme')).toBe('dark')
     expect(document.documentElement).toHaveAttribute('data-mantine-color-scheme', 'dark')
-    expect(metas()).toEqual(['#000000', '#000000'])
+    expect(metas()).toEqual([DARK_BASE, DARK_BASE])
 
     await userEvent.click(screen.getByRole('radio', { name: 'Light' }))
     expect(window.localStorage.getItem('theme')).toBe('light')
@@ -52,6 +54,6 @@ describe('AppearanceCard', () => {
 
     await userEvent.click(screen.getByRole('radio', { name: 'System' }))
     expect(window.localStorage.getItem('theme')).toBe('auto')
-    expect(metas()).toEqual(['#ffffff', '#000000'])
+    expect(metas()).toEqual(['#ffffff', DARK_BASE])
   })
 })

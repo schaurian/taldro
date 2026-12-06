@@ -51,7 +51,7 @@ button {
   }
 }
 
-/* Monochrome (docs/design/monochrome.md, section 4): selection is the ink inverted, the
+/* Monochrome (docs/design/theme.md, section 4): selection is the ink inverted, the
    scrollbar thumb is the control edge on no track. */
 ::selection {
   background: var(--foreground);
@@ -107,7 +107,7 @@ main:focus {
 .bootDetail {
   margin: 0;
   font-size: 15px;
-  color: light-dark(#525252, #a3a3a3);
+  color: light-dark(#525252, #adadad);
 }
 /* `ErrorPage`'s three actions and its collapsed report. Plain values, for the reason above. */
 .bootActions {

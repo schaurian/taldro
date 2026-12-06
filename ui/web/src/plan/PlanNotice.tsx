@@ -7,7 +7,7 @@ import { PLAN_LINK } from './copy'
 import { TriangleAlert } from './icons'
 
 /**
- * The spec's warning (`docs/design/monochrome.md` §5): a `TriangleAlert` in the foreground, on
+ * The spec's warning (`docs/design/theme.md` §5): a `TriangleAlert` in the foreground, on
  * `--muted` with a 1px `--foreground` edge. No amber -- there is one hue and it means an error.
  */
 export function WarningAlert({
@@ -20,10 +20,11 @@ export function WarningAlert({
   return (
     <Alert
       role={role}
+      color="pending"
       variant="light"
       radius="md"
+      className="statusWarning"
       icon={<TriangleAlert size={20} />}
-      styles={{ root: { border: '1px solid var(--foreground)' } }}
       data-warning
     >
       {children}

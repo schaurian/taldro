@@ -54,7 +54,7 @@ export function fieldError(
 }
 
 /**
- * A message in Mantine's error slot, behind the spec's `CircleAlert` (docs/design/monochrome.md,
+ * A message in Mantine's error slot, behind the spec's `CircleAlert` (docs/design/theme.md,
  * sections 4 and 5): the red border is never the only signal, and neither is the red text.
  */
 function withAlertIcon(message: ReactNode): ReactNode {

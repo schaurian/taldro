@@ -6,7 +6,7 @@ import { render } from '../../../test/render'
 import { ErrorNote, ErrorText, WarningNote } from './status'
 
 /**
- * The inventory screens (items, look-up, receipts, trash) against docs/design/monochrome.md.
+ * The inventory screens (items, look-up, receipts, trash) against docs/design/theme.md.
  * Their sources as text: the monochrome spec is mostly a promise about what is NOT written.
  */
 const sources = import.meta.glob(
@@ -43,20 +43,23 @@ describe('the inventory screens', () => {
   })
 
   /**
-   * The pre-monochrome names are swapped for the spec's: `--card` for `--taldro-surface`, the
-   * foreground for Mantine's primary fill, and no `pending` (amber) status.
+   * The pre-redesign names are swapped for the spec's: `--card` for `--taldro-surface`, the spec
+   * tokens for Mantine's primary fill, and a colour prop names a ROLE (`brand`, `ok`, `pending`,
+   * `kraft`, `danger`), never one of Mantine's stock hues.
    *
    * MUST-RUN mutation (S2): put `bg="var(--taldro-surface)"` back on DetailPage's Tags card ->
-   * fails. Mutation (S3): put `color="pending"` back on ReceiptReview's totals note -> fails.
+   * fails. Mutation (S3): give ReceiptReview's totals note `color="yellow"` -> fails.
    * Mutation (S8): put `var(--mantine-primary-color-filled)` back as LookupView's self-tile
    * outline -> fails.
    */
-  it('use the spec tokens, not the legacy names or the status hues', () => {
+  it('use the spec tokens, not the legacy names or the stock hues', () => {
     for (const [path, text] of Object.entries(sources)) {
       const s = String(text)
       expect(s, path).not.toMatch(/--taldro-/)
       expect(s, path).not.toMatch(/--mantine-primary-color/)
-      expect(s, path).not.toMatch(/\b(?:color|c)=["'{]+(?:pending|ok|kraft|brand)\b/)
+      expect(s, path).not.toMatch(
+        /\b(?:color|c)=["'{]+(?:teal|red|green|yellow|orange|blue|cyan|lime|grape|violet|indigo|pink)\b/,
+      )
     }
   })
 

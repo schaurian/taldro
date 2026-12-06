@@ -11,7 +11,7 @@ const OPTIONS: { value: MantineColorScheme; label: string }[] = [
 ]
 
 /**
- * Appearance (docs/design/monochrome.md, section 9): System, Light or Dark. System follows the
+ * Appearance (docs/design/theme.md, section 9): System, Light or Dark. System follows the
  * device and changes with it; the other two hold whatever the device says. The choice is this
  * browser's, not the account's -- it lives in `localStorage`, beside the page it styles.
  */

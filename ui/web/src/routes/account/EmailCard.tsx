@@ -105,11 +105,12 @@ export function EmailCard(): ReactNode {
         </Title>
 
         <Group gap="sm" align="center" wrap="wrap">
-          {/* A word and an icon, never a colour (monochrome spec §5: a `--muted` chip told apart
-              by icon and wording). `tt="none"` keeps it readable rather than shouted. */}
+          {/* A word and an icon as well as the colour (theme spec §5: green confirmed, amber
+              not yet). `tt="none"` keeps it readable rather than shouted. */}
           <Badge
             size="sm"
             variant="light"
+            color={verified ? 'ok' : 'pending'}
             radius="sm"
             tt="none"
             leftSection={verified ? <CircleCheck size={12} /> : <TriangleAlert size={12} />}

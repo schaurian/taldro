@@ -54,7 +54,7 @@ export function PrintNote({ inv, item }: { inv: string; item: string }) {
     )
   return (
     <Alert
-      color={view.kind === 'failed' ? 'danger' : 'gray'}
+      color={view.kind === 'failed' ? 'danger' : view.kind === 'sent' ? 'ok' : 'gray'}
       icon={NOTE_ICON[view.kind]}
       data-testid="item.printNote"
     >
