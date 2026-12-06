@@ -140,7 +140,9 @@ class AccountMonochromeTest {
     fun thePlanWarningIsOutlinedInTheForeground() {
         compose.setContent {
             TaldroTheme(darkTheme = false) {
-                Box(Modifier.fillMaxWidth().testTag(TAG)) { PlanItemsWarning("Read-only until items are removed") }
+                Column(Modifier.fillMaxWidth()) {
+                    PlanItemsWarning("Read-only until items are removed", Modifier.testTag(TAG))
+                }
             }
         }
         val pixels = compose.onNodeWithTag(TAG).captureByPixelCopy().toPixelMap()
