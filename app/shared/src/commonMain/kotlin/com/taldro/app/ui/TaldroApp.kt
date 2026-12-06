@@ -63,6 +63,7 @@ import com.taldro.app.ui.components.floatingShadowElevation
 import com.taldro.app.ui.nav.BrowseRoute
 import com.taldro.app.ui.nav.GraphKey
 import com.taldro.app.ui.nav.GraphScope
+import com.taldro.app.ui.nav.InventoriesRoute
 import com.taldro.app.ui.nav.ItemRoute
 import com.taldro.app.ui.nav.LocalOpenPlan
 import com.taldro.app.ui.nav.MainNavHost
@@ -112,6 +113,7 @@ fun TaldroApp(graph: AppGraph) {
                     ArmScannerWhileResumed(graph.scanner)
                     ScanContextProvider(graph, nav)
                     LaunchScanRouter(graph, nav, navigator)
+                    LaunchInviteRouter(graph, nav, navigator)
                     CompositionLocalProvider(LocalOpenPlan provides openPlan) {
                         Box(modifier = Modifier.fillMaxSize()) {
                             MainNavHost(graph, nav, navigator)
@@ -183,6 +185,24 @@ fun LaunchScanRouter(
             .collect {
                 if (!graph.session.mustPickInventory.value) navigator.popToScan()
             }
+    }
+}
+
+/**
+ * An invite link opened while signed in brings Inventories on top, whose view model takes the code into Join
+ * (`AppGraph.launchInvites`). Only when Inventories is not already there: on it, the view model has the code.
+ */
+@Composable
+fun LaunchInviteRouter(
+    graph: AppGraph,
+    nav: NavHostController,
+    navigator: Navigator,
+) {
+    LaunchedEffect(graph, nav, navigator) {
+        combine(graph.launchInvites.pending, nav.currentBackStackEntryFlow) { code, entry ->
+            code != null && !entry.destination.hasRoute<InventoriesRoute>()
+        }.filter { it }
+            .collect { navigator.openInventories() }
     }
 }
 

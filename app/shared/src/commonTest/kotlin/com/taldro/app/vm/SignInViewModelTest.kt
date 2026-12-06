@@ -8,6 +8,7 @@ import com.taldro.app.auth.AuthCopy
 import com.taldro.app.fake.TestGraph
 import com.taldro.app.fake.planRefusalDetails
 import com.taldro.app.plan.PlanCopy
+import com.taldro.app.scan.LaunchInviteGate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -393,6 +394,37 @@ class SignInViewModelTest {
 
             assertEquals(listOf("/server", "/invites/abc"), g.server.requests.map { it.path })
             assertEquals("Home as editor", vm.state.value.inviteMessage)
+            g.close()
+        }
+
+    /**
+     * An invite link opened while signed out (`/invite/<code>`, AppGraph.launchInvites): Register, with the code in
+     * its field and the preview fetched -- and nothing else sent until the person presses Register.
+     */
+    @Test
+    fun anInviteLinkOpensRegisterWithTheCodeFilledIn() =
+        runTest(dispatcher) {
+            val g = TestGraph(scheduler = testScheduler)
+            g.graph.baseUrl.set(base)
+            g.server.respond("GET", "/invites/abc", 200, json("""{"inventory_name":"Home","role":"editor"}"""))
+            val invites = LaunchInviteGate()
+            invites.offer("abc")
+            val vm =
+                SignInViewModel(
+                    account = g.account,
+                    session = g.session,
+                    baseUrl = g.graph.baseUrl,
+                    tokenName = tokenName,
+                    capabilities = g.graph.capabilities,
+                    invites = invites,
+                )
+            awaitState(vm) { it.inviteMessage != null }
+
+            assertEquals(SignInMode.Register, vm.state.value.mode)
+            assertEquals("abc", vm.state.value.inviteCode)
+            assertEquals("Home as editor", vm.state.value.inviteMessage)
+            assertNull(invites.pending.value, "taken, so no other screen fills it in again")
+            assertEquals(listOf("/invites/abc"), g.server.requests.map { it.path })
             g.close()
         }
 

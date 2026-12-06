@@ -62,6 +62,22 @@
             <intent-filter>
                 <action android:name="android.nfc.action.TECH_DISCOVERED" />
             </intent-filter>
+            <!--
+                The label link of #144 and the web's invite link, on both taldro UI origins: verified against
+                /.well-known/assetlinks.json (ui/server, assets::asset_links), so a verified build opens them here
+                rather than in the browser. MainActivity parses them with the shared LaunchLinks, the same parser
+                as iOS's universal links; every other path on these hosts stays in the browser.
+            -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="ui.taldro.com" />
+                <data android:host="staging.ui.taldro.com" />
+                <data android:pathPrefix="/t/" />
+                <data android:pathPrefix="/invite/" />
+            </intent-filter>
             <meta-data
                 android:name="android.nfc.action.TECH_DISCOVERED"
                 android:resource="@xml/nfc_tech_filter" />

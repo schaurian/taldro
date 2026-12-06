@@ -95,14 +95,20 @@ object IosAppHost {
     }
 
     /**
-     * Every URL the OS hands this app: a universal link becomes a launch scan (the same gate Android's
+     * Every URL the OS hands this app: a `/t/` universal link becomes a launch scan (the same gate Android's
      * NFC dispatch Intent goes through, so a cold launch holds it until a screen that takes scans is on
-     * top), and the debug scheme goes straight to the injector.
+     * top), an `/invite/` one waits for Register or Join to take its code, and the debug scheme goes
+     * straight to the injector.
      */
     fun open(url: String) {
         val scanned = IosLaunchLinks.scannedTag(url, SystemClock.now())
         if (scanned != null) {
             graph.launchScans.offer(scanned)
+            return
+        }
+        val invite = IosLaunchLinks.inviteCode(url)
+        if (invite != null) {
+            graph.launchInvites.offer(invite)
             return
         }
         if (!debug) return

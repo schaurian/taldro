@@ -1,0 +1,105 @@
+//! Android's Digital Asset Links statement list. Without it an `autoVerify` filter on
+//! `https://staging.ui.taldro.com/t/<tag>` never verifies, and the link opens the browser instead of
+//! the app with nothing anywhere saying why -- so its shape, its type and who gets it are pinned here.
+mod common;
+
+use axum::http::{StatusCode, header};
+use common::{get, harness, harness_with, send};
+use taldro_ui::assets::{
+    DEBUG_CERT_SHA256, DEBUG_PACKAGE, PROD_ORIGIN, RELEASE_CERT_SHA256, RELEASE_PACKAGE,
+    STAGING_ORIGIN,
+};
+
+const PATH: &str = "/.well-known/assetlinks.json";
+
+async fn statements(origin: &str) -> (StatusCode, Option<String>, serde_json::Value) {
+    let h = harness_with(|c| taldro_ui::config::Config {
+        public_origin: origin.to_string(),
+        ..c
+    })
+    .await;
+    let (status, headers, body) = send(&h.app, get(PATH)).await;
+    let content_type = headers
+        .get(header::CONTENT_TYPE)
+        .map(|v| v.to_str().expect("ascii").to_string());
+    let json = serde_json::from_slice(&body).unwrap_or(serde_json::Value::Null);
+    (status, content_type, json)
+}
+
+/// The package a statement names, and its fingerprints.
+fn target(statement: &serde_json::Value) -> (&str, Vec<&str>) {
+    let target = &statement["target"];
+    assert_eq!(target["namespace"], "android_app");
+    let fingerprints = target["sha256_cert_fingerprints"]
+        .as_array()
+        .expect("fingerprint array")
+        .iter()
+        .map(|f| f.as_str().expect("string"))
+        .collect();
+    (
+        target["package_name"].as_str().expect("package"),
+        fingerprints,
+    )
+}
+
+#[tokio::test]
+async fn staging_claims_the_debug_build_as_json() {
+    let (status, content_type, json) = statements(STAGING_ORIGIN).await;
+    assert_eq!(status, StatusCode::OK);
+    // The verifier wants JSON; the SPA fallback would have answered this path with text/html.
+    assert_eq!(content_type.as_deref(), Some("application/json"));
+    let list = json.as_array().expect("a statement LIST, not an object");
+    let debug = list
+        .iter()
+        .find(|s| s["target"]["package_name"] == DEBUG_PACKAGE)
+        .expect("staging names the debug build");
+    assert_eq!(
+        debug["relation"],
+        serde_json::json!(["delegate_permission/common.handle_all_urls"])
+    );
+    assert_eq!(
+        target(debug),
+        (DEBUG_PACKAGE, vec![DEBUG_CERT_SHA256]),
+        "the w0 debug keystore's certificate"
+    );
+}
+
+#[test]
+fn the_debug_fingerprint_is_a_well_formed_sha256() {
+    // 32 upper-case hex pairs joined by colons: the only form the verifier compares against.
+    let pairs: Vec<&str> = DEBUG_CERT_SHA256.split(':').collect();
+    assert_eq!(pairs.len(), 32);
+    assert!(pairs.iter().all(|p| {
+        p.len() == 2
+            && p.chars()
+                .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_lowercase())
+    }));
+    for fingerprint in RELEASE_CERT_SHA256 {
+        assert_eq!(fingerprint.split(':').count(), 32, "{fingerprint}");
+    }
+}
+
+/// Prod never claims the debug build: a debug key lives on build machines, and naming it on prod
+/// would let any APK that key signs open every production link.
+#[tokio::test]
+async fn prod_never_names_the_debug_build() {
+    let (status, _, json) = statements(PROD_ORIGIN).await;
+    if RELEASE_CERT_SHA256.is_empty() {
+        // No release fingerprint is known yet: not an empty 200, which the OS would cache.
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        return;
+    }
+    assert_eq!(status, StatusCode::OK);
+    let list = json.as_array().expect("list");
+    assert!(list.iter().all(|s| target(s).0 == RELEASE_PACKAGE));
+}
+
+/// A self-hosted instance (and the demo) must not teach phones that the official app owns its links.
+#[tokio::test]
+async fn any_other_origin_serves_nothing() {
+    let h = harness().await;
+    let (status, _, _) = send(&h.app, get(PATH)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _, _) = statements("https://demo.taldro.com").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}

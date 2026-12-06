@@ -17,11 +17,13 @@ import com.taldro.app.net.TaldroError
 import com.taldro.app.plan.PlanContext
 import com.taldro.app.plan.PlanCopy
 import com.taldro.app.repo.AccountRepository
+import com.taldro.app.scan.LaunchInviteGate
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -88,6 +90,7 @@ class SignInViewModel(
     private val baseUrl: BaseUrl,
     private val tokenName: String,
     private val capabilities: ServerCapabilities,
+    private val invites: LaunchInviteGate = LaunchInviteGate(),
 ) : ViewModel() {
     private val _state = MutableStateFlow(SignInUiState(baseUrl = baseUrl.value.value))
     val state: StateFlow<SignInUiState> = _state.asStateFlow()
@@ -97,6 +100,29 @@ class SignInViewModel(
 
     private var previewJob: Job? = null
     private var capabilityJob: Job? = null
+
+    init {
+        // An invite link (`/invite/<code>`) opened while signed out: Register, with the code filled in and its
+        // preview on the way. Nothing else is sent; the person still presses Register. Taken, not read, so the
+        // code is used once. Collecting sends nothing: with no link there is no request, which is the rule
+        // `refreshCapability` below is about.
+        viewModelScope.launch {
+            invites.pending.filterNotNull().collect { invites.take()?.let(::openInvite) }
+        }
+    }
+
+    private fun openInvite(code: String) {
+        _state.update {
+            it.copy(
+                mode = SignInMode.Register,
+                error = null,
+                errorMessage = null,
+                fieldErrors = emptyMap(),
+                forgotSent = false,
+            )
+        }
+        setInviteCode(code)
+    }
 
     /**
      * What the screen calls once, as it composes. NOT an `init` block, and that is the plan's architecture
