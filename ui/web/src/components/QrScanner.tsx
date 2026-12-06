@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { hasFrame, makeQrReader } from '@/lib/qr'
 
+import { StatusIcon } from './StatusIcon'
+
 /**
  * How many decode attempts in a row may reject before the scanner stops and says so. A decoder
  * that works rejects on none of them -- "no code in this frame" is a `null`, not a throw -- so
@@ -280,6 +282,7 @@ export function QrScanner({
       <Stack gap="md">
         {error === null ? null : (
           <Text size="sm" c="danger" role="alert">
+            <StatusIcon name="circle-alert" />
             {error}
           </Text>
         )}

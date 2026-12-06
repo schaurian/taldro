@@ -109,6 +109,22 @@ describe('AppShell', () => {
     )
   })
 
+  /**
+   * Exactly one entry is the current page, and it is the section the reader is in (monochrome
+   * spec, section 4: the active entry carries `aria-current`, an ink bar and weight 600). The
+   * router on its own calls Overview (`/inv/$inv`) active under every screen of the inventory,
+   * and Mantine highlights `[aria-current]` the same as `active` -- two lit entries at once.
+   * Mutation: restore `MantineNavLinkAnchor` to a plain `<NavLink component="a" {...props} />` ->
+   * the Overview assertion fails, `aria-current="page"` is on it.
+   */
+  it('marks only the section the reader is in as the current page', async () => {
+    await mountAt(`/inv/${inventory.id}/trash`)
+    const nav = await screen.findByRole('navigation', { name: 'Inventory' })
+    expect(within(nav).getByRole('link', { name: 'Trash' })).toHaveAttribute('aria-current', 'page')
+    expect(within(nav).getByRole('link', { name: 'Overview' })).not.toHaveAttribute('aria-current')
+    expect(nav.querySelectorAll('[aria-current]')).toHaveLength(1)
+  })
+
   it('puts the demo banner first on a demo and nothing off it', async () => {
     server.use(
       http.get(`${base}/server`, () => HttpResponse.json(demoServer({ ai_actions: 0 }))),

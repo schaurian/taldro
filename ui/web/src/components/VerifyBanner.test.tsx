@@ -100,6 +100,33 @@ describe('VerifyBanner', () => {
   })
 
   /**
+   * A warning in the monochrome spec (section 5) is a glyph and words, not a colour: the banner
+   * carries the triangle, and a refused resend carries the alert glyph in the red with its words
+   * in the ink -- red text on the banner's `--muted` is about 4.1:1, under the 4.5 text needs.
+   * Mutation: put `c="danger"` back on the refusal line -> the `not.toHaveStyle` assertion fails;
+   * drop the banner's `icon` -> the `triangle-alert` query fails.
+   */
+  it('marks the warning and a refusal with glyphs, and keeps the refusal text in the ink', async () => {
+    whoAmI()
+    server.use(
+      http.post(`${base}/me/verification/resend`, () =>
+        HttpResponse.json(envelope('rate_limited', 'wait', { retry_after_seconds: 60 }), {
+          status: 429,
+        }),
+      ),
+    )
+    const { container } = await renderWithRouter(<VerifyBanner />)
+    await screen.findByText(LINE)
+    expect(container.querySelector('[data-icon="triangle-alert"]')).not.toBeNull()
+    await userEvent.click(await screen.findByRole('button', { name: 'Resend' }))
+    const refusal = await screen.findByText(
+      'A mail went out a moment ago. Try again in 60 seconds.',
+    )
+    expect(refusal.querySelector('[data-icon="circle-alert"]')).not.toBeNull()
+    expect(refusal).not.toHaveStyle({ color: 'var(--mantine-color-danger-text)' })
+  })
+
+  /**
    * Not a live region. It arrives WITH the page rather than changing one that is already there --
    * the same reasoning as the `?gone=` alert in `routes/inventories/routes.tsx` -- and the shell's
    * focus move puts it first inside `<main>`. An `alert` here would also be a second

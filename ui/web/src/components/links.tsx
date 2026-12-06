@@ -45,8 +45,22 @@ function MantineButtonAnchor(props: ButtonLinkProps) {
 type NavLinkLinkProps = NavLinkProps &
   ElementProps<'a', keyof NavLinkProps> & { ref?: Ref<HTMLAnchorElement> }
 
-function MantineNavLinkAnchor(props: NavLinkLinkProps) {
-  return <NavLink component="a" {...props} />
+/**
+ * `aria-current` follows `active`, the caller's section match, and not the router's own: the
+ * router calls a link active when the location is under it, so Overview (`/inv/$inv`) would read
+ * as the current page on every screen of the inventory -- and Mantine paints `[aria-current]`
+ * exactly as it paints `active`, so two entries were highlighted at once.
+ */
+function MantineNavLinkAnchor({ active, ...props }: NavLinkLinkProps) {
+  return (
+    <NavLink
+      component="a"
+      {...props}
+      active={active === true}
+      aria-current={active === true ? 'page' : undefined}
+      data-status={undefined}
+    />
+  )
 }
 
 type MenuItemLinkProps = MenuItemProps &

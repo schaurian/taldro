@@ -4,6 +4,7 @@ import { AnchorLink } from '@/components/links'
 import { NUMBER_MAX_LENGTH } from '@/lib/itemNumber'
 
 import { fieldError } from './FieldErrors'
+import { StatusIcon } from './StatusIcon'
 
 /**
  * The item's number, as a badge and as a field.
@@ -28,15 +29,15 @@ export const tabularNums = { fontVariantNumeric: 'tabular-nums' } as const
  * The number beside the item's name. Nothing at all when the item has none — an empty badge, or
  * one reading `№ —`, would make "not numbered" look like a number.
  *
- * Outlined kraft rather than the tags' filled kraft (the decorative M3 tertiary, never a state):
- * the two sit within a few centimetres of each other on the detail screen and mean different
- * things, and a number that reads as one more tag is exactly the confusion the API's own wording
- * works to avoid.
+ * An outline chip rather than the tags' filled `--muted` one (monochrome spec: told apart by fill
+ * and outline, never by colour): the two sit within a few centimetres of each other on the detail
+ * screen and mean different things, and a number that reads as one more tag is exactly the
+ * confusion the API's own wording works to avoid.
  */
 export function ItemNumberBadge({ number }: { number: string | null | undefined }) {
   if (number == null || number === '') return null
   return (
-    <Badge size="lg" variant="outline" color="kraft" radius="sm" tt="none">
+    <Badge size="lg" variant="outline" radius="sm" tt="none">
       <VisuallyHidden>Number </VisuallyHidden>
       <Text span ff="monospace" fz="sm" style={tabularNums}>
         № {number}
@@ -139,6 +140,7 @@ export function ItemNumberField({
           which is the one thing the web adds and the checklist records as intentional (row I5). */}
       {conflict == null ? null : (
         <Text size="sm" c="danger" role="alert" mt="xs">
+          <StatusIcon name="circle-alert" />
           <Text span ff="monospace" fz="sm" style={tabularNums}>
             {conflict.tag}
           </Text>{' '}
@@ -159,12 +161,14 @@ export function ItemNumberField({
           somebody typed -- so it has no number to name and says what to do instead. */}
       {exhausted ? (
         <Text size="sm" c="danger" role="alert" mt="xs">
+          <StatusIcon name="circle-alert" />
           {NUMBERS_EXHAUSTED_MESSAGE}
         </Text>
       ) : null}
 
       {retired == null ? null : (
         <Text size="sm" c="danger" role="alert" mt="xs">
+          <StatusIcon name="circle-alert" />
           <Text span ff="monospace" fz="sm" style={tabularNums}>
             {retired}
           </Text>{' '}
