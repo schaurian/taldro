@@ -15,6 +15,7 @@ import { LegalLinks } from '@/components/LegalLinks'
 import { useToast } from '@/components/Toasts'
 import { AnchorLink } from '@/components/links'
 import { PlanCard } from '@/plan/PlanCard'
+import { AppearanceCard } from '@/routes/account/AppearanceCard'
 import { EmailCard } from '@/routes/account/EmailCard'
 import { DemoLock } from '@/demo/DemoLock'
 import { useInventories } from '@/routes/inventories/useInventories'
@@ -190,6 +191,8 @@ export function AccountPage({ onDeleted }: { onDeleted: () => void }) {
       </Paper>
 
       <EmailCard />
+
+      <AppearanceCard />
 
       <Paper withBorder radius="lg" p="md" bg="var(--card)">
         <form

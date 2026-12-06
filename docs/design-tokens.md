@@ -36,7 +36,7 @@ Tokens the spec's table does not name, added for Mantine: `--destructive-hover` 
 `--state-hover` / `--state-pressed` (fg at 8% / 12%) and `--disabled-border` (fg at 12%).
 
 **Palettes are roles, not hues.** `danger` (and Mantine's stock `red`) is the destructive red.
-`brand`, `kraft`, `ok`, `pending`, `gray`, `dark` and every other stock palette are the neutral ink,
+`brand`, `pending`, `gray`, `dark` and every other stock palette are the neutral ink,
 so a `color=` prop picks neutral or destructive and nothing else. `theme.tokens.test.ts` still
 refuses a `color` prop that names a stock hue (`teal`, `red`), and `theme.test.ts` fails if any
 shade outside the red has a hue.
@@ -47,11 +47,13 @@ spec's surfaces where Mantine paints from (`gray-0` hover, `gray-1` segment trac
 edges, `gray-4` control edge; `dark-4` edges, `dark-5` hover and selected segment, `dark-6`
 popover, `dark-7` body, `dark-8` segment track). That is why two ramps are not monotonic.
 
-**Legacy names.** The pre-monochrome `--taldro-*` variables are aliases until the area lanes swap
-them: `--taldro-surface` → `--card`, `--taldro-surface-variant` → `--muted`,
-`--taldro-on-surface-variant` → `--muted-foreground`, `--taldro-outline` → `--border`,
-`--taldro-outline-strong` → `--input`, `--taldro-primary-container` / `--taldro-on-primary-container`
-→ the primary container pair, `--taldro-tertiary*` → `--foreground` / `--muted`.
+**Legacy names.** The pre-monochrome `--taldro-*` aliases (`--taldro-surface`, `--taldro-outline`,
+...) and the `kraft` / `ok` palettes are retired: nothing defines them, and `theme.test.ts` fails if a
+call site reads one. Read the spec names.
+
+**The colour-literal gate.** `src/monochrome.gate.test.ts` fails on any `#rrggbb`, `rgb(` or
+`rgba(` anywhere under `src/` outside `theme.ts` and its short list of exceptions (the QR code,
+the print sheet, the boot fallback, the camera letterbox, screenshot fixtures), and on any blur.
 
 ## Radius
 

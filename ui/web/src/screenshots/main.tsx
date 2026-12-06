@@ -267,15 +267,43 @@ const PATHS = [
   '/account/plan',
 ]
 
+/**
+ * Where each screen lives in the app, so the shell's current-page marks (the nav entry's bar and
+ * weight, the header link's) are in the picture. A screen not listed renders at `/`.
+ */
+const AT: Record<string, [pattern: string, url: string]> = {
+  items: ['/inv/$inv/items', `/inv/${INV}/items`],
+  'items-level': ['/inv/$inv/items', `/inv/${INV}/items`],
+  'items-empty': ['/inv/$inv/items', `/inv/${INV}/items`],
+  detail: ['/inv/$inv/items/$id', `/inv/${INV}/items/${detail.id}`],
+  form: ['/inv/$inv/items/new', `/inv/${INV}/items/new`],
+  'form-level': ['/inv/$inv/items/new', `/inv/${INV}/items/new`],
+  trash: ['/inv/$inv/trash', `/inv/${INV}/trash`],
+  lookup: ['/inv/$inv/lookup', `/inv/${INV}/lookup`],
+  'lookup-hit': ['/inv/$inv/lookup', `/inv/${INV}/lookup`],
+  'lookup-live': ['/inv/$inv/lookup', `/inv/${INV}/lookup`],
+  'lookup-fresh': ['/inv/$inv/lookup', `/inv/${INV}/lookup`],
+  'lookup-retired': ['/inv/$inv/lookup', `/inv/${INV}/lookup`],
+  members: ['/inv/$inv/members', `/inv/${INV}/members`],
+  settings: ['/inv/$inv/settings', `/inv/${INV}/settings`],
+  overview: ['/inv/$inv', `/inv/${INV}`],
+  inventories: ['/inventories', '/inventories'],
+  invites: ['/inv/$inv/invites', `/inv/${INV}/invites`],
+  account: ['/account', '/account'],
+  tokens: ['/account/tokens', '/account/tokens'],
+}
+const [here, url] = AT[which] ?? ['/', '/']
+const screen = () => screens[which] ?? <p>no such screen: {which}</p>
+
 const rootRoute = createRootRoute()
 const stub = (path: string, component: () => ReactNode) =>
   createRoute({ getParentRoute: () => rootRoute, path, component })
 const router = createRouter({
   routeTree: rootRoute.addChildren([
-    stub('/', () => screens[which] ?? <p>no such screen: {which}</p>),
-    ...PATHS.map((path) => stub(path, () => null)),
+    stub('/', here === '/' ? screen : () => null),
+    ...PATHS.map((path) => stub(path, path === here ? screen : () => null)),
   ]),
-  history: createMemoryHistory({ initialEntries: ['/'] }),
+  history: createMemoryHistory({ initialEntries: [url] }),
 })
 
 const root = document.getElementById('root')

@@ -47,7 +47,6 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
       // The one place this app uses more than its default padding: a destructive confirmation is
       // the screen where a mis-press is unrecoverable, so the buttons get room around them.
       padding="lg"
-      overlayProps={{ backgroundOpacity: 0.6, blur: 2 }}
       // No enter transition, and that is a behaviour decision rather than a taste one. Mantine's
       // `Transition` mounts its children a `requestAnimationFrame` late for any non-zero
       // duration; the native `<dialog>` this replaces opened synchronously, and every caller --

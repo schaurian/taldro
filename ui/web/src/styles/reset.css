@@ -18,9 +18,9 @@
   left: var(--mantine-spacing-xs);
   top: var(--mantine-spacing-xs);
   z-index: 400;
-  background: var(--taldro-surface);
+  background: var(--card);
   color: var(--mantine-color-text);
-  border: 1px solid var(--taldro-outline);
+  border: 1px solid var(--border);
   border-radius: var(--mantine-radius-md);
   padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
   text-decoration: none;

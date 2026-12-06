@@ -98,7 +98,6 @@ export function CreateTokenDialog({
       centered
       radius="lg"
       padding="lg"
-      overlayProps={{ backgroundOpacity: 0.6, blur: 2 }}
       // No enter transition, for the reason `ConfirmDialog` documents: every caller and every
       // test reaches for a control in the same tick as the click that opened the dialog.
       transitionProps={{ duration: 0 }}

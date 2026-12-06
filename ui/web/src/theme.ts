@@ -1,10 +1,13 @@
 import {
+  ActionIcon,
   Badge,
+  Button,
   Checkbox,
   Chip,
   createTheme,
   DEFAULT_THEME,
   defaultVariantColorsResolver,
+  Modal,
   parseThemeColor,
   Radio,
   Switch,
@@ -31,12 +34,10 @@ import type {
  *
  *   - Every palette's dynamic variables (`-filled`, `-light`, `-text`, ...) are pointed at those
  *     tokens, so a `color=` prop picks a ROLE -- neutral or destructive -- and never a hue.
- *   - The palettes keep their names so no call site breaks: `brand`, `kraft`, `ok` and `pending`
- *     are all the neutral ink now (the spec has no green, amber or cardboard), and `danger` is the
- *     one red. Mantine's stock palettes are overwritten the same way (`red` is the red, everything
- *     else neutral), so a `color="teal"` that slips through paints grey, not teal.
- *   - The old `--taldro-*` variables are aliases of the spec tokens, so a call site reading
- *     `var(--taldro-surface)` gets the spec's card colour until its area lane swaps the name.
+ *   - `brand` and `pending` are the neutral ink (the spec has no green, amber or cardboard), and
+ *     `danger` is the one red. Mantine's stock palettes are overwritten the same way (`red` is the
+ *     red, everything else neutral), so a `color="teal"` that slips through paints grey, not teal.
+ *   - The pre-monochrome `--taldro-*` aliases are retired: every call site reads the spec names.
  */
 
 /** The spec's section 1 tokens, per scheme. Exported so tests and docs read them, not retype them. */
@@ -222,8 +223,6 @@ export const theme: MantineThemeOverride = createTheme({
     ...stock,
     // The names say what a colour MEANS at the call site; all but `danger` are one neutral ink.
     brand: neutral,
-    kraft: neutral,
-    ok: neutral,
     pending: neutral,
     danger,
     gray,
@@ -273,8 +272,21 @@ export const theme: MantineThemeOverride = createTheme({
    * so a required field's label becomes "Name *" -- and the label is the field's accessible NAME.
    */
   components: {
-    Button: { defaultProps: { size: 'md' } },
-    ActionIcon: { defaultProps: { size: 'lg', variant: 'subtle' } },
+    // A pressed control is told apart from a hovered one (spec section 3): `components.css` paints
+    // `:active` from `--taldro-pressed`, which these set per palette and variant.
+    Button: Button.extend({
+      defaultProps: { size: 'md' },
+      vars: (t, props) => ({ root: pressedVars(t, props.color, props.variant ?? 'filled') }),
+    }),
+    ActionIcon: ActionIcon.extend({
+      defaultProps: { size: 'lg', variant: 'subtle' },
+      vars: (t, props) => ({ root: pressedVars(t, props.color, props.variant ?? 'subtle') }),
+    }),
+    // The scrim is the spec's token (.40 light, .70 dark) and nothing behind a dialog is blurred
+    // (sections 1 and 7). A call site that passes its own `overlayProps` replaces this whole.
+    Modal: Modal.extend({
+      defaultProps: { overlayProps: { color: 'var(--scrim)', backgroundOpacity: 1 } },
+    }),
     TextInput: { defaultProps: { size: 'md', withAsterisk: false } },
     PasswordInput: { defaultProps: { size: 'md', withAsterisk: false } },
     Textarea: { defaultProps: { size: 'md', withAsterisk: false } },
@@ -331,7 +343,7 @@ export const theme: MantineThemeOverride = createTheme({
     // next to the app shell's while the dialog is open. The dialog is already its own landmark.
     ModalHeader: { defaultProps: { component: 'div' } },
     // One box treatment on a form: a `Fieldset` and the `Paper` beside it hold the same content.
-    Fieldset: { defaultProps: { radius: 'lg', p: 'md', bg: 'var(--taldro-surface)' } },
+    Fieldset: { defaultProps: { radius: 'lg', p: 'md', bg: 'var(--card)' } },
   },
 })
 
@@ -340,23 +352,6 @@ const filledTextVar = (name: string) => `--taldro-on-filled-${name}`
 
 /** The variable a checked Switch of palette `name` takes its track colour from. */
 const switchTrackName = (name: string) => `--taldro-switch-on-${name}`
-
-/**
- * The pre-monochrome variable names, kept as aliases so the call sites that read them follow the
- * spec until an area lane swaps the name. New code reads the spec names.
- */
-export const legacyAliases: Record<string, Token> = {
-  '--taldro-surface': 'card',
-  '--taldro-surface-variant': 'muted',
-  '--taldro-on-surface-variant': 'mutedForeground',
-  '--taldro-outline': 'border',
-  '--taldro-outline-strong': 'input',
-  '--taldro-primary-container': 'primaryContainer',
-  '--taldro-on-primary-container': 'onPrimaryContainer',
-  '--taldro-tertiary': 'foreground',
-  '--taldro-tertiary-container': 'muted',
-  '--taldro-on-tertiary-container': 'foreground',
-}
 
 const ref = (token: Token) => `var(${tokenVar(token)})`
 
@@ -391,7 +386,6 @@ function schemeVariables(scheme: 'light' | 'dark', resolved: MantineTheme): Reco
   const a = anchors[scheme]
   const out: Record<string, string> = {}
   for (const [token, value] of Object.entries(a)) out[tokenVar(token as Token)] = value
-  for (const [alias, token] of Object.entries(legacyAliases)) out[alias] = ref(token)
   Object.assign(out, {
     '--mantine-color-body': a.background,
     '--mantine-color-text': a.foreground,
@@ -435,6 +429,31 @@ function filledTextResolver(input: Parameters<VariantColorsResolver>[0]) {
   if (input.variant !== 'filled' || autoContrast) return colors
   const text = onFilledVar(input.theme, input.color)
   return text === undefined ? colors : { ...colors, color: text }
+}
+
+/**
+ * The `:active` fill of a Button or ActionIcon of palette `color` and `variant`: a filled neutral
+ * goes to `primaryPressed`, a filled red to its hover (the spec names no pressed red), and every
+ * unfilled neutral to the ghost's 12% wash. An unfilled red stays on `errorContainer`, the one
+ * fill its ink keeps 4.5:1 on. A shade or a raw colour keeps Mantine's own hover.
+ */
+function pressedVars(
+  theme: MantineTheme,
+  color: string | undefined,
+  variant: string,
+): Record<string, string> {
+  const parsed = parseThemeColor({ color: color ?? theme.primaryColor, theme })
+  if (!parsed.isThemeColor || parsed.shade !== undefined) return {}
+  const red = destructivePalettes.has(parsed.color)
+  const filled = variant === 'filled'
+  const value = filled
+    ? ref(red ? 'destructiveHover' : 'primaryPressed')
+    : red
+      ? ref('errorContainer')
+      : // The Secondary's hover is already an opaque step (#F5F5F5 / #1F1F1F), and the 12% wash
+        // over black IS #1F1F1F: pressed takes the next step, `--muted`.
+        ref(variant === 'default' ? 'muted' : 'statePressed')
+  return { '--taldro-pressed': value }
 }
 
 /** The track variable for `color` (default: the primary), or undefined for a shade or a raw colour. */

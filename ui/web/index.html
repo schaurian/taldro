@@ -6,6 +6,9 @@
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+    <!-- Blocking and external on purpose: it applies a saved Light/Dark choice before the first
+         paint, and the CSP (`script-src 'self'`) refuses an inline script. -->
+    <script src="/theme-init.js"></script>
     <title>taldro</title>
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />

@@ -69,7 +69,6 @@ export function ItemPicker({
       centered
       radius="lg"
       padding="lg"
-      overlayProps={{ backgroundOpacity: 0.6, blur: 2 }}
       // No enter transition, and that is a behaviour decision rather than a taste one. Mantine's
       // `Transition` mounts its children a `requestAnimationFrame` late for any non-zero
       // duration; the native `<dialog>` this replaces opened synchronously, and every caller --

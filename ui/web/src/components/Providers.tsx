@@ -1,6 +1,7 @@
 import { MantineProvider } from '@mantine/core'
 import type { ReactNode } from 'react'
 
+import { colorSchemeManager } from '@/lib/colorScheme'
 import { cssVariablesResolver, theme } from '@/theme'
 
 /**
@@ -12,9 +13,9 @@ import { cssVariablesResolver, theme } from '@/theme'
  * A component that renders without it throws "MantineProvider was not found in component tree",
  * which is a loud failure rather than a silent unstyled one — that is the point.
  *
- * `defaultColorScheme="auto"` is the ask: follow the system, and remember an explicit choice in
- * localStorage once one is made. There is no toggle in the UI today; `auto` is what a phone
- * switching to dark at sunset needs, and it needs nothing from us.
+ * `defaultColorScheme="auto"` is the ask: follow the system until the reader picks Light or Dark
+ * under Account -> Appearance, which `colorSchemeManager` keeps in `localStorage["theme"]` (spec
+ * section 9). `public/theme-init.js` applies that choice before the bundle loads.
  */
 export function AppProviders({ children }: { children: ReactNode }) {
   return (
@@ -22,6 +23,7 @@ export function AppProviders({ children }: { children: ReactNode }) {
       theme={theme}
       cssVariablesResolver={cssVariablesResolver}
       defaultColorScheme="auto"
+      colorSchemeManager={colorSchemeManager}
     >
       {children}
     </MantineProvider>

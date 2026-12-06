@@ -125,6 +125,32 @@ describe('AppShell', () => {
     expect(nav.querySelectorAll('[aria-current]')).toHaveLength(1)
   })
 
+  /**
+   * The header's account links follow the same rule (spec section 4): one current page. The
+   * router calls `/account` active under `/account/tokens` too, so Devices lit two links at once.
+   * Mutation (N1): drop `activeOptions={{ exact: true }}` from the Account link -> the Account
+   * assertion fails, `aria-current="page"` is on it.
+   */
+  it('marks only the account screen the reader is on as the current page', async () => {
+    const tokens = await mountAt('/account/tokens')
+    let nav = await screen.findByRole('navigation', { name: 'Account' })
+    expect(within(nav).getByRole('link', { name: 'Devices' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    expect(within(nav).getByRole('link', { name: 'Account' })).not.toHaveAttribute('aria-current')
+    expect(nav.querySelectorAll('[aria-current]')).toHaveLength(1)
+    tokens.unmount()
+
+    await mountAt('/account')
+    nav = await screen.findByRole('navigation', { name: 'Account' })
+    expect(within(nav).getByRole('link', { name: 'Account' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    expect(nav.querySelectorAll('[aria-current]')).toHaveLength(1)
+  })
+
   it('puts the demo banner first on a demo and nothing off it', async () => {
     server.use(
       http.get(`${base}/server`, () => HttpResponse.json(demoServer({ ai_actions: 0 }))),

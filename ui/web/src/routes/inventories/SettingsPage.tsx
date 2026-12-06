@@ -327,6 +327,12 @@ export function SettingsPage({ onDeleted }: { onDeleted: () => void }) {
               color="danger"
               leftSection={<TrashIcon />}
               onClick={() => setConfirming(true)}
+              // The label is long and a Mantine button never wraps: on a phone it ran past the
+              // card and the viewport. Let it wrap, and grow the button to hold the lines.
+              h="auto"
+              mih={44}
+              py={8}
+              styles={{ label: { whiteSpace: 'normal', textAlign: 'start' } }}
             >
               Delete this inventory and everything in it
             </Button>

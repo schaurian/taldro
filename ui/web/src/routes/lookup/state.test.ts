@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { lookupStateLabel, notRecordedCopy, stripHeading } from './state'
+import { lookupStateIcon, lookupStateLabel, notRecordedCopy, stripHeading } from './state'
 
 describe('the sheet copy table, ported (rows R1, R3, R7)', () => {
   it('names every state the app names', () => {
@@ -29,5 +29,16 @@ describe('the sheet copy table, ported (rows R1, R3, R7)', () => {
   it('shows what is inside a box even when the box has a parent', () => {
     // A box's own contents win over its siblings: `stripAround` branches on `childCount` first.
     expect(stripHeading(3, 'Garage')).toBe('Inside this — 3')
+  })
+})
+
+describe('the state line glyph (spec section 5: an icon AND words)', () => {
+  it('is the success, warning, error or info glyph the state means', () => {
+    expect(lookupStateIcon('here')).toBe('circle-check')
+    expect(lookupStateIcon('trashed')).toBe('triangle-alert')
+    expect(lookupStateIcon('failed')).toBe('circle-alert')
+    for (const s of ['elsewhere', 'unknown', 'retired', { several: 2 }] as const) {
+      expect(lookupStateIcon(s)).toBe('info')
+    }
   })
 })

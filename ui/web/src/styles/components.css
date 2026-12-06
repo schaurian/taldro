@@ -209,6 +209,15 @@ p .mantine-Anchor-root {
 :root[data-mantine-color-scheme] .mantine-Input-wrapper[data-error] .mantine-Input-input {
   box-shadow: 0 0 0 1px var(--destructive);
 }
+/* ...which is also what Mantine's focused field looks like, so a focused invalid field gets the
+   focus ring every other control has: the ink, offset from the red edge, never red itself. Without
+   it, tabbing into a field that came back invalid changed nothing on screen (WCAG 2.4.7). */
+:root[data-mantine-color-scheme]
+  .mantine-Input-wrapper[data-error]
+  .mantine-Input-input:is(:focus, :focus-within) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
 
 /* Toasts (section 5). An error is a sheet (`--popover`, `--border` edge) with a 4px red bar on its
    leading edge and the ink for its words; anything else is the inverted surface. Mantine's own
@@ -239,4 +248,72 @@ p .mantine-Anchor-root {
    `VerifyBanner`. */
 .mantine-Alert-root.statusWarning {
   border: 1px solid var(--foreground);
+}
+
+/* --- monochrome: review fixes --- */
+
+/* Dialogs (sections 1 and 7): the dialog surface with a 1px edge. Mantine paints the content and
+   its sticky header the page colour, which in the dark scheme is black on the black scrim -- a
+   dialog with no boundary at all. Light keeps the floating layer's two-layer shadow; dark has no
+   shadow, because a shadow does not show on black, and the surface step and the edge carry it. */
+:root .mantine-Modal-content,
+:root .mantine-Modal-header {
+  background-color: var(--surface-container-high);
+}
+:root .mantine-Modal-content {
+  border: 1px solid var(--border);
+}
+:root[data-mantine-color-scheme='light'] .mantine-Modal-content {
+  box-shadow:
+    0 1px 2px color-mix(in srgb, var(--foreground) 6%, transparent),
+    0 8px 24px color-mix(in srgb, var(--foreground) 10%, transparent);
+}
+:root[data-mantine-color-scheme='dark'] .mantine-Modal-content {
+  box-shadow: none;
+}
+
+/* Buttons (section 3): 44px, or 36px for the small and compact sizes -- never the 22-34px of
+   Mantine's compact and `xs` steps. (No invisible 44px hit band for the 36px ones: Mantine's
+   button clips its overflow, which clips a pseudo-element's hit area with it.) */
+:root .mantine-Button-root {
+  --button-height-md: 44px;
+  --button-height-sm: 36px;
+  --button-height-xs: 36px;
+  --button-height-compact-xs: 36px;
+  --button-height-compact-sm: 36px;
+  --button-height-compact-md: 36px;
+}
+
+/* Pressed (section 3) is not hover: `--taldro-pressed` is set per palette and variant in
+   `theme.ts`. Mantine paints `:active` with the hover fill. */
+:root .mantine-Button-root:active:where(:not([data-loading], :disabled, [data-disabled])),
+:root .mantine-ActionIcon-root:active:where(:not([data-loading], :disabled, [data-disabled])) {
+  background-color: var(--taldro-pressed, var(--button-hover, var(--ai-hover)));
+}
+
+/* Disabled (section 3): the 12% edge on every variant. Mantine's button stylesheet hard-codes a
+   transparent border there, so a disabled outline button lost its shape entirely. */
+:root .mantine-Button-root:where(:disabled, [data-disabled]):not([data-loading]) {
+  border: 1px solid var(--disabled-border);
+}
+
+/* A close button is a ghost: the 8% wash on hover and 12% pressed. */
+:root .mantine-CloseButton-root:where(:not(:disabled, [data-disabled])):hover {
+  background-color: var(--state-hover);
+}
+:root .mantine-CloseButton-root:where(:not(:disabled, [data-disabled])):active {
+  background-color: var(--state-pressed);
+}
+
+/* An unchecked Chip is a control, so its edge is the control edge (3:1), not the decorative
+   `--border` Mantine gives it (1.48:1 light, 1.66:1 dark). */
+:root .mantine-Chip-label:not([data-checked], [data-disabled]) {
+  border-color: var(--input);
+}
+
+/* The header's account links (section 4): the current one is weight 600 with a 2px underline
+   bar, beside `aria-current`, so a sighted reader sees which page this is. */
+nav[aria-label='Account'] .mantine-Anchor-root[aria-current='page'] {
+  font-weight: 600;
+  text-decoration-thickness: 2px;
 }

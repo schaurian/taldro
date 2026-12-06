@@ -6,14 +6,7 @@ import {
 } from '@mantine/core'
 import { describe, expect, it } from 'vitest'
 
-import {
-  anchors,
-  contrastRatio,
-  cssVariablesResolver,
-  legacyAliases,
-  theme,
-  tokenVar,
-} from '@/theme'
+import { anchors, contrastRatio, cssVariablesResolver, theme, tokenVar } from '@/theme'
 import type { Token } from '@/theme'
 
 /**
@@ -381,19 +374,13 @@ describe('the legacy variables', () => {
   }
 
   /**
-   * The pre-monochrome `--taldro-*` names stay defined, as aliases of the spec tokens, until the
-   * area lanes swap them. A name that is read but not defined paints nothing at all.
+   * The pre-monochrome `--taldro-*` aliases are retired: the theme no longer defines them, so a
+   * call site that reads one paints nothing. Only the theme's own per-palette variables remain.
    *
-   * MUST-RUN mutation (L1): delete `'--taldro-surface'` from `legacyAliases` -> 40-odd Cards lose
-   * their background and this fails.
+   * Mutation (X3): put `bg="var(--taldro-surface-variant)"` on a `Text` in `PlanNotice` -> fails
+   * naming the variable.
    */
-  it('are all defined, in both schemes, as aliases of a spec token', async () => {
-    const vars = effective()
-    for (const scheme of schemes) {
-      for (const [alias, token] of Object.entries(legacyAliases)) {
-        expect(resolve(vars[scheme][alias] ?? '', vars[scheme]), alias).toBe(anchors[scheme][token])
-      }
-    }
+  it('are retired: nothing reads a --taldro- name but the per-palette ones', async () => {
     const sheets = await Promise.all(
       ['reset', 'components', 'labels', 'brand', 'printers'].map((n) =>
         stylesheet(`./styles/${n}.css`),
@@ -402,15 +389,64 @@ describe('the legacy variables', () => {
     const read = new Set<string>()
     for (const text of [...Object.values(sources), ...sheets]) {
       if (typeof text !== 'string') continue
-      for (const m of text.matchAll(/var\((--taldro-[\w-]+)\)/g)) read.add(m[1] ?? '')
+      for (const m of text.matchAll(/var\((--taldro-[\w-]+)/g)) read.add(m[1] ?? '')
     }
-    // The scan read the tree, not that the aliases are still read: the area lanes retire them one
-    // by one, and the last one going is the goal, not a failure.
     expect(Object.keys(sources).length).toBeGreaterThan(30)
-    for (const name of read) {
-      if (/^--taldro-(on-filled|switch-on)-/.test(name)) continue
-      expect(vars.light[name], name).toBeDefined()
-      expect(vars.dark[name], name).toBeDefined()
+    const vars = effective()
+    const stray = [...read].filter(
+      (name) => !/^--taldro-(on-filled|switch-on)-/.test(name) && name !== '--taldro-pressed',
+    )
+    expect(stray).toEqual([])
+    expect(Object.keys(vars.light).filter((v) => /^--taldro-(surface|outline)/.test(v))).toEqual([])
+  })
+})
+
+describe('a pressed button', () => {
+  type Vars = (t: typeof merged, p: object, c: undefined) => { root?: Record<string, string> }
+  const button = theme.components?.Button?.vars as Vars | undefined
+  const actionIcon = theme.components?.ActionIcon?.vars as Vars | undefined
+  const pressed = (vars: Vars | undefined, p: object) =>
+    vars?.(merged, p, undefined).root?.['--taldro-pressed']
+
+  /**
+   * Spec section 3: pressed is its own state, not the hover. A filled neutral goes to
+   * `primaryPressed`; every unfilled neutral to the ghost's 12% wash; an unfilled red stays on
+   * the one container its ink keeps 4.5:1 on. `components.css` paints `:active` from it.
+   *
+   * Mutation (B1): return `{}` from `pressedVars` -> every case is undefined and this fails.
+   */
+  it('takes the spec pressed fill for its palette and variant', () => {
+    expect(pressed(button, {})).toBe('var(--primary-pressed)')
+    expect(pressed(button, { variant: 'default' })).toBe('var(--muted)')
+    expect(pressed(button, { variant: 'subtle' })).toBe('var(--state-pressed)')
+    expect(pressed(button, { variant: 'subtle', color: 'danger' })).toBe('var(--error-container)')
+    expect(pressed(button, { color: 'danger' })).toBe('var(--destructive-hover)')
+    expect(pressed(actionIcon, {})).toBe('var(--state-pressed)')
+    expect(pressed(actionIcon, { color: 'danger' })).toBe('var(--error-container)')
+    expect(button?.(merged, { color: '#123456' }, undefined).root).toEqual({})
+    // The pressed fill differs from the hover it replaces, in both schemes.
+    const v = effective()
+    for (const scheme of schemes) {
+      expect(resolve('var(--primary-pressed)', v[scheme])).not.toBe(
+        resolve('var(--primary-hover)', v[scheme]),
+      )
+      expect(resolve('var(--muted)', v[scheme])).not.toBe(anchors[scheme].secondaryHover)
     }
+  })
+})
+
+describe('a dialog', () => {
+  /**
+   * Spec sections 1 and 7: the scrim is the `--scrim` token, and nothing behind a dialog blurs.
+   *
+   * Mutation (D1): put `blur: 2` back in the Modal's default `overlayProps` -> fails.
+   */
+  it('dims with the scrim token and blurs nothing', () => {
+    const props = theme.components?.Modal?.defaultProps as
+      | { overlayProps?: Record<string, unknown> }
+      | undefined
+    expect(props?.overlayProps).toEqual({ color: 'var(--scrim)', backgroundOpacity: 1 })
+    expect(anchors.light.scrim).toBe('rgba(0, 0, 0, 0.4)')
+    expect(anchors.dark.scrim).toBe('rgba(0, 0, 0, 0.7)')
   })
 })
