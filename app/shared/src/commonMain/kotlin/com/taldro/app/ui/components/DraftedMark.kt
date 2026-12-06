@@ -25,9 +25,9 @@ fun DraftedMark(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        // A `--muted` chip with `--foreground` text (theme.md section 5): told apart by its word, not a tint.
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+        // A brand-tinted chip with the teal as its ink, as the web's drafted badge (theme.md section 6).
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.primary,
         shape = MaterialTheme.shapes.small,
         modifier = modifier.testTag(tag),
     ) {

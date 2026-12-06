@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.taldro.app.auth.AuthCopy
 import com.taldro.app.auth.VerificationState
+import com.taldro.app.ui.theme.extended
 
 /**
  * "Verify your email — we sent a link to k@example.com", with **Resend**.
@@ -42,9 +43,9 @@ fun VerificationBanner(
 ) {
     if (!state.show) return
     Surface(
-        // A neutral notice (theme.md section 5): `--muted` with `--foreground` text, the words carrying it.
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+        // A warning (theme.md section 6): the amber container with its ink, as the web's verify banner.
+        color = MaterialTheme.extended.trashedContainer,
+        contentColor = MaterialTheme.extended.onTrashedContainer,
         shape = MaterialTheme.shapes.medium,
         modifier = modifier.fillMaxWidth().testTag(bannerTag),
     ) {

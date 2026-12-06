@@ -27,6 +27,7 @@ import com.taldro.app.ui.components.TaldroButton
 import com.taldro.app.ui.components.TaldroOutlinedButton
 import com.taldro.app.ui.components.VerificationBanner
 import com.taldro.app.ui.theme.DarkColors
+import com.taldro.app.ui.theme.DarkExtendedColors
 import com.taldro.app.ui.theme.LightColors
 import com.taldro.app.ui.theme.LightExtendedColors
 import com.taldro.app.ui.theme.TaldroTheme
@@ -100,16 +101,16 @@ class MonochromeComponentsTest {
         assertTrue("darkest glyph pixel $darkest is not the ink", darkest.luminance() < INK_LUMINANCE)
     }
 
-    /** Mutation (M7): paint `DraftedMark` in `unknownContainer` again -> dark is #333333, not `--muted` #292929. */
+    /** Mutation (M7): paint `DraftedMark` in `surfaceVariant` again -> the brand tint is gone. */
     @Test
-    fun theDraftedMarkIsAMutedChip() {
+    fun theDraftedMarkIsABrandTintedChip() {
         show(dark = true) { DraftedMark(tag = "drafted") }
-        assertEquals(DarkColors.surfaceVariant, dominant(capture()))
+        assertEquals(DarkColors.primaryContainer, dominant(capture()))
     }
 
-    /** Mutation (M8): put `secondaryContainer` back on the banner -> dark is #333333, not `--muted` #292929. */
+    /** Mutation (M8): put `surfaceVariant` back on the banner -> the dark amber tint is gone. */
     @Test
-    fun theVerificationBannerIsANeutralMutedNotice() {
+    fun theVerificationBannerIsAnAmberWarning() {
         show(Modifier.width(CARD_DP.dp), dark = true) {
             VerificationBanner(
                 state = VerificationState(show = true, email = "a@b.c", busy = false, notice = null),
@@ -119,7 +120,7 @@ class MonochromeComponentsTest {
                 noticeTag = "notice",
             )
         }
-        assertEquals(DarkColors.surfaceVariant, dominant(capture()))
+        assertEquals(DarkExtendedColors.trashedContainer, dominant(capture()))
     }
 
     /** Mutation (M9): drop the sheet's `color` -> M3's default `surface` (#FFFFFF), not `--popover` (#F5F5F5). */
