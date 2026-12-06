@@ -5,6 +5,7 @@ import type { ReactNode } from 'react'
 import type { HeldPlanDto } from '@/api/types'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { useToast } from '@/components/Toasts'
+import { CircleAlert, inline } from './icons'
 
 import {
   HELD_HEADING,
@@ -45,14 +46,7 @@ export function HeldKeys({ held }: { held: HeldPlanDto[] }): ReactNode {
       </Title>
       <Stack component="ul" gap="sm" p={0} style={{ listStyle: 'none' }} aria-label={HELD_HEADING}>
         {held.map((h) => (
-          <Card
-            component="li"
-            key={h.key_id}
-            withBorder
-            radius="md"
-            padding="sm"
-            bg="var(--taldro-surface)"
-          >
+          <Card component="li" key={h.key_id} withBorder radius="lg" padding="sm" bg="var(--card)">
             <Group gap="md" wrap="wrap" justify="space-between" align="center">
               <Text style={{ flex: '1 1 14rem', minWidth: 0 }}>{heldLine(h)}</Text>
               <Button
@@ -78,6 +72,7 @@ export function HeldKeys({ held }: { held: HeldPlanDto[] }): ReactNode {
               <Text>{removeBody(target)}</Text>
               {release.isError && release.error.code !== 'not_found' ? (
                 <Text size="sm" c="danger" role="alert">
+                  <CircleAlert style={inline} />
                   {releaseFailureLine(release.error)}
                 </Text>
               ) : null}

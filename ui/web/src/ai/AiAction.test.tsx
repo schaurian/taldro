@@ -97,6 +97,24 @@ describe('AiAction', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('No draft this time')
   })
 
+  /**
+   * An error is the red AND an icon AND the words (monochrome spec §5): colour never carries it
+   * alone, and the icon is hidden from a screen reader, which hears the words once.
+   * Mutation: drop the `CircleAlert` from the failure line -> `querySelector` returns null.
+   */
+  it('marks its failure with the error icon, not the red alone', () => {
+    const error = new ApiError({
+      status: 502,
+      code: 'bad_gateway',
+      message: 'x',
+      detail: { reason: 'ai_provider' },
+    })
+    render(<AiAction {...props({ error })} />)
+    const icon = screen.getByRole('alert').querySelector('[data-icon="circle-alert"]')
+    expect(icon).not.toBeNull()
+    expect(icon).toHaveAttribute('aria-hidden', 'true')
+  })
+
   it('runs once per press', async () => {
     const onRun = vi.fn()
     render(<AiAction {...props({ onRun })} />)

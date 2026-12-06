@@ -5,6 +5,7 @@ import type { ReactNode } from 'react'
 
 import { useAi } from '@/api/useServerInfo'
 import { AnchorLink } from '@/components/links'
+import { CircleAlert, inline } from '@/plan/icons'
 
 import { Conversation } from './Conversation'
 import { ThreadList } from './ThreadList'
@@ -136,6 +137,7 @@ export function AskPage({ inv, threadId }: { inv: string; threadId: string | nul
 
       {asking.isError ? (
         <Text c="danger" role="alert">
+          <CircleAlert style={inline} />
           {askFailureLine(asking.error)}
         </Text>
       ) : null}

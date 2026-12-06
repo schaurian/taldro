@@ -1,6 +1,8 @@
 import { Badge, CloseButton } from '@mantine/core'
 import type { ReactNode } from 'react'
 
+import { Sparkles } from '@/plan/icons'
+
 import { DRAFTED, draftedClear } from './copy'
 
 /**
@@ -17,9 +19,10 @@ import { DRAFTED, draftedClear } from './copy'
  * screen that second control grew until it dominated the row it belonged to (#326). A chip the
  * size of its own word, with the dismiss inside it, cannot.
  *
- * A WORD and a dismiss, never a tint: status in this app is never carried by colour alone. The
- * badge is the tag editor's `variant="light"` chip shape in the `brand` accent rather than the tags'
- * decorative kraft: one chip language on the form, and a drafted mark that does not read as a tag.
+ * A WORD, an icon and a dismiss, never a tint: status in this app is never carried by colour
+ * alone. The monochrome spec (§5) makes every badge a `--muted` chip with `--foreground` text,
+ * told apart by icon and wording -- so the sparkle and the word "drafted" are what keep this mark
+ * from reading as a tag, not a colour.
  */
 export function draftedChip(
   marks: ReadonlySet<string>,
@@ -34,8 +37,8 @@ export function draftedChip(
       <Badge
         size="md"
         variant="light"
-        color="brand"
         radius="sm"
+        leftSection={<Sparkles size={12} />}
         tt="none"
         pr={2}
         data-testid={`drafted-${field}`}

@@ -6,6 +6,7 @@ import { useAi } from '@/api/useServerInfo'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { AnchorLink } from '@/components/links'
+import { Trash2 } from '@/plan/icons'
 
 import {
   THREADS_DELETE_ALL,
@@ -84,6 +85,7 @@ export function ThreadList({ inv, openId }: { inv: string; openId: string | null
                 variant="subtle"
                 color="danger"
                 size="compact-sm"
+                leftSection={<Trash2 size={14} />}
                 onClick={() => removeOne.mutate(t.id)}
                 disabled={removeOne.isPending}
               >

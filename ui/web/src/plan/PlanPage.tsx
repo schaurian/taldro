@@ -1,4 +1,4 @@
-import { Alert, Paper, Progress, Stack, Text, Title } from '@mantine/core'
+import { Paper, Progress, Stack, Text, Title } from '@mantine/core'
 import type { ReactNode } from 'react'
 
 import { ErrorBanner } from '@/components/ErrorBanner'
@@ -17,6 +17,7 @@ import {
 } from './copy'
 import { HeldKeys } from './HeldKeys'
 import { KeyForm } from './KeyForm'
+import { WarningAlert } from './PlanNotice'
 import { usePlan } from './usePlan'
 
 /**
@@ -36,14 +37,7 @@ function Section({
   children?: ReactNode
 }) {
   return (
-    <Paper
-      component="section"
-      aria-label={title}
-      withBorder
-      radius="lg"
-      p="md"
-      bg="var(--taldro-surface)"
-    >
+    <Paper component="section" aria-label={title} withBorder radius="lg" p="md" bg="var(--card)">
       <Stack gap={6}>
         <Title order={2} fz="lg">
           {title}
@@ -85,7 +79,7 @@ export function PlanPage(): ReactNode {
 
       {view === null ? null : (
         <>
-          <Paper withBorder radius="lg" p="md" bg="var(--taldro-surface)">
+          <Paper withBorder radius="lg" p="md" bg="var(--card)">
             <Stack gap={4}>
               <Text fw={600} fz="lg">
                 {view.about}
@@ -105,20 +99,18 @@ export function PlanPage(): ReactNode {
 
           <Section title={ITEMS_HEADING} line={view.items} note={null}>
             {view.itemsPercent === null ? null : (
-              <Progress.Root size="md">
-                <Progress.Section
-                  value={view.itemsPercent}
-                  color={view.itemsWarning === null ? 'brand' : 'pending'}
-                  aria-label={ITEMS_BAR_LABEL}
-                />
+              // The spec's progress bar (§6): 6px, radius 3, a foreground fill on the chart track.
+              // One ink whether or not the plan is nearly full -- the warning below says so in words.
+              <Progress.Root size={6} radius={3} bg="var(--divider)">
+                <Progress.Section value={view.itemsPercent} aria-label={ITEMS_BAR_LABEL} />
               </Progress.Root>
             )}
             {/* A standing statement about the plan, present from the first paint: not a live
-                error, so not `role="alert"`. The words carry it; the colour only repeats it. */}
+                error, so not `role="alert"`. The words and the warning triangle carry it. */}
             {view.itemsWarning === null ? null : (
-              <Alert role="presentation" color="pending" variant="light" radius="md">
-                {view.itemsWarning}
-              </Alert>
+              <WarningAlert role="presentation">
+                <Text fw={600}>{view.itemsWarning}</Text>
+              </WarningAlert>
             )}
           </Section>
 
@@ -127,13 +119,13 @@ export function PlanPage(): ReactNode {
           )}
 
           {plan.data === undefined || plan.data.held.length === 0 ? null : (
-            <Paper withBorder radius="lg" p="md" bg="var(--taldro-surface)">
+            <Paper withBorder radius="lg" p="md" bg="var(--card)">
               <HeldKeys held={plan.data.held} />
             </Paper>
           )}
 
           {plan.data?.redeemable === true ? (
-            <Paper withBorder radius="lg" p="md" bg="var(--taldro-surface)">
+            <Paper withBorder radius="lg" p="md" bg="var(--card)">
               <KeyForm hint={plan.data.held.length === 0 ? KEY_HINT_FREE : KEY_HINT_RENEWAL} />
             </Paper>
           ) : (

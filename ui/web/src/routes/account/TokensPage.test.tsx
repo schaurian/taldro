@@ -49,6 +49,19 @@ describe('TokensPage', () => {
     expect(within(rows[1]!).queryByText(/last used/i)).not.toBeInTheDocument()
   })
 
+  /**
+   * The row actions are the spec's destructive INLINE button (monochrome spec §3): red text with
+   * an icon on no fill, never red alone -- a bin to revoke, the way out to sign this browser out.
+   * Mutation: drop the button's `leftSection` -> both `querySelector`s return null.
+   */
+  it('gives each revoke an icon, never the red alone', async () => {
+    await mountTokens()
+    const out = await screen.findByRole('button', { name: `Sign out ${CURRENT}` })
+    const revoke = screen.getByRole('button', { name: `Revoke ${OTHER}` })
+    expect(out.querySelector('[data-icon="log-out"]')).not.toBeNull()
+    expect(revoke.querySelector('[data-icon="trash-2"]')).not.toBeNull()
+  })
+
   it('revokes another token with one confirm', async () => {
     let revoked = 0
     let revokedId = ''

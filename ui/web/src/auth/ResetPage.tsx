@@ -7,6 +7,7 @@ import { AuthPanel } from '@/components/AuthPanel'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { codeError, fieldError, useFieldErrors } from '@/components/FieldErrors'
 import { AnchorLink } from '@/components/links'
+import { CircleAlert, inline } from '@/plan/icons'
 
 import {
   ASK_AGAIN_RESET,
@@ -126,6 +127,7 @@ export function ResetPage({ token: raw }: { token: string | undefined }): ReactN
           {ours === null ? null : (
             <Stack gap={4}>
               <Text size="sm" c="danger" role="alert">
+                <CircleAlert style={inline} />
                 {ours}
               </Text>
               {expired ? (

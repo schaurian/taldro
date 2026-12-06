@@ -40,7 +40,7 @@ export function AiSettings(): ReactNode {
   const counter = aiCounter(mine.data, 'account')
 
   return (
-    <Paper withBorder radius="lg" p="md" bg="var(--taldro-surface)">
+    <Paper withBorder radius="lg" p="md" bg="var(--card)">
       <Stack gap="sm">
         <Group gap="sm" align="center" wrap="wrap">
           <Title order={2} fz="lg">

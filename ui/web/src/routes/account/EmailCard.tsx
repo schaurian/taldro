@@ -36,6 +36,7 @@ import { useChangeEmail, useResendVerification } from '@/auth/useMail'
 import { useSession } from '@/auth/useSession'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { codeError, fieldError, useFieldErrors } from '@/components/FieldErrors'
+import { CircleAlert, CircleCheck, TriangleAlert, inline } from '@/plan/icons'
 
 /**
  * Everything about the account's address that is not the address itself.
@@ -83,7 +84,7 @@ export function EmailCard(): ReactNode {
 
   if (!mail) {
     return (
-      <Paper withBorder radius="lg" p="md" bg="var(--taldro-surface)">
+      <Paper withBorder radius="lg" p="md" bg="var(--card)">
         <Stack gap="sm">
           <Title order={2} fz="lg">
             {EMAIL_TITLE}
@@ -97,15 +98,22 @@ export function EmailCard(): ReactNode {
   }
 
   return (
-    <Paper withBorder radius="lg" p="md" bg="var(--taldro-surface)">
+    <Paper withBorder radius="lg" p="md" bg="var(--card)">
       <Stack gap="sm">
         <Title order={2} fz="lg">
           {EMAIL_TITLE}
         </Title>
 
         <Group gap="sm" align="center" wrap="wrap">
-          {/* A word, never a colour: `tt="none"` keeps it readable rather than shouted. */}
-          <Badge size="sm" variant="light" color={verified ? 'brand' : 'pending'} tt="none">
+          {/* A word and an icon, never a colour (monochrome spec §5: a `--muted` chip told apart
+              by icon and wording). `tt="none"` keeps it readable rather than shouted. */}
+          <Badge
+            size="sm"
+            variant="light"
+            radius="sm"
+            tt="none"
+            leftSection={verified ? <CircleCheck size={12} /> : <TriangleAlert size={12} />}
+          >
             {verified ? EMAIL_CONFIRMED : EMAIL_UNCONFIRMED}
           </Badge>
           {verified ? null : (
@@ -124,11 +132,13 @@ export function EmailCard(): ReactNode {
 
         {resend.isSuccess ? (
           <Text size="sm" role="status">
+            <CircleCheck style={inline} />
             {RESEND_DONE}
           </Text>
         ) : null}
         {resendRefusal === null ? null : (
           <Text size="sm" c="danger" role="status">
+            <CircleAlert style={inline} />
             {resendRefusal}
           </Text>
         )}
@@ -155,6 +165,7 @@ export function EmailCard(): ReactNode {
             <ErrorBanner error={banner} />
             {ours === null ? null : (
               <Text size="sm" c="danger" role="alert">
+                <CircleAlert style={inline} />
                 {ours}
               </Text>
             )}

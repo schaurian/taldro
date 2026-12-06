@@ -40,6 +40,26 @@ describe('EmailCard', () => {
   })
 
   /**
+   * Both states are the same grey chip (monochrome spec §5: no green, no amber), so the icon is
+   * the second signal beside the word: a tick when confirmed, the warning triangle when not.
+   * Mutation: swap the two `leftSection` icons -> both `data-icon` assertions fail.
+   */
+  it('tells confirmed from unconfirmed by icon as well as word', async () => {
+    const icon = (text: string) =>
+      screen.getByText(text).closest('.mantine-Badge-root')?.querySelector('[data-icon]')
+    whoAmI()
+    const first = await renderWithRouter(<EmailCard />)
+    await screen.findByText('Confirmed')
+    expect(icon('Confirmed')).toHaveAttribute('data-icon', 'circle-check')
+    first.unmount()
+
+    whoAmI(unverified())
+    await renderWithRouter(<EmailCard />)
+    await screen.findByText('Not confirmed yet')
+    expect(icon('Not confirmed yet')).toHaveAttribute('data-icon', 'triangle-alert')
+  })
+
+  /**
    * The change is a request for a LINK, not a change: the address moves when the link is opened,
    * and the sentence has to say so or somebody will think it is done.
    * Mutation: say "Your address is now new@example.com." -> `expect(await screen.findByText('Check new@example.com for a link. Your address changes when you open it.'))`
