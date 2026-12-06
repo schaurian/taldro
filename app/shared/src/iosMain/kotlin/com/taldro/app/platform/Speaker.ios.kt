@@ -17,6 +17,7 @@ import platform.AVFAudio.AVSpeechSynthesisVoice
 import platform.AVFAudio.AVSpeechSynthesizer
 import platform.AVFAudio.AVSpeechSynthesizerDelegateProtocol
 import platform.AVFAudio.AVSpeechUtterance
+import platform.AVFAudio.outputVolume
 import platform.AVFAudio.setActive
 import platform.Foundation.NSLog
 import platform.darwin.NSObject
