@@ -416,6 +416,7 @@ private fun ValueChip(
     onClick: () -> Unit,
 ) {
     OutlinedButton(
+        border = homeScanOutline(),
         onClick = onClick,
         shape = MaterialTheme.shapes.medium,
         // Tight, because the row this sits in already fills a 411 dp phone edge to edge with four controls on
@@ -699,6 +700,7 @@ private fun BrowseBar(
                 // near the bottom of Item's scroll. Only a real box can be stowed into.
                 if (state.parentId != null) {
                     OutlinedButton(
+                        border = homeScanOutline(),
                         onClick = { vm.stowIntoLevel() },
                         shape = MaterialTheme.shapes.medium,
                         modifier =
@@ -711,6 +713,7 @@ private fun BrowseBar(
                 // Spec "Printing": the third entry point. It re-opens this level as a label pick rather than
                 // printing anything, because what to print is a choice and this screen is the list to make it on.
                 OutlinedButton(
+                    border = homeScanOutline(),
                     onClick = { vm.startLabelPick() },
                     shape = MaterialTheme.shapes.medium,
                     modifier =
@@ -776,6 +779,7 @@ private fun CreatePanel(
     // holds the field, the number and the camera, and a fourth icon there would be a guess at its meaning.
     if (onReceipt != null) {
         OutlinedButton(
+            border = homeScanOutline(),
             onClick = onReceipt,
             shape = MaterialTheme.shapes.medium,
             modifier = Modifier.fillMaxWidth().heightIn(min = SECONDARY_DP).testTag(Tags.RECEIPT_ENTRY_HERE),

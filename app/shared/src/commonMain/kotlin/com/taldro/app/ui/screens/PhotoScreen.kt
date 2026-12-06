@@ -1,7 +1,6 @@
 package com.taldro.app.ui.screens
 
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -25,7 +25,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -86,7 +85,7 @@ fun PhotoScreen(
         }
     }
 
-    Box(modifier.fillMaxSize().background(Color.Black).testTag(Tags.PHOTO_ROOT)) {
+    CameraGround(modifier.testTag(Tags.PHOTO_ROOT)) {
         val pending = state.pending
         when {
             pending != null -> PendingShot(pending, Modifier.fillMaxSize())
@@ -112,9 +111,11 @@ fun PhotoScreen(
             // Set together by the view model: an API code, a client-side one, or 6.7's in-flight 413 notice,
             // which shows here beside the spinner while the smaller re-send is running.
             state.errorMessage?.let { message ->
+                // The one hue, spent on the one thing it is for: an error, in words (monochrome.md section 5).
                 Text(
                     text = message,
                     style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.testTag(Tags.PHOTO_ERROR),
                 )
                 Text(text = state.errorCode.orEmpty(), modifier = Modifier.testTag(Tags.PHOTO_ERROR_CODE))
@@ -172,8 +173,10 @@ private fun PhotoActions(
     ) {
         when {
             state.pending != null && state.canEdit -> {
-                Button(
+                OutlinedButton(
                     onClick = onRetake,
+                    shape = MaterialTheme.shapes.medium,
+                    border = homeScanOutline(),
                     modifier =
                         Modifier
                             .weight(1f)
@@ -182,6 +185,7 @@ private fun PhotoActions(
                 ) { Text("Retake") }
                 Button(
                     onClick = onConfirm,
+                    shape = MaterialTheme.shapes.medium,
                     enabled = !state.busy,
                     modifier =
                         Modifier
@@ -191,8 +195,10 @@ private fun PhotoActions(
                 ) { Text("Use photo") }
             }
             state.capturing && state.canEdit -> {
-                Button(
+                OutlinedButton(
                     onClick = onPick,
+                    shape = MaterialTheme.shapes.medium,
+                    border = homeScanOutline(),
                     modifier =
                         Modifier
                             .weight(1f)
@@ -202,6 +208,7 @@ private fun PhotoActions(
                 if (cameraState == CodeScannerState.Ready || cameraState == CodeScannerState.Active) {
                     Button(
                         onClick = onShutter,
+                        shape = MaterialTheme.shapes.medium,
                         modifier =
                             Modifier
                                 .weight(1f)
@@ -211,8 +218,10 @@ private fun PhotoActions(
                 }
             }
             !state.capturing && state.canEdit && state.item?.image != null -> {
-                Button(
+                OutlinedButton(
                     onClick = onReplace,
+                    shape = MaterialTheme.shapes.medium,
+                    border = homeScanOutline(),
                     modifier =
                         Modifier
                             .weight(1f)
@@ -231,8 +240,10 @@ private fun PhotoActions(
             }
             else -> Unit
         }
-        Button(
+        OutlinedButton(
             onClick = onClose,
+            shape = MaterialTheme.shapes.medium,
+            border = homeScanOutline(),
             modifier =
                 Modifier
                     .weight(1f)

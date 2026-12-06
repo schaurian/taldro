@@ -1,5 +1,16 @@
 package com.taldro.app.android
 
+import com.taldro.app.ui.theme.DarkColors
+import com.taldro.app.ui.screens.LookupPanel
+import com.taldro.app.ui.screens.InventoryPickSheet
+import com.taldro.app.ui.screens.CameraGround
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.material3.Text
+import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -251,6 +262,91 @@ class HomeSurfacesTest {
         assertAbsent("Nothing here yet")
     }
 
+    // --- the monochrome floating layers, the camera's ground, the control radius ---
+
+    /**
+     * Look up is a sheet over Home (monochrome.md section 7): its scrim is the spec's black at .40 in light,
+     * not the 0.32 the panel used to hard-code, and its ground is `--popover` (`surfaceContainer`), the
+     * floating-layer surface, not the dialog step above it.
+     *
+     * MUTATION: put `scrim.copy(alpha = 0.32f)` back in `LookupPanel` and the first assertion fails (#ADADAD is
+     * not #999999); put `surfaceContainerHigh` back as the panel's colour and the second fails (#EBEBEB).
+     */
+    @Test
+    fun theLookupPanelDimsWithTheSpecScrimAndSitsOnThePopoverGround() {
+        var scrim = Color.Unspecified
+        var page = Color.Unspecified
+        var popover = Color.Unspecified
+        compose.setContent {
+            TaldroTheme(darkTheme = false) {
+                scrim = MaterialTheme.extended.scrim
+                page = MaterialTheme.colorScheme.background
+                popover = MaterialTheme.colorScheme.surfaceContainer
+                Box(Modifier.fillMaxSize().background(page)) {
+                    LookupPanel(onSubmit = {}, onCamera = {}, onClose = {}, onDirtyChanged = {})
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        val dimmed = scrim.compositeOver(page)
+        val corner = compose.onNodeWithTag(Tags.SCAN_LOOKUP_SCRIM).captureByPixelCopy().toPixelMap()[2, 2]
+        assertTrue("the scrim paints $corner, not the spec's $dimmed", near(dimmed, corner))
+        val ground = dominantColour(compose.onNodeWithText("Hold a tag to the back of the phone, or —"))
+        assertEquals("the panel is not on the popover ground", popover.value, ground.value)
+    }
+
+    /**
+     * The camera and the photo keep their black ground in either theme, so what is drawn over it has to come
+     * from the dark scheme. In light mode the inherited primary was a black fill on that black ground.
+     *
+     * MUTATION: drop the `MaterialTheme(colorScheme = DarkColors, ...)` wrapper from `CameraGround` (keep the
+     * black Box) and the button's fill is the light primary, black, and the assertion fails.
+     */
+    @Test
+    fun theCameraGroundDrawsItsControlsInTheDarkSchemeInLightMode() {
+        compose.setContent {
+            TaldroTheme(darkTheme = false) {
+                CameraGround {
+                    Button(onClick = {}, modifier = Modifier.testTag(PROBE)) { Text("Close") }
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        val fill = dominantColour(compose.onNodeWithTag(PROBE))
+        assertEquals("the camera's primary is not the dark scheme's white fill", DarkColors.primary.value, fill.value)
+    }
+
+    /**
+     * Buttons take the 10 dp control radius (section 2), not M3's pill. A point 4 dp in from a corner of a
+     * 56 dp button is inside a 10 dp rounding and outside a 28 dp one, so it reads the fill or the ground.
+     *
+     * MUTATION: drop `shape = MaterialTheme.shapes.medium` from the confirm `Button` in `InventoryPickSheet` and
+     * the corner sample is the sheet's white ground, not the black fill.
+     */
+    @Test
+    fun aButtonTakesTheControlRadiusNotThePill() {
+        var fill = Color.Unspecified
+        compose.setContent {
+            TaldroTheme(darkTheme = false) {
+                fill = MaterialTheme.colorScheme.primary
+                InventoryPickSheet(
+                    choices = listOf(inventory("Home")),
+                    preselected = "00000000-0000-7000-8000-0000000000ff",
+                    onPick = {},
+                    onCancel = {},
+                )
+            }
+        }
+        compose.waitForIdle()
+
+        val node = compose.onNodeWithTag(Tags.SHARE_PICK_CONFIRM)
+        val inset = with(compose.density) { CORNER_PROBE.roundToPx() }
+        val corner = node.captureByPixelCopy().toPixelMap()[inset, inset]
+        assertTrue("4 dp into the corner is $corner, not the button's $fill: a pill", near(fill, corner))
+    }
+
     // ------------------------------------------------------------ helpers
 
     /**
@@ -276,6 +372,19 @@ class HomeSurfacesTest {
             "\"$text\" is on screen when it should not be",
             compose.onAllNodesWithText(text).fetchSemanticsNodes().isEmpty(),
         )
+    }
+
+    /** The most common colour in the captured node: the ground of a run of text, the fill of a button. */
+    private fun dominantColour(node: SemanticsNodeInteraction): Color {
+        val pixels = node.captureByPixelCopy().toPixelMap()
+        val counts = mutableMapOf<ULong, Int>()
+        for (y in 0 until pixels.height) {
+            for (x in 0 until pixels.width) {
+                val c = pixels[x, y].value
+                counts[c] = (counts[c] ?: 0) + 1
+            }
+        }
+        return Color(requireNotNull(counts.maxByOrNull { it.value }).key)
     }
 
     /**
@@ -355,6 +464,10 @@ class HomeSurfacesTest {
 
         /** Enough to pin a twelve-row list to its end; further swipes at the end are inert. */
         const val SWIPES_TO_THE_END = 4
+
+        /** Inside a 10 dp corner rounding, outside a pill's. */
+        val CORNER_PROBE = 4.dp
+        const val PROBE = "test.cameraProbe"
 
         /** One dp for the rounding between a Dp boundary and a laid-out pixel. */
         val SLACK = 1.dp

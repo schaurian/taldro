@@ -162,6 +162,7 @@ fun StowPanel(
             // Shown and disabled while a scan waits: finishing here would push that scan into a sheet as the
             // session ends (`Queued × Done`), so the panel asks for the field first and the chip says why (5.9).
             Button(
+                shape = MaterialTheme.shapes.medium,
                 onClick = onDone,
                 enabled = !queued,
                 modifier =
@@ -281,6 +282,7 @@ private fun RenameField(
         },
         label = { Text("Name it") },
         singleLine = true,
+        shape = MaterialTheme.shapes.medium,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         keyboardActions =
             KeyboardActions(

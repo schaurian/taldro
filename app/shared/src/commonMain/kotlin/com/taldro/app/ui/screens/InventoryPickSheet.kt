@@ -1,5 +1,6 @@
 package com.taldro.app.ui.screens
 
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -77,7 +78,16 @@ fun InventoryPickSheet(
                             ).testTag(Tags.sharePickRow(index)),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        RadioButton(selected = picked == inv.id, onClick = null)
+                        // Unchecked: the `--input` control edge; checked: the foreground (monochrome.md section 4).
+                        RadioButton(
+                            selected = picked == inv.id,
+                            onClick = null,
+                            colors =
+                                RadioButtonDefaults.colors(
+                                    selectedColor = MaterialTheme.colorScheme.onSurface,
+                                    unselectedColor = MaterialTheme.colorScheme.outline,
+                                ),
+                        )
                         Text(
                             inv.name,
                             style = MaterialTheme.typography.bodyLarge,
@@ -88,10 +98,12 @@ fun InventoryPickSheet(
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 TextButton(
+                    shape = MaterialTheme.shapes.medium,
                     onClick = onCancel,
                     modifier = Modifier.weight(1f).heightIn(min = SECONDARY_TARGET_DP.dp),
                 ) { Text(PlaceCopy.PICK_CANCEL) }
                 Button(
+                    shape = MaterialTheme.shapes.medium,
                     onClick = { onPick(picked) },
                     modifier =
                         Modifier

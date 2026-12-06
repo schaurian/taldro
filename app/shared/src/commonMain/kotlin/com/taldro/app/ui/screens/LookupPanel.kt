@@ -1,5 +1,6 @@
 package com.taldro.app.ui.screens
 
+import com.taldro.app.ui.theme.extended
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -118,7 +119,7 @@ fun LookupPanel(
                     // Not a control a screen reader should land on: a full-screen nameless target. The panel's
                     // own Close (and Back) are the accessible way out.
                     .semantics { hideFromAccessibility() }
-                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = SCRIM_ALPHA))
+                    .background(MaterialTheme.extended.scrim)
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                         onDirtyChanged(false)
                         onClose()
@@ -133,9 +134,12 @@ fun LookupPanel(
                     .imePadding(),
             contentAlignment = Alignment.BottomCenter,
         ) {
+            // A sheet: `--popover`, a `--border` edge and the light-mode shadow (monochrome.md section 7).
             Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                color = MaterialTheme.colorScheme.surfaceContainer,
                 shape = MaterialTheme.shapes.large,
+                border = homeScanFloatingEdge(),
+                shadowElevation = homeScanFloatingShadow(),
                 modifier = Modifier.fillMaxWidth().padding(12.dp),
             ) {
                 Column(
@@ -179,6 +183,7 @@ fun LookupPanel(
                         Text("Look up")
                     }
                     OutlinedButton(
+                        border = homeScanOutline(),
                         onClick = {
                             onDirtyChanged(false)
                             onCamera()
@@ -198,6 +203,7 @@ fun LookupPanel(
                     // here, before anything is taken, and not inside the surface it opens.
                     if (aiFind) {
                         OutlinedButton(
+                            border = homeScanOutline(),
                             onClick = {
                                 onDirtyChanged(false)
                                 onFind()
@@ -239,4 +245,3 @@ fun LookupPanel(
 }
 
 /** The sheet's own scrim weight, so the two overlays that dim Home dim it the same. */
-private const val SCRIM_ALPHA = 0.32f
