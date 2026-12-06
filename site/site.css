@@ -375,7 +375,7 @@ a:hover { text-decoration-thickness: 2px; }
 .foot .mark-arm { stroke: var(--foot-arm); }
 .foot-links { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 6px; }
 
-/* ---------- the 404 and the legal pages (Impressum, privacy, account deletion) ---------- */
+/* ---------- the 404 and the legal pages (privacy, account deletion) ---------- */
 
 main.section { padding-bottom: 72px; }
 main.section h1 {
