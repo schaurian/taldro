@@ -61,6 +61,7 @@ import com.taldro.app.ui.components.LocateRow
 import com.taldro.app.ui.components.PRIMARY_TARGET_DP
 import com.taldro.app.ui.components.SECONDARY_TARGET_DP
 import com.taldro.app.ui.components.locateLineOfPath
+import com.taldro.app.ui.theme.extended
 import com.taldro.app.vm.FindUiState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -140,13 +141,16 @@ fun FindPanel(
                     // Not a control a screen reader should land on: a full-screen nameless target. The panel's
                     // own Close (and Back) are the accessible way out.
                     .semantics { hideFromAccessibility() }
-                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = FIND_SCRIM_ALPHA))
+                    .background(MaterialTheme.extended.scrim)
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                         actions.close()
                     },
         )
+        // A sheet: `--popover`, a `--border` edge and the light-mode shadow (monochrome.md section 7).
         Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            border = homeScanFloatingEdge(),
+            shadowElevation = homeScanFloatingShadow(),
             modifier =
                 Modifier
                     .fillMaxSize()
@@ -345,6 +349,7 @@ private fun TryAnother(
     modifier: Modifier = Modifier,
 ) {
     OutlinedButton(
+        border = homeScanOutline(),
         onClick = actions.tryAnother,
         shape = MaterialTheme.shapes.medium,
         modifier = modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.FIND_AGAIN),
@@ -496,7 +501,6 @@ private suspend fun FindActions.take(source: suspend () -> ByteArray?) {
 }
 
 /** The look-up panel's own scrim weight, so every overlay that dims Home dims it the same. */
-private const val FIND_SCRIM_ALPHA = 0.32f
 private const val FIND_GUTTER_DP = 16
 private const val FIND_PREVIEW_DP = 220
 
