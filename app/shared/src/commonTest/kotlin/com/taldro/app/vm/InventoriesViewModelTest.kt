@@ -230,7 +230,11 @@ class InventoriesViewModelTest {
 
             assertTrue(vm.uiState.value.joining)
             assertEquals("ABC123", vm.uiState.value.joinCode)
-            assertEquals("Shed", vm.uiState.value.preview?.inventoryName)
+            assertEquals(
+                "Shed",
+                vm.uiState.value.preview
+                    ?.inventoryName,
+            )
             assertNull(invites.pending.value)
             assertTrue(
                 g.server.requests.none { it.method == "POST" },

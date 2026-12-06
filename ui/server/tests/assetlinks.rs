@@ -36,7 +36,10 @@ fn target(statement: &serde_json::Value) -> (&str, Vec<&str>) {
         .iter()
         .map(|f| f.as_str().expect("string"))
         .collect();
-    (target["package_name"].as_str().expect("package"), fingerprints)
+    (
+        target["package_name"].as_str().expect("package"),
+        fingerprints,
+    )
 }
 
 #[tokio::test]
@@ -66,8 +69,11 @@ fn the_debug_fingerprint_is_a_well_formed_sha256() {
     // 32 upper-case hex pairs joined by colons: the only form the verifier compares against.
     let pairs: Vec<&str> = DEBUG_CERT_SHA256.split(':').collect();
     assert_eq!(pairs.len(), 32);
-    assert!(pairs.iter().all(|p| p.len() == 2
-        && p.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_lowercase())));
+    assert!(pairs.iter().all(|p| {
+        p.len() == 2
+            && p.chars()
+                .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_lowercase())
+    }));
     for fingerprint in RELEASE_CERT_SHA256 {
         assert_eq!(fingerprint.split(':').count(), 32, "{fingerprint}");
     }

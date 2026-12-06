@@ -160,8 +160,7 @@ pub const STAGING_ORIGIN: &str = "https://staging.ui.taldro.com";
 pub const DEBUG_PACKAGE: &str = "com.taldro.app.debug";
 /// SHA-256 of the certificate the w0 build host signs debug APKs with (`~/.android/debug.keystore`,
 /// alias `androiddebugkey`). Public: it is in every APK that key signed.
-pub const DEBUG_CERT_SHA256: &str =
-    "47:D1:EA:3D:C3:4F:54:57:6C:C3:76:C5:6B:17:C0:C3:CE:9C:1E:ED:64:11:C5:DB:D1:A6:3A:88:CF:9C:A9:51";
+pub const DEBUG_CERT_SHA256: &str = "47:D1:EA:3D:C3:4F:54:57:6C:C3:76:C5:6B:17:C0:C3:CE:9C:1E:ED:64:11:C5:DB:D1:A6:3A:88:CF:9C:A9:51";
 
 /// The release build's application id.
 pub const RELEASE_PACKAGE: &str = "com.taldro.app";

@@ -158,11 +158,6 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * The OS launch path (spec 7.1): the Tag an NFC dispatch Intent carries becomes the ScannedTag reader mode
-     * would have emitted, and waits in `AppGraph.launchScans` until the pipeline can act on it. Any other Intent
-     * (the launcher's, a debug link's) carries no tag and does nothing here.
-     */
-    /**
      * The verified `https` links of the intent filter in `AndroidManifest.xml` (`/t/<tag>` and `/invite/<code>` on
      * the taldro UI origins), parsed by the same [LaunchLinks] as iOS's universal links: a tag waits in
      * `AppGraph.launchScans` like an NFC dispatch, a code in `AppGraph.launchInvites` for Register or Join.
@@ -180,6 +175,11 @@ class MainActivity : ComponentActivity() {
         LaunchLinks.inviteCode(url)?.let(graph.launchInvites::offer)
     }
 
+    /**
+     * The OS launch path (spec 7.1): the Tag an NFC dispatch Intent carries becomes the ScannedTag reader mode
+     * would have emitted, and waits in `AppGraph.launchScans` until the pipeline can act on it. Any other Intent
+     * (the launcher's, a debug link's) carries no tag and does nothing here.
+     */
     private fun offerLaunchedTag(intent: Intent?) {
         val tag = NfcTagIntents.scannedTag(intent, SystemClock) ?: return
         graph.launchScans.offer(tag)
