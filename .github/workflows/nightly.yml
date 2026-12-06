@@ -38,7 +38,7 @@ jobs:
   report:
     needs: ios
     if: ${{ !cancelled() }}
-    runs-on: [self-hosted, Linux, X64] # the Mac is busy enough; the bookkeeping is two HTTPS calls
+    runs-on: main-ha-taldro # the Mac is busy enough; the bookkeeping is two HTTPS calls
     timeout-minutes: 10
     permissions:
       contents: read
