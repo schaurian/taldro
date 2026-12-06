@@ -200,7 +200,7 @@ describe('SignInPage', () => {
     expect(screen.getByTestId('forgot-place')).toBe(place)
   })
 
-  it('links the Impressum and the privacy policy', async () => {
+  it('links the privacy policy', async () => {
     await wrap(<SignInPage onSignedIn={() => {}} />)
     expectLegalLinks()
   })

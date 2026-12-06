@@ -400,7 +400,7 @@ describe('parity with the Android account block', () => {
     expect(screen.queryByText(/Photos and questions are sent to/i)).not.toBeInTheDocument()
   })
 
-  it('links the Impressum and the privacy policy', async () => {
+  it('links the privacy policy', async () => {
     await mountAccount()
     expectLegalLinks()
   })
