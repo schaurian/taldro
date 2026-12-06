@@ -6,6 +6,7 @@ import {
   DEFAULT_THEME,
   defaultVariantColorsResolver,
   parseThemeColor,
+  Radio,
   Switch,
 } from '@mantine/core'
 import type {
@@ -312,7 +313,18 @@ export const theme: MantineThemeOverride = createTheme({
         return { root: track === undefined ? {} : { '--switch-color': track } }
       },
     }),
-    Radio: { defaultProps: { size: 'md' } },
+    // A checked Radio's dot is Mantine's white on the fill: white on white in the dark scheme.
+    Radio: Radio.extend({
+      defaultProps: { size: 'md' },
+      vars: (t, props) => ({
+        root:
+          props.iconColor === undefined &&
+          !(props.autoContrast ?? t.autoContrast) &&
+          (props.variant ?? 'filled') === 'filled'
+            ? { '--radio-icon-color': onFilledVar(t, props.color) }
+            : {},
+      }),
+    }),
     // The link colour is the text colour, so the underline is the only cue (WCAG 1.4.1).
     Anchor: { defaultProps: { underline: 'always' } },
     // A modal's title bar is a `<header>`, which a browser exposes as a SECOND banner landmark
@@ -375,10 +387,7 @@ function paletteVariables(name: string): Record<string, string> {
   }
 }
 
-function schemeVariables(
-  scheme: 'light' | 'dark',
-  resolved: MantineTheme,
-): Record<string, string> {
+function schemeVariables(scheme: 'light' | 'dark', resolved: MantineTheme): Record<string, string> {
   const a = anchors[scheme]
   const out: Record<string, string> = {}
   for (const [token, value] of Object.entries(a)) out[tokenVar(token as Token)] = value

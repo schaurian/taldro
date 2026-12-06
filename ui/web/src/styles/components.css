@@ -172,7 +172,8 @@ p .mantine-Anchor-root {
 
 /* Checkbox: an unchecked box's edge is the control edge (3:1); Mantine's dark default is the
    decorative #333. */
-.mantine-Checkbox-input:not(:checked) {
+.mantine-Checkbox-input:not(:checked),
+.mantine-Radio-radio:not(:checked) {
   border-color: var(--input);
 }
 

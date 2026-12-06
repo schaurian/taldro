@@ -119,9 +119,7 @@ describe('the spec tokens', () => {
       const a = anchors[scheme]
       const surfaces = [a.background, a.card, a.popover, a.surfaceContainerHigh, a.muted]
       for (const surface of surfaces) {
-        expect(contrastRatio(a.foreground, surface), `${scheme} fg/${surface}`).toBeGreaterThan(
-          14,
-        )
+        expect(contrastRatio(a.foreground, surface), `${scheme} fg/${surface}`).toBeGreaterThan(14)
         expect(
           contrastRatio(a.mutedForeground, surface),
           `${scheme} muted-fg/${surface}`,
@@ -144,10 +142,13 @@ describe('the spec tokens', () => {
     for (const scheme of schemes) {
       const a = anchors[scheme]
       for (const surface of [a.background, a.card, a.popover]) {
-        expect(contrastRatio(a.input, surface), `${scheme} input/${surface}`).toBeGreaterThanOrEqual(
+        expect(
+          contrastRatio(a.input, surface),
+          `${scheme} input/${surface}`,
+        ).toBeGreaterThanOrEqual(3)
+        expect(contrastRatio(a.ring, surface), `${scheme} ring/${surface}`).toBeGreaterThanOrEqual(
           3,
         )
-        expect(contrastRatio(a.ring, surface), `${scheme} ring/${surface}`).toBeGreaterThanOrEqual(3)
       }
     }
   })
@@ -278,23 +279,27 @@ describe('filled controls', () => {
    * MUST-RUN mutation (F5): remove the `vars` from `Badge` in the theme -> this fails.
    * MUST-RUN mutation (F6): remove the `vars` from `Checkbox` in the theme -> this fails.
    * MUST-RUN mutation (F7): remove the `vars` from `Chip` in the theme -> this fails.
+   * MUST-RUN mutation (F8): remove the `vars` from `Radio` in the theme -> this fails.
    */
-  it('give a bare Badge, a bare Chip and a filled Checkbox the fill’s ink', () => {
+  it('give a bare Badge, a bare Chip, a filled Checkbox and a Radio the fill’s ink', () => {
     type Vars = (t: typeof merged, p: object, c: undefined) => { root?: Record<string, string> }
     const badge = theme.components?.Badge?.vars as Vars | undefined
     const chip = theme.components?.Chip?.vars as Vars | undefined
     const checkbox = theme.components?.Checkbox?.vars as Vars | undefined
+    const radio = theme.components?.Radio?.vars as Vars | undefined
     const cases = [
       badge?.(merged, {}, undefined).root?.['--badge-color'],
       chip?.(merged, {}, undefined).root?.['--chip-color'],
       checkbox?.(merged, {}, undefined).root?.['--checkbox-icon-color'],
       checkbox?.(merged, { color: 'danger' }, undefined).root?.['--checkbox-icon-color'],
+      radio?.(merged, {}, undefined).root?.['--radio-icon-color'],
     ]
     expect(cases).toEqual([
       'var(--taldro-on-filled-brand)',
       'var(--taldro-on-filled-brand)',
       'var(--taldro-on-filled-brand)',
       'var(--taldro-on-filled-danger)',
+      'var(--taldro-on-filled-brand)',
     ])
     const vars = effective()
     for (const scheme of schemes) {
@@ -385,9 +390,7 @@ describe('the legacy variables', () => {
     const vars = effective()
     for (const scheme of schemes) {
       for (const [alias, token] of Object.entries(legacyAliases)) {
-        expect(resolve(vars[scheme][alias] ?? '', vars[scheme]), alias).toBe(
-          anchors[scheme][token],
-        )
+        expect(resolve(vars[scheme][alias] ?? '', vars[scheme]), alias).toBe(anchors[scheme][token])
       }
     }
     const sheets = await Promise.all(
