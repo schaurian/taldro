@@ -178,7 +178,7 @@ internal fun PrintError(
     }
 }
 
-/** lucide `CircleAlert` on its 24-unit grid: a ring, a bar and a dot, stroked 2 units. Decorative: the words carry it. */
+/** lucide `CircleAlert` on its 24-unit grid: a ring, a bar and a dot, stroked 2 units. The words carry the meaning. */
 @Composable
 private fun CircleAlert(
     ink: Color,

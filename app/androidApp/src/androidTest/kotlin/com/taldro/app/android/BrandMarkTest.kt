@@ -167,12 +167,9 @@ class BrandMarkTest {
             compose.runOnIdle { dark.value = night }
             compose.onNodeWithTag(Tags.LABELS_ERROR).assertTextEquals("Out of tags")
             val pixels = compose.onRoot().captureToImage().toPixelMap()
-            var reds = 0
-            for (py in 0 until pixels.height) {
-                for (px in 0 until pixels.width) {
-                    if (pixels[px, py].toArgb() == red.toArgb()) reds++
-                }
-            }
+            val ink = red.toArgb()
+            val reds =
+                (0 until pixels.height).sumOf { y -> (0 until pixels.width).count { pixels[it, y].toArgb() == ink } }
             assertTrue("dark=$night: the refusal shows no error red", reds > 0)
         }
         save("android-labels-error")
