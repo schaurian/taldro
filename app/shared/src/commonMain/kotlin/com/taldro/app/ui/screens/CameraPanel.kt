@@ -174,7 +174,7 @@ private fun PermissionPanel(
  * white, and `error` is the dark red that measures 6.16 on black.
  */
 @Composable
-internal fun CameraGround(
+fun CameraGround(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit,
 ) {

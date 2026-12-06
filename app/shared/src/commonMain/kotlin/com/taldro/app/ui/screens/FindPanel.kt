@@ -1,6 +1,5 @@
 package com.taldro.app.ui.screens
 
-import com.taldro.app.ui.theme.extended
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -62,6 +61,7 @@ import com.taldro.app.ui.components.LocateRow
 import com.taldro.app.ui.components.PRIMARY_TARGET_DP
 import com.taldro.app.ui.components.SECONDARY_TARGET_DP
 import com.taldro.app.ui.components.locateLineOfPath
+import com.taldro.app.ui.theme.extended
 import com.taldro.app.vm.FindUiState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch

@@ -1,6 +1,5 @@
 package com.taldro.app.ui.screens
 
-import com.taldro.app.ui.theme.extended
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -47,6 +46,7 @@ import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.PRIMARY_TARGET_DP
 import com.taldro.app.ui.components.SECONDARY_TARGET_DP
 import com.taldro.app.ui.theme.body
+import com.taldro.app.ui.theme.extended
 
 /**
  * Manual entry (redesign spec 3.2). An in-composition overlay of Home, not a route: it is a panel over a scrim,
