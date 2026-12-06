@@ -63,6 +63,19 @@ class BrandMarkTest {
         assertTrue("box corner is cut off", light[cornerX, cornerY] == light[x, y])
         assertTrue("box corner is cut off in the dark theme", night[cornerX, cornerY] == night[x, y])
         assertTrue(paper[x, y] == nightPaper[x, y])
+        // Monochrome (docs/design/monochrome.md section 8): one ink, black on light and white on dark, so every pixel
+        // of either capture is a neutral grey; antialiasing blends black and white, never a hue. Mutation (B1): put
+        // the teal #0C6871 back as an arm stroke in taldro_mark_light.xml -> the light capture finds a hue.
+        for ((name, pixels) in listOf("light" to light, "dark" to night, "paper" to paper)) {
+            for (py in 0 until pixels.height) {
+                for (px in 0 until pixels.width) {
+                    val c = pixels[px, py]
+                    assertTrue("$name mark pixel ($px, $py) is not neutral: $c", c.red == c.green && c.green == c.blue)
+                }
+            }
+        }
+        assertTrue("the light box stroke is black", light[x, y].red == 0f)
+        assertTrue("the dark box stroke is white", night[x, y].red == 1f)
         save("android-mark-dark")
     }
 

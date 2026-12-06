@@ -1,16 +1,26 @@
 package com.taldro.app.android
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.width
 import com.taldro.app.ui.theme.TaldroTheme
 import com.taldro.app.ui.theme.largeTitle
 import com.taldro.app.ui.theme.sectionLabel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -22,6 +32,8 @@ import org.robolectric.RobolectricTestRunner
  *
  * Mutation (T1): pass `typography = TaldroTypography` in `TaldroTheme` -> the display-face assertion fails.
  * Mutation (T2): set `bodyLarge` back to `scale(16, 24.0, Body)` -> the body assertion fails.
+ * Mutation (T3): point `taldroTypography()` at `FontFamily.Default` instead of the bundled font -> the rendered
+ * heading is as wide as the system sans and the second case fails.
  */
 @RunWith(RobolectricTestRunner::class)
 class TypographyTest {
@@ -46,5 +58,32 @@ class TypographyTest {
         assertEquals("body weight", FontWeight(400), t.bodyLarge.fontWeight)
         assertEquals("button label size", 15.sp, t.labelLarge.fontSize)
         assertEquals("button label weight", FontWeight(600), t.labelLarge.fontWeight)
+    }
+
+    /** The bundled face actually loads and lays out: DejaVu Sans Bold sets this line wider than the system sans. */
+    @Test
+    fun aHeadingIsSetInTheDisplayFaceAndNotTheSystemSans() {
+        compose.setContent {
+            TaldroTheme(darkTheme = false) {
+                Column(Modifier.wrapContentSize(Alignment.TopStart)) {
+                    val heading = MaterialTheme.typography.headlineLarge
+                    Text(SAMPLE, style = heading, softWrap = false, modifier = Modifier.testTag("display"))
+                    Text(
+                        SAMPLE,
+                        style = heading.copy(fontFamily = FontFamily.Default),
+                        softWrap = false,
+                        modifier = Modifier.testTag("system"),
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        val display = compose.onNodeWithTag("display").getUnclippedBoundsInRoot().width
+        val system = compose.onNodeWithTag("system").getUnclippedBoundsInRoot().width
+        assertTrue("DejaVu Sans Bold is $display wide, the system sans $system", display > system)
+    }
+
+    private companion object {
+        const val SAMPLE = "Kitchen drawer 042"
     }
 }
