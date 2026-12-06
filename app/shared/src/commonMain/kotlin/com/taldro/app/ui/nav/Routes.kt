@@ -114,6 +114,13 @@ object HubRoute
 object TrashRoute
 
 /**
+ * Printers (#420), the web's `PrintersPage`: one push from the hub. An `object`, so it falls through
+ * `scanContextOf`'s `else` to `ScanHost.Inert` like [HubRoute] and [TrashRoute].
+ */
+@Serializable
+object PrintersRoute
+
+/**
  * One conversation (spec "Ask taldro"). [threadId] is a SEED and not a binding: null opens a fresh
  * conversation, and once `AskViewModel` has read it the view model owns the thread -- learning a new id from
  * the first answer, and forgetting it on **New conversation** without navigating anywhere. Pushing a second

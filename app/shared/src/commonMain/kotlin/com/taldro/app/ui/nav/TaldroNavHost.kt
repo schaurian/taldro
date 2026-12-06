@@ -34,6 +34,7 @@ import com.taldro.app.ui.screens.LabelsScreen
 import com.taldro.app.ui.screens.MembersScreen
 import com.taldro.app.ui.screens.PhotoScreen
 import com.taldro.app.ui.screens.PlanDestination
+import com.taldro.app.ui.screens.PrintersScreen
 import com.taldro.app.ui.screens.ReceiptScreen
 import com.taldro.app.ui.screens.ScanScreen
 import com.taldro.app.ui.screens.SettingsScreen
@@ -315,7 +316,12 @@ fun MainNavHost(
                     onSettings = { navigator.openSettings() },
                     onSwitch = { navigator.openInventories() },
                     onAccount = { navigator.openSettings(Sections.ACCOUNT) },
+                    onPrinters = { navigator.openPrinters() },
                 )
+            }
+            composable<PrintersRoute> {
+                val printers = viewModel { graph.printersViewModel() }
+                PrintersScreen(vm = printers, onBack = { navigator.back() })
             }
             composable<TrashRoute> {
                 val trash = viewModel { graph.trashViewModel() }

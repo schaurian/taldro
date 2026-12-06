@@ -62,4 +62,51 @@ object PrinterBodies {
         Json.parseToJsonElement(
             """{"error":{"code":"conflict","message":"refused","details":{"reason":"$reason"},"request_id":"r"}}""",
         )
+
+    const val AGENT_ID = "55555555-5555-7555-8555-000000000001"
+    const val SECOND_JOB_ID = "66666666-6666-7666-8666-000000000002"
+
+    /**
+     * The printers screen's view: the default printer with two labels waiting, a second printer that is not the
+     * default, and the agent with one queue nobody has used yet.
+     */
+    fun managed(): JsonElement =
+        Json.parseToJsonElement(
+            """{"printers":[
+               {"id":"$PRINTER_ID","agent_id":"$AGENT_ID",
+               "queue":"QL700","name":"Werkstatt","is_default":true,"content":"qr_and_number","show_name":true,
+               "media":{"width_mm":62.0,"length_mm":null,"kind":"continuous"},"media_source":"printer",
+               "manual_media":null,"online":false,"fits":true,"waiting":2},
+               {"id":"$SECOND_PRINTER_ID","agent_id":"$AGENT_ID",
+               "queue":"DYMO","name":"Büro","is_default":false,"content":"qr_only","show_name":false,
+               "media":null,"media_source":null,
+               "manual_media":null,"online":false,"fits":true,"waiting":0}],
+               "agents":[{"id":"$AGENT_ID","name":"werkbank","online":false,"version":"0.1.0","last_seen_at":null,
+               "queues":[{"queue":"QL700","printer_id":"$PRINTER_ID"},
+               {"queue":"DYMO","printer_id":"$SECOND_PRINTER_ID"},
+               {"queue":"ZEBRA","make_model":"Zebra GK420d","printer_id":null}]}],
+               "setup_url":null}""",
+        )
+
+    /** The default printer's jobs: two waiting (one a test print) and one already printed. */
+    fun jobs(): JsonElement {
+        val drill =
+            jobText("waiting")
+                .replace(JOB_ID, SECOND_JOB_ID)
+                .replace("\"item_name\":null", "\"item_name\":\"Drill\"")
+        val printed = jobText("printed").replace(JOB_ID, "66666666-6666-7666-8666-000000000003")
+        return Json.parseToJsonElement("""{"jobs":[${jobText("waiting")},$drill,$printed]}""")
+    }
+
+    fun printer(): JsonElement =
+        Json.parseToJsonElement(
+            """{"id":"$PRINTER_ID","agent_id":"$AGENT_ID",
+               "queue":"QL700","name":"Werkstatt","is_default":true,"content":"qr_and_number","show_name":true,
+               "media":null,"media_source":null,"manual_media":null,"online":false,"fits":true,"waiting":0}""",
+        )
+
+    fun pairing(): JsonElement =
+        Json.parseToJsonElement(
+            """{"code":"ABCD2345","expires_at":"2026-09-28T10:10:00Z","api_url":"https://api.test"}""",
+        )
 }

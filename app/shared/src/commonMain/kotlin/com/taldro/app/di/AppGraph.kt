@@ -74,6 +74,7 @@ import com.taldro.app.vm.ItemViewModel
 import com.taldro.app.vm.LabelsViewModel
 import com.taldro.app.vm.MembersViewModel
 import com.taldro.app.vm.PlanViewModel
+import com.taldro.app.vm.PrintersViewModel
 import com.taldro.app.vm.ReceiptInbox
 import com.taldro.app.vm.ReceiptViewModel
 import com.taldro.app.vm.ScanViewModel
@@ -513,6 +514,9 @@ class AppGraph(
             trash = trash,
             active = activeInventory,
         )
+
+    /** Printers (#420), the web's `PrintersPage`; one per entry, polled by the screen while it is in front. */
+    fun printersViewModel(): PrintersViewModel = PrintersViewModel(repo = printerRepo, active = activeInventory)
 
     fun signInViewModel(): SignInViewModel =
         SignInViewModel(
