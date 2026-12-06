@@ -1,17 +1,89 @@
 package com.taldro.app.platform
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.withContext
+import platform.Foundation.NSURL
+import platform.UIKit.UIAdaptivePresentationControllerDelegateProtocol
+import platform.UIKit.UIDocumentPickerDelegateProtocol
+import platform.UIKit.UIDocumentPickerViewController
+import platform.UIKit.UIPresentationController
+import platform.UIKit.UIViewController
+import platform.UIKit.presentationController
+import platform.UniformTypeIdentifiers.UTType
+import platform.UniformTypeIdentifiers.UTTypeData
+import platform.darwin.NSObject
 
 /**
- * iOS ships in a later version (spec 7.5). No iOS screen calls this yet, and cancelling is the
- * honest stub because it is the one answer every caller already handles without an error.
+ * The iOS twin of Android's `OpenDocument`: `UIDocumentPickerViewController` for the mime types asked for,
+ * mapped to `UTType`s (`application/zip`, `application/pdf`, `image/jpeg`, `image/png` all have one).
  *
- * (`PlatformHost.rootViewController` does exist and `IosImageSource` already presents a picker
- * through it, so a real `UIDocumentPickerViewController` is possible here whenever iOS is
- * unparked. It is the screens that are missing, not the plumbing.)
+ * `asCopy = true`: the system copies the document into the app's `tmp` before answering, which is what
+ * makes an iCloud file that is not downloaded yet, or a provider's file, readable with plain stdio -- no
+ * security scope and no file coordination to hold open for the length of an import. The copy is deleted
+ * when the handle closes. The cost is the copy's disk space for the duration, which is the export's size.
  */
-@Composable
-actual fun rememberFilePicker(): FilePicker =
-    object : FilePicker {
-        override suspend fun open(mimeType: String): FileHandle? = null
+class IosFilePicker(
+    private val presenter: () -> UIViewController?,
+) : FilePicker {
+    private var delegate: PickerAnswer? = null
+
+    override suspend fun open(mimeType: String): FileHandle? = open(listOf(mimeType))
+
+    override suspend fun open(mimeTypes: List<String>): FileHandle? {
+        val answer = CompletableDeferred<NSURL?>()
+        val listener = PickerAnswer(answer)
+        delegate = listener
+        withContext(Dispatchers.Main) {
+            val host = topPresenter(presenter()) ?: error("open(): no view controller to present the picker from")
+            val types = mimeTypes.mapNotNull { UTType.typeWithMIMEType(it) }.ifEmpty { listOf(UTTypeData) }
+            val controller = UIDocumentPickerViewController(forOpeningContentTypes = types, asCopy = true)
+            controller.delegate = listener
+            controller.allowsMultipleSelection = false
+            controller.presentationController?.delegate = listener
+            host.presentViewController(controller, animated = true, completion = null)
+        }
+        val url =
+            try {
+                answer.await()
+            } finally {
+                delegate = null
+            } ?: return null
+        return withContext(Dispatchers.IO) {
+            val path = url.path ?: error("the chosen file has no path")
+            PathHandle(path, url.lastPathComponent ?: "import.zip", fileSize(path)) { deleteFile(path) }
+        }
     }
+}
+
+/**
+ * The picker's answer: a URL, or null for Cancel -- and for a sheet swiped away, which on iOS 13+ is a
+ * dismissal the document picker does not always report as a cancel, and which would otherwise leave the
+ * caller's busy state waiting forever. Held in a field by its owner: UIKit's delegate properties are weak.
+ */
+internal class PickerAnswer(
+    private val answer: CompletableDeferred<NSURL?>,
+) : NSObject(),
+    UIDocumentPickerDelegateProtocol,
+    UIAdaptivePresentationControllerDelegateProtocol {
+    override fun documentPicker(
+        controller: UIDocumentPickerViewController,
+        didPickDocumentsAtURLs: List<*>,
+    ) {
+        answer.complete(didPickDocumentsAtURLs.firstOrNull() as? NSURL)
+    }
+
+    override fun documentPickerWasCancelled(controller: UIDocumentPickerViewController) {
+        answer.complete(null)
+    }
+
+    override fun presentationControllerDidDismiss(presentationController: UIPresentationController) {
+        answer.complete(null)
+    }
+}
+
+@Composable
+actual fun rememberFilePicker(): FilePicker = remember { IosFilePicker { PlatformHost.rootViewController } }

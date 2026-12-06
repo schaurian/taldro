@@ -8,8 +8,10 @@ import com.taldro.app.platform.aiPreference
 import com.taldro.app.platform.haptics
 import com.taldro.app.platform.homePreference
 import com.taldro.app.platform.httpEngine
+import com.taldro.app.platform.importResume
 import com.taldro.app.platform.lastBaseUrl
 import com.taldro.app.platform.printPreference
+import com.taldro.app.platform.receiptFiles
 import com.taldro.app.platform.speakPreference
 import com.taldro.app.platform.themePreference
 import com.taldro.app.scan.AvFoundationCodeScanner
@@ -91,6 +93,8 @@ object IosAppHost {
             aiPreference = aiPreference(),
             speakPreference = speakPreference(),
             printPreference = printPreference(),
+            importResume = importResume(),
+            receiptFiles = receiptFiles(),
         ).also { built -> built.images?.let { loader -> SingletonImageLoader.setSafe { loader } } }
     }
 
