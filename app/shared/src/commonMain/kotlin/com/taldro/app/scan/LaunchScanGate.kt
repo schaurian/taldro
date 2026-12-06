@@ -80,6 +80,15 @@ object LaunchLinks {
     /** The tag of a `/t/<tag>` link, percent-decoded, or null. */
     fun tag(url: String): String? = segment(url, TAG_PATH)
 
+    /**
+     * A `/t/<tag>` link as the scan it stands for, stamped by [clock]. ScanSource.QR: the link form IS the printed
+     * code of #144, and the pipeline's dedupe and the Tape's wording both read the source.
+     */
+    fun scannedTag(
+        url: String,
+        clock: AppClock,
+    ): ScannedTag? = tag(url)?.let { ScannedTag(it, ScanSource.QR, clock.now()) }
+
     /** The code of an `/invite/<code>` link, percent-decoded, or null. */
     fun inviteCode(url: String): String? = segment(url, INVITE_PATH)
 

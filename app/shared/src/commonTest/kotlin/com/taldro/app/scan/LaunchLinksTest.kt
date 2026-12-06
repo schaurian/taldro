@@ -1,5 +1,6 @@
 package com.taldro.app.scan
 
+import com.taldro.app.fake.FakeClock
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -71,6 +72,15 @@ class LaunchLinksTest {
         assertEquals("a b#c", LaunchLinks.tag("https://ui.taldro.com/t/a%20b%23c"))
         assertNull(LaunchLinks.tag("https://ui.taldro.com/t/"))
         assertNull(LaunchLinks.tag("https://example.com/t/box-17"))
+    }
+
+    /** Android's path: the tag as a QR scan, stamped by the clock it is given. */
+    @Test
+    fun aTagLinkIsAQrScanStampedByTheClock() {
+        val clock = FakeClock()
+        val scanned = LaunchLinks.scannedTag("https://ui.taldro.com/t/box-17", clock)
+        assertEquals(ScannedTag("box-17", ScanSource.QR, clock.now()), scanned)
+        assertNull(LaunchLinks.scannedTag("https://ui.taldro.com/invite/box-17", clock))
     }
 
     /** The two forms never answer for each other. */

@@ -25,8 +25,6 @@ import com.taldro.app.platform.SystemClock
 import com.taldro.app.platform.compressForUpload
 import com.taldro.app.scan.LaunchLinks
 import com.taldro.app.scan.NfcTagIntents
-import com.taldro.app.scan.ScanSource
-import com.taldro.app.scan.ScannedTag
 import com.taldro.app.ui.TaldroApp
 import com.taldro.app.vm.ShareRefusal
 import com.taldro.app.vm.SharedReceipt
@@ -167,9 +165,8 @@ class MainActivity : ComponentActivity() {
         // Recents hands back the Intent that launched the task; its link was offered the first time.
         if ((intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return
         val url = intent.dataString ?: return
-        LaunchLinks.tag(url)?.let { tag ->
-            // ScanSource.QR, as on iOS: the link form IS the printed code of #144.
-            graph.launchScans.offer(ScannedTag(tag, ScanSource.QR, SystemClock.now()))
+        LaunchLinks.scannedTag(url, SystemClock)?.let { tag ->
+            graph.launchScans.offer(tag)
             return
         }
         LaunchLinks.inviteCode(url)?.let(graph.launchInvites::offer)
