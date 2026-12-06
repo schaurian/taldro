@@ -14,8 +14,8 @@ import androidx.compose.ui.unit.dp
 import com.taldro.app.ui.theme.tagMono
 
 /**
- * One tag as a badge (docs/design-tokens.md: radius `sm`, `tertiaryContainer` on `onTertiaryContainer` — the kraft
- * tertiary, decorative only and never a state, as the web's `kraft` tag chips — `tagMono` at 12). It replaces
+ * One tag as a badge (docs/design/monochrome.md section 5: radius `sm`, `tertiaryContainer` on `onTertiaryContainer`,
+ * which is the `--muted` chip with `--foreground` text — no hue, never a state — `tagMono` at 12). It replaces
  * the bare "#" glyph a row shows today, which says that tags exist and not what they are.
  */
 @Composable

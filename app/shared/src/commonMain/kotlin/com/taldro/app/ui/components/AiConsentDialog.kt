@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -16,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.taldro.app.ai.AiConsent
@@ -42,6 +42,8 @@ fun AiConsentDialog(
     AlertDialog(
         onDismissRequest = consent::notNow,
         modifier = Modifier.testTag(Tags.AI_CONSENT_DIALOG),
+        // A dialog is a floating layer at the 16 radius (monochrome.md sections 2 and 7), never M3's 28.
+        shape = MaterialTheme.shapes.large,
         title = { Text(AiCopy.CONSENT_TITLE) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -51,11 +53,11 @@ fun AiConsentDialog(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                TextButton(
+                TaldroTextButton(
                     onClick = { uri.openUri(AiCopy.PRIVACY_URL) },
                     contentPadding = PaddingValues(0.dp),
                     modifier = Modifier.testTag(Tags.AI_CONSENT_PRIVACY),
-                ) { Text(AiCopy.PRIVACY_POLICY) }
+                ) { Text(AiCopy.PRIVACY_POLICY, textDecoration = TextDecoration.Underline) }
                 if (error != null) {
                     Text(
                         AiCopy.CONSENT_FAILED,
@@ -66,7 +68,7 @@ fun AiConsentDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            TaldroTextButton(
                 enabled = !busy,
                 onClick = {
                     scope.launch {
@@ -79,7 +81,7 @@ fun AiConsentDialog(
             ) { Text(AiCopy.CONSENT_ALLOW) }
         },
         dismissButton = {
-            TextButton(onClick = consent::notNow, modifier = Modifier.testTag(Tags.AI_CONSENT_NOT_NOW)) {
+            TaldroTextButton(onClick = consent::notNow, modifier = Modifier.testTag(Tags.AI_CONSENT_NOT_NOW)) {
                 Text(AiCopy.CONSENT_NOT_NOW)
             }
         },

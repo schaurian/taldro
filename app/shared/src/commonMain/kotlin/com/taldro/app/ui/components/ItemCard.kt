@@ -1,5 +1,6 @@
 package com.taldro.app.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -23,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
@@ -31,6 +33,7 @@ import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
 import com.taldro.app.api.generated.models.ItemDto
 import com.taldro.app.images.thumbRef
+import com.taldro.app.ui.theme.extended
 
 /**
  * The app's one item rendering for a SINGLE-LOCATION list (redesign spec 3.3, 3.9): the cell of the 2-up grid
@@ -65,7 +68,15 @@ fun ItemCard(
 ) {
     val ground =
         if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow
-    Surface(color = ground, shape = MaterialTheme.shapes.medium, modifier = modifier.fillMaxWidth()) {
+    // Spec section 7: a card is `--card` on a 1 dp `--border` edge at the 16 radius, no shadow. Selection is not
+    // told by the fill alone: the edge turns to a 2 dp ink line, which survives greyscale and both schemes.
+    val edge =
+        if (selected) {
+            BorderStroke(SELECTED_EDGE_DP.dp, MaterialTheme.colorScheme.onSurface)
+        } else {
+            BorderStroke(1.dp, MaterialTheme.extended.border)
+        }
+    Surface(color = ground, shape = MaterialTheme.shapes.large, border = edge, modifier = modifier.fillMaxWidth()) {
         Column(
             modifier =
                 Modifier
@@ -84,7 +95,7 @@ fun ItemCard(
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = NAME_LINES,
                 overflow = TextOverflow.Ellipsis,
-                color = if (enabled) LocalContentColor.current else LocalContentColor.current.copy(alpha = DIM),
+                color = if (enabled) LocalContentColor.current else MaterialTheme.extended.disabledForeground,
             )
             // Dimmed, directly under the name and above the count control: on a tile the NAME is what is
             // being scanned for, and the number is the thing you check once you have found it.
@@ -169,7 +180,9 @@ private fun MetaRow(
             Text(
                 text = "${item.childCount} inside",
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (enabled) MaterialTheme.colorScheme.primary else dimmed.copy(alpha = DIM),
+                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.extended.disabledForeground,
+                // A link-like control in the ink is told from text by its underline (spec section 4, 1.4.1).
+                textDecoration = if (enabled) TextDecoration.Underline else null,
                 maxLines = 1,
                 modifier =
                     Modifier
@@ -199,4 +212,4 @@ const val COMPACT_TARGET_DP: Int = 34
 private const val PAD_DP = 10
 private const val GAP_DP = 6
 private const val NAME_LINES = 2
-private const val DIM = 0.38f
+private const val SELECTED_EDGE_DP = 2

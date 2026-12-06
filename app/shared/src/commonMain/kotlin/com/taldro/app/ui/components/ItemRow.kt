@@ -16,7 +16,6 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
@@ -74,20 +73,18 @@ fun ItemRow(
         if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface
     Surface(color = background, modifier = modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(
+            TaldroTextButton(
                 onClick = onOpen,
                 enabled = enabled,
-                shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.weight(1f).testTag(rowTag),
             ) {
                 RowBody(item = item, subtitle = subtitle, dimmed = !enabled)
             }
             trailing?.invoke(this)
             if (onEnter != null) {
-                TextButton(
+                TaldroTextButton(
                     onClick = onEnter,
                     enabled = enabled,
-                    shape = MaterialTheme.shapes.medium,
                     modifier = Modifier.heightIn(min = ENTER_DP).testTag(enterTag),
                 ) {
                     Icon(TaldroIcons.Chevron, contentDescription = null, modifier = Modifier.size(ICON_DP.dp))
@@ -106,9 +103,9 @@ fun ItemRow(
  * fix: every explicitly coloured child — the thumbnail's `surfaceVariant` fill and the badges included — goes
  * with it, which per-`Text` colours could not do.
  *
- * The ink is restored to full strength under that alpha ON PURPOSE. The enclosing `TextButton` already fades
- * its own content when it is disabled, so the name would otherwise be faded twice: 0.38 of 0.38 is 0.14, which
- * is not "unavailable", it is illegible. Restoring it means the ONE layer does all the dimming, and the row's
+ * The ink is restored to full strength under that alpha ON PURPOSE. The enclosing button already fades its own
+ * content when it is disabled (to `--disabled-foreground`), so the name would otherwise be faded twice, which is
+ * not "unavailable", it is illegible. Restoring it means the ONE layer does all the dimming, and the row's
  * own [dimmed] flag — not the button's `enabled` — is what decides how faint the row gets.
  */
 @Composable
@@ -117,8 +114,11 @@ private fun RowBody(
     subtitle: String?,
     dimmed: Boolean,
 ) {
-    val ink = LocalContentColor.current
-    CompositionLocalProvider(LocalContentColor provides if (dimmed) ink.copy(alpha = 1f) else ink) {
+    // The ink, not the button's faded label colour: a disabled `TaldroTextButton` writes its label in
+    // `--disabled-foreground`, so restoring `LocalContentColor` at full strength would still start lighter than
+    // the ink, and the row's alpha would dim a grey rather than the name.
+    val ink = if (dimmed) MaterialTheme.colorScheme.onSurface else LocalContentColor.current
+    CompositionLocalProvider(LocalContentColor provides ink) {
         RowBodyContent(item = item, subtitle = subtitle, dimmed = dimmed)
     }
 }
