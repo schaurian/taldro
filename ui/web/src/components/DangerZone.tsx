@@ -19,7 +19,7 @@ export function DangerZone({ title, children }: { title: string; children: React
       p="md"
       mt="md"
       bg="transparent"
-      style={{ borderColor: 'var(--mantine-color-danger-filled)' }}
+      style={{ borderColor: 'var(--destructive)' }}
     >
       <Stack gap="sm" align="flex-start">
         <Title order={2} fz="lg" c="danger">

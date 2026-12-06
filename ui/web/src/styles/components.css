@@ -16,7 +16,7 @@
 .thumb {
   aspect-ratio: 1;
   max-width: 100%;
-  background: var(--taldro-surface-variant);
+  background: var(--muted);
   border-radius: var(--mantine-radius-md);
 }
 /* `Photo` writes width={256} height={256}, which are presentational hints, and `.thumb` caps the
@@ -32,7 +32,7 @@ img.thumb {
   height: auto;
   aspect-ratio: 4 / 3;
   object-fit: contain;
-  background: var(--taldro-surface-variant);
+  background: var(--muted);
   border-radius: var(--mantine-radius-md);
 }
 
@@ -59,6 +59,8 @@ img.thumb {
   aspect-ratio: 3 / 4;
   max-block-size: 60vh;
   object-fit: cover;
+  /* Black in BOTH schemes, deliberately not a token: this is the camera's letterbox, and a
+     white one in the dark scheme would flash around the picture. */
   background: #000;
   border-radius: var(--mantine-radius-md);
 }
@@ -180,4 +182,61 @@ p .mantine-Anchor-root {
 /* Cards are `--card` with a `--border` edge, no shadow (section 7). */
 .mantine-Card-root {
   background-color: var(--card);
+}
+
+/* --- monochrome: the shell and its status surfaces (shell-components lane) --- */
+
+/* The header and the nav column are the page colour with a divider edge (section 7). */
+.mantine-AppShell-root {
+  --app-shell-border-color: var(--divider);
+}
+.mantine-AppShell-header,
+.mantine-AppShell-navbar {
+  background-color: var(--background);
+}
+
+/* The current nav entry (section 4): an ink bar on its leading edge and weight 600, beside the
+   `--muted` fill and `aria-current="page"` -- so the fill is never the only cue. */
+.mantine-NavLink-root[data-active] {
+  box-shadow: inset 3px 0 0 var(--foreground);
+}
+.mantine-NavLink-root[data-active] .mantine-NavLink-label {
+  font-weight: 600;
+}
+
+/* An invalid field (section 4): a 2px red edge at rest, not only while focused. The glyph and the
+   message come with it from `fieldError`. */
+:root[data-mantine-color-scheme] .mantine-Input-wrapper[data-error] .mantine-Input-input {
+  box-shadow: 0 0 0 1px var(--destructive);
+}
+
+/* Toasts (section 5). An error is a sheet (`--popover`, `--border` edge) with a 4px red bar on its
+   leading edge and the ink for its words; anything else is the inverted surface. Mantine's own
+   bar is 6px in the palette colour, its sheet the white or `dark-6` grey. */
+.mantine-Notification-root.toast {
+  background-color: var(--popover);
+  border-color: var(--border);
+  color: var(--foreground);
+  box-shadow: none;
+}
+.mantine-Notification-root.toast::before {
+  width: 4px;
+}
+.mantine-Notification-root.toast[data-tone='info'] {
+  background-color: var(--inverse-surface);
+  border-color: var(--inverse-surface);
+  color: var(--inverse-on-surface);
+  padding-inline-start: var(--mantine-spacing-md);
+}
+.mantine-Notification-root.toast[data-tone='info']::before {
+  display: none;
+}
+.mantine-Notification-root.toast .mantine-Notification-description {
+  color: inherit;
+}
+
+/* A warning (section 5): `--muted` with a 1px ink edge; the triangle and weight 600 are in
+   `VerifyBanner`. */
+.mantine-Alert-root.statusWarning {
+  border: 1px solid var(--foreground);
 }

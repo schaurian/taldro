@@ -23,13 +23,13 @@ export function AuthPanel({ title, children }: { title?: string; children: React
           <Text
             fw={750}
             fz={26}
-            c="var(--mantine-primary-color-filled)"
+            c="var(--foreground)"
             style={{ letterSpacing: '-0.02em' }}
           >
             taldro
           </Text>
         </Group>
-        <Paper withBorder radius="lg" p="lg" bg="var(--taldro-surface)">
+        <Paper withBorder radius="lg" p="lg" bg="var(--card)">
           <Stack gap="md">
             {title === undefined ? null : (
               <Title order={1} fz="xl">

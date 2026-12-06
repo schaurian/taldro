@@ -23,7 +23,7 @@ export function ItemCard({
   onToggle?: (id: string) => void
 }) {
   return (
-    <Card component="li" withBorder radius="md" padding="sm" bg="var(--taldro-surface)">
+    <Card component="li" withBorder radius="lg" padding="sm" bg="var(--card)">
       {onToggle === undefined ? null : (
         <Checkbox
           checked={selected === true}
@@ -59,7 +59,7 @@ export function ItemCard({
           <Group component="ul" gap={4} p={0} style={{ listStyle: 'none' }}>
             {item.tags.slice(0, 2).map((t) => (
               <li key={t}>
-                <Badge variant="light" color="kraft" radius="sm" size="sm" tt="none">
+                <Badge variant="light" radius="sm" size="sm" tt="none">
                   <Text span ff="monospace" fz="xs">
                     {t}
                   </Text>

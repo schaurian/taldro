@@ -5,6 +5,8 @@ import { offersPlanLink, planRefusalLine } from '@/plan/copy'
 import type { PlanContext } from '@/plan/copy'
 import { PlanNotice } from '@/plan/PlanNotice'
 
+import { StatusIcon } from './StatusIcon'
+
 /**
  * The form-level and page-level error surface. `request_id` is always shown: it is the only
  * string that ties a visible failure to `x-request-id` in the pod log.
@@ -45,6 +47,8 @@ export function ErrorBanner({
       variant="light"
       radius="md"
       my="sm"
+      // Every status carries a glyph as well as words and a colour (monochrome spec, section 5).
+      icon={<StatusIcon name="circle-alert" size="1.25em" />}
       {...(className === undefined ? {} : { className })}
     >
       <Stack gap={6}>

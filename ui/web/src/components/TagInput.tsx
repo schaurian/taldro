@@ -4,6 +4,7 @@ import { useId, useState } from 'react'
 import { AnchorLink } from '@/components/links'
 
 import { FieldError, fieldError } from './FieldErrors'
+import { StatusIcon } from './StatusIcon'
 
 export function TagInput({
   tags,
@@ -59,7 +60,6 @@ export function TagInput({
             <Badge
               size="lg"
               variant="light"
-              color="kraft"
               radius="sm"
               tt="none"
               pr={4}
@@ -139,6 +139,7 @@ export function TagInput({
 
       {conflict == null ? null : (
         <Text size="sm" c="danger" role="alert" mt="xs">
+          <StatusIcon name="circle-alert" />
           <Text span ff="monospace" fz="sm">
             {conflict.tag}
           </Text>{' '}
