@@ -23,6 +23,7 @@ import com.taldro.app.ui.theme.TaldroTheme
 import com.taldro.app.vm.HomeUiState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -38,6 +39,10 @@ import org.robolectric.RobolectricTestRunner
 class HomeParityTest {
     @get:Rule
     val compose = createComposeRule()
+
+    /** The place bar draws the hub mark, a compose resource. */
+    @Before
+    fun composeResources() = installComposeResourcesContext()
 
     /**
      * The `scan.state` node keeps what the Maestro flows and the instrumented tests read — the tag on the text

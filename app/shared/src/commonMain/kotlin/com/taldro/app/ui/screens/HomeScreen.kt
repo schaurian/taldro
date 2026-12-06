@@ -1322,8 +1322,9 @@ private const val HALF_LUMINANCE = 0.5f
  * The debug-only `scan.state` node: [name] is `ScanState.name`, which the Maestro flows and the instrumented tests
  * assert on. It keeps real bounds inside the insets — Maestro reports a zero-size node, or one under the status
  * bar, as not visible — but paints its text in no colour, and the caller lays it OVER its content (a child of the
- * screen's Box, not of its Column) so it takes no line of its own. Transparent TEXT rather than `alpha(0f)`: a zero-alpha layer can mark the node as hidden to
- * the accessibility tree, which is what Maestro and UiAutomator read.
+ * screen's Box, not of its Column) so it takes no line of its own. Transparent TEXT rather than `alpha(0f)`: a
+ * zero-alpha layer can mark the node as hidden to the accessibility tree, which is what Maestro and UiAutomator
+ * read.
  */
 @Composable
 fun ScanStateProbe(
