@@ -98,7 +98,11 @@ private class AvSynthesis : Synthesis {
 
     override fun hasVoice(): Boolean = voice != null
 
-    override fun audible(): Boolean = AVAudioSession.sharedInstance().outputVolume > 0f
+    override fun audible(): Boolean {
+        val volume = AVAudioSession.sharedInstance().outputVolume
+        NSLog("taldro speaker: output volume $volume, voice ${voice?.language}")
+        return volume > 0f
+    }
 
     override fun speak(
         utteranceId: String,

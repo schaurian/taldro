@@ -22,6 +22,7 @@ import platform.AVFAudio.AVAudioSessionRecordPermissionGranted
 import platform.AVFAudio.AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation
 import platform.AVFAudio.setActive
 import platform.Foundation.NSLocale
+import platform.Foundation.NSLog
 import platform.Foundation.localeIdentifier
 import platform.Foundation.preferredLanguages
 import platform.Speech.SFSpeechAudioBufferRecognitionRequest
@@ -140,7 +141,7 @@ internal class IosSpeechRecogniser(
             return SpeechResult.Failed
         }
         return try {
-            await(channel, session)
+            await(channel, session).also { NSLog("taldro speech: result ${it::class.simpleName}") }
         } finally {
             events = null
             session.stop()
@@ -260,6 +261,16 @@ internal fun appLanguageTag(): String = (NSLocale.preferredLanguages.firstOrNull
 
 private val NOTIFY_OTHERS = AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation
 
+/**
+ * Every request this app makes. THE WHOLE PROMISE is the first flag: without it the audio goes to Apple whenever
+ * the server is reachable. Its own function so `iosTest` asserts it on the real request.
+ */
+internal fun onDeviceRequest(): SFSpeechAudioBufferRecognitionRequest =
+    SFSpeechAudioBufferRecognitionRequest().apply {
+        requiresOnDeviceRecognition = true
+        shouldReportPartialResults = true
+    }
+
 private class SfRecognitionEngine : RecognitionEngine {
     private val recogniser: SFSpeechRecognizer? by lazy {
         val supported = SFSpeechRecognizer.supportedLocales().mapNotNull { (it as? NSLocale)?.localeIdentifier }
@@ -267,6 +278,7 @@ private class SfRecognitionEngine : RecognitionEngine {
             .asSequence()
             .mapNotNull { runCatching { SFSpeechRecognizer(locale = NSLocale(localeIdentifier = it)) }.getOrNull() }
             .firstOrNull { it.supportsOnDeviceRecognition }
+            .also { NSLog("taldro speech: language ${appLanguageTag()}, on-device ${it?.locale?.localeIdentifier}") }
     }
 
     override fun onDeviceAvailable(): Boolean = recogniser?.supportsOnDeviceRecognition == true
@@ -276,7 +288,7 @@ private class SfRecognitionEngine : RecognitionEngine {
             AVAudioSessionRecordPermissionGranted -> Access.GRANTED
             AVAudioSessionRecordPermissionDenied -> Access.DENIED
             else -> Access.UNDETERMINED
-        }
+        }.also { NSLog("taldro speech: microphone $it") }
 
     override fun requestMicrophone(done: (Boolean) -> Unit) {
         AVAudioSession.sharedInstance().requestRecordPermission { granted -> done(granted) }
@@ -289,7 +301,7 @@ private class SfRecognitionEngine : RecognitionEngine {
                 Access.UNDETERMINED
 
             else -> Access.DENIED
-        }
+        }.also { NSLog("taldro speech: recognition $it") }
 
     override fun requestRecognition(done: (Boolean) -> Unit) {
         SFSpeechRecognizer.requestAuthorization { status ->
@@ -312,15 +324,18 @@ private class SfRecognitionEngine : RecognitionEngine {
         if (!session.setActive(true, withOptions = NOTIFY_OTHERS, error = null)) {
             return null
         }
-        val request =
-            SFSpeechAudioBufferRecognitionRequest().apply {
-                // THE WHOLE PROMISE. Without it the audio goes to Apple whenever the server is reachable.
-                requiresOnDeviceRecognition = true
-                shouldReportPartialResults = true
-            }
+        val request = onDeviceRequest()
         val audio = AVAudioEngine()
         val input = audio.inputNode
-        input.installTapOnBus(0u, bufferSize = 1024u, format = input.outputFormatForBus(0u)) { buffer, _ ->
+        val format = input.outputFormatForBus(0u)
+        // A tap on a format with no rate or no channels raises an NSException, which Kotlin cannot catch: a
+        // device with no usable microphone input is a Failed, not a crash.
+        if (format.sampleRate <= 0.0 || format.channelCount == 0u) {
+            NSLog("taldro speech: no usable microphone input")
+            session.setActive(false, withOptions = NOTIFY_OTHERS, error = null)
+            return null
+        }
+        input.installTapOnBus(0u, bufferSize = 1024u, format = format) { buffer, _ ->
             if (buffer != null) request.appendAudioPCMBuffer(buffer)
         }
         audio.prepare()
@@ -332,6 +347,7 @@ private class SfRecognitionEngine : RecognitionEngine {
         val task: SFSpeechRecognitionTask =
             recogniser.recognitionTaskWithRequest(request) { result, error ->
                 if (error != null) {
+                    NSLog("taldro speech: error ${error.domain} ${error.code}")
                     events.onError(error.domain ?: "", error.code)
                 } else if (result != null) {
                     events.onTranscript(result.bestTranscription.formattedString, result.isFinal())

@@ -215,6 +215,14 @@ class IosSpeechRecogniserTest {
             assertTrue(recogniser.available.value)
         }
 
+    /** The real Speech framework request: the audio never leaves the device. */
+    @Test
+    fun everyRequestIsOnDeviceOnly() {
+        val request = onDeviceRequest()
+        assertTrue(request.requiresOnDeviceRecognition, "requiresOnDeviceRecognition is the whole privacy promise")
+        assertTrue(request.shouldReportPartialResults, "partials drive the end-of-utterance timer")
+    }
+
     @Test
     fun theAppLanguageIsTriedExactlyFirstThenByLanguage() {
         val supported = listOf("de-DE", "en-US", "en_GB", "fr-FR", "en-AU")
