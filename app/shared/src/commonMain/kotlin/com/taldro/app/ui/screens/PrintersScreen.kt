@@ -471,7 +471,7 @@ private fun NameField(
     val focus = LocalFocusManager.current
     OutlinedTextField(
         value = name,
-        onValueChange = { name = it.take(PrintersViewModel.NAME_MAX) },
+        onValueChange = { name = it.take(PrintersViewModel.MAX_NAME_LENGTH) },
         label = { Text(PrintCopy.NAME_LABEL) },
         singleLine = true,
         shape = MaterialTheme.shapes.medium,

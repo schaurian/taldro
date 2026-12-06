@@ -116,7 +116,7 @@ class PrintersViewModel(
         val trimmed = name.trim()
         val current = printer(id) ?: return
         if (trimmed.isEmpty() || trimmed == current.name) return
-        owner { repo.rename(id, trimmed.take(NAME_MAX)) }
+        owner { repo.rename(id, trimmed.take(MAX_NAME_LENGTH)) }
     }
 
     /** Only for a printer that is not the default already; the server refuses `is_default: false`. */
@@ -264,7 +264,7 @@ class PrintersViewModel(
 
     companion object {
         /** `PrinterPatch.name`: 1 to 100 characters. */
-        const val NAME_MAX = 100
+        const val MAX_NAME_LENGTH = 100
 
         /** The web's `refetchInterval` for a printer's jobs. */
         const val POLL_MS = 10_000L
