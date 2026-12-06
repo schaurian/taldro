@@ -1,7 +1,7 @@
 import { DEFAULT_THEME, defaultCssVariablesResolver, mergeMantineTheme } from '@mantine/core'
 import { describe, expect, it } from 'vitest'
 
-import { anchors, contrastRatio, cssVariablesResolver, theme } from '@/theme'
+import { anchors, cssVariablesResolver, theme } from '@/theme'
 
 /**
  * The places a colour used to be typed as a literal instead of read from the anchors -- the body
@@ -63,85 +63,63 @@ function source(path: string): string {
 
 describe('the body text', () => {
   /**
-   * Mantine's light `--mantine-color-text` is its `black`, which is `#000` unless the theme says
-   * otherwise -- so every unstyled paragraph was pure black rather than the contract's ink.
+   * Every unstyled paragraph is the spec's foreground: black in light, white in dark.
    *
-   * MUST-RUN mutation (T1): remove `black: anchors.light.onSurface` from the theme -> `#000000`.
+   * MUST-RUN mutation (T1): set `'--mantine-color-text'` to `a.mutedForeground` in
+   * `schemeVariables` -> this fails.
    */
-  it('is the onSurface ink in both schemes', () => {
+  it('is the foreground token in both schemes', () => {
     const { light, dark } = effective()
-    expect(resolve(light['--mantine-color-text'] ?? '', light)).toBe(anchors.light.onSurface)
-    expect(resolve(dark['--mantine-color-text'] ?? '', dark)).toBe(anchors.dark.onSurface)
+    expect(resolve(light['--mantine-color-text'] ?? '', light)).toBe(anchors.light.foreground)
+    expect(resolve(dark['--mantine-color-text'] ?? '', dark)).toBe(anchors.dark.foreground)
   })
 })
 
 describe('the disabled controls', () => {
   /**
-   * The fill, text and border of a disabled control are the surface variant, its ink and the
-   * decorative edge -- read from the anchors, so a palette change cannot leave them behind as the
-   * six literals it once did. And the text still clears 4.5:1 on its fill.
+   * The spec's disabled state: no fill, the disabled ink, the foreground at 12% for an edge.
    *
-   * Mutation (T2): put the old literal `'#5f574c'` back as the light disabled text -> fails.
+   * Mutation (T2): put Mantine's `gray-2` back as the light disabled fill -> fails.
    */
-  it('reads the anchors, and its text clears 4.5:1 on its fill', () => {
+  it('have no fill, the disabled ink and a 12% edge', () => {
     const vars = effective()
     for (const scheme of ['light', 'dark'] as const) {
       const v = vars[scheme]
       const a = anchors[scheme]
-      expect(v['--mantine-color-disabled'], scheme).toBe(a.surfaceVariant)
-      expect(v['--mantine-color-disabled-color'], scheme).toBe(a.onSurfaceVariant)
-      expect(v['--mantine-color-disabled-border'], scheme).toBe(a.outline)
-      expect(contrastRatio(a.onSurfaceVariant, a.surfaceVariant), scheme).toBeGreaterThanOrEqual(
-        4.5,
-      )
+      expect(v['--mantine-color-disabled'], scheme).toBe('transparent')
+      expect(v['--mantine-color-disabled-color'], scheme).toBe(a.disabledForeground)
+      expect(v['--mantine-color-disabled-border'], scheme).toBe(a.disabledBorder)
     }
-  })
-})
-
-describe('the kraft tertiary', () => {
-  it('is published as the three --taldro-tertiary variables in both schemes', () => {
-    const vars = effective()
-    for (const scheme of ['light', 'dark'] as const) {
-      const v = vars[scheme]
-      const a = anchors[scheme]
-      expect(v['--taldro-tertiary'], scheme).toBe(a.tertiary)
-      expect(v['--taldro-tertiary-container'], scheme).toBe(a.tertiaryContainer)
-      expect(v['--taldro-on-tertiary-container'], scheme).toBe(a.onTertiaryContainer)
-      expect(contrastRatio(a.tertiary, a.surface), scheme).toBeGreaterThanOrEqual(4.5)
-      expect(
-        contrastRatio(a.onTertiaryContainer, a.tertiaryContainer),
-        scheme,
-      ).toBeGreaterThanOrEqual(4.5)
-    }
-  })
-
-  it('is the ramp the anchors name: 7 light, 4 dark, 1 and 8 the containers', () => {
-    const k = theme.colors?.kraft ?? []
-    expect(k[7]).toBe(anchors.light.tertiary)
-    expect(k[4]).toBe(anchors.dark.tertiary)
-    expect(k[1]).toBe(anchors.light.tertiaryContainer)
-    expect(k[8]).toBe(anchors.dark.tertiaryContainer)
   })
 })
 
 describe('the brand palette', () => {
+  /** Mantine fills from `primaryShade` (7 light, 4 dark), so those slots are the primary itself. */
   it('is the primary, and its ramp lands on both primary anchors', () => {
     expect(theme.primaryColor).toBe('brand')
+    expect(theme.primaryShade).toEqual({ light: 7, dark: 4 })
     expect(theme.colors?.brand?.[7]).toBe(anchors.light.primary)
     expect(theme.colors?.brand?.[4]).toBe(anchors.dark.primary)
+    expect(theme.colors?.danger?.[7]).toBe(anchors.light.destructive)
+    expect(theme.colors?.danger?.[4]).toBe(anchors.dark.destructive)
   })
 
   /**
-   * A `color` prop names a palette by its MEANING (`brand`, `kraft`, `danger`, ...). One that
-   * names a palette this theme does not define gets Mantine's stock one instead -- `teal` was a
-   * cold blue-green beside this theme's, `red` a different red from `danger` -- and no type
+   * A `color` prop names a palette by its MEANING (`brand`, `kraft`, `danger`, ...), never by a
+   * hue. The theme paints Mantine's stock palettes neutral (and `red` as `danger`) as a backstop,
+   * but a hue name at a call site still says something the design no longer means, and no type
    * check catches it, since a colour prop is any string.
    *
    * MUST-RUN mutation (T3): put `color="teal"` back on `ItemCard`'s tag badge -> fails.
    * Mutation (T4): put `color="red"` back on `ImportPanel`'s alert -> fails.
    */
   it('is what every color prop under src/ names, or another palette of this theme', () => {
-    const palettes = new Set(Object.keys(theme.colors ?? {}))
+    const stock = new Set(Object.keys(DEFAULT_THEME.colors))
+    const palettes = new Set(
+      Object.keys(theme.colors ?? {}).filter(
+        (name) => !stock.has(name) || name === 'gray' || name === 'dark',
+      ),
+    )
     const offenders: string[] = []
     let seen = 0
     for (const [path, text] of Object.entries(sources)) {
@@ -167,17 +145,17 @@ describe('the boot fallback', () => {
    * `reset.css` paints the boot screens before `MantineProvider` exists, so it cannot read a
    * variable and carries the two inks as literals. They are held to the anchors here.
    *
-   * Mutation (T5): put the old `#5a5249` back in `.bootDetail` -> fails.
+   * Mutation (T5): put the old `#554d44` back in `.bootDetail` -> fails.
    */
-  it('uses the onSurface and onSurfaceVariant anchors, light then dark', async () => {
+  it('uses the foreground and mutedForeground anchors, light then dark', async () => {
     const css = await stylesheet('./styles/reset.css')
     const pairs = [...css.matchAll(/light-dark\((#[0-9a-f]{6}),\s*(#[0-9a-f]{6})\)/gi)].map((m) => [
       m[1]?.toLowerCase(),
       m[2]?.toLowerCase(),
     ])
     expect(pairs).toEqual([
-      [anchors.light.onSurface, anchors.dark.onSurface],
-      [anchors.light.onSurfaceVariant, anchors.dark.onSurfaceVariant],
+      [anchors.light.foreground, anchors.dark.foreground],
+      [anchors.light.mutedForeground, anchors.dark.mutedForeground],
     ])
   })
 })

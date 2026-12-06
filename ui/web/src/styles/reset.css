@@ -51,6 +51,25 @@ button {
   }
 }
 
+/* Monochrome (docs/design/monochrome.md, section 4): selection is the ink inverted, the
+   scrollbar thumb is the control edge on no track. */
+::selection {
+  background: var(--foreground);
+  color: var(--background);
+}
+html {
+  scrollbar-color: var(--input) transparent;
+}
+
+/* "More contrast" (section 7): the decorative edges are drawn in the control edge's grey. The
+   extra `html` outranks the `:root[data-mantine-color-scheme='…']` block the provider emits. */
+@media (prefers-contrast: more) {
+  html:root[data-mantine-color-scheme] {
+    --border: var(--input);
+    --divider: var(--input);
+  }
+}
+
 /* `<main>` takes focus on every route change (see `AppShell`) and must not draw a ring for it. */
 main:focus {
   outline: none;
@@ -61,8 +80,8 @@ main:focus {
    a Mantine component and must not read a `--mantine-*` variable either: those live in the style
    element the provider renders, and there is no provider yet. Plain values only, and a colour
    pair that is legible on whatever the browser painted, in either scheme. The two pairs are the
-   `onSurface` and `onSurfaceVariant` anchors of `theme.ts`, light then dark; `theme.test.ts`
-   holds them to it, since a plain value here cannot read the anchor itself. */
+   `foreground` and `mutedForeground` anchors of `theme.ts`, light then dark;
+   `theme.tokens.test.ts` holds them to it, since a plain value here cannot read the anchor. */
 .boot {
   min-height: 60vh;
   display: flex;
@@ -78,7 +97,7 @@ main:focus {
     'Segoe UI',
     Roboto,
     sans-serif;
-  color: light-dark(#1a1714, #f2ede5);
+  color: light-dark(#000000, #ffffff);
 }
 .bootMsg {
   margin: 0;
@@ -88,7 +107,7 @@ main:focus {
 .bootDetail {
   margin: 0;
   font-size: 15px;
-  color: light-dark(#554d44, #b8afa3);
+  color: light-dark(#525252, #a3a3a3);
 }
 /* `ErrorPage`'s three actions and its collapsed report. Plain values, for the reason above. */
 .bootActions {
