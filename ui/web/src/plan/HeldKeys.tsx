@@ -46,14 +46,7 @@ export function HeldKeys({ held }: { held: HeldPlanDto[] }): ReactNode {
       </Title>
       <Stack component="ul" gap="sm" p={0} style={{ listStyle: 'none' }} aria-label={HELD_HEADING}>
         {held.map((h) => (
-          <Card
-            component="li"
-            key={h.key_id}
-            withBorder
-            radius="lg"
-            padding="sm"
-            bg="var(--card)"
-          >
+          <Card component="li" key={h.key_id} withBorder radius="lg" padding="sm" bg="var(--card)">
             <Group gap="md" wrap="wrap" justify="space-between" align="center">
               <Text style={{ flex: '1 1 14rem', minWidth: 0 }}>{heldLine(h)}</Text>
               <Button

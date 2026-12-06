@@ -66,14 +66,7 @@ export function TokensPage({ onSignedOut }: { onSignedOut: () => void }) {
 
       <Stack component="ul" gap="sm" p={0} style={{ listStyle: 'none' }} aria-label={TOKENS_TITLE}>
         {list.map((t) => (
-          <Card
-            component="li"
-            key={t.id}
-            withBorder
-            radius="lg"
-            padding="sm"
-            bg="var(--card)"
-          >
+          <Card component="li" key={t.id} withBorder radius="lg" padding="sm" bg="var(--card)">
             <Group gap="md" wrap="wrap" align="center">
               <div style={{ flex: '1 1 14rem', minWidth: 0 }}>
                 <Group gap="xs">

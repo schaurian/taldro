@@ -54,18 +54,18 @@ export function PlanNotice({
       <WarningAlert role="alert">
         <Stack gap={6}>
           <Text fw={600}>{line}</Text>
-        {link ? (
-          <Text size="sm">
-            <AnchorLink to="/account/plan" size="sm">
-              {PLAN_LINK}
-            </AnchorLink>
-          </Text>
-        ) : null}
-        {requestId === null ? null : (
-          <Code fz="xs" c="dimmed" bg="transparent" p={0}>
-            {requestId}
-          </Code>
-        )}
+          {link ? (
+            <Text size="sm">
+              <AnchorLink to="/account/plan" size="sm">
+                {PLAN_LINK}
+              </AnchorLink>
+            </Text>
+          ) : null}
+          {requestId === null ? null : (
+            <Code fz="xs" c="dimmed" bg="transparent" p={0}>
+              {requestId}
+            </Code>
+          )}
         </Stack>
       </WarningAlert>
     </Box>

@@ -37,14 +37,7 @@ function Section({
   children?: ReactNode
 }) {
   return (
-    <Paper
-      component="section"
-      aria-label={title}
-      withBorder
-      radius="lg"
-      p="md"
-      bg="var(--card)"
-    >
+    <Paper component="section" aria-label={title} withBorder radius="lg" p="md" bg="var(--card)">
       <Stack gap={6}>
         <Title order={2} fz="lg">
           {title}
