@@ -253,7 +253,8 @@ describe('filled controls', () => {
     for (const scheme of schemes) {
       const v = vars[scheme]
       for (const name of allPalettes) {
-        const c = theme.variantColorResolver?.({ color: name, theme: merged, variant: 'filled' })
+        // The merged theme's resolver: Mantine's own default when the theme sets none.
+        const c = merged.variantColorResolver({ color: name, theme: merged, variant: 'filled' })
         const text = resolve(c?.color ?? '', v)
         for (const state of [c?.background ?? '', c?.hover ?? '']) {
           const fill = resolve(state, v)
