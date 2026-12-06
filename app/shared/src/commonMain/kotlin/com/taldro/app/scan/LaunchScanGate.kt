@@ -108,21 +108,28 @@ object LaunchLinks {
         val bytes = ArrayList<Byte>(raw.length)
         var i = 0
         while (i < raw.length) {
-            val c = raw[i]
-            if (c == '%') {
-                if (i + 2 >= raw.length) return null
-                val high = raw[i + 1].digitToIntOrNull(16) ?: return null
-                val low = raw[i + 2].digitToIntOrNull(16) ?: return null
-                bytes.add((high * 16 + low).toByte())
+            if (raw[i] == '%') {
+                bytes.add(escapedByte(raw, i) ?: return null)
                 i += 3
-            } else {
-                // A whole run up to the next escape, so a surrogate pair is never split in two.
-                val end = raw.indexOf('%', i).let { if (it < 0) raw.length else it }
-                raw.substring(i, end).encodeToByteArray().forEach { bytes.add(it) }
-                i = end
+                continue
             }
+            // A whole run up to the next escape, so a surrogate pair is never split in two.
+            val end = raw.indexOf('%', i).let { if (it < 0) raw.length else it }
+            raw.substring(i, end).encodeToByteArray().forEach { bytes.add(it) }
+            i = end
         }
         return bytes.toByteArray().decodeToString()
+    }
+
+    /** The byte a `%XX` escape at [at] spells, or null when two hex digits do not follow. */
+    private fun escapedByte(
+        raw: String,
+        at: Int,
+    ): Byte? {
+        if (at + 2 >= raw.length) return null
+        val high = raw[at + 1].digitToIntOrNull(16) ?: return null
+        val low = raw[at + 2].digitToIntOrNull(16) ?: return null
+        return (high * 16 + low).toByte()
     }
 }
 

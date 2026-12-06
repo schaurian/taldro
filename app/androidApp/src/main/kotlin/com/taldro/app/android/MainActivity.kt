@@ -165,7 +165,7 @@ class MainActivity : ComponentActivity() {
     private fun offerLaunchedLink(intent: Intent?) {
         if (intent?.action != Intent.ACTION_VIEW) return
         // Recents hands back the Intent that launched the task; its link was offered the first time.
-        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        if ((intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return
         val url = intent.dataString ?: return
         LaunchLinks.tag(url)?.let { tag ->
             // ScanSource.QR, as on iOS: the link form IS the printed code of #144.
