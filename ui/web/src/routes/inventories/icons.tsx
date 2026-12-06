@@ -5,8 +5,9 @@ import type { ReactNode } from 'react'
 /**
  * The few lucide glyphs the inventory administration and printing screens need (spec
  * `docs/design/monochrome.md` sections 3 and 5: an error carries `CircleAlert`, an inline delete
- * `Trash2`, information `Info`). The app has no icon dependency yet, so the path data is lucide's
- * own (ISC), drawn in `currentColor` so every glyph takes the ink of the words beside it.
+ * `Trash2` (lucide's current `trash`), information `Info`, success `CircleCheck`). The app has no
+ * icon dependency yet, so these are lucide's 24px stroke glyphs (ISC) written out by hand, drawn
+ * in `currentColor` so every glyph takes the ink of the words beside it.
  *
  * Decorative by construction: `aria-hidden`, no title. The words next to it carry the meaning,
  * and a button's accessible name stays its label.
@@ -60,6 +61,15 @@ export function InfoIcon({ size = 18 }: { size?: number }) {
       <circle cx="12" cy="12" r="10" />
       <path d="M12 16v-4" />
       <path d="M12 8h.01" />
+    </Glyph>
+  )
+}
+
+export function CircleCheckIcon({ size = 18 }: { size?: number }) {
+  return (
+    <Glyph name="circle-check" size={size}>
+      <circle cx="12" cy="12" r="10" />
+      <path d="m16 9-5.5 5.5L8 12" />
     </Glyph>
   )
 }

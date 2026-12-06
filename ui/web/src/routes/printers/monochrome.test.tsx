@@ -136,4 +136,32 @@ describe('the administration and printing screens read the spec tokens', () => {
     )
     expect(filled).toEqual([])
   })
+
+  /**
+   * Every red button here carries a glyph (spec section 3: "never red alone").
+   * Mutation: drop `leftSection={<TrashIcon />}` from Revoke in `InvitesPage` -> fails.
+   */
+  it('every red button carries a glyph', () => {
+    const bare = Object.entries(lane).flatMap(([path, text]) =>
+      [...text.matchAll(/<Button\b[\s\S]*?(?<![=/])>/g)]
+        .map((m) => m[0])
+        .filter((tag) => /color="danger"/.test(tag) && !/leftSection=/.test(tag))
+        .map((tag) => `${path}: ${tag}`),
+    )
+    expect(bare).toEqual([])
+  })
+
+  /**
+   * Every status box carries an icon as well as words (spec section 5).
+   * Mutation: drop `icon={<InfoIcon />}` from the "no longer available" alert -> fails.
+   */
+  it('every Alert carries an icon', () => {
+    const bare = Object.entries(lane).flatMap(([path, text]) =>
+      [...text.matchAll(/<Alert\b[\s\S]*?(?<![=/])>/g)]
+        .map((m) => m[0])
+        .filter((tag) => !/icon=/.test(tag))
+        .map((tag) => `${path}: ${tag}`),
+    )
+    expect(bare).toEqual([])
+  })
 })
