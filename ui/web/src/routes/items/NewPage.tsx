@@ -83,7 +83,7 @@ const EMPTY: ItemForm = {
  */
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <Paper component="section" withBorder radius="lg" p="md" bg="var(--taldro-surface)">
+    <Paper component="section" withBorder radius="lg" p="md" bg="var(--card)">
       <Stack gap="md">
         <Title order={2} fz="lg">
           {title}

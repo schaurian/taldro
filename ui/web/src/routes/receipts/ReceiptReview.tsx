@@ -1,5 +1,4 @@
 import {
-  Alert,
   Button,
   Checkbox,
   Group,
@@ -47,6 +46,7 @@ import {
 import { LIMIT, rowWarranty } from './receiptState'
 import type { Header, Review, Row } from './receiptState'
 import { formatDay } from './warranty'
+import { ErrorNote, ErrorText, WarningNote } from '@/routes/items/status'
 
 /**
  * The review of one read receipt (#377): the header, where new items go, Keep, the offered
@@ -89,7 +89,7 @@ export function ReceiptReview({
 
   return (
     <Stack gap="md">
-      <Paper withBorder radius="lg" p="md" bg="var(--taldro-surface)">
+      <Paper withBorder radius="lg" p="md" bg="var(--card)">
         <Stack gap="sm">
           <TextInput
             label={RECEIPT_SHOP}
@@ -126,11 +126,7 @@ export function ReceiptReview({
               {RECEIPT_TOTAL}: {formatMoney(h.totalMinor, h.currency)}
             </Text>
           )}
-          {totalsAgree ? null : (
-            <Alert color="pending" variant="light" role="note">
-              {RECEIPT_TOTALS}
-            </Alert>
-          )}
+          {totalsAgree ? null : <WarningNote role="note">{RECEIPT_TOTALS}</WarningNote>}
           {more ? <Text size="sm">{receiptMore(maxLines)}</Text> : null}
         </Stack>
       </Paper>
@@ -146,11 +142,7 @@ export function ReceiptReview({
         onChange={(e) => onChange({ ...review, keep: e.currentTarget.checked })}
       />
 
-      {limited ? (
-        <Alert color="danger" variant="light" role="alert">
-          {RECEIPT_LIMIT}
-        </Alert>
-      ) : null}
+      {limited ? <ErrorNote>{RECEIPT_LIMIT}</ErrorNote> : null}
 
       <Stack
         component="ul"
@@ -211,7 +203,7 @@ function LineRow({
   const currency = review.header.currency
   const failed = typeof row.saved === 'object' ? row.saved.error : null
   return (
-    <Paper component="li" withBorder radius="md" p="sm" bg="var(--taldro-surface)">
+    <Paper component="li" withBorder radius="lg" p="sm" bg="var(--card)">
       <Stack gap="xs">
         <Checkbox
           label={receiptAdd(row.name)}
@@ -272,7 +264,7 @@ function LineRow({
           {done ? <Text fw={600}>{RECEIPT_SAVED}</Text> : null}
           {failed === null || failed === LIMIT ? null : (
             <>
-              <Text c="danger">{receiptNotSaved(failed)}</Text>
+              <ErrorText size="md">{receiptNotSaved(failed)}</ErrorText>
               <Button size="compact-sm" variant="default" onClick={onRetry} disabled={busy}>
                 {RECEIPT_RETRY}
               </Button>
