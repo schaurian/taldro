@@ -1,5 +1,6 @@
 package com.taldro.app.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -376,6 +377,7 @@ private fun TurnView(
                     OutlinedButton(
                         onClick = { onOpenItem(item.id) },
                         shape = MaterialTheme.shapes.medium,
+                        border = monoOutlineEdge(),
                         modifier = Modifier.heightIn(min = COMPACT_TARGET_DP.dp).testTag(Tags.askItem(item.id)),
                     ) {
                         Text(item.name, style = MaterialTheme.typography.labelMedium, maxLines = 1)
@@ -482,3 +484,13 @@ private fun QuestionBar(
 private const val PENDING_KEY = "ask.pending"
 
 private const val GUTTER_DP = 16
+
+/** A secondary (outline) button's edge, docs/design/monochrome.md section 3: 1.5 dp of ink; disabled, ink at 12 %. */
+@Composable
+private fun monoOutlineEdge(enabled: Boolean = true): BorderStroke {
+    val ink = MaterialTheme.colorScheme.onSurface
+    return BorderStroke(MONO_EDGE_DP.dp, if (enabled) ink else ink.copy(alpha = MONO_EDGE_DISABLED_ALPHA))
+}
+
+private const val MONO_EDGE_DP = 1.5f
+private const val MONO_EDGE_DISABLED_ALPHA = 0.12f

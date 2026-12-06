@@ -1,5 +1,7 @@
 package com.taldro.app.android
 
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -12,6 +14,7 @@ import com.taldro.app.api.generated.models.WarrantySource
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.screens.PurchaseActions
 import com.taldro.app.ui.screens.PurchaseSection
+import com.taldro.app.ui.theme.LightColors
 import com.taldro.app.ui.theme.TaldroTheme
 import kotlinx.datetime.LocalDate
 import org.junit.Assert.assertEquals
@@ -104,5 +107,19 @@ class PurchaseSectionTest {
         assertEquals("EUR", write.currency)
         assertEquals(LocalDate(2028, 10, 3), write.warrantyUntil)
         assertEquals(WarrantySource.DEFAULT, write.warrantySource)
+    }
+
+    /**
+     * monochrome.md section 3: a secondary button is a 1.5 dp edge in the foreground ink, not M3's grey
+     * `outline`. Down the middle of **Attach**'s top quarter (above the label), the darkest pixel is the ink.
+     * MUTATION (P1): make `monoOutlineEdge` return `MaterialTheme.colorScheme.outline` -> #767676.
+     */
+    @Test
+    fun a_secondary_button_is_edged_in_the_ink() {
+        show(purchase = null)
+        val pixels = compose.onNodeWithTag(Tags.PURCHASE_ATTACH).captureByPixelCopy().toPixelMap()
+        val x = pixels.width / 2
+        val darkest = (0 until pixels.height / 4).map { pixels[x, it] }.minBy { it.luminance() }
+        assertEquals(LightColors.onSurface, darkest)
     }
 }
