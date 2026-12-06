@@ -16,7 +16,8 @@
 }
 
 :root {
-  /* Strictly monochrome: #000 on #FFF, inverted for dark mode. Grays only for borders
+  /* Strictly monochrome: #000 on #FFF; dark mode is near-white on a configurable dark grey
+     (--dark-base in the dark block below). Grays only for borders
      (--line, --line-strong, --field-line) and secondary text (--muted, --field-muted). */
   /* the field: header, hero and closing band */
   --field: #FFFFFF;
@@ -34,10 +35,12 @@
   /* the page */
   --bg: #FFFFFF;
   --surface: #FFFFFF;
+  --raised: #FFFFFF;        /* the terminal */
   --ink: #000000;
   --muted: #555555;
   --line: #DDDDDD;
   --line-strong: #888888;
+  --code-comment: #999999;
   --teal: #000000;
   --on-teal: #FFFFFF;
   --foot-box: #000000;
@@ -53,25 +56,39 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --field: #000000;
-    --on-field: #FFFFFF;
-    --field-muted: #AAAAAA;
-    --field-line: #666666;
+    /* Change --dark-base to retheme dark mode. Every dark token below is derived from it
+       (surfaces and lines step lighter with color-mix). Also update the dark theme-color
+       <meta> in each page's <head>, which cannot read a CSS variable. Text stays fixed:
+       --ink #F2F2F2 and --muted #A3A3A3 keep 4.5:1 on base, surface and raised up to
+       about #2A2A2A. */
+    --dark-base: #1A1A1A;
+    --dark-surface: color-mix(in srgb, var(--dark-base), #FFFFFF 4%);
+    --dark-raised: color-mix(in srgb, var(--dark-base), #FFFFFF 7%);
+    --dark-line: color-mix(in srgb, var(--dark-base), #FFFFFF 16%);
+    --dark-field-line: color-mix(in srgb, var(--dark-base), #FFFFFF 36%);
+    --dark-line-strong: color-mix(in srgb, var(--dark-base), #FFFFFF 44%);
+
+    --field: var(--dark-base);
+    --on-field: #F2F2F2;
+    --field-muted: #A3A3A3;
+    --field-line: var(--dark-field-line);
     --room: #FFFFFF;
     --marker: #FFFFFF;
-    --on-marker: #000000;
+    --on-marker: var(--dark-base);
     --pill: #FFFFFF;
-    --on-pill: #000000;
+    --on-pill: var(--dark-base);
     --mark-box: #FFFFFF;
     --mark-arm: #FFFFFF;
-    --bg: #000000;
-    --surface: #000000;
-    --ink: #FFFFFF;
-    --muted: #AAAAAA;
-    --line: #333333;
-    --line-strong: #777777;
+    --bg: var(--dark-base);
+    --surface: var(--dark-surface);
+    --raised: var(--dark-raised);
+    --ink: #F2F2F2;
+    --muted: #A3A3A3;
+    --line: var(--dark-line);
+    --line-strong: var(--dark-line-strong);
+    --code-comment: #A3A3A3;
     --teal: #FFFFFF;
-    --on-teal: #000000;
+    --on-teal: var(--dark-base);
     --foot-box: #FFFFFF;
     --foot-arm: #FFFFFF;
   }
@@ -422,12 +439,12 @@ main.section h1 {
 .selfhost p { margin-top: 14px; color: var(--field-muted); }
 .terminal {
   margin: 0; padding: 22px 24px; overflow-x: auto;
-  background: var(--bg); color: var(--ink);
+  background: var(--raised); color: var(--ink);
   border: 1.5px solid var(--field-line); border-radius: 12px;
   font: 0.9375rem/1.7 ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
 }
 .terminal .prompt { color: var(--marker); user-select: none; }
-.terminal .comment { color: var(--field-line); }
+.terminal .comment { color: var(--code-comment); }
 @media (max-width: 860px) { .selfhost { grid-template-columns: minmax(0, 1fr); padding: 48px var(--pad); } }
 /* On a phone the kicker stays above the headline, ahead of the plan. */
 @media (max-width: 600px) { .hero-copy > .kicker { order: 0; } }
