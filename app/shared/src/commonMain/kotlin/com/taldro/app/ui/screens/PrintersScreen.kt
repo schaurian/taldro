@@ -451,7 +451,7 @@ private fun PrinterSettings(
                 enabled = canTest,
                 shape = MaterialTheme.shapes.medium,
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-                        border = accountOutlineBorder(enabled = canTest),
+                border = accountOutlineBorder(enabled = canTest),
                 modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(PrintersTags.test(p.id)),
             ) { Text(PrintCopy.TEST_PRINT) }
             DestructiveInline(PrintCopy.REMOVE_PRINTER, !state.busy, PrintersTags.remove(p.id)) {
@@ -496,7 +496,7 @@ private fun NameField(
             enabled = !busy,
             shape = MaterialTheme.shapes.medium,
             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-                        border = accountOutlineBorder(enabled = !busy),
+            border = accountOutlineBorder(enabled = !busy),
             modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(PrintersTags.saveName(p.id)),
         ) { Text(PrintersCopy.SAVE_NAME) }
     }
@@ -566,7 +566,10 @@ private fun AgentCard(
                         onClick = { vm.usePrinter(agent.id, q.queue) },
                         enabled = !state.busy,
                         shape = MaterialTheme.shapes.medium,
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+                        colors =
+                            ButtonDefaults.outlinedButtonColors(
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                            ),
                         border = accountOutlineBorder(enabled = !state.busy),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                         modifier = Modifier.heightIn(min = COMPACT_TARGET_DP.dp).testTag(PrintersTags.use(q.queue)),
