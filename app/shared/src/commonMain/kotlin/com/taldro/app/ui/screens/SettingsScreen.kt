@@ -51,7 +51,6 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role as SemanticsRole
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -92,10 +91,11 @@ import com.taldro.app.vm.SettingsEvent
 import com.taldro.app.vm.SettingsUiState
 import com.taldro.app.vm.SettingsViewModel
 import com.taldro.app.vm.TokensViewModel
+import androidx.compose.ui.semantics.Role as SemanticsRole
 
 /**
- * Spec 4.8, rebuilt to redesign spec 3.7: four grouped blocks on `surfaceContainer` at the `md` radius, each
- * under a 14/600 `onSurfaceVariant` heading, then a fifth under a heading in `error` — "These cannot be undone" —
+ * Spec 4.8, rebuilt to redesign spec 3.7: four grouped blocks, each an [AccountCard] (monochrome spec section 7)
+ * under a 13/600 `onSurfaceVariant` heading, then a fifth under a heading in `error` — "These cannot be undone" —
  * and an About block. The `ThumbBar` keeps ONE control, **Sign out**; every Save and every destructive hold moved
  * next to the thing it acts on, which is what stopped the bar from being five stacked reds with no hierarchy.
  * A **Plan** group sits under *Your account* (#186) and the About block names the plan (plans plan, decided
