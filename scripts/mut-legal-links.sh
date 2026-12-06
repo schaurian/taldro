@@ -56,7 +56,7 @@ web() { # web <test file> <test name>
   local out rc
   out=$(cd ui/web && npx vitest run "$1" -t "$2" 2>&1)
   rc=$?
-  verdict $rc "$out" "AssertionError|TestingLibraryElementError|expect\(element\)"
+  verdict $rc "$out" "AssertionError|TestingLibraryElementError|expect\(element\)|Expected the element"
 }
 
 rust() { # rust <test binary> <test name>
