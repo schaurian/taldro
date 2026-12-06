@@ -1,6 +1,5 @@
 package com.taldro.app.android
 
-import com.taldro.app.ui.theme.LightColors
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.assertIsDisplayed
@@ -15,6 +14,7 @@ import com.taldro.app.api.generated.models.WarrantySource
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.screens.PurchaseActions
 import com.taldro.app.ui.screens.PurchaseSection
+import com.taldro.app.ui.theme.LightColors
 import com.taldro.app.ui.theme.TaldroTheme
 import kotlinx.datetime.LocalDate
 import org.junit.Assert.assertEquals

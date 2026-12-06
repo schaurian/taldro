@@ -1,7 +1,5 @@
 package com.taldro.app.android
 
-import com.taldro.app.ui.theme.LightExtendedColors
-import com.taldro.app.ui.theme.LightColors
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -22,6 +20,8 @@ import com.taldro.app.ui.Tags
 import com.taldro.app.ui.screens.TrashScreen
 import com.taldro.app.ui.text.TrashCopy
 import com.taldro.app.ui.text.formatDate
+import com.taldro.app.ui.theme.LightColors
+import com.taldro.app.ui.theme.LightExtendedColors
 import com.taldro.app.ui.theme.TaldroTheme
 import com.taldro.app.vm.TrashUiState
 import org.junit.Assert.assertEquals
