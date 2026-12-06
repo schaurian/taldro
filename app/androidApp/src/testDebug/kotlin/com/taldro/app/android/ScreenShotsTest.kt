@@ -144,7 +144,13 @@ class ScreenShotsTest {
                     HomeUiState(
                         inventoryName = "Home",
                         hasInventory = true,
-                        rows = (1..8).map { HomeRow(item = item("itm-$it", "Thing $it"), locate = LocateLine.TopLevel) },
+                        rows =
+                            (1..8).map {
+                                HomeRow(
+                                    item = item("itm-$it", "Thing $it"),
+                                    locate = LocateLine.TopLevel,
+                                )
+                            },
                     ),
                 onOpen = {},
                 onEnter = {},
