@@ -34,6 +34,7 @@ import com.taldro.app.repo.PhotoTally
 import com.taldro.app.repo.StopReason
 import com.taldro.app.repo.planPhotos
 import com.taldro.app.repo.readExport
+import com.taldro.app.scan.LaunchInviteGate
 import com.taldro.app.ui.text.ImportCopy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -46,6 +47,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -101,6 +103,7 @@ class InventoriesViewModel(
     private val pendingPhotos: PendingPhotosStore = PendingPhotosStore(ImportResume.InMemory()),
     private val archives: ExportArchives = exportArchives(),
     scope: CoroutineScope? = null,
+    private val invites: LaunchInviteGate = LaunchInviteGate(),
 ) : ViewModel() {
     private val scope: CoroutineScope = scope ?: viewModelScope
 
@@ -155,6 +158,10 @@ class InventoriesViewModel(
             pending = pendingPhotos.read(user)
             _uiState.update { it.copy(pendingName = pendingNameIn(session.inventories.value)) }
         }
+        // An invite link opened while signed in; the signed-in graph brought this screen up for it.
+        this.scope.launch {
+            invites.pending.filterNotNull().collect { invites.take()?.let(::openInvite) }
+        }
         refresh()
     }
 
@@ -205,6 +212,12 @@ class InventoriesViewModel(
                 is ApiResult.Err -> _uiState.update { it.withError(result.error) }
             }
         }
+
+    /** An invite link opened while signed in: Join, with the code filled in. Nothing is accepted until Join. */
+    private fun openInvite(code: String) {
+        _uiState.update { it.copy(joining = true, creating = false) }
+        setJoinCode(code)
+    }
 
     fun toggleJoin() = _uiState.update { it.copy(joining = !it.joining, creating = false, error = null) }
 

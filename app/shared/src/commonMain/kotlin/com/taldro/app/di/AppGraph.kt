@@ -52,6 +52,7 @@ import com.taldro.app.repo.PendingPhotosStore
 import com.taldro.app.repo.ReceiptRepository
 import com.taldro.app.repo.TrashRepository
 import com.taldro.app.scan.CodeScanner
+import com.taldro.app.scan.LaunchInviteGate
 import com.taldro.app.scan.LaunchScanGate
 import com.taldro.app.scan.ScanContext
 import com.taldro.app.scan.ScanHost
@@ -333,10 +334,24 @@ class AppGraph(
             scope = scope,
         )
 
+    /**
+     * An invite link's code (`https://<UI origin>/invite/<code>`), held until Register (signed out) or Join on
+     * Inventories (signed in) takes it. The signed-in graph brings Inventories on top while one waits.
+     */
+    val launchInvites: LaunchInviteGate = LaunchInviteGate()
+
     val navigatorFactory: (NavHostController) -> Navigator = { nav -> Navigator(nav) }
 
     fun inventoriesViewModel(): InventoriesViewModel =
-        InventoriesViewModel(session, inventories, activeInventory, imports, pendingPhotos, exportArchives())
+        InventoriesViewModel(
+            session,
+            inventories,
+            activeInventory,
+            imports,
+            pendingPhotos,
+            exportArchives(),
+            invites = launchInvites,
+        )
 
     /**
      * Home, the body of `ScanRoute` (redesign 3.1). One per `ScanRoute` entry — which is the never-popped base,
@@ -521,6 +536,7 @@ class AppGraph(
             baseUrl = baseUrl,
             tokenName = "${deviceModel()} (taldro)",
             capabilities = capabilities,
+            invites = launchInvites,
         )
 
     private val bootMutex = Mutex()

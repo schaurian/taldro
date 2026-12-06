@@ -23,7 +23,10 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.taldro.app.di.AppGraph
 import com.taldro.app.platform.SystemClock
 import com.taldro.app.platform.compressForUpload
+import com.taldro.app.scan.LaunchLinks
 import com.taldro.app.scan.NfcTagIntents
+import com.taldro.app.scan.ScanSource
+import com.taldro.app.scan.ScannedTag
 import com.taldro.app.ui.TaldroApp
 import com.taldro.app.vm.ShareRefusal
 import com.taldro.app.vm.SharedReceipt
@@ -74,6 +77,7 @@ class MainActivity : ComponentActivity() {
         // FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY.
         if (savedInstanceState == null) {
             offerLaunchedTag(intent)
+            offerLaunchedLink(intent)
             offerSharedReceipt(intent)
         }
         setContent {
@@ -125,6 +129,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         offerLaunchedTag(intent)
+        offerLaunchedLink(intent)
         offerSharedReceipt(intent)
     }
 
@@ -157,6 +162,24 @@ class MainActivity : ComponentActivity() {
      * would have emitted, and waits in `AppGraph.launchScans` until the pipeline can act on it. Any other Intent
      * (the launcher's, a debug link's) carries no tag and does nothing here.
      */
+    /**
+     * The verified `https` links of the intent filter in `AndroidManifest.xml` (`/t/<tag>` and `/invite/<code>` on
+     * the taldro UI origins), parsed by the same [LaunchLinks] as iOS's universal links: a tag waits in
+     * `AppGraph.launchScans` like an NFC dispatch, a code in `AppGraph.launchInvites` for Register or Join.
+     */
+    private fun offerLaunchedLink(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_VIEW) return
+        // Recents hands back the Intent that launched the task; its link was offered the first time.
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        val url = intent.dataString ?: return
+        LaunchLinks.tag(url)?.let { tag ->
+            // ScanSource.QR, as on iOS: the link form IS the printed code of #144.
+            graph.launchScans.offer(ScannedTag(tag, ScanSource.QR, SystemClock.now()))
+            return
+        }
+        LaunchLinks.inviteCode(url)?.let(graph.launchInvites::offer)
+    }
+
     private fun offerLaunchedTag(intent: Intent?) {
         val tag = NfcTagIntents.scannedTag(intent, SystemClock) ?: return
         graph.launchScans.offer(tag)

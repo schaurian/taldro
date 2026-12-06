@@ -25,6 +25,8 @@ async fn the_document_is_served_when_the_app_id_is_set() {
     let json: serde_json::Value = serde_json::from_slice(&body).expect("valid json");
     assert_eq!(json["applinks"]["details"][0]["appIDs"][0], APP_ID);
     assert_eq!(json["applinks"]["details"][0]["components"][0]["/"], "/t/*");
+    // An invite link opens the app on its register/join screen with the code filled in.
+    assert_eq!(json["applinks"]["details"][0]["components"][1]["/"], "/invite/*");
 }
 
 #[tokio::test]

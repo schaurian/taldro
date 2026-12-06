@@ -10,6 +10,7 @@ import com.taldro.app.fake.planRefusalDetails
 import com.taldro.app.fake.previewJson
 import com.taldro.app.fake.user
 import com.taldro.app.plan.PlanCopy
+import com.taldro.app.scan.LaunchInviteGate
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -202,6 +203,38 @@ class InventoriesViewModelTest {
                 listOf("GET /inventories", "GET /invites/ABC123", "POST /invites/ABC123/accept"),
                 g.server.requests.map { "${it.method} ${it.path}" },
                 "no GET /inventories after the accept: the summary variant needs no fetch (6.2)",
+            )
+            g.close()
+        }
+
+    /** An invite link opened while signed in: Join is open with the code in it and its preview shown. */
+    @Test
+    fun anInviteLinkOpensJoinWithTheCodeFilledIn() =
+        runTest {
+            val g = TestGraph(scheduler = testScheduler)
+            g.server.respond("GET", "/inventories", 200, inventories("inv-a" to "A"))
+            g.server.respond("GET", "/invites/ABC123", 200, previewJson("Shed", role = "editor"))
+            g.session.signIn(base, "tal_new", user("u1", "a@example.com"))
+            val invites = LaunchInviteGate()
+            invites.offer("ABC123")
+            val vm =
+                InventoriesViewModel(
+                    g.session,
+                    g.graph.inventories,
+                    g.active,
+                    g.graph.imports,
+                    scope = g.scope,
+                    invites = invites,
+                )
+            awaitUi(vm) { it.preview != null || it.error != null }
+
+            assertTrue(vm.uiState.value.joining)
+            assertEquals("ABC123", vm.uiState.value.joinCode)
+            assertEquals("Shed", vm.uiState.value.preview?.inventoryName)
+            assertNull(invites.pending.value)
+            assertTrue(
+                g.server.requests.none { it.method == "POST" },
+                "nothing is accepted until the person presses Join",
             )
             g.close()
         }

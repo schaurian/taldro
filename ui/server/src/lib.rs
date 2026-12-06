@@ -74,6 +74,8 @@ pub fn router(state: AppState) -> Router {
             "/.well-known/apple-app-site-association",
             get(assets::apple_app_site_association),
         )
+        // Android's twin of the document above, literal for the same reasons (assets::asset_links).
+        .route("/.well-known/assetlinks.json", get(assets::asset_links))
         // The UI is a signed-in app with nothing worth indexing; taldro.com is what search engines
         // should see. Literal for the same reason as the document above: without it the SPA
         // fallback answers `/robots.txt` with the HTML shell, which a crawler reads as "allow all".
