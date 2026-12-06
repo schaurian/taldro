@@ -82,7 +82,8 @@ internal class PathHandle(
     override val size: Long,
     private val cleanup: () -> Unit = {},
 ) : FileHandle {
-    private var file: CPointer<FILE>? = fopen(path, "rb") ?: error("the chosen file could not be opened for reading")
+    private var file: CPointer<FILE>? =
+        fopen(path, "rb") ?: error("the chosen file could not be opened for reading")
 
     override suspend fun read(into: ByteArray): Int {
         if (into.isEmpty()) return 0
@@ -119,7 +120,8 @@ internal class PathSink(
         runCatching { onFinish() }
     }
 
-    private var file: CPointer<FILE>? = fopen(path, "wb") ?: error("the chosen location could not be opened for writing")
+    private var file: CPointer<FILE>? =
+        fopen(path, "wb") ?: error("the chosen location could not be opened for writing")
 
     override suspend fun write(
         chunk: ByteArray,

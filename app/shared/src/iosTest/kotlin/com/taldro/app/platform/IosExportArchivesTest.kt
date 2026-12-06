@@ -162,7 +162,7 @@ class IosExportArchivesTest {
         out.u16(0)
         out.add("images/a.png".encodeToByteArray())
         out.add(photo)
-        return out.bytes()
+        return out.toByteArray()
     }
 
     /** The one that matters: an export as this API writes it, with both widths of descriptor. */
@@ -243,7 +243,7 @@ class IosExportArchivesTest {
         out.u64(plain)
         out.u64(compressed)
         out.add(data)
-        return out.bytes()
+        return out.toByteArray()
     }
 
     private suspend fun readAll(
@@ -262,7 +262,8 @@ class IosExportArchivesTest {
         generateSequence(failure?.cause) { it.cause }.take(MAX_CHAIN).toList()
 
     /** Refused by a check, not by the last-resort conversion: nothing under the refusal at all. */
-    private fun isRefusedAtTheSource(failure: Throwable?): Boolean = failure is ArchiveUnreadable && causes(failure).isEmpty()
+    private fun isRefusedAtTheSource(failure: Throwable?): Boolean =
+        failure is ArchiveUnreadable && causes(failure).isEmpty()
 
     private fun assertRefusedAtTheSource(
         failure: Throwable?,
@@ -468,7 +469,7 @@ class IosExportArchivesTest {
 
         fun u64(value: Long) = add(le64(value))
 
-        fun bytes(): ByteArray = parts.fold(ByteArray(0)) { all, part -> all + part }
+        fun toByteArray(): ByteArray = parts.fold(ByteArray(0)) { all, part -> all + part }
     }
 
     private companion object {
@@ -490,7 +491,8 @@ class IosExportArchivesTest {
             at: Int,
         ): Long = u16(bytes, at).toLong() or (u16(bytes, at + 2).toLong() shl 16)
 
-        fun String.hexToByteArray(): ByteArray = ByteArray(length / 2) { substring(it * 2, it * 2 + 2).toInt(16).toByte() }
+        fun String.hexToByteArray(): ByteArray =
+            ByteArray(length / 2) { substring(it * 2, it * 2 + 2).toInt(16).toByte() }
 
         /**
          * `java.util.zip.ZipOutputStream`'s bytes for Android's `ExportArchivesTest.export()` (times pinned

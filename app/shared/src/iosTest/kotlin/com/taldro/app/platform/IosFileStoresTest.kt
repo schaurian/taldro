@@ -77,7 +77,8 @@ class IosFileStoresTest {
     @Test
     fun aReceiptFileNameWithASlashIsRefused() =
         runTest {
-            assertFailsWith<IllegalArgumentException> { DirectoryReceiptFiles(directory).write("../escape", ByteArray(1)) }
+            val files = DirectoryReceiptFiles(directory)
+            assertFailsWith<IllegalArgumentException> { files.write("../escape", ByteArray(1)) }
         }
 
     @Test

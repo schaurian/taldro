@@ -78,10 +78,13 @@ internal fun safeFileName(
     fallback: String,
 ): String =
     name
-        .map { if (it == '/' || it == '\\' || it == ':' || it.code < 0x20) '_' else it }
+        .map { if (it in UNSAFE_IN_NAMES || it.code < FIRST_PRINTABLE) '_' else it }
         .joinToString("")
         .trimStart('.')
         .ifBlank { fallback }
+
+private const val UNSAFE_IN_NAMES = "/\\:"
+private const val FIRST_PRINTABLE = 0x20
 
 @Composable
 actual fun rememberFileExporter(): FileExporter = remember { IosFileExporter { PlatformHost.rootViewController } }

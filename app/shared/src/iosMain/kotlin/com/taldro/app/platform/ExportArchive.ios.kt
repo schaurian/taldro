@@ -233,26 +233,29 @@ private class IosZipReader(
         var digest = 0L
         try {
             while (!inflater.finished) {
-                if (inflater.pending == 0) {
-                    val n = window.ensure(1)
-                    if (n <= 0) throw ArchiveUnreadable("the file ends inside $name")
-                    inflater.feed(window.buffer, window.pos, minOf(n, CHUNK))
-                }
+                if (inflater.pending == 0) feedFromWindow(inflater, name)
                 val before = inflater.pending
                 val made = inflater.step(into, name)
                 window.pos += before - inflater.pending
                 digest = crc32Of(digest, into, 0, made)
                 over = over || held + made > maxBytes
-                if (!over && made > 0) {
-                    parts += into.copyOf(made)
-                    held += made
-                }
+                if (!over && made > 0) parts += into.copyOf(made)
+                if (!over) held += made
             }
         } finally {
             inflater.end()
         }
         checkDigest(name, descriptor(zip64), digest)
         return ArchiveEntry(name, if (over) null else join(parts, held))
+    }
+
+    private suspend fun feedFromWindow(
+        inflater: RawInflater,
+        name: String,
+    ) {
+        val n = window.ensure(1)
+        if (n <= 0) throw ArchiveUnreadable("the file ends inside $name")
+        inflater.feed(window.buffer, window.pos, minOf(n, CHUNK))
     }
 
     /** An entry whose header gives both sizes: [raw] inflated to exactly [plain] bytes, or refused. */
@@ -268,12 +271,8 @@ private class IosZipReader(
         var fed = 0
         try {
             while (at < plain && !inflater.finished) {
-                if (inflater.pending == 0) {
-                    if (fed >= raw.size) break
-                    val n = minOf(CHUNK, raw.size - fed)
-                    inflater.feed(raw, fed, n)
-                    fed += n
-                }
+                if (inflater.pending == 0 && fed >= raw.size) break
+                if (inflater.pending == 0) fed += feedFrom(inflater, raw, fed)
                 val made = inflater.step(into, name)
                 val take = minOf(made, plain - at)
                 into.copyInto(out, at, 0, take)
@@ -378,6 +377,17 @@ private class IosZipReader(
         } catch (failure: Exception) {
             throw ArchiveUnreadable("the file is not a zip archive", failure)
         }
+}
+
+/** The next chunk of [raw] from [fed] into [inflater]; answers how many bytes that was. */
+private fun feedFrom(
+    inflater: RawInflater,
+    raw: ByteArray,
+    fed: Int,
+): Int {
+    val n = minOf(CHUNK, raw.size - fed)
+    inflater.feed(raw, fed, n)
+    return n
 }
 
 private fun join(

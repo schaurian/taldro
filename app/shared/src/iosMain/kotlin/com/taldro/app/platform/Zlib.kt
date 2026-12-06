@@ -79,35 +79,39 @@ internal fun deflateRaw(bytes: ByteArray): ByteArray {
             )
         check(init == Z_OK) { "zlib refused to start deflating ($init)" }
         try {
-            val bound = deflateBound(stream.ptr, bytes.size.convert()).toInt()
-            val out = nativeHeap.allocArray<UByteVar>(bound)
-            try {
-                val rc =
-                    if (bytes.isEmpty()) {
-                        stream.next_in = null
-                        stream.avail_in = 0u
-                        stream.next_out = out
-                        stream.avail_out = bound.convert()
-                        deflate(stream.ptr, Z_FINISH)
-                    } else {
-                        bytes.usePinned { pinned ->
-                            stream.next_in = pinned.addressOf(0).reinterpret()
-                            stream.avail_in = bytes.size.convert()
-                            stream.next_out = out
-                            stream.avail_out = bound.convert()
-                            deflate(stream.ptr, Z_FINISH)
-                        }
-                    }
-                check(rc == Z_STREAM_END) { "zlib did not finish deflating ($rc)" }
-                return out.readBytes(bound - stream.avail_out.toInt())
-            } finally {
-                nativeHeap.free(out)
-            }
+            return deflateAll(stream, bytes)
         } finally {
             deflateEnd(stream.ptr)
         }
     } finally {
         nativeHeap.free(stream)
+    }
+}
+
+/** One `Z_FINISH` into a buffer of `deflateBound`'s size, which zlib promises is always enough. */
+private fun deflateAll(
+    stream: z_stream,
+    bytes: ByteArray,
+): ByteArray {
+    val bound = deflateBound(stream.ptr, bytes.size.convert()).toInt()
+    val out = nativeHeap.allocArray<UByteVar>(bound)
+    try {
+        stream.next_out = out
+        stream.avail_out = bound.convert()
+        val rc =
+            if (bytes.isEmpty()) {
+                deflate(stream.ptr, Z_FINISH)
+            } else {
+                bytes.usePinned { pinned ->
+                    stream.next_in = pinned.addressOf(0).reinterpret()
+                    stream.avail_in = bytes.size.convert()
+                    deflate(stream.ptr, Z_FINISH)
+                }
+            }
+        check(rc == Z_STREAM_END) { "zlib did not finish deflating ($rc)" }
+        return out.readBytes(bound - stream.avail_out.toInt())
+    } finally {
+        nativeHeap.free(out)
     }
 }
 
