@@ -21,10 +21,13 @@ env:
     id: "settings.inventoryName"
 # About carries the privacy policy (Play Store: reachable in-app). At the bottom of the
 # scroll, so scroll to it; tapping would leave the app for the browser, so the unit test owns the URLs.
+# 60 s, as flow 24 gives the same walk: on the simulator each swipe waits out its glide, and the default 20 s ran
+# out at the AI group (run fpiosfull2, 2026-12-07).
 - scrollUntilVisible:
     element:
       id: "legal.privacy"
     direction: DOWN
+    timeout: 60000
 # Help & feedback sits just above the legal links: a mailto the reader sends themselves. Not tapped, for the
 # same reason as the links -- it leaves the app -- and FeedbackMailTest owns the draft's content.
 - assertVisible:
