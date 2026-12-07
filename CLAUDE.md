@@ -47,7 +47,7 @@ Home inventory with NFC and QR tags: a Rust API (`api/`), a web UI (`ui/` — a 
   `DATABASE_URL` line in the worktree's `.env` is commented out because mise lets it override the export.
   `W0_BUILD_SHARED_PG=1` opts out. `MAILPIT_URL` / `MAILPIT_SMTP` are set to the shared `taldro-mailpit`.
 - **The Mac job (iOS).** It runs nightly and on any PR that changes `app/iosApp/`, `app/shared/`, the app's Gradle
-  build or `.github/workflows/ios.yml` (the `ios` line of ci.yml's change filter); the two Apple compile tasks in
+  build or `.github/workflows/ios.yml` (`ios_area` in ci.yml's `changes` job); the two Apple compile tasks in
   the `app` job still type-check iosMain on every app change.
 
 ## Working here

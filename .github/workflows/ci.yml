@@ -71,10 +71,24 @@ jobs:
           # "Run every area" deliberately leaves `ios` off. That job needs w7, the owner's Mac; it
           # is the slowest thing in this repository, it has twice died on a corrupt Gradle cache,
           # so it is not on the pull-request path for everything -- only for a change the Mac can
-          # catch something in (the `ios` line below). The conservative fallbacks here leave it off;
+          # catch something in (`ios_area` below). The fallbacks with no file list leave it off;
           # nightly.yml runs the real Mac build against main every night, so they cost a night at
           # worst and never a silent gap.
-          everything() { on api; on app; on chart; on ui; on selfhost; on print_agent; off ios; }
+          everything() { on api; on app; on chart; on ui; on selfhost; on print_agent; }
+          # ios: the SwiftUI host app and its build scripts, AND the shared Kotlin with the Gradle
+          # build around it. compileKotlinIos* in `app` type-check iosMain, but only this job links
+          # the framework, runs iosTest and commonTest on an Apple target and builds the app -- and
+          # since iOS is shipped (parity lanes L1/L2, #9/#10), a shared-only change that skipped it
+          # went green without the Mac ever seeing it. Decided from the changed files even when a
+          # shared-configuration change runs every other area, so a PR that edits ci.yml AND
+          # app/shared still reaches the Mac; this is the whole pull-request path to it.
+          ios_area() {
+            if echo "$files" | grep -Eq '^app/(iosApp/|shared/|build\.gradle\.kts$|settings\.gradle\.kts$|gradle\.properties$|gradle/)|^\.github/workflows/ios\.yml$'; then
+              on ios
+            else
+              off ios
+            fi
+          }
 
           # On a push there is no pull-request base, but there is the tip the ref moved from.
           # Without this a push to main fell through to "run everything", so an app-only merge ran
@@ -90,7 +104,7 @@ jobs:
               BASE_SHA="$BEFORE_SHA"; HEAD_SHA="$AFTER_SHA"
             else
               echo "not a pull request and no usable push base: running every area"
-              everything
+              everything; off ios
               exit 0
             fi
           fi
@@ -101,12 +115,12 @@ jobs:
           # what this branch actually changed.
           if ! files=$(git diff --name-only "$BASE_SHA...$HEAD_SHA" 2>/dev/null); then
             echo "could not diff $BASE_SHA...$HEAD_SHA: running every area"
-            everything
+            everything; off ios
             exit 0
           fi
           if [ -z "$files" ]; then
             echo "empty diff: running every area"
-            everything
+            everything; off ios
             exit 0
           fi
 
@@ -115,7 +129,7 @@ jobs:
           # Shared ground: CI itself, the pinned toolchain, the hooks. Any of these and everything runs.
           if echo "$files" | grep -Eq '^(\.github/|\.mise\.toml$|mise\.lock$|lefthook\.yml$)'; then
             echo "shared configuration touched: running every area"
-            everything
+            everything; ios_area
             exit 0
           fi
 
@@ -143,13 +157,8 @@ jobs:
           # `^selfhost/` is here for ui/server/tests/selfhost_config.rs, the proxy's half of the
           # same pair.
           if echo "$files" | grep -Eq '^(ui/|api/openapi\.json$|scripts/ui-client\.sh$|deploy/Dockerfile\.ui$|selfhost/)'; then on ui; else off ui; fi
-          # ios: the SwiftUI host app and its build scripts, AND the shared Kotlin with the Gradle
-          # build around it. compileKotlinIos* in `app` type-check iosMain, but only this job links
-          # the framework, runs iosTest and commonTest on an Apple target and builds the app -- and
-          # since iOS is shipped (parity lanes L1/L2, #9/#10), a shared-only change that skipped it
-          # went green without the Mac ever seeing it. This line is the whole pull-request path to
-          # the Mac; see the comment on `everything` above.
-          if echo "$files" | grep -Eq '^app/(iosApp/|shared/|build\.gradle\.kts$|settings\.gradle\.kts$|gradle\.properties$|gradle/)|^\.github/workflows/ios\.yml$'; then on ios; else off ios; fi
+          # ios: see `ios_area` above.
+          ios_area
           # print-agent: the label printing agent, its own crate and image (label printers plan).
           if echo "$files" | grep -Eq '^(print-agent/|deploy/Dockerfile\.print$)'; then on print_agent; else off print_agent; fi
           # selfhost: the stack a stranger runs, the two Dockerfiles the images come out of, and
@@ -631,7 +640,7 @@ jobs:
   # thing on a schedule -- .github/workflows/ios.yml says what it does and why it needs a Mac.
   #
   # On a pull request it runs for a change under app/iosApp/, app/shared/, the app's Gradle build or
-  # this workflow (the `ios` filter line above). Not for every app change: the Mac is the owner's
+  # this workflow (`ios_area` in the `changes` job above). Not for every app change: the Mac is the owner's
   # own machine, and an Android-only change (app/androidApp/, app/e2e/) has nothing for it to catch.
   ios:
     needs: changes
