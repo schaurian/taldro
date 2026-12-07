@@ -46,7 +46,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -54,6 +57,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -624,13 +628,17 @@ fun ConfirmRemoval(
     onKeep: () -> Unit,
 ) {
     val bring = remember { BringIntoViewRequester() }
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    val below = with(LocalDensity.current) { BELOW_CONFIRM_DP.dp.toPx() }
     LaunchedEffect(id) {
         // The first frame lays the block out; asking before that finds nothing to bring.
         withFrameNanos { }
-        bring.bringIntoView()
+        // The block AND what is under it -- the card's bottom padding and the screen's bottom margin -- so the
+        // buttons do not land flush on the bottom edge with the card cut off under them (run fp27d, 2026-12-07).
+        bring.bringIntoView(Rect(0f, 0f, size.width.toFloat(), size.height + below))
     }
     Column(
-        Modifier.fillMaxWidth().bringIntoViewRequester(bring),
+        Modifier.fillMaxWidth().onSizeChanged { size = it }.bringIntoViewRequester(bring),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         ConfirmRemovalBody(id, sentence, action, onConfirm, onKeep)
@@ -742,3 +750,6 @@ private fun Presence(online: Boolean) {
 
 private const val GUTTER_DP = 16
 private const val BOTTOM_MARGIN_DP = 24
+
+/** Under the removal confirm: the card's 16 dp padding, then the screen's bottom margin. */
+const val BELOW_CONFIRM_DP = 16 + BOTTOM_MARGIN_DP
