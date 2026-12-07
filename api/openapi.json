@@ -7730,20 +7730,20 @@
           "media": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/Media"
               },
               {
-                "$ref": "#/components/schemas/Media"
+                "type": "null"
               }
             ]
           },
           "media_source": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/MediaSource"
               },
               {
-                "$ref": "#/components/schemas/MediaSource"
+                "type": "null"
               }
             ]
           },
@@ -7990,11 +7990,11 @@
           "proposal": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ProposalView",
                 "description": "Only for an editor, when `ai.actions` is on and the answer proposes a change. Nothing has\nchanged yet."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -8196,11 +8196,11 @@
           "image": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ImageWrite",
                 "description": "Absent or `null` both mean no image."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -8244,11 +8244,11 @@
           "purchase": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/PurchaseWrite",
                 "description": "The item's purchase (#377). Absent or `null`: none."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -9089,10 +9089,10 @@
           "image": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/ImageInfo"
               },
               {
-                "$ref": "#/components/schemas/ImageInfo"
+                "type": "null"
               }
             ]
           },
@@ -9129,10 +9129,10 @@
           "purchase": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/Purchase"
               },
               {
-                "$ref": "#/components/schemas/Purchase"
+                "type": "null"
               }
             ]
           },
@@ -9210,11 +9210,11 @@
           "media": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/Media",
                 "description": "With `media_changed`: what is loaded now."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -9392,11 +9392,11 @@
           "margins": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/Margins",
                 "description": "Where the printer cannot print, as the agent's CUPS reports it. Absent from an agent that\ndoes not know (or predates it): the renderer then assumes a conservative default for the\nwidth (`labels::fit::default_margins`)."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -9480,11 +9480,11 @@
           "allowance": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/AllowanceDto",
                 "description": "The plan's allowance for the caller's bucket; `null` when no plan pays, the plan sells no\nAI, or this server counts nothing."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -9499,11 +9499,11 @@
           "seat": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/AiSeatDto",
                 "description": "On a plan whose seats are the people who use AI: whether the caller holds one this period."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -9584,21 +9584,21 @@
           "blocked": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/Blocked"
               },
               {
-                "$ref": "#/components/schemas/Blocked"
+                "type": "null"
               }
             ]
           },
           "blocked_by": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/AskItem",
                 "description": "tag_taken: the live holder."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -9649,11 +9649,11 @@
           "to": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/AskItem",
                 "description": "move / move_contents: the destination; null with `to_top` or `to_choices`."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -9673,11 +9673,11 @@
           "yields_from": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/AskItem",
                 "description": "add_tag: a trashed holder that yields the tag on confirm."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -9827,11 +9827,11 @@
           "place": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/PlacementBox",
                 "description": "The box. Null only when `rule` is `top`."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -9846,11 +9846,11 @@
           "suggestion": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/Placement",
                 "description": "Null when this inventory has no box: the form keeps the top level."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -10003,11 +10003,11 @@
           "ai": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/PlanAiDto",
                 "description": "`null` when the key sells no AI, when the server counts no AI (`all`), and on Free -- where\nthe taste is in `GET /me/ai`."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -10059,11 +10059,11 @@
           "seats": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/SeatsDto",
                 "description": "`null` on Free."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -10232,10 +10232,10 @@
           "content": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/LabelContent"
               },
               {
-                "$ref": "#/components/schemas/LabelContent"
+                "type": "null"
               }
             ]
           },
@@ -10299,32 +10299,32 @@
           "manual_media": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/Media",
                 "description": "The owner's choice, used only while the agent reports no media."
+              },
+              {
+                "type": "null"
               }
             ]
           },
           "media": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/Media",
                 "description": "What is loaded: the agent's latest report, else the owner's choice, else null."
+              },
+              {
+                "type": "null"
               }
             ]
           },
           "media_source": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/MediaSource"
               },
               {
-                "$ref": "#/components/schemas/MediaSource"
+                "type": "null"
               }
             ]
           },
@@ -10402,11 +10402,11 @@
           "manual_media": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/Media",
                 "description": "The labels loaded, for a printer whose agent reports none; `null` clears the choice."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -10474,11 +10474,11 @@
           "change": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ChangeView",
                 "description": "Set once confirmed."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -10552,10 +10552,10 @@
           "warranty_source": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/WarrantySource"
               },
               {
-                "$ref": "#/components/schemas/WarrantySource"
+                "type": "null"
               }
             ]
           },
@@ -10617,10 +10617,10 @@
           "warranty_source": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/WarrantySource"
               },
               {
-                "$ref": "#/components/schemas/WarrantySource"
+                "type": "null"
               }
             ]
           },
@@ -10651,21 +10651,21 @@
           "media": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/Media"
               },
               {
-                "$ref": "#/components/schemas/Media"
+                "type": "null"
               }
             ]
           },
           "media_source": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/MediaSource",
                 "description": "`printer` or `cups`; required with `media`."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -10937,11 +10937,11 @@
           "duplicate": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/DuplicateMatch",
                 "description": "An item of this inventory that is the same thing; offered lines only."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -10997,10 +10997,10 @@
           "warranty": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/Warranty"
               },
               {
-                "$ref": "#/components/schemas/Warranty"
+                "type": "null"
               }
             ]
           }
@@ -11296,11 +11296,11 @@
           "demo": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/DemoInfo",
                 "description": "`null` unless this is a demo instance (`TALDRO_DEMO=on`), where it says how long a demo\nlives and how many AI actions it has. Always sent; declared optional so the apps' own\nfixtures keep compiling (they ignore it)."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -11388,11 +11388,11 @@
           "proposal": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ProposalView",
                 "description": "For an assistant turn that proposed a change: the proposal as it is now. Only for an\neditor, when `ai.actions` is on; null for a question. Nothing changes until it is\nconfirmed."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -11570,11 +11570,11 @@
           "image": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ImageWrite",
                 "description": "`null` removes the image."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -11618,11 +11618,11 @@
           "purchase": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/PurchaseWrite",
                 "description": "A value replaces the item's purchase as a whole (never merged), `null` deletes it, absent\nleaves it (#377)."
+              },
+              {
+                "type": "null"
               }
             ]
           },
