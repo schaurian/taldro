@@ -18,8 +18,19 @@ on: # zizmor: ignore[dangerous-triggers]
 
 permissions: {}
 
+# One Build at a time, never cancelled once running; GitHub keeps one PENDING run per group and
+# cancels the older pending one when a newer run joins. Only a run that will actually build may join
+# `build-main`. Every main CI that ends cancelled or failed also fires this workflow, and that run
+# skips every job -- but if it shared the group it first evicted the real Build waiting there. That
+# is how staging went 15 hours without a deploy on 2026-12-07 (runs 47714101052, 47717648685,
+# 47721753727 were each cancelled while pending by a run that then skipped). Runs failing the trust
+# gate below get a group of their own, so they skip without touching the queue.
 concurrency:
-  group: build-main
+  group: >-
+    ${{ (github.event.workflow_run.conclusion == 'success'
+    && github.event.workflow_run.head_repository.full_name == github.repository
+    && github.event.workflow_run.event == 'push')
+    && 'build-main' || format('build-skip-{0}', github.run_id) }}
   cancel-in-progress: false
 
 # The runner is a self-hosted Linux scale set, so nothing in the workflow tells zizmor which shell
@@ -43,9 +54,13 @@ jobs:
       && github.event.workflow_run.head_repository.full_name == github.repository
       && github.event.workflow_run.event == 'push'
     runs-on: main-ha-taldro # ARC scale set on main-ha (schaurian/k8s clusters/main-ha/apps/ci-runners)
-    # The scale set allows one runner at a time, so a hung build starves every other job.
-    # ~6 minutes with a warm buildx cache; the headroom is for a cold one.
-    timeout-minutes: 30
+    # The runners are ephemeral pods, so the `taldro` builder is created fresh in every job and its
+    # local cache is always empty: every CACHED layer is downloaded again from the gha cache, and
+    # from main-ha that runs at ~0.4-1 MB/s. The ~560 MB cargo-chef layer and the ~290 MB model
+    # layer alone took 19-23 minutes; run 47826183054 was cut off at the old 30-minute limit with
+    # the build itself (~2 min) long done. 60 leaves room for a slow day without letting a hung job
+    # hold a runner for hours.
+    timeout-minutes: 60
     permissions:
       contents: read
       packages: write
@@ -122,7 +137,8 @@ jobs:
       && github.event.workflow_run.head_repository.full_name == github.repository
       && github.event.workflow_run.event == 'push'
     runs-on: main-ha-taldro # ARC scale set on main-ha (schaurian/k8s clusters/main-ha/apps/ci-runners)
-    timeout-minutes: 30
+    # Same cold-builder download as `image` (~10-11 minutes observed); same limit, for the same reason.
+    timeout-minutes: 60
     permissions:
       contents: read
       packages: write
