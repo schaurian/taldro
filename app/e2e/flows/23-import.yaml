@@ -143,7 +143,20 @@ env:
     id: "scan.notice"
     text: "Imported ${E2E_IMPORT_NAME}: ${E2E_IMPORT_ITEMS} items, ${E2E_IMPORT_PHOTOS} of ${E2E_IMPORT_PHOTOS} photos. 1 photo belongs to an item in the trash and was not brought across."
 # And the items really came across -- a summary is a number, and this is the inventory.
-- assertVisible: "${E2E_IMPORT_NAME}"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible: "${E2E_IMPORT_NAME}"
+# iOS reads the header as one accessibility element -- the name and "Owner · 3 items" together -- so the name is
+# matched inside the header's text rather than as a node of its own.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible:
+          id: "scan.inventoryChip"
+          text: "(?s).*${E2E_IMPORT_NAME}.*"
 - assertVisible: "e2e import one"
 - assertVisible: "e2e import three"
 - takeScreenshot: app/e2e/out/${RUN_ID}/import-done
