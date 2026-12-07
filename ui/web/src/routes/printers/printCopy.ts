@@ -16,6 +16,8 @@ export const sentCount = (n: number, printer: string): string =>
   n === 1 ? `1 label sent to ${printer}` : `${n} labels sent to ${printer}`
 
 export const PRINTERS_TITLE = 'Printers'
+/** The overview tile's line: `PrintersCopy.HUB_SENTENCE` on the apps' hub. */
+export const PRINTERS_HUB_SENTENCE = 'Label printers, their settings and the labels waiting.'
 export const PRINTERS_EMPTY =
   'No printers yet. taldro-print, a small program on a computer next to the printer, fetches the labels and hands them to CUPS.'
 export const ADD_PRINTER = 'Add printer'
@@ -123,6 +125,7 @@ export const PRINT_WORDS: readonly string[] = [
   PRINT_SWITCH,
   PRINT_AGAIN,
   PRINTERS_TITLE,
+  PRINTERS_HUB_SENTENCE,
   PRINTERS_EMPTY,
   ADD_PRINTER,
   PAIRING_TITLE,
