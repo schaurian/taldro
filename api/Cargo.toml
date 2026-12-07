@@ -166,4 +166,4 @@ jsonschema = { version = "0.56", default-features = false }
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 # Decodes the QR code of every rendered label back to its link (label printers plan, decided
 # question 7): a pure-Rust decoder, so the check needs no JVM and no C++ build. MIT OR Apache-2.0.
-rqrr = "0.9"
+rqrr = "0.11"
