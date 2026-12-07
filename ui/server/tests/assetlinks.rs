@@ -102,7 +102,7 @@ async fn the_deployed_staging_origin_claims_the_debug_build() {
 }
 
 #[test]
-fn the_debug_fingerprint_is_a_well_formed_sha256() {
+fn the_fingerprints_are_well_formed_sha256() {
     // 32 upper-case hex pairs joined by colons: the only form the verifier compares against.
     let pairs: Vec<&str> = DEBUG_CERT_SHA256.split(':').collect();
     assert_eq!(pairs.len(), 32);
@@ -112,7 +112,14 @@ fn the_debug_fingerprint_is_a_well_formed_sha256() {
                 .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_lowercase())
     }));
     for fingerprint in RELEASE_CERT_SHA256 {
-        assert_eq!(fingerprint.split(':').count(), 32, "{fingerprint}");
+        let pairs: Vec<&str> = fingerprint.split(':').collect();
+        assert_eq!(pairs.len(), 32, "{fingerprint}");
+        assert!(
+            pairs.iter().all(|p| p.len() == 2
+                && p.chars()
+                    .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_lowercase())),
+            "{fingerprint}"
+        );
     }
 }
 
@@ -121,14 +128,44 @@ fn the_debug_fingerprint_is_a_well_formed_sha256() {
 #[tokio::test]
 async fn prod_never_names_the_debug_build() {
     let (status, _, json) = statements(PROD_ORIGIN).await;
-    if RELEASE_CERT_SHA256.is_empty() {
-        // No release fingerprint is known yet: not an empty 200, which the OS would cache.
-        assert_eq!(status, StatusCode::NOT_FOUND);
-        return;
-    }
     assert_eq!(status, StatusCode::OK);
     let list = json.as_array().expect("list");
     assert!(list.iter().all(|s| target(s).0 == RELEASE_PACKAGE));
+}
+
+/// The certificate of the release key generated 2026-12-07, spelled out rather than through the
+/// constant: `apksigner verify --print-certs` on a CI-signed APK printed exactly this. With the
+/// constant empty, prod answered 404 and no release build verified a single link.
+const RELEASE_KEY_2026_12_07: &str =
+    "C2:C0:66:EA:71:8E:25:85:86:2D:E5:14:22:91:0E:17:C5:C9:59:45:64:9D:A5:FC:F0:3E:E9:A4:62:5D:F1:A9";
+
+#[tokio::test]
+async fn prod_and_staging_claim_the_release_build_by_its_certificate() {
+    for origin in [
+        PROD_ORIGIN,
+        LEGACY_PROD_ORIGIN,
+        STAGING_ORIGIN,
+        LEGACY_STAGING_ORIGIN,
+    ] {
+        let (status, content_type, json) = statements(origin).await;
+        assert_eq!(status, StatusCode::OK, "{origin}");
+        assert_eq!(content_type.as_deref(), Some("application/json"), "{origin}");
+        let release = json
+            .as_array()
+            .expect("a statement list")
+            .iter()
+            .find(|s| s["target"]["package_name"] == RELEASE_PACKAGE)
+            .unwrap_or_else(|| panic!("{origin} names the release build"));
+        assert_eq!(
+            release["relation"],
+            serde_json::json!(["delegate_permission/common.handle_all_urls"])
+        );
+        assert_eq!(
+            target(release),
+            (RELEASE_PACKAGE, vec![RELEASE_KEY_2026_12_07]),
+            "{origin}: the 2026-12-07 release key's certificate"
+        );
+    }
 }
 
 /// A self-hosted instance (and the demo) must not teach phones that the official app owns its links.
