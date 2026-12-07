@@ -612,18 +612,22 @@ jobs:
           path: ~/.m2/repository/org/robolectric/android-all-instrumented
           key: robolectric-jars-${{ hashFiles('scripts/robolectric-prefetch.sh') }}
       - name: Robolectric jars
-        run: bash ../scripts/robolectric-prefetch.sh
+        run: |
+          echo "HOME=$HOME; the JVM's user.home: $(getent passwd "$(id -u)" | cut -d: -f6)"
+          bash ../scripts/robolectric-prefetch.sh
       # The unit tests then may not download anything: the repo URL points nowhere, so a jar the
       # prefetch missed (a Robolectric bump, a new @Config(sdk)) fails here every time, not only on a
-      # day Maven Central rate-limits us.
+      # day Maven Central rate-limits us. maven.repo.local because Robolectric finds ~/.m2 through
+      # the JVM's user.home, which on these runners is not $HOME (the first run of this step proved
+      # it: jars in $HOME/.m2, every class still went to the network).
       - name: Unit tests (debug)
-        env:
-          JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=http://robolectric-prefetch-missed-a-jar.invalid
-        run: ./gradlew --no-daemon :shared:testDebugUnitTest :androidApp:testDebugUnitTest
+        run: |
+          export JAVA_TOOL_OPTIONS="-Dmaven.repo.local=$HOME/.m2/repository -Drobolectric.dependency.repo.url=http://robolectric-prefetch-missed-a-jar.invalid"
+          ./gradlew --no-daemon :shared:testDebugUnitTest :androidApp:testDebugUnitTest
       - name: Unit tests (release)
-        env:
-          JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=http://robolectric-prefetch-missed-a-jar.invalid
-        run: ./gradlew --no-daemon :androidApp:testReleaseUnitTest
+        run: |
+          export JAVA_TOOL_OPTIONS="-Dmaven.repo.local=$HOME/.m2/repository -Drobolectric.dependency.repo.url=http://robolectric-prefetch-missed-a-jar.invalid"
+          ./gradlew --no-daemon :androidApp:testReleaseUnitTest
       # Two different gates, and the second is the one with teeth. Metadata compilation proves
       # commonMain uses only the common stdlib. Compiling the Apple targets proves the iosMain
       # actuals exist and type-check, which nothing else here does.
