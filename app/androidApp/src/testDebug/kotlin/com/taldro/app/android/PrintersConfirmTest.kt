@@ -19,6 +19,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import com.taldro.app.ui.screens.BELOW_CONFIRM_DP
 import com.taldro.app.ui.screens.ConfirmRemoval
 import com.taldro.app.ui.screens.PrintersTags
 import com.taldro.app.ui.theme.TaldroTheme
@@ -43,8 +44,10 @@ class PrintersConfirmTest {
     val compose = createComposeRule()
 
     /**
-     * MUTATION (MU6): `bring.bringIntoView()` removed from `ConfirmRemoval` -> the confirm is laid out below the
+     * MUTATION (MU6): `bring.bringIntoView(...)` removed from `ConfirmRemoval` -> the confirm is laid out below the
      * viewport (its top is past the column's bottom) and the bounds assertion fails.
+     * MUTATION (MU7): the rect without `+ below` -> the buttons land flush on the viewport's bottom edge and the
+     * room assertion fails.
      */
     @Test
     fun the_removal_confirm_scrolls_itself_fully_into_view() {
@@ -72,7 +75,12 @@ class PrintersConfirmTest {
             val buttonTop = button.positionInRoot.y
             val buttonBottom = buttonTop + button.size.height
             assertTrue("$tag top $buttonTop is above the viewport top $top", buttonTop >= top)
-            assertTrue("$tag bottom $buttonBottom is below the viewport bottom $bottom", buttonBottom <= bottom)
+            // Not flush with the edge: the card's padding and the screen's margin under it are on screen too.
+            val room = with(compose.density) { BELOW_CONFIRM_DP.dp.toPx() }
+            assertTrue(
+                "$tag bottom $buttonBottom leaves less than $room px above the viewport bottom $bottom",
+                buttonBottom <= bottom - room + 1f,
+            )
         }
         compose.onNodeWithTag(PrintersTags.confirm(AGENT)).performClick()
         compose.waitForIdle()
@@ -102,6 +110,8 @@ class PrintersConfirmTest {
                     onConfirm = onConfirm,
                     onKeep = onKeep,
                 )
+                // What the screen has under the confirm: the card's bottom padding and the screen's margin.
+                Spacer(Modifier.height(BELOW_CONFIRM_DP.dp))
             } else {
                 Text("Remove agent", Modifier.height(LAST_LINE_DP.dp))
             }

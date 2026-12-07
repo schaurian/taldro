@@ -10,6 +10,7 @@ import { useAi } from '@/api/useServerInfo'
 import { useSession, useSignOut } from '@/auth/useSession'
 import { AnchorLink, NavLinkLink } from '@/components/links'
 import { DemoBanner } from '@/demo/DemoBanner'
+import { PRINTERS_TITLE } from '@/routes/printers/printCopy'
 
 import { InventorySwitcher } from './InventorySwitcher'
 import { BrandMark } from './BrandMark'
@@ -216,6 +217,14 @@ export function AppShell({ children }: { children: ReactNode }) {
               params={{ inv }}
               label="Inventory settings"
               active={isSection('/settings')}
+              onClick={close}
+            />
+            {/* Every role: the page shows a viewer the printers and hides the writes. */}
+            <NavLinkLink
+              to="/inv/$inv/printers"
+              params={{ inv }}
+              label={PRINTERS_TITLE}
+              active={isSection('/printers')}
               onClick={close}
             />
             <NavLinkLink
