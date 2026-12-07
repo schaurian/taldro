@@ -77,6 +77,15 @@ install_ios_app() {
   log "installed $IOS_APP_ID on $MAESTRO_DEVICE"
 }
 
+# ios_answer_open_prompt: answer iOS's one-time "Open in "taldro"?" for `taldro-debug://` links before pass 1
+# (flows/subflows/ios-open-prompt.yaml says why once is enough). A failure here is logged, not fatal: a flow that
+# then meets the alert fails on its own, with the alert in its screenshot.
+ios_answer_open_prompt() {
+  maestro --device "$MAESTRO_DEVICE" test -e "APP_ID=$APP_ID" "$E2E_DIR/flows/subflows/ios-open-prompt.yaml" \
+    >"$OUT_DIR/ios-open-prompt.log" 2>&1 ||
+    log "the open-link prompt could not be answered; see $OUT_DIR/ios-open-prompt.log"
+}
+
 collect_ios_logs() {
   # The simulator's unified log, filtered to this app; the counterpart of `adb logcat -d`.
   xcrun simctl spawn "$MAESTRO_DEVICE" log show --last 30m --style compact \
