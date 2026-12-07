@@ -27,6 +27,6 @@ interface Speaker {
     fun stop()
 }
 
-/** Android: `TextToSpeech` on the media stream. iOS: a stub that says nothing. */
+/** Android: `TextToSpeech` on the media stream. iOS: `AVSpeechSynthesizer` (Speaker.ios.kt). */
 @Composable
 expect fun rememberSpeaker(): Speaker

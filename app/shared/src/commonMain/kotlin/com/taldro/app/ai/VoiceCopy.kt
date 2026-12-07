@@ -3,12 +3,13 @@ package com.taldro.app.ai
 import com.taldro.app.platform.SpeechResult
 
 /**
- * The words that exist only on Android: the microphone, and reading an answer aloud.
+ * The words that exist only in the apps (Android and iOS): the microphone, and reading an answer aloud.
  *
  * A SEPARATE object from [AiCopy], deliberately. `AiCopy` is the file a reader compares line for line with the
  * web's `ui/web/src/ai/copy.ts`, and every difference between those two files is a defect. Android has voice
  * because `SpeechRecognizer` can be made to run on the device and the audio genuinely stays there; the browser
- * cannot make that promise, so the web makes none and says nothing. Eight strings with no counterpart, mixed
+ * cannot make that promise, so the web makes none and says nothing. iOS has it for the same reason
+ * (`requiresOnDeviceRecognition`). Eight strings with no counterpart, mixed
  * into the shared file, would make that comparison permanently useless.
  */
 object VoiceCopy {

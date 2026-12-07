@@ -89,6 +89,18 @@ env:
 # probe of 2026-09-28 answered 2 of 3). 30 s: the 500 ms debounce, one embedding on staging and a hierarchy
 # dump under load. "most like this .* in it" is a `likes` reason (singular, "All N" or "k of the N"); the
 # newest box's reason and a Top level row both fail it.
+#
+# The row is BELOW THE FOLD on a phone, so it is scrolled to first and only then waited on. The draft names a
+# television and the seeded box holds two, so "You may already have this:" (#378) is composed under the name --
+# by design, and from this run's own fixture, not from leftover data -- and it pushes the description and the
+# place row past the bottom of the screen (run 20261207T001211Z, failure screenshot). Scrolled to by its id
+# alone and not by id + text: a scroll that waited for the suggested name would keep swiping while the
+# suggestion is still in flight and could carry the row off the top.
+- scrollUntilVisible:
+    element:
+      id: "draft.place"
+    direction: DOWN
+    timeout: 20000
 - extendedWaitUntil:
     visible:
       id: "draft.placeName"

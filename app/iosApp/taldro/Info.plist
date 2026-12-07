@@ -33,12 +33,15 @@
   <false/>
   <key>NFCReaderUsageDescription</key>
   <string>taldro reads the NFC tag you hold your iPhone to, to open the box or thing it belongs to.</string>
-  <!-- Ask's microphone. Recognition is on the device only (SpeechRecogniser.ios.kt sets
-       requiresOnDeviceRecognition), which is what the second sentence promises. -->
+  <!-- Ask's microphone and speech recognition. Recognition is on the device only
+       (SpeechRecogniser.ios.kt sets requiresOnDeviceRecognition), which is what "on this device"
+       says. iOS puts its own sentence about Apple ahead of the speech string ("Speech data from this
+       app will be sent to Apple..."), so ours must not claim that nothing is sent anywhere: it says
+       what taldro does and where, and nothing that contradicts the line above it. -->
   <key>NSMicrophoneUsageDescription</key>
-  <string>taldro uses the microphone when you tap it to ask a question by voice. Your voice is turned into text on your iPhone.</string>
+  <string>taldro uses the microphone only while you ask a question by voice.</string>
   <key>NSSpeechRecognitionUsageDescription</key>
-  <string>taldro turns what you say into text on your iPhone, so you can check it before you ask. Your voice is not sent anywhere.</string>
+  <string>taldro turns your spoken question into text on this device to search your inventory.</string>
   <key>NSPhotoLibraryAddUsageDescription</key>
   <string>taldro saves a photo of an item to your library when you ask it to.</string>
   <!-- The debug scan scheme (spec 9.2). Harmless in a release build, where IosAppHost.open ignores

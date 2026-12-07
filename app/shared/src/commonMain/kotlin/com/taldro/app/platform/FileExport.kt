@@ -35,6 +35,9 @@ interface FileExporter {
     ): FileSink?
 }
 
-/** Android: `ACTION_CREATE_DOCUMENT` through `ActivityResultContracts.CreateDocument`. */
+/**
+ * Android: `ACTION_CREATE_DOCUMENT` through `ActivityResultContracts.CreateDocument`. iOS: the document picker in
+ * export mode, moving an empty file the stream is then written into (FileExport.ios.kt).
+ */
 @Composable
 expect fun rememberFileExporter(): FileExporter

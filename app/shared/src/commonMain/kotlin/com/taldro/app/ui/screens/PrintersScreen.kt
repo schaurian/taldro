@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -41,6 +43,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -153,7 +156,8 @@ fun PrintersScreen(
             Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = GUTTER_DP.dp, vertical = 8.dp),
+                // A bottom margin of its own: the last card's buttons should not sit on the gesture bar's edge.
+                .padding(start = GUTTER_DP.dp, end = GUTTER_DP.dp, top = 8.dp, bottom = BOTTOM_MARGIN_DP.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             PrintersBody(state, vm)
@@ -441,7 +445,13 @@ private fun PrinterSettings(
     )
     val removing = state.removal as? PrinterRemoval.OfPrinter
     if (removing?.id == p.id) {
-        ConfirmRemoval(p.id, PrintersCopy.confirmRemovePrinter(p.name), PrintCopy.REMOVE_PRINTER, vm)
+        ConfirmRemoval(
+            p.id,
+            PrintersCopy.confirmRemovePrinter(p.name),
+            PrintCopy.REMOVE_PRINTER,
+            vm::confirmRemoval,
+            vm::dismissRemoval,
+        )
     } else {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             // Secondary (theme.md section 5): the 1.5 dp foreground edge, no fill.
@@ -580,7 +590,13 @@ private fun AgentCard(
         if (state.isOwner) {
             val removing = state.removal as? PrinterRemoval.OfAgent
             if (removing?.id == agent.id) {
-                ConfirmRemoval(agent.id, PrintersCopy.confirmRemoveAgent(agent.name), PrintCopy.REMOVE_AGENT, vm)
+                ConfirmRemoval(
+                    agent.id,
+                    PrintersCopy.confirmRemoveAgent(agent.name),
+                    PrintCopy.REMOVE_AGENT,
+                    vm::confirmRemoval,
+                    vm::dismissRemoval,
+                )
             } else {
                 DestructiveInline(PrintCopy.REMOVE_AGENT, !state.busy, PrintersTags.removeAgent(agent.id)) {
                     vm.askRemoveAgent(agent.id)
@@ -590,19 +606,50 @@ private fun AgentCard(
     }
 }
 
-/** The confirmation in place on the card: the sentence, a filled red confirm (theme.md section 5) and **Keep**. */
+/**
+ * The confirmation in place on the card: the sentence, a filled red confirm (theme.md section 5) and **Keep**.
+ *
+ * It SCROLLS ITSELF INTO VIEW when it appears. The agent card is the last thing on the screen, so its Remove
+ * agent sat at the bottom edge, and the sentence and buttons it turned into were composed below the fold: on a
+ * small phone the red confirm landed under the gesture bar and a tap missed it (lane L3's testing). Asking the
+ * scrolling parent for the whole block, one frame after it is laid out, puts both buttons on screen.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ConfirmRemoval(
+fun ConfirmRemoval(
     id: String,
     sentence: String,
     action: String,
-    vm: PrintersViewModel,
+    onConfirm: () -> Unit,
+    onKeep: () -> Unit,
+) {
+    val bring = remember { BringIntoViewRequester() }
+    LaunchedEffect(id) {
+        // The first frame lays the block out; asking before that finds nothing to bring.
+        withFrameNanos { }
+        bring.bringIntoView()
+    }
+    Column(
+        Modifier.fillMaxWidth().bringIntoViewRequester(bring),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ConfirmRemovalBody(id, sentence, action, onConfirm, onKeep)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ConfirmRemovalBody(
+    id: String,
+    sentence: String,
+    action: String,
+    onConfirm: () -> Unit,
+    onKeep: () -> Unit,
 ) {
     Text(sentence, style = MaterialTheme.typography.bodyMedium)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(
-            onClick = vm::confirmRemoval,
+            onClick = onConfirm,
             shape = MaterialTheme.shapes.medium,
             colors =
                 ButtonDefaults.buttonColors(
@@ -612,7 +659,7 @@ private fun ConfirmRemoval(
             modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(PrintersTags.confirm(id)),
         ) { Text(action) }
         TextButton(
-            onClick = vm::dismissRemoval,
+            onClick = onKeep,
             shape = MaterialTheme.shapes.medium,
             colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
             modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(PrintersTags.keep(id)),
@@ -694,3 +741,4 @@ private fun Presence(online: Boolean) {
 }
 
 private const val GUTTER_DP = 16
+private const val BOTTOM_MARGIN_DP = 24

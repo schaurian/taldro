@@ -7,6 +7,9 @@ package com.taldro.app.ui.text
  */
 object PrintersCopy {
     const val HUB_SENTENCE = "Label printers, their settings and the labels waiting."
+
+    /** Settings' door into the Printers screen; the web's settings card links the same page. */
+    const val OPEN_PRINTERS = "Open printers"
     const val KEEP = "Keep"
     const val SAVE_NAME = "Save name"
     const val LOADING = "Looking for printers…"

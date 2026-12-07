@@ -264,6 +264,7 @@ fun MainNavHost(
                     onHub = { navigator.openHub() },
                     onMembers = { navigator.openMembers() },
                     onSwitch = { navigator.openInventories() },
+                    onPrinters = { navigator.openPrinters() },
                     onLeft = { navigator.popToScan() },
                 )
             }

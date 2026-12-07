@@ -36,7 +36,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -69,7 +68,6 @@ import com.taldro.app.platform.ThemeChoice
 import com.taldro.app.platform.osVersion
 import com.taldro.app.platform.platformName
 import com.taldro.app.platform.rememberFileExporter
-import com.taldro.app.print.PrintCopy
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.ErrorLine
 import com.taldro.app.ui.components.HoldToConfirm
@@ -81,6 +79,7 @@ import com.taldro.app.ui.components.ThumbBar
 import com.taldro.app.ui.components.ToggleRow
 import com.taldro.app.ui.nav.Sections
 import com.taldro.app.ui.text.COUNTER_EXHAUSTED
+import com.taldro.app.ui.text.PrintersCopy
 import com.taldro.app.ui.theme.body
 import com.taldro.app.ui.theme.extended
 import com.taldro.app.vm.NEXT_NUMBER_FIELD
@@ -121,6 +120,7 @@ fun SettingsScreen(
     onSwitch: () -> Unit,
     onLeft: () -> Unit,
     modifier: Modifier = Modifier,
+    onPrinters: () -> Unit = {},
     section: String? = null,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -173,7 +173,7 @@ fun SettingsScreen(
             Modifier.weight(1f).verticalScroll(scroll).padding(GUTTER_DP.dp),
             verticalArrangement = Arrangement.spacedBy(GROUP_GAP_DP.dp),
         ) {
-            SettingsGroup("This inventory") { InventoryBlock(state, vm, onHub, onMembers, onSwitch) }
+            SettingsGroup("This inventory") { InventoryBlock(state, vm, onHub, onMembers, onSwitch, onPrinters) }
             SettingsGroup(
                 "Your account",
                 modifier =
@@ -366,6 +366,7 @@ private fun InventoryBlock(
     onHub: () -> Unit,
     onMembers: () -> Unit,
     onSwitch: () -> Unit,
+    onPrinters: () -> Unit,
 ) {
     Text(
         state.inventoryName.orEmpty(),
@@ -440,31 +441,30 @@ private fun InventoryBlock(
         )
     }
     if (state.isOwner) BlockDivider()
-    PrintersRow(isOwner = state.isOwner, url = vm.printersSetupUrl.collectAsState().value)
+    PrintersRow(isOwner = state.isOwner, onOpen = onPrinters)
 }
 
 /**
- * Printers are set up on the web (#420, spec *Clients*); the app says so and links there when it can. Owners
- * only, as on the web (parity #9): only an owner can set a printer up, so the line is noise to anyone else.
+ * Printers live in the app's own Printers screen (Inventory hub > Printers, #420); this row is the second door
+ * into it, as the web's settings page has a Printers card. Owners only, as on the web (parity #9): only an owner
+ * can set a printer up, so the row is noise to anyone else, who still reaches the screen from the hub.
  */
 @Composable
 fun PrintersRow(
     isOwner: Boolean,
-    url: String?,
+    onOpen: () -> Unit,
 ) {
     if (!isOwner) return
     Text(
-        PrintCopy.SETUP_ON_WEB,
+        PrintersCopy.HUB_SENTENCE,
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    if (url == null) return
-    val uri = LocalUriHandler.current
     TextButton(
-        onClick = { uri.openUri(url) },
+        onClick = onOpen,
         shape = MaterialTheme.shapes.medium,
         modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.SETTINGS_PRINTERS_OPEN),
-    ) { Text(PrintCopy.OPEN_ON_WEB) }
+    ) { Text(PrintersCopy.OPEN_PRINTERS) }
 }
 
 /**

@@ -64,6 +64,9 @@ suspend fun FileHandle.readAll(limit: Int): ByteArray? {
 
 private const val READ_CHUNK = 64 * 1024
 
-/** Android: `ACTION_OPEN_DOCUMENT` through `ActivityResultContracts.OpenDocument`. */
+/**
+ * Android: `ACTION_OPEN_DOCUMENT` through `ActivityResultContracts.OpenDocument`. iOS:
+ * `UIDocumentPickerViewController(forOpeningContentTypes:asCopy:)` (FilePick.ios.kt).
+ */
 @Composable
 expect fun rememberFilePicker(): FilePicker

@@ -50,6 +50,9 @@ interface SpeechRecogniser {
     fun cancel()
 }
 
-/** Android: an on-device `SpeechRecognizer` where there is one. iOS: a stub that reports "not available". */
+/**
+ * Android: an on-device `SpeechRecognizer` where there is one. iOS: `SFSpeechRecognizer` with
+ * `requiresOnDeviceRecognition` (SpeechRecogniser.ios.kt), "not available" where the device cannot recognise offline.
+ */
 @Composable
 expect fun rememberSpeechRecogniser(): SpeechRecogniser

@@ -428,7 +428,6 @@ class AppGraph(
             baseUrl = baseUrl,
             version = appVersion(),
             clock = clock,
-            printers = printerRepo,
         )
 
     /**
