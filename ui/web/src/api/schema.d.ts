@@ -1255,8 +1255,8 @@ export interface components {
         /** @description A CUPS queue an agent reported. */
         AgentQueue: {
             make_model?: string | null;
-            media?: null | components["schemas"]["Media"];
-            media_source?: null | components["schemas"]["MediaSource"];
+            media?: components["schemas"]["Media"] | null;
+            media_source?: components["schemas"]["MediaSource"] | null;
             /**
              * Format: uuid
              * @description The printer made from this queue, or null while nobody chose **Use this printer**.
@@ -1377,7 +1377,7 @@ export interface components {
             /** @description The items the answer rests on, in the order the answer mentions them. Always items of this
              *     inventory that the caller may read. */
             items: components["schemas"]["AskItem"][];
-            proposal?: null | components["schemas"]["ProposalView"];
+            proposal?: components["schemas"]["ProposalView"] | null;
             /**
              * Format: uuid
              * @description The thread this turn belongs to; pass it back to ask a follow-up.
@@ -1466,7 +1466,7 @@ export interface components {
             /** @description Defaults to `""` when absent; `null` is a 422. Up to 10 000 characters, control
              *     characters kept. */
             description?: string;
-            image?: null | components["schemas"]["ImageWrite"];
+            image?: components["schemas"]["ImageWrite"] | null;
             /** @description Required. Trimmed, 1 to 200 characters, no control characters. `null` is a 422 on `name`,
              *     an absent field a 400. */
             name: string;
@@ -1486,7 +1486,7 @@ export interface components {
             properties?: {
                 [key: string]: string;
             };
-            purchase?: null | components["schemas"]["PurchaseWrite"];
+            purchase?: components["schemas"]["PurchaseWrite"] | null;
             /**
              * Format: int32
              * @description Defaults to 1 when absent; `null` is a 422.
@@ -1853,7 +1853,7 @@ export interface components {
             description: string;
             /** Format: uuid */
             id: string;
-            image?: null | components["schemas"]["ImageInfo"];
+            image?: components["schemas"]["ImageInfo"] | null;
             /** Format: uuid */
             inventory_id: string;
             name: string;
@@ -1865,7 +1865,7 @@ export interface components {
             properties: {
                 [key: string]: string;
             };
-            purchase?: null | components["schemas"]["Purchase"];
+            purchase?: components["schemas"]["Purchase"] | null;
             /** Format: int32 */
             quantity: number;
             /** @description The item's tags. The number is not among them. */
@@ -1896,7 +1896,7 @@ export interface components {
         };
         /** @description `POST /agent/jobs/{id}/result`. */
         JobResult: {
-            media?: null | components["schemas"]["Media"];
+            media?: components["schemas"]["Media"] | null;
             /** @description With `failed`: 1 to 100 characters of `a-z`, `0-9`, `-`, `_`. */
             reason?: string | null;
             state: components["schemas"]["AgentOutcome"];
@@ -1962,7 +1962,7 @@ export interface components {
              *     or tape.
              */
             length_mm?: number | null;
-            margins?: null | components["schemas"]["Margins"];
+            margins?: components["schemas"]["Margins"] | null;
             /**
              * Format: float
              * @description Across the feed, in millimetres, 6 to 120.
@@ -2007,13 +2007,13 @@ export interface components {
              *     (and an app talking to an older server) need not name it.
              */
             ai_consent_at?: string | null;
-            allowance?: null | components["schemas"]["AllowanceDto"];
+            allowance?: components["schemas"]["AllowanceDto"] | null;
             /** @description The plan that pays for this caller's AI -- with `?inventory=`, in that inventory -- or
              *     `free`. */
             plan?: components["schemas"]["PlanName"];
             /** @description `lapsed`: the plan that paid for AI here expired, and AI answers `plan_expired`. */
             plan_status?: components["schemas"]["PlanStatus"];
-            seat?: null | components["schemas"]["AiSeatDto"];
+            seat?: components["schemas"]["AiSeatDto"] | null;
             /**
              * Format: int64
              * @description The taste actions left, or `null` when no taste applies: an `all` server, or AI a plan
@@ -2043,8 +2043,8 @@ export interface components {
              * @description set_quantity: the target; change_quantity: the signed delta.
              */
             amount?: number | null;
-            blocked?: null | components["schemas"]["Blocked"];
-            blocked_by?: null | components["schemas"]["AskItem"];
+            blocked?: components["schemas"]["Blocked"] | null;
+            blocked_by?: components["schemas"]["AskItem"] | null;
             /** @description pick_one: exactly one of these is meant. */
             choices: components["schemas"]["AskItem"][];
             /** @description move_contents: the things that move, as read at ask. */
@@ -2067,12 +2067,12 @@ export interface components {
              */
             now_quantity?: number | null;
             op: components["schemas"]["OpKind"];
-            to?: null | components["schemas"]["AskItem"];
+            to?: components["schemas"]["AskItem"] | null;
             to_choices: components["schemas"]["AskItem"][];
             to_top: boolean;
             /** @description The tag or the new name; "" otherwise. */
             value: string;
-            yields_from?: null | components["schemas"]["AskItem"];
+            yields_from?: components["schemas"]["AskItem"] | null;
         };
         /** @description `POST /agent/pair`. */
         PairRequest: {
@@ -2129,11 +2129,11 @@ export interface components {
              * @description How many neighbours counted at all. 0 for `newest`.
              */
             of: number;
-            place?: null | components["schemas"]["PlacementBox"];
+            place?: components["schemas"]["PlacementBox"] | null;
             rule: components["schemas"]["PlacementRule"];
         };
         PlacementAnswer: {
-            suggestion?: null | components["schemas"]["Placement"];
+            suggestion?: components["schemas"]["Placement"] | null;
         };
         /** @description A box, as the new-item form shows it: its name, its number, and where it is. */
         PlacementBox: {
@@ -2197,7 +2197,7 @@ export interface components {
         /** @description The plan this account is under: the server's own in instance mode, else the strongest key the
          *     account holds, else Free. Never the key itself: `key_id` names it. */
         PlanDto: {
-            ai?: null | components["schemas"]["PlanAiDto"];
+            ai?: components["schemas"]["PlanAiDto"] | null;
             /** Format: date-time */
             expires_at?: string | null;
             /**
@@ -2216,7 +2216,7 @@ export interface components {
             plan: components["schemas"]["PlanName"];
             /** @description Whether this server accepts `POST /me/plan/redeem`; false in instance mode. */
             redeemable: boolean;
-            seats?: null | components["schemas"]["SeatsDto"];
+            seats?: components["schemas"]["SeatsDto"] | null;
             source: components["schemas"]["PlanSource"];
             /** Format: date-time */
             starts_at?: string | null;
@@ -2284,7 +2284,7 @@ export interface components {
         };
         /** @description `POST …/items/{id}/print`. Every field is optional: the default printer and its settings. */
         PrintRequest: {
-            content?: null | components["schemas"]["LabelContent"];
+            content?: components["schemas"]["LabelContent"] | null;
             /** @description On a continuous roll, the QR code at the full printable width. */
             large?: boolean | null;
             /** Format: uuid */
@@ -2303,9 +2303,9 @@ export interface components {
             id: string;
             /** @description The one the New item switch prints on. Exactly one printer of an inventory is the default. */
             is_default: boolean;
-            manual_media?: null | components["schemas"]["Media"];
-            media?: null | components["schemas"]["Media"];
-            media_source?: null | components["schemas"]["MediaSource"];
+            manual_media?: components["schemas"]["Media"] | null;
+            media?: components["schemas"]["Media"] | null;
+            media_source?: components["schemas"]["MediaSource"] | null;
             name: string;
             /** @description Its agent's last request was less than 90 seconds ago. */
             online: boolean;
@@ -2334,7 +2334,7 @@ export interface components {
             content?: components["schemas"]["LabelContent"];
             /** @description Only `true`: make this the inventory's default. `false` is refused. */
             is_default?: boolean;
-            manual_media?: null | components["schemas"]["Media"];
+            manual_media?: components["schemas"]["Media"] | null;
             /** @description 1 to 100 characters. */
             name?: string;
             show_name?: boolean;
@@ -2355,7 +2355,7 @@ export interface components {
         ProposalState: "proposed" | "confirmed" | "cancelled" | "expired";
         /** @description A proposal as the card draws it, re-validated against the inventory as it is now. */
         ProposalView: {
-            change?: null | components["schemas"]["ChangeView"];
+            change?: components["schemas"]["ChangeView"] | null;
             /** Format: date-time */
             expires_at: string;
             /** Format: uuid */
@@ -2386,7 +2386,7 @@ export interface components {
              *     itself answers editors and owners only, so a client shows it to them only. */
             receipt_url?: string | null;
             shop?: string | null;
-            warranty_source?: null | components["schemas"]["WarrantySource"];
+            warranty_source?: components["schemas"]["WarrantySource"] | null;
             /**
              * Format: date
              * @description `YYYY-MM-DD`; present exactly when `warranty_source` is.
@@ -2415,7 +2415,7 @@ export interface components {
             receipt_id?: string | null;
             /** @description Trimmed; empty is `null`; up to 120 characters. */
             shop?: string | null;
-            warranty_source?: null | components["schemas"]["WarrantySource"];
+            warranty_source?: components["schemas"]["WarrantySource"] | null;
             /**
              * Format: date
              * @description `YYYY-MM-DD`, not before `purchased_on`, year at most 2100. Both or neither with
@@ -2426,8 +2426,8 @@ export interface components {
         /** @description One CUPS queue and what is loaded in it. */
         QueueReport: {
             make_model?: string | null;
-            media?: null | components["schemas"]["Media"];
-            media_source?: null | components["schemas"]["MediaSource"];
+            media?: components["schemas"]["Media"] | null;
+            media_source?: components["schemas"]["MediaSource"] | null;
             queue: string;
         };
         /** @description `PUT /agent/printers`: every queue the agent can print to, replacing the last report. */
@@ -2538,7 +2538,7 @@ export interface components {
             /** @description Whether the client attaches this line to `duplicate` (or the target) by default instead
              *     of creating a new item. */
             attach_default: boolean;
-            duplicate?: null | components["schemas"]["DuplicateMatch"];
+            duplicate?: components["schemas"]["DuplicateMatch"] | null;
             kind: components["schemas"]["LineKind"];
             /**
              * Format: int64
@@ -2565,7 +2565,7 @@ export interface components {
              * @description The line total divided by the quantity, in minor units of the receipt's currency.
              */
             unit_price_minor?: number | null;
-            warranty?: null | components["schemas"]["Warranty"];
+            warranty?: components["schemas"]["Warranty"] | null;
         };
         /**
          * @description How a photo of a receipt is read on this server, decided by the calibration (Decided
@@ -2687,7 +2687,7 @@ export interface components {
              *     no provider is configured, which is the mode a client shows no AI at all in;
              *     `smart_search` is independent of a provider and may be true beside them. */
             ai: components["schemas"]["AiInfo"];
-            demo?: null | components["schemas"]["DemoInfo"];
+            demo?: components["schemas"]["DemoInfo"] | null;
             /** @description Whether this server sends mail. "Forgot password?", "Resend verification" and "Change
              *     email" exist only when it does.
              *
@@ -2733,7 +2733,7 @@ export interface components {
              *     somewhere this caller cannot read is simply absent -- the hydration runs under the
              *     caller's membership and cannot reach across an inventory. */
             items: components["schemas"]["AskItem"][];
-            proposal?: null | components["schemas"]["ProposalView"];
+            proposal?: components["schemas"]["ProposalView"] | null;
             /** @description `user` or `assistant`. */
             role: string;
         };
@@ -2810,7 +2810,7 @@ export interface components {
         UpdateItem: {
             /** @description Up to 10 000 characters, control characters kept. */
             description?: string;
-            image?: null | components["schemas"]["ImageWrite"];
+            image?: components["schemas"]["ImageWrite"] | null;
             /** @description Trimmed, 1 to 200 characters, no control characters. */
             name?: string;
             /** @description A value replaces the item's number with this custom one, under the rules `CreateItem`
@@ -2825,7 +2825,7 @@ export interface components {
             properties?: {
                 [key: string]: string;
             };
-            purchase?: null | components["schemas"]["PurchaseWrite"];
+            purchase?: components["schemas"]["PurchaseWrite"] | null;
             /** Format: int32 */
             quantity?: number;
             /**

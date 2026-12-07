@@ -35,9 +35,9 @@ argon2 = "0.5"
 # The only zip writer in the ecosystem that streams: `write_entry_stream` emits a data descriptor
 # after the entry instead of seeking back to patch its local header, which is what lets an entry of
 # unknown size (inventory.json, built from row pages) go straight out to the client. The `zip` crate
-# already in Cargo.lock cannot do this -- it is a BUILD dependency of utoipa-swagger-ui, and its
-# `ZipWriter` requires `Write + Seek` for exactly that patch -- so it is used below as a dev
-# dependency, to READ the archives these tests produce. MIT, pinned: 0.0.19 (2026-08-22).
+# already in Cargo.lock cannot do this -- it comes in through utoipa-swagger-ui's build script and
+# candle-core, and its `ZipWriter` requires `Write + Seek` for exactly that patch -- so it is used
+# below as a dev dependency, to READ the archives these tests produce. MIT, pinned: 0.0.19 (2026-08-22).
 async_zip = { version = "0.0.19", default-features = false, features = ["deflate", "tokio"] }
 axum = { version = "0.8", features = ["macros"] }
 base64 = "0.22"
@@ -47,9 +47,9 @@ base64 = "0.22"
 # it was `ort` with an int8 ONNX graph -- a third of the image -- and it was rejected because it
 # fetches a prebuilt binary from a third-party CDN at build time and has to be present on the
 # build host and in CI for `cargo nextest` to LINK the test binaries at all.
-candle-core = { version = "0.9", default-features = false }
-candle-nn = { version = "0.9", default-features = false }
-candle-transformers = { version = "0.9", default-features = false }
+candle-core = { version = "0.11.1", default-features = false }
+candle-nn = { version = "0.11.1", default-features = false }
+candle-transformers = { version = "0.11.1", default-features = false }
 clap = { version = "4", features = ["derive"] }
 dotenvy = "0.15"
 # `AsyncWriteExt`, and only that. `async_zip`'s entry writer is a FUTURES `AsyncWrite`, not a tokio
@@ -119,7 +119,7 @@ time = { version = "0.3", features = ["serde-well-known", "macros"] }
 # it Oniguruma, a C library the build would otherwise have to compile; `fancy-regex` is the crate's
 # pure-Rust regex backend and one of the two is required (the crate does not compile with neither).
 # fancy-regex is already in Cargo.lock by way of jsonschema, so this adds no package.
-tokenizers = { version = "0.21", default-features = false, features = ["fancy-regex"] }
+tokenizers = { version = "0.23", default-features = false, features = ["fancy-regex"] }
 tokio = { version = "1", features = ["full"] }
 tower = { version = "0.5", features = ["util"] }
 # No "timeout" feature: the request timeout is hand-rolled in `lib.rs::timeout_layer`, for the
@@ -141,9 +141,9 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 # Advances and glyph outlines of the embedded DejaVu Sans: the label's text is drawn as paths, so
 # no font is embedded in any PDF. Zero dependencies; MIT OR Apache-2.0.
 ttf-parser = "0.25"
-utoipa = { version = "5", features = ["axum_extras", "uuid", "time"] }
-utoipa-axum = "0.2"
-utoipa-swagger-ui = { version = "9", features = ["axum", "vendored"] }
+utoipa = { version = "6", features = ["axum_extras", "uuid", "time"] }
+utoipa-axum = "0.3"
+utoipa-swagger-ui = { version = "10", features = ["axum", "vendored"] }
 uuid = { version = "1", features = ["v7", "serde"] }
 
 [dev-dependencies]
@@ -160,9 +160,9 @@ bytes = "1"
 # out of the build; the schema has no external `$ref`.
 jsonschema = { version = "0.56", default-features = false }
 # Reads back what `async_zip` wrote, so the round-trip test is checked by an independent
-# implementation rather than by the one under test. 9 and not the 3 that utoipa-swagger-ui builds
-# with (or the 7 candle-core reads with): every zip before 9.0.0 carries RUSTSEC-2026-0367/0368/0369.
-# Those two older copies are allowed only behind the wrappers named in deny.toml.
+# implementation rather than by the one under test. 9, the same copy utoipa-swagger-ui 10 builds
+# with and candle-core 0.11 reads with: every zip before 9.0.0 carries RUSTSEC-2026-0367/0368/0369,
+# and deny.toml bans zip < 9 outright.
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 # Decodes the QR code of every rendered label back to its link (label printers plan, decided
 # question 7): a pure-Rust decoder, so the check needs no JVM and no C++ build. MIT OR Apache-2.0.
