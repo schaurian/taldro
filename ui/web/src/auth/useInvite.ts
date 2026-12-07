@@ -65,7 +65,7 @@ export function useRegister(): UseMutationResult<RegisterResponseNoToken, ApiErr
           // `params.query` is typed `never` here. Same mechanism as sign-in.
           querySerializer: () => (remember ? '' : 'remember=0'),
         }),
-      ) as Promise<RegisterResponseNoToken>
+      )
     },
     onSuccess: async (data) => {
       qc.setQueryData(qk.me(), data.user)

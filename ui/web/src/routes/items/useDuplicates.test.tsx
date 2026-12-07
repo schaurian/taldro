@@ -70,7 +70,7 @@ describe('useDuplicates', () => {
     server.use(recorder(bodies))
     const { rerender } = renderHook(
       ({ p }: { p: DuplicateProbe | null }) => useDuplicates(inventory.id, p, true),
-      { wrapper, initialProps: { p: probe('Bohrmaschine') as DuplicateProbe | null } },
+      { wrapper, initialProps: { p: probe('Bohrmaschine') } },
     )
     await tick(100)
     expect(bodies).toHaveLength(1)

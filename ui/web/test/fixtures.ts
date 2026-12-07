@@ -84,7 +84,7 @@ export const inventory: InventorySummary = {
 }
 
 export function envelope(code: string, message: string, details: unknown = null): ErrorBody {
-  return { error: { code, message, details, request_id: 'req-test' } } as ErrorBody
+  return { error: { code, message, details, request_id: 'req-test' } }
 }
 
 // --- task 03 ---
