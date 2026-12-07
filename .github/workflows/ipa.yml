@@ -38,6 +38,14 @@ on:
         description: Existing release tag to build and upload, e.g. v0.2.0
         type: string
         required: true
+      # A hand run archives, signs and exports but uploads nothing unless this is turned off: it is
+      # how the signing secrets get proven without spending a build number on TestFlight. Only the
+      # upload step reads it. release.yml calls through workflow_call, where the input does not
+      # exist, so a release still uploads.
+      dry_run:
+        description: Build, sign and export only; skip the TestFlight upload
+        type: boolean
+        default: true
 
 permissions: {}
 
@@ -211,7 +219,7 @@ jobs:
       # goes to a file altool reads by Key ID from a fixed directory -- it has no flag that takes the
       # key inline, and passing it on a command line would put it in the process table.
       - name: Upload to TestFlight
-        if: steps.signing.outputs.signing == 'yes'
+        if: steps.signing.outputs.signing == 'yes' && inputs.dry_run != true
         env:
           ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
           KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
