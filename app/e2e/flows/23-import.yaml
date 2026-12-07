@@ -1,6 +1,5 @@
 appId: ${APP_ID}
-# Android only (IOS_SKIP_FLOWS in app/e2e/lib.ios.sh): iOS's `rememberFilePicker` is the stub that
-# answers "cancelled" (FilePick.ios.kt), so there is no document picker to drive there.
+# Both platforms. On iOS the document picker (FilePick.ios.kt) is driven by position; see the iOS block below.
 env:
   FORCE_NO_INDEX: "false"
 ---
@@ -33,42 +32,70 @@ env:
 - assertVisible:
     id: "inventories.importFile"
     text: "No file chosen."
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - runFlow: subflows/ios-settle.yaml
 - tapOn:
     id: "inventories.importPick"
 
-# DocumentsUI. It opens on Recent or on whatever root it used last, and Recent does NOT list the fixture:
+# Android: DocumentsUI. It opens on Recent or on whatever root it used last, and Recent does NOT list the fixture:
 # `adb push` writes the file without a media scan, so only the Downloads root shows it. Reaching Downloads
 # is two taps -- "Show roots" opens the drawer, "Downloads" picks the root -- and on a loaded host both can
 # land in the drawer's slide-in, before the item is where the tap was aimed: run nightly-20261001T003017Z
 # tapped both, "completed" both, and stayed on Recent, behind the twelve export zips earlier runs had left
 # (#429). So the picker is waited for, the drawer is waited for before its item is tapped, and the whole
 # turn is retried while the file is still not on screen. Flow 18 drives the same picker's Save side.
-- extendedWaitUntil:
-    visible: "Show roots"
-    timeout: 20000
-- repeat:
-    times: 3
-    while:
-      notVisible: "${E2E_IMPORT_FILE}"
+- runFlow:
+    when:
+      platform: Android
     commands:
-      - tapOn:
-          text: "Show roots"
-          optional: true
       - extendedWaitUntil:
-          visible: "Downloads"
-          timeout: 10000
-          optional: true
-      - tapOn:
-          text: "Downloads"
-          optional: true
+          visible: "Show roots"
+          timeout: 20000
+      - repeat:
+          times: 3
+          while:
+            notVisible: "${E2E_IMPORT_FILE}"
+          commands:
+            - tapOn:
+                text: "Show roots"
+                optional: true
+            - extendedWaitUntil:
+                visible: "Downloads"
+                timeout: 10000
+                optional: true
+            - tapOn:
+                text: "Downloads"
+                optional: true
+            - extendedWaitUntil:
+                visible: "${E2E_IMPORT_FILE}"
+                timeout: 10000
+                optional: true
       - extendedWaitUntil:
           visible: "${E2E_IMPORT_FILE}"
-          timeout: 10000
-          optional: true
-- extendedWaitUntil:
-    visible: "${E2E_IMPORT_FILE}"
-    timeout: 20000
-- tapOn: "${E2E_IMPORT_FILE}"
+          timeout: 20000
+      - tapOn: "${E2E_IMPORT_FILE}"
+# iOS: `UIDocumentPickerViewController(forOpeningContentTypes:)` opens on Recents. It is a remote view that
+# Maestro's hierarchy does not contain, so nothing inside it can be matched by text: the picker gets two seconds
+# to slide up, its Search field is tapped where it is drawn on an iPhone 17 (lib.ios.sh's IOS_SIM_DEVICE), the
+# fixture's name is typed, and the one result -- import-fixture.sh copied that file alone into On My iPhone under
+# this name -- is tapped where the first result is drawn. Flow 18's export sits in the same folder, so Recents
+# alone would be an order this flow cannot know; the search makes it one file. `inventories.importFile` naming
+# the file below is the proof that the tap picked it.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - runFlow: subflows/ios-settle.yaml
+      - tapOn:
+          point: "50%,19%"
+      - runFlow: subflows/ios-settle.yaml
+      - inputText: "${E2E_IMPORT_FILE}"
+      - runFlow: subflows/ios-settle.yaml
+      - tapOn:
+          point: "18%,36%"
 
 # Back on Inventories, with the file named and nothing sent yet: choosing is not importing, because
 # the request spends a per-user cooldown a person who changed their mind must not have spent.
@@ -116,7 +143,23 @@ env:
     id: "scan.notice"
     text: "Imported ${E2E_IMPORT_NAME}: ${E2E_IMPORT_ITEMS} items, ${E2E_IMPORT_PHOTOS} of ${E2E_IMPORT_PHOTOS} photos. 1 photo belongs to an item in the trash and was not brought across."
 # And the items really came across -- a summary is a number, and this is the inventory.
-- assertVisible: "${E2E_IMPORT_NAME}"
-- assertVisible: "e2e import one"
-- assertVisible: "e2e import three"
+# iOS reads the header (the name with "Owner · 3 items") as ONE accessibility element, so the name is matched
+# inside its text. The item rows' words are not in the iOS hierarchy Maestro reads at all (probed on w7,
+# 2026-12-07: `browse.row.*` is there, a text match inside it is not), so on iOS the rows are asserted by tag and
+# the names by import-fixture.sh's `check`, which reads every imported item back from the API.
+- assertVisible:
+    id: "scan.inventoryChip"
+    text: "(?s).*${E2E_IMPORT_NAME}.*"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible: "e2e import one"
+      - assertVisible: "e2e import three"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible:
+          id: "browse\\.row\\..*"
 - takeScreenshot: app/e2e/out/${RUN_ID}/import-done

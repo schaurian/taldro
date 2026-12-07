@@ -6,21 +6,32 @@ SIM_NAME="${IOS_SIM_NAME:-taldro-e2e}"
 SIM_DEVICE="${IOS_SIM_DEVICE:-iPhone 17}"
 IOS_APP_ID="com.taldro.app.debug"
 # What a simulator cannot do, and nothing else. 05, 09, 22 and 25 need a camera, which no simulator has (22
-# is the photo-draft flow and 25 the find by photo; the whole subject of each is a capture). 18 and 23 need
-# a document picker: iOS's
-# `rememberFileExporter` and `rememberFilePicker` are still the stubs that answer "cancelled"
-# (FileExport.ios.kt, FilePick.ios.kt). The SHARED code they drive does compile for Apple --
-# `:shared:compileKotlinIosArm64` proves the `expect`/`actual` pairs are whole -- so what is skipped is the
-# picker and not the feature. The surfaces these six stand in for are verified by hand on a device before a
-# TestFlight build.
+# is the photo-draft flow and 25 the find by photo; the whole subject of each is a capture). 26 (receipt)
+# starts on that camera's capture stage, which a simulator cannot open.
 #
-# Every other flow runs on the simulator and passed in run ios-a1 (2026-09-25: 01-04, 06-08, 10-17, 19-21,
-# 24, and 07 + 08 again without the index). NFC is not in this list because no flow needs a reader: tags
-# arrive through the debug build's `taldro-debug://scan` injector on both platforms. What the flows do
-# differently on iOS lives in their `when: platform: iOS` blocks and in subflows/ios-back.yaml and
-# subflows/ios-settle.yaml; what the app needed is in #145's PRs (the Keychain read, the ad-hoc signed
-# simulator build, the tag field's Done).
-IOS_SKIP_FLOWS="${IOS_SKIP_FLOWS:-05,09,18,22,23,25,26}"
+# 18 (export) and 23 (import) RUN here since the iOS document picker landed (#9). The picker is a remote,
+# out-of-process view: Maestro's hierarchy does not contain it, so no text or id inside it can be asserted or
+# tapped. It does take taps by position, and the flows' `when: platform: iOS` blocks do exactly that -- Save at
+# the top right of the export picker, the picker's Search field, and the first search result -- on the run's own
+# simulator model (IOS_SIM_DEVICE, iPhone 17 by default). The fixture is copied into the simulator's
+# "On My iPhone" storage (`ios_files_dir`), and check-export.sh reads the export back from there.
+#
+# NFC is not in this list because no flow needs a reader: tags arrive through the debug build's
+# `taldro-debug://scan` injector on both platforms. What the flows do differently on iOS lives in their
+# `when: platform: iOS` blocks and in subflows/ios-back.yaml and subflows/ios-settle.yaml; what the app needed is
+# in #145's PRs (the Keychain read, the ad-hoc signed simulator build, the tag field's Done).
+IOS_SKIP_FLOWS="${IOS_SKIP_FLOWS:-05,09,22,25,26}"
+
+# The simulator's "On My iPhone" folder on the host, created if the Files provider has not made it yet: what the
+# document picker lists under Browse > On My iPhone and in Recents. Needs MAESTRO_DEVICE (ensure_simulator).
+ios_files_dir() {
+  local group
+  group="$(xcrun simctl get_app_container "$MAESTRO_DEVICE" com.apple.DocumentsApp groups 2>/dev/null |
+    awk '$1 == "group.com.apple.FileProvider.LocalStorage" { $1 = ""; sub(/^ /, ""); print; exit }')"
+  [ -n "$group" ] || die "no Files local storage on simulator $MAESTRO_DEVICE"
+  mkdir -p "$group/File Provider Storage"
+  printf '%s\n' "$group/File Provider Storage"
+}
 
 # The udid of the named simulator, or the empty string. `simctl create` is idempotent only in the
 # sense that a second call makes a SECOND device with the same name, so the lookup comes first.
