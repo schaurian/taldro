@@ -49,9 +49,11 @@ defaults:
 jobs:
   stryker:
     runs-on: main-ha-taldro # ARC scale set on main-ha (schaurian/k8s clusters/main-ha/apps/ci-runners)
-    # Two hours, and the step below gives Stryker 100 minutes of it on purpose, so that an overrun
-    # still reports the files it finished instead of being killed with its findings in it.
-    timeout-minutes: 120
+    # Four hours, and the step below gives Stryker 220 minutes of it on purpose, so that an overrun
+    # still reports the files it finished instead of being killed with its findings in it. Two hours
+    # (100 minutes for Stryker) was not enough: run 47738730470 spent 36 minutes on its first files
+    # and then 64 on one with 419 mutants, which was 41% through with ~90 minutes to go.
+    timeout-minutes: 240
     permissions:
       contents: read
       issues: write
@@ -125,22 +127,28 @@ jobs:
         run: |
           set -uo pipefail
           mkdir -p "$OUT"
-          # 100 minutes of the job's 120, shared by every file in turn.
-          deadline=$(( $(date +%s) + 100 * 60 ))
+          # 220 minutes of the job's 240, shared by every file in turn.
+          deadline=$(( $(date +%s) + 220 * 60 ))
           n=0 failed=0 partial=0
           while IFS= read -r file; do
             left=$(( deadline - $(date +%s) ))
             if [ "$left" -le 60 ]; then
               partial=1
-              echo "::warning::Stryker ran out of its 100 minute budget before ${file}; the list is partial"
+              echo "::warning::Stryker ran out of its 220 minute budget before ${file}; the list is partial"
               break
             fi
             n=$(( n + 1 ))
             echo "::group::${file}"
             rm -rf reports/mutation
+            # `|| code=$?`, not a bare `code=$?` after the command: GitHub runs `shell: bash` as
+            # `bash -eo pipefail`, and `set -uo pipefail` above does not clear that -e. A bare call
+            # that exits non-zero ends the whole step on the spot, so the `case` below never ran:
+            # run 47738730470 hit the budget inside a file and failed with 124 instead of reporting
+            # the files it had finished. mutants-nightly.yml learned the same thing.
+            code=0
             timeout --signal=INT --kill-after=1m "${left}s" \
-              npx stryker run --mutate "$file" --concurrency 3
-            code=$?
+              npx stryker run --mutate "$file" --concurrency 3 \
+              || code=$?
             echo "::endgroup::"
             if [ -f reports/mutation/mutation.json ]; then
               cp reports/mutation/mutation.json "$OUT/${n}.json"
