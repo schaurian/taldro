@@ -68,13 +68,36 @@ async fn staging_claims_the_debug_build_as_json() {
 /// instance still configured with the old origin must claim exactly what the new one does.
 #[tokio::test]
 async fn the_legacy_origins_claim_what_the_new_ones_do() {
+    // A 404's body carries a per-request id, so a refusal is compared by its error code only.
+    async fn claim(origin: &str) -> (StatusCode, Option<String>, serde_json::Value) {
+        let (status, content_type, json) = statements(origin).await;
+        let json = if status == StatusCode::OK {
+            json
+        } else {
+            json["error"]["code"].clone()
+        };
+        (status, content_type, json)
+    }
     assert_eq!(
-        statements(LEGACY_STAGING_ORIGIN).await,
-        statements(STAGING_ORIGIN).await
+        claim(LEGACY_STAGING_ORIGIN).await,
+        claim(STAGING_ORIGIN).await
     );
-    assert_eq!(
-        statements(LEGACY_PROD_ORIGIN).await,
-        statements(PROD_ORIGIN).await
+    assert_eq!(claim(LEGACY_PROD_ORIGIN).await, claim(PROD_ORIGIN).await);
+}
+
+/// The origin the cluster deploys staging with since 2026-12-07 (schaurian/k8s, taldro-staging
+/// `publicOrigin`), spelled out rather than through the constant: with the constant still at the old
+/// host, staging answered this file with a 404 and no App Link verified.
+#[tokio::test]
+async fn the_deployed_staging_origin_claims_the_debug_build() {
+    let (status, _, json) = statements("https://staging.taldro.com").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        json.as_array()
+            .expect("a statement list")
+            .iter()
+            .any(|s| s["target"]["package_name"] == DEBUG_PACKAGE),
+        "staging.taldro.com names the debug build"
     );
 }
 
