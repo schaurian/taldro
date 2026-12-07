@@ -143,20 +143,12 @@ env:
     id: "scan.notice"
     text: "Imported ${E2E_IMPORT_NAME}: ${E2E_IMPORT_ITEMS} items, ${E2E_IMPORT_PHOTOS} of ${E2E_IMPORT_PHOTOS} photos. 1 photo belongs to an item in the trash and was not brought across."
 # And the items really came across -- a summary is a number, and this is the inventory.
-- runFlow:
-    when:
-      platform: Android
-    commands:
-      - assertVisible: "${E2E_IMPORT_NAME}"
-# iOS reads the header as one accessibility element -- the name and "Owner · 3 items" together -- so the name is
-# matched inside the header's text rather than as a node of its own.
-- runFlow:
-    when:
-      platform: iOS
-    commands:
-      - assertVisible:
-          id: "scan.inventoryChip"
-          text: "(?s).*${E2E_IMPORT_NAME}.*"
-- assertVisible: "e2e import one"
-- assertVisible: "e2e import three"
+# Matched INSIDE an element's text, not as the whole of it: iOS reads the header (the name with "Owner · 3
+# items") and each item row (name, place, number, tag) as one accessibility element each, where Android has a
+# node per line. `(?s)` because those joined texts span lines.
+- assertVisible:
+    id: "scan.inventoryChip"
+    text: "(?s).*${E2E_IMPORT_NAME}.*"
+- assertVisible: "(?s).*e2e import one.*"
+- assertVisible: "(?s).*e2e import three.*"
 - takeScreenshot: app/e2e/out/${RUN_ID}/import-done
