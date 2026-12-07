@@ -74,8 +74,12 @@ object LaunchLinks {
     const val TAG_PATH = "/t/"
     const val INVITE_PATH = "/invite/"
 
-    /** Every origin that serves taldro's web UI. A link from anywhere else is not a taldro link. */
-    val HOSTS = setOf("ui.taldro.com", "staging.ui.taldro.com")
+    /**
+     * Every origin that serves taldro's web UI. A link from anywhere else is not a taldro link. The UI moved to
+     * production.taldro.com / staging.taldro.com on 2026-12-07; the old hosts stay because every label printed
+     * before then carries them, and the web answers them with a 301 to the new ones.
+     */
+    val HOSTS = setOf("production.taldro.com", "staging.taldro.com", "ui.taldro.com", "staging.ui.taldro.com")
 
     /** The tag of a `/t/<tag>` link, percent-decoded, or null. */
     fun tag(url: String): String? = segment(url, TAG_PATH)

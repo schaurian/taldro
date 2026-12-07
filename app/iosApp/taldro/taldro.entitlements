@@ -8,10 +8,13 @@
        reads NDEF-formatted tags through TAG anyway; nothing in the app opens an NFCNDEFReaderSession. -->
   <key>com.apple.developer.nfc.readersession.formats</key>
   <array><string>TAG</string></array>
-  <!-- The universal link of #144. Both origins, so a staging build opens staging links.
+  <!-- The universal link of #144. Both origins, so a staging build opens staging links, plus the
+       pre-2026-12-07 hosts (ui., staging.ui.) that old labels carry; they still serve the AASA.
        Signing this requires the paid developer account (task 15). -->
   <key>com.apple.developer.associated-domains</key>
   <array>
+    <string>applinks:production.taldro.com</string>
+    <string>applinks:staging.taldro.com</string>
     <string>applinks:ui.taldro.com</string>
     <string>applinks:staging.ui.taldro.com</string>
   </array>

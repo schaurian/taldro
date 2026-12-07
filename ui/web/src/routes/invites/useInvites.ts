@@ -42,7 +42,7 @@ export function useRevokeInvite(inv: string): UseMutationResult<void, ApiError, 
 /**
  * The link handed to a person. `window.location.origin` rather than a configured value: the UI
  * is same-origin by construction, so the origin a reader is on is the origin an invitee should
- * be sent to — and a hard-coded `ui.taldro.com` would send a staging tester to production.
+ * be sent to — and a hard-coded `production.taldro.com` would send a staging tester to production.
  */
 export function inviteUrl(code: string, origin: string = window.location.origin): string {
   return `${origin}/invite/${encodeURIComponent(code)}`

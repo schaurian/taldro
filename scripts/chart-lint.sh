@@ -72,8 +72,8 @@ want_secret_ref() { # env
 for env in staging prod; do
   name="taldro-$env"
   case "$env" in
-    staging) host=staging.api.taldro.com; ui_host=staging.ui.taldro.com ;;
-    prod) host=api.taldro.com; ui_host=ui.taldro.com ;;
+    staging) host=staging.api.taldro.com; ui_host=staging.taldro.com ;;
+    prod) host=api.taldro.com; ui_host=production.taldro.com ;;
   esac
   # The Service names are the contract the chart package and the cluster manifests are written
   # against, and the Ingress backend has to keep pointing at the API one.

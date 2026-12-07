@@ -55,7 +55,7 @@ config:
   signupDailyCap: ""
   # Registrations per client network (IPv6 /64, IPv4 address), `n/duration` such as `10/1h`.
   signupIpLimit: ""
-  # The base of the links in mails, e.g. https://ui.taldro.com. Required when smtp.host is set.
+  # The base of the links in mails, e.g. https://production.taldro.com. Required when smtp.host is set.
   publicUiUrl: ""
   # The API's own public address, e.g. https://api.taldro.com. Print agents reach the API here
   # (the web UI's proxy never passes their credential on), and the Printers page shows it in the

@@ -13,6 +13,20 @@ class LaunchLinksTest {
         assertEquals("abc", LaunchLinks.inviteCode("https://staging.ui.taldro.com/invite/abc"))
     }
 
+    /** The UI's hosts since 2026-12-07, next to the old ones every earlier label carries: all four are taldro links. */
+    @Test
+    fun theCurrentAndTheLegacyHostsAreAllTaldroLinks() {
+        assertEquals("box-17", LaunchLinks.tag("https://production.taldro.com/t/box-17"))
+        assertEquals("box-17", LaunchLinks.tag("https://staging.taldro.com/t/box-17"))
+        assertEquals("box-17", LaunchLinks.tag("https://ui.taldro.com/t/box-17"))
+        assertEquals("box-17", LaunchLinks.tag("https://staging.ui.taldro.com/t/box-17"))
+        assertEquals("abc", LaunchLinks.inviteCode("https://production.taldro.com/invite/abc"))
+        assertEquals("abc", LaunchLinks.inviteCode("https://staging.taldro.com/invite/abc"))
+        // The landing page and the API are not UI origins.
+        assertNull(LaunchLinks.tag("https://taldro.com/t/box-17"))
+        assertNull(LaunchLinks.tag("https://api.taldro.com/t/box-17"))
+    }
+
     /** `useInvites.ts` builds the link with `encodeURIComponent`, so the code comes back decoded. */
     @Test
     fun anInviteCodeIsPercentDecoded() {

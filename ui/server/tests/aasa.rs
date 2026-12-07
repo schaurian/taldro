@@ -1,5 +1,5 @@
 //! The Apple app-site-association document (iOS design, "Host app"). Without it
-//! `https://ui.taldro.com/t/<tag>` opens Safari instead of the app, and nothing in either the app or
+//! `https://production.taldro.com/t/<tag>` opens Safari instead of the app, and nothing in either the app or
 //! the OS says why — so the three things that make it work are asserted here.
 mod common;
 

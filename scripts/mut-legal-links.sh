@@ -118,7 +118,7 @@ mutate "M5 account page without links" ui/web/src/routes/account/AccountPage.tsx
   web src/routes/account/AccountPage.test.tsx 'links the privacy policy'
 
 mutate "M6 og:image relative again" ui/web/index.html \
-  'content="https://ui.taldro.com/opengraph.png"' 'content="/opengraph.png"' \
+  'content="https://production.taldro.com/opengraph.png"' 'content="/opengraph.png"' \
   web src/indexHtml.test.ts 'absolute https og:image'
 
 mutate "M7 app privacy URL wrong" app/shared/src/commonMain/kotlin/com/taldro/app/ui/components/LegalLinks.kt \

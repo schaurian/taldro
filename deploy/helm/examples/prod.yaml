@@ -7,7 +7,7 @@ config:
   trashRetentionDays: 30
   rustLog: info
   registration: invite
-  publicUiUrl: https://ui.taldro.com
+  publicUiUrl: https://production.taldro.com
   smtp:
     # The real host is in the k8s repository's ArgoCD values, beside the SOPS Secret that carries
     # the smtp-user / smtp-password keys this render reads.
@@ -42,7 +42,7 @@ networkPolicy:
 ui:
   enabled: true
   config:
-    publicOrigin: https://ui.taldro.com
+    publicOrigin: https://production.taldro.com
   ingress:
     enabled: true
     className: traefik
@@ -50,10 +50,10 @@ ui:
       traefik.ingress.kubernetes.io/router.entrypoints: websecure
       cert-manager.io/cluster-issuer: letsencrypt-prod
     hosts:
-      - host: ui.taldro.com
+      - host: production.taldro.com
         paths:
           - path: /
             pathType: Prefix
     tls:
-      - hosts: [ui.taldro.com]
+      - hosts: [production.taldro.com]
         secretName: taldro-prod-ui-tls

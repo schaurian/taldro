@@ -753,8 +753,8 @@ pub(crate) mod tests {
     use super::*;
     use crate::printing::dto::{LabelContent, Media, MediaKind};
 
-    /// `https://ui.taldro.com/t/` and a generated tag: 43 bytes, QR version 4 at level M.
-    pub(crate) const LINK: &str = "https://ui.taldro.com/t/tt-abcdefghijklmn23";
+    /// `https://production.taldro.com/t/` and a generated tag: 51 bytes, QR version 4 at level M.
+    pub(crate) const LINK: &str = "https://production.taldro.com/t/tt-abcdefghijklmn23";
 
     pub(crate) fn roll(w: f32) -> Media {
         Media {
