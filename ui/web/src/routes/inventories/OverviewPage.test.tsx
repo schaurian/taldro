@@ -39,6 +39,7 @@ describe('OverviewPage', () => {
     )
     expect(listLink('Trash')).toHaveAttribute('href', `/inv/${inventory.id}/trash`)
     expect(listLink('Inventory settings')).toHaveAttribute('href', `/inv/${inventory.id}/settings`)
+    expect(listLink('Printers')).toHaveAttribute('href', `/inv/${inventory.id}/printers`)
     expect(listLink('People')).toHaveAttribute('href', `/inv/${inventory.id}/members`)
     expect(listLink('Invite codes')).toHaveAttribute('href', `/inv/${inventory.id}/invites`)
   })
@@ -56,6 +57,8 @@ describe('OverviewPage', () => {
     expect(listLink('People')).toBeInTheDocument()
     expect(listLink('Everything in here')).toBeInTheDocument()
     expect(listLink('Inventory settings')).toBeInTheDocument()
+    // Printers too, as on the apps' hub: every member may look; the page hides the writes.
+    expect(listLink('Printers')).toBeInTheDocument()
   })
 
   it('says whose inventory this is and what is in it', async () => {
@@ -92,6 +95,7 @@ describe('parity with the Android hub', () => {
       'Look up',
       'Trash',
       'Inventory settings',
+      'Printers',
       'People',
       'Invite codes',
     ])

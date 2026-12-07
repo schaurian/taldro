@@ -42,6 +42,7 @@ describe('AppShell', () => {
       'Look up',
       'Trash',
       'Inventory settings',
+      'Printers',
       'People',
       'Invite codes',
     ]) {
@@ -65,6 +66,8 @@ describe('AppShell', () => {
     // Nor Look up: every member may read a lookup, and the one write behind it -- Restore, on a
     // hit that is in the trash -- is a button only a trashed hit draws at all.
     expect(within(nav).getByRole('link', { name: 'Look up' })).toBeInTheDocument()
+    // Nor Printers: every member may read them (decided question 26); the page hides the writes.
+    expect(within(nav).getByRole('link', { name: 'Printers' })).toBeInTheDocument()
   })
 
   it('offers the account screens to every role, inside an inventory and outside one', async () => {

@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { roleSentence, useInventory } from '@/api/roles'
 import { AnchorLink } from '@/components/links'
 import { formatRelative } from '@/lib/format'
+import { PRINTERS_HUB_SENTENCE, PRINTERS_TITLE } from '@/routes/printers/printCopy'
 
 export function OverviewPage() {
   const { inventory, caps } = useInventory()
@@ -69,6 +70,16 @@ export function OverviewPage() {
           </AnchorLink>
           <Text size="sm" c="dimmed">
             Rename it, leave it, delete it.
+          </Text>
+        </OverviewTile>
+        {/* Every role, as on the apps' hub: reading printers is a Viewer operation (decided question
+            26); the page hides the writes from anyone who is not an owner. */}
+        <OverviewTile>
+          <AnchorLink to="/inv/$inv/printers" params={{ inv }} fw={600}>
+            {PRINTERS_TITLE}
+          </AnchorLink>
+          <Text size="sm" c="dimmed">
+            {PRINTERS_HUB_SENTENCE}
           </Text>
         </OverviewTile>
         <OverviewTile>
