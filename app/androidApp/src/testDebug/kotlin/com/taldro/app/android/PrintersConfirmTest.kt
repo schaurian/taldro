@@ -54,7 +54,9 @@ class PrintersConfirmTest {
             TaldroTheme(darkTheme = false) {
                 // A Box first: the theme's surface propagates its minimum constraints, which would stretch the
                 // column to the whole window and leave nothing below the fold.
-                Box(Modifier.fillMaxSize()) { Viewport(asking, onConfirm = { confirmed++ }, onKeep = { asking = false }) }
+                Box(
+                    Modifier.fillMaxSize(),
+                ) { Viewport(asking, onConfirm = { confirmed++ }, onKeep = { asking = false }) }
             }
         }
         asking = true
