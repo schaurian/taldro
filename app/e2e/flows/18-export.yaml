@@ -1,6 +1,6 @@
 appId: ${APP_ID}
-# Android only (IOS_SKIP_FLOWS in app/e2e/lib.ios.sh): iOS's `rememberFileExporter` is still the
-# stub that answers "cancelled" (FileExport.ios.kt), so there is no document picker to drive there.
+# Both platforms. On iOS the export picker (FileExport.ios.kt) is a remote view that Maestro's hierarchy does not
+# contain, so its Save is tapped by position; see the iOS block below and lib.ios.sh.
 env:
   FORCE_NO_INDEX: "false"
 ---
@@ -32,28 +32,49 @@ env:
     timeout: 15000
 - assertVisible:
     id: "settings.export"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - runFlow: subflows/ios-settle.yaml
 - tapOn:
     id: "settings.export"
 
 # The one system control this flow touches: DocumentsUI's Save. Two branches for the same reason
 # flow 05 has two for the permission dialog -- the id and the label differ by Android version, and a
 # `when: visible` branch that does not fire costs nothing.
-- extendedWaitUntil:
-    notVisible:
-      id: "settings.export"
-    timeout: 15000
 - runFlow:
     when:
-      visible:
-        id: "android:id/button1"
+      platform: Android
     commands:
+      - extendedWaitUntil:
+          notVisible:
+            id: "settings.export"
+          timeout: 15000
+      - runFlow:
+          when:
+            visible:
+              id: "android:id/button1"
+          commands:
+            - tapOn:
+                id: "android:id/button1"
+      - runFlow:
+          when:
+            visible: "SAVE"
+          commands:
+            - tapOn: "SAVE"
+# iOS: `UIDocumentPickerViewController(forExporting:)` opens on On My iPhone (the simulator has no iCloud) with
+# **Save** at the top right of the sheet. Maestro cannot see inside the sheet -- `settings.export` stays
+# "visible" under it and no text in it can be matched -- so the sheet gets two seconds to slide up and Save is
+# tapped where it is drawn on an iPhone 17 (lib.ios.sh's IOS_SIM_DEVICE). The status line below is the proof
+# that the tap landed: it is written only after the picker answered with a place.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - runFlow: subflows/ios-settle.yaml
       - tapOn:
-          id: "android:id/button1"
-- runFlow:
-    when:
-      visible: "SAVE"
-    commands:
-      - tapOn: "SAVE"
+          point: "87%,12%"
 
 # Back on Settings, and the status line says which file it wrote. The line stays up (it is not a
 # snackbar), so this assertion is not a race.

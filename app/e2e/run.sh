@@ -113,8 +113,8 @@ Environment: TALDRO_E2E_BASE_URL, TALDRO_E2E_SEED_TOKEN, and optionally TALDRO_E
              TALDRO_E2E_BOOT_TIMEOUT_S (default 600) for a cold boot on a loaded host,
              TALDRO_E2E_MIN_FREE_MB (default 1536): below this much free /data the AVD is wiped once,
              IOS_SIM_NAME (default taldro-e2e), IOS_SIM_DEVICE (default "iPhone 17"),
-             IOS_SKIP_FLOWS (default 05,09,18,22,23,25 -- no camera and no document picker on a
-                            simulator; see lib.ios.sh).
+             IOS_SKIP_FLOWS (default 05,09,22,25,26 -- the flows that need a camera, which a
+                            simulator does not have; see lib.ios.sh).
 Flow 16 asks the target instance for a password-reset mail for an address under the reserved TLD
 `.invalid`, so no account can exist and no relay can deliver. It still spends ONE of the instance's
 per-IP mail slots (TALDRO_MAIL_IP_LIMIT, default 10/1h): more than ten full-suite runs from the same
@@ -151,7 +151,8 @@ if [ -f "$ROOT/.env.e2e" ]; then
 fi
 
 RUN_ID="${RUN_ID:-$(date -u +%Y%m%dT%H%M%SZ)}"
-export RUN_ID
+# PLATFORM too: import-fixture.sh and check-export.sh put the file where this platform's picker looks.
+export RUN_ID PLATFORM
 OUT_DIR="$E2E_DIR/out/$RUN_ID"
 mkdir -p "$OUT_DIR"
 : "${TALDRO_E2E_BASE_URL:?set TALDRO_E2E_BASE_URL (an origin) in .env.e2e}"
@@ -232,7 +233,7 @@ if [ "$PLATFORM" = "ios" ]; then
   SELECTED_FLOWS="$(printf '%s\n' "${PASS1_FLOWS[@]}" | ios_filter_flows)"
   read_lines PASS1_FLOWS <<<"$SELECTED_FLOWS"
   if [ "${#PASS1_FLOWS[@]}" -eq 0 ] || [ ! -e "${PASS1_FLOWS[0]}" ]; then
-    die "every selected flow is in IOS_SKIP_FLOWS ($IOS_SKIP_FLOWS); a simulator has neither a camera nor a document picker"
+    die "every selected flow is in IOS_SKIP_FLOWS ($IOS_SKIP_FLOWS); a simulator has no camera"
   fi
   log "ios: ${#PASS1_FLOWS[@]} flow file(s) after skipping $IOS_SKIP_FLOWS"
 fi

@@ -12,6 +12,9 @@
 # the flow passed, MediaProvider logged the file it had just written
 # ("Identical paths /storage/emulated/0/Download/e2e-…zip; not moving"), and this script still said
 # there was none. -L is passed as well so the fallback root behaves if the canonical one ever moves.
+#
+# On iOS (`run.sh --platform ios`) the picker saved into the simulator's On My iPhone, which is a folder on
+# the Mac (lib.ios.sh `ios_files_dir`), and the file is taken from there.
 set -euo pipefail
 
 E2E_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -20,25 +23,39 @@ E2E_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 RUN_ID="${RUN_ID:?RUN_ID is set by run.sh}"
 OUT_DIR="${OUT_DIR:-$E2E_DIR/out/$RUN_ID}"
-: "${ANDROID_SERIAL:?ANDROID_SERIAL is set by run.sh}"
-ensure_sdk
-
 slug="$(printf '%s' "e2e-$RUN_ID" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9' '-' | sed -e 's/--*/-/g' -e 's/^-//' -e 's/-$//')"
-log "export: looking for ${slug}-*.zip on $ANDROID_SERIAL"
-remote="$(adb_run -s "$ANDROID_SERIAL" shell \
-  "find -L /storage/emulated/0 /sdcard -name '${slug}-*.zip' -type f 2>/dev/null | head -1" | tr -d '\r')"
-if [ -z "$remote" ]; then
-  # Say what IS there, so the next failure is diagnosed by the run that hit it rather than by a
-  # second run an hour later on a build host whose emulator is already gone.
-  log "export: nothing matched; /storage/emulated/0/Download holds:"
-  adb_run -s "$ANDROID_SERIAL" shell "ls -la /storage/emulated/0/Download 2>&1 | head -20" >&2 || true
-  die "no ${slug}-*.zip anywhere on the device; flow 18 said it saved one"
-fi
-
 mkdir -p "$OUT_DIR/export"
-local_zip="$OUT_DIR/export/$(basename "$remote")"
-adb_run -s "$ANDROID_SERIAL" pull "$remote" "$local_zip" >/dev/null || die "could not pull $remote"
-log "export: pulled $local_zip ($(wc -c <"$local_zip") bytes)"
+
+if [ "${PLATFORM:-android}" = "ios" ]; then
+  # shellcheck source=lib.ios.sh
+  . "$E2E_DIR/lib.ios.sh"
+  : "${MAESTRO_DEVICE:?MAESTRO_DEVICE is set by run.sh}"
+  # Flow 18 saved into the simulator's On My iPhone, which is a folder on this Mac.
+  files="$(ios_files_dir)"
+  log "export: looking for ${slug}-*.zip in $files"
+  found="$(find "$files" -maxdepth 1 -name "${slug}-*.zip" -type f | head -1)"
+  [ -n "$found" ] || die "no ${slug}-*.zip in the simulator's On My iPhone; flow 18 said it saved one"
+  local_zip="$OUT_DIR/export/$(basename "$found")"
+  mv "$found" "$local_zip"
+else
+  : "${ANDROID_SERIAL:?ANDROID_SERIAL is set by run.sh}"
+  ensure_sdk
+  log "export: looking for ${slug}-*.zip on $ANDROID_SERIAL"
+  remote="$(adb_run -s "$ANDROID_SERIAL" shell \
+    "find -L /storage/emulated/0 /sdcard -name '${slug}-*.zip' -type f 2>/dev/null | head -1" | tr -d '\r')"
+  if [ -z "$remote" ]; then
+    # Say what IS there, so the next failure is diagnosed by the run that hit it.
+    log "export: nothing matched; /storage/emulated/0/Download holds:"
+    adb_run -s "$ANDROID_SERIAL" shell "ls -la /storage/emulated/0/Download 2>&1 | head -20" >&2 || true
+    die "no ${slug}-*.zip anywhere on the device; flow 18 said it saved one"
+  fi
+  local_zip="$OUT_DIR/export/$(basename "$remote")"
+  adb_run -s "$ANDROID_SERIAL" pull "$remote" "$local_zip" >/dev/null || die "could not pull $remote"
+  # The device is shared between runs, so the archive does not outlive the run that made it (on iOS the
+  # `mv` above does the same).
+  adb_run -s "$ANDROID_SERIAL" shell rm -f "$remote" >/dev/null || true
+fi
+log "export: $local_zip ($(wc -c <"$local_zip") bytes)"
 
 python3 - "$local_zip" <<'PY'
 import json, sys, zipfile
@@ -59,6 +76,3 @@ if not doc.get("items"):
     raise SystemExit("inventory.json holds no items; the seeded shelf should be in it")
 print(f"[e2e] export: {path} is a taldro-export v{doc['version']} with {len(doc['items'])} items", file=sys.stderr)
 PY
-
-# The device is shared between runs, so the archive does not outlive the run that made it.
-adb_run -s "$ANDROID_SERIAL" shell rm -f "$remote" >/dev/null || true

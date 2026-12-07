@@ -26,6 +26,10 @@ set -euo pipefail
 E2E_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib.sh
 . "$E2E_DIR/lib.sh"
+if [ "${PLATFORM:-android}" = "ios" ]; then
+  # shellcheck source=lib.ios.sh
+  . "$E2E_DIR/lib.ios.sh"
+fi
 
 API="${TALDRO_E2E_BASE_URL:?set TALDRO_E2E_BASE_URL}/api/v1"
 RUN_ID="${RUN_ID:?RUN_ID is set by run.sh}"
@@ -74,8 +78,10 @@ user_token() {
 
 push() {
   load_env
-  : "${ANDROID_SERIAL:?ANDROID_SERIAL is set by run.sh}"
-  ensure_sdk
+  if [ "${PLATFORM:-android}" = "android" ]; then
+    : "${ANDROID_SERIAL:?ANDROID_SERIAL is set by run.sh}"
+    ensure_sdk
+  fi
   local token inv name local_zip size
   token="$(user_token)"
   name="e2e-$RUN_ID-import"
@@ -130,6 +136,14 @@ PY
   api DELETE "/inventories/$inv" "$token" >/dev/null
   log "import: built $local_zip ($size bytes, $IMPORT_ITEMS items) and dropped inventory $inv"
 
+  if [ "${PLATFORM:-android}" = "ios" ]; then
+    # The simulator's On My iPhone: the document picker lists it there and in Recents, and flow 23 finds it
+    # through the picker's Search field. No index to wait for; a copied file is listed at once.
+    cp "$local_zip" "$(ios_files_dir)/$FIXTURE_NAME" || die "could not copy $local_zip into the simulator's Files"
+    write_env
+    log "import: $FIXTURE_NAME is in the simulator's On My iPhone and named in env.pass1"
+    return 0
+  fi
   adb_run -s "$ANDROID_SERIAL" push "$local_zip" "$REMOTE" >/dev/null || die "could not push $local_zip"
   # Which of these two the platform answers differs by Android version, so both are tried and neither is
   # trusted; the query below is what decides. A file DocumentsUI cannot list is a flow that times out on
@@ -144,13 +158,19 @@ PY
   printf '%s' "$listed" | grep -qF "$FIXTURE_NAME" ||
     die "$FIXTURE_NAME is on the device but MediaProvider does not list it; the picker will not show it"
 
+  write_env
+  log "import: $REMOTE is listed and named in env.pass1"
+}
+
+# What flow 23 reads: the file's name, the inventory it restores, and the counts its notice states. Uses
+# push()'s `name` and the globals.
+write_env() {
   {
     echo "E2E_IMPORT_FILE=$FIXTURE_NAME"
     echo "E2E_IMPORT_NAME=$name"
     echo "E2E_IMPORT_ITEMS=$IMPORT_ITEMS"
     echo "E2E_IMPORT_PHOTOS=$IMPORT_PHOTOS"
   } >>"$OUT_DIR/env.pass1"
-  log "import: $REMOTE is listed and named in env.pass1"
 }
 
 # After flow 23: the photographs the app says it brought across are on the server, byte for byte. The
@@ -179,9 +199,12 @@ check() {
 
 cleanup() {
   load_env
-  # Android only, and flow 23 is in IOS_SKIP_FLOWS, so run.sh never calls this on a Mac.
-  ensure_sdk
-  adb_run -s "$ANDROID_SERIAL" shell rm -f "$REMOTE" >/dev/null 2>&1 || true
+  if [ "${PLATFORM:-android}" = "ios" ]; then
+    rm -f "$(ios_files_dir)/$FIXTURE_NAME"
+  else
+    ensure_sdk
+    adb_run -s "$ANDROID_SERIAL" shell rm -f "$REMOTE" >/dev/null 2>&1 || true
+  fi
   [ -n "${E2E_IMPORT_NAME:-}" ] || { log "import: nothing was pushed, so nothing to clean up"; return 0; }
   # An import creates a NEW inventory owned by whoever ran it, and this one runs on staging: a run that
   # left it behind would leave one per run, for ever. seed.sh's teardown deletes every inventory this
