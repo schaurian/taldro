@@ -1,12 +1,15 @@
 package com.taldro.app.android
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -49,27 +52,9 @@ class PrintersConfirmTest {
         var confirmed = 0
         compose.setContent {
             TaldroTheme(darkTheme = false) {
-                Column(
-                    Modifier
-                        .height(VIEWPORT_DP.dp)
-                        .fillMaxWidth()
-                        // Before the scroll, so the tag is the VIEWPORT's bounds and not the content's.
-                        .testTag(VIEWPORT)
-                        .verticalScroll(rememberScrollState()),
-                ) {
-                    Spacer(Modifier.height((VIEWPORT_DP - LAST_LINE_DP).dp))
-                    if (asking) {
-                        ConfirmRemoval(
-                            id = AGENT,
-                            sentence = "Remove e2e agent? It stops printing at once.",
-                            action = "Remove agent",
-                            onConfirm = { confirmed++ },
-                            onKeep = { asking = false },
-                        )
-                    } else {
-                        Text("Remove agent", Modifier.height(LAST_LINE_DP.dp))
-                    }
-                }
+                // A Box first: the theme's surface propagates its minimum constraints, which would stretch the
+                // column to the whole window and leave nothing below the fold.
+                Box(Modifier.fillMaxSize()) { Viewport(asking, onConfirm = { confirmed++ }, onKeep = { asking = false }) }
             }
         }
         asking = true
@@ -90,6 +75,35 @@ class PrintersConfirmTest {
         compose.onNodeWithTag(PrintersTags.confirm(AGENT)).performClick()
         compose.waitForIdle()
         assertEquals(1, confirmed)
+    }
+
+    @Composable
+    private fun Viewport(
+        asking: Boolean,
+        onConfirm: () -> Unit,
+        onKeep: () -> Unit,
+    ) {
+        Column(
+            Modifier
+                .height(VIEWPORT_DP.dp)
+                .fillMaxWidth()
+                // Before the scroll, so the tag is the VIEWPORT's bounds and not the content's.
+                .testTag(VIEWPORT)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            Spacer(Modifier.height((VIEWPORT_DP - LAST_LINE_DP).dp))
+            if (asking) {
+                ConfirmRemoval(
+                    id = AGENT,
+                    sentence = "Remove e2e agent? It stops printing at once.",
+                    action = "Remove agent",
+                    onConfirm = onConfirm,
+                    onKeep = onKeep,
+                )
+            } else {
+                Text("Remove agent", Modifier.height(LAST_LINE_DP.dp))
+            }
+        }
     }
 
     private companion object {
