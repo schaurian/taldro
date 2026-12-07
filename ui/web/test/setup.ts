@@ -56,17 +56,16 @@ if (typeof dialogProto.showModal !== 'function') {
  * a stack that named neither the stub nor the `afterEach`. A plain assignment cannot be unstubbed
  * and is what a permanent environment fixture should have been in the first place.
  */
-const media = (query: string): MediaQueryList =>
-  ({
-    matches: false,
-    media: query,
-    onchange: null,
-    addListener: () => {},
-    removeListener: () => {},
-    addEventListener: () => {},
-    removeEventListener: () => {},
-    dispatchEvent: () => false,
-  }) as unknown as MediaQueryList
+const media = (query: string): MediaQueryList => ({
+  matches: false,
+  media: query,
+  onchange: null,
+  addListener: () => {},
+  removeListener: () => {},
+  addEventListener: () => {},
+  removeEventListener: () => {},
+  dispatchEvent: () => false,
+})
 
 class NoopResizeObserver implements ResizeObserver {
   disconnect() {}

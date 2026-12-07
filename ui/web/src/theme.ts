@@ -148,7 +148,7 @@ export function darkAnchors(base: string): Record<Token, string> {
   for (const [t, [hue, pct]] of Object.entries(darkTints)) out[t] = mixSrgb(base, darkHue[hue], pct)
   // Every token has a dark value: `darkFixed`, `darkIsBase`, `darkSteps` and `darkTints` together
   // cover the light list (tested).
-  return out as Record<Token, string>
+  return out
 }
 
 /** Every dark token as the CSS the page carries: derived ones read `--dark-base`. */

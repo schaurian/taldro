@@ -37,14 +37,8 @@ function effective(): { light: Record<string, string>; dark: Record<string, stri
   const base = defaultCssVariablesResolver(merged)
   const ours = cssVariablesResolver(merged)
   return {
-    light: { ...base.variables, ...ours.variables, ...base.light, ...ours.light } as Record<
-      string,
-      string
-    >,
-    dark: { ...base.variables, ...ours.variables, ...base.dark, ...ours.dark } as Record<
-      string,
-      string
-    >,
+    light: { ...base.variables, ...ours.variables, ...base.light, ...ours.light },
+    dark: { ...base.variables, ...ours.variables, ...base.dark, ...ours.dark },
   }
 }
 
