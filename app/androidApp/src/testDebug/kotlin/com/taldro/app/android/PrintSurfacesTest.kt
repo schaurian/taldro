@@ -221,11 +221,4 @@ class PrintSurfacesTest {
         compose.waitForIdle()
         assertEquals(1, opened)
     }
-        compose.onNodeWithText("Printers are set up in taldro on the web.").assertDoesNotExist()
-        compose.onNodeWithTag(Tags.SETTINGS_PRINTERS_OPEN).assertDoesNotExist()
-        owner = true
-        compose.waitForIdle()
-        compose.onNodeWithText("Printers are set up in taldro on the web.").assertIsDisplayed()
-        compose.onNodeWithTag(Tags.SETTINGS_PRINTERS_OPEN).assertIsDisplayed()
-    }
 }

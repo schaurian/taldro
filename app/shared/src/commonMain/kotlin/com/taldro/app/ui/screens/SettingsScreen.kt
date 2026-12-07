@@ -68,7 +68,6 @@ import com.taldro.app.platform.ThemeChoice
 import com.taldro.app.platform.osVersion
 import com.taldro.app.platform.platformName
 import com.taldro.app.platform.rememberFileExporter
-import com.taldro.app.ui.text.PrintersCopy
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.ErrorLine
 import com.taldro.app.ui.components.HoldToConfirm
@@ -80,6 +79,7 @@ import com.taldro.app.ui.components.ThumbBar
 import com.taldro.app.ui.components.ToggleRow
 import com.taldro.app.ui.nav.Sections
 import com.taldro.app.ui.text.COUNTER_EXHAUSTED
+import com.taldro.app.ui.text.PrintersCopy
 import com.taldro.app.ui.theme.body
 import com.taldro.app.ui.theme.extended
 import com.taldro.app.vm.NEXT_NUMBER_FIELD
