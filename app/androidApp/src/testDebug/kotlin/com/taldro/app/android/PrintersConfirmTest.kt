@@ -54,8 +54,9 @@ class PrintersConfirmTest {
                     Modifier
                         .height(VIEWPORT_DP.dp)
                         .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .testTag(VIEWPORT),
+                        // Before the scroll, so the tag is the VIEWPORT's bounds and not the content's.
+                        .testTag(VIEWPORT)
+                        .verticalScroll(rememberScrollState()),
                 ) {
                     Spacer(Modifier.height((VIEWPORT_DP - LAST_LINE_DP).dp))
                     if (asking) {
