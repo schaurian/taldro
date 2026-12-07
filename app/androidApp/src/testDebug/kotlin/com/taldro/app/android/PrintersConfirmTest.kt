@@ -12,7 +12,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -76,14 +75,17 @@ class PrintersConfirmTest {
         asking = true
         compose.waitForIdle()
 
-        val viewport = compose.onNodeWithTag(VIEWPORT).getBoundsInRoot()
+        // Unclipped positions: `getBoundsInRoot` is CLIPPED to the scrolling parent, so a button laid out below
+        // the fold would report a zero-height rectangle at the viewport's edge and pass any "inside" check.
+        val viewport = compose.onNodeWithTag(VIEWPORT).fetchSemanticsNode()
+        val top = viewport.positionInRoot.y
+        val bottom = top + viewport.size.height
         for (tag in listOf(PrintersTags.confirm(AGENT), PrintersTags.keep(AGENT))) {
-            val button = compose.onNodeWithTag(tag).getBoundsInRoot()
-            assertTrue("$tag top ${button.top} is above the viewport top ${viewport.top}", button.top >= viewport.top)
-            assertTrue(
-                "$tag bottom ${button.bottom} is below the viewport bottom ${viewport.bottom}",
-                button.bottom <= viewport.bottom,
-            )
+            val button = compose.onNodeWithTag(tag).fetchSemanticsNode()
+            val buttonTop = button.positionInRoot.y
+            val buttonBottom = buttonTop + button.size.height
+            assertTrue("$tag top $buttonTop is above the viewport top $top", buttonTop >= top)
+            assertTrue("$tag bottom $buttonBottom is below the viewport bottom $bottom", buttonBottom <= bottom)
         }
         compose.onNodeWithTag(PrintersTags.confirm(AGENT)).performClick()
         compose.waitForIdle()
