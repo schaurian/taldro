@@ -4,7 +4,7 @@ targets = [{ triple = "x86_64-unknown-linux-gnu" }]
 [advisories]
 version = 2
 ignore = [
-  { id = "RUSTSEC-2024-0436", reason = "unmaintained transitive dependency of utoipa-axum 0.2; no replacement; remove when utoipa-axum drops paste" },
+  { id = "RUSTSEC-2024-0436", reason = "paste is unmaintained, not vulnerable: a proc-macro reached only through gemm (candle-core 0.11); utoipa-axum 0.3 moved to pastey; remove when gemm drops paste" },
   { id = "RUSTSEC-2026-0192", reason = "ttf-parser is unmaintained, not vulnerable; the API parses only its own embedded DejaVu Sans (hash pinned in api/assets/fonts/SHA256SUMS), never a font from outside; move to skrifa if an actual advisory lands" },
 ]
 
