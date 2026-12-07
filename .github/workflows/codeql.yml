@@ -1,0 +1,96 @@
+name: CodeQL
+
+# Static analysis for the workflows, the web UI and the Rust crates (api, print-agent), modelled on
+# schautrack's .github/workflows/codeql.yml.
+#
+# A SEPARATE workflow on purpose, with no place in CI's or Build's chain: CodeQL findings arrive on
+# GitHub's schedule, not this repository's. A new or sharpened query shipped upstream can turn an
+# unchanged tree red overnight, and wiring that into the release path would let it block an
+# unrelated fix from shipping. As a standalone check it still shows on the pull request.
+#
+# Kept light, because the runners are few: pull requests to main and a weekly re-scan of main,
+# nothing on every push. Kotlin (app/) is left out: it has no `none` build mode, and an autobuild
+# is a full Gradle build of the KMP project, which is exactly the cost this workflow avoids.
+
+on:
+  # No path filters: if this check is ever made required, a path-filtered workflow that does not run
+  # for a docs-only PR reports no status at all and the merge waits for it forever.
+  pull_request:
+    branches:
+      - main
+  # Re-scan main weekly: the query packs improve continuously, so last month's clean scan says
+  # nothing about what this month's queries would find in the same code. It is also the baseline
+  # the pull request scans are compared against. Monday 05:17 UTC: clear of the nightlies.
+  schedule:
+    - cron: "17 5 * * 1"
+  # To refresh main's baseline by hand (and for its first analysis, rather than waiting a week).
+  workflow_dispatch:
+
+permissions: {}
+
+# Pull requests keep one group per PR and cancel a superseded scan; the scheduled and dispatched
+# runs on main get one group per commit, so neither ever throws the other away.
+concurrency:
+  group: codeql-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    # A fork's pull request goes to a GitHub-hosted runner, never ours (security audit C1, as
+    # ci-fork.yml); everything else to the same scale set as the other Linux jobs.
+    runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest' || 'main-ha-taldro' }}
+    # Every leg is source-only (no build), a few minutes each; a wedged extractor must not hold one
+    # of the few runners for the default six hours.
+    timeout-minutes: 45
+    permissions:
+      # Upload SARIF results to the code-scanning tab.
+      security-events: write
+      contents: read
+      # The CodeQL query packs are fetched from GHCR.
+      packages: read
+    strategy:
+      # One language's failure says nothing about another's findings.
+      fail-fast: false
+      matrix:
+        # All three analysed straight from source (`none`): nothing is compiled, so no leg needs a
+        # database, a sqlx cache or a C toolchain.
+        include:
+          - language: actions
+            build-mode: none
+          - language: javascript-typescript
+            build-mode: none
+          - language: rust
+            build-mode: none
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      # The JavaScript/TypeScript extractor runs the TypeScript compiler on Node and fails outright
+      # when node is not on PATH, which is the case on the runner image. Same pin and major as
+      # ci.yml; no `cache:`, as nothing is installed here.
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        if: matrix.language == 'javascript-typescript'
+        with:
+          node-version: "22"
+
+      # The Rust extractor loads each workspace through cargo metadata and the toolchain's sysroot,
+      # even without building. Same pin and toolchain as ci.yml's api job.
+      - uses: dtolnay/rust-toolchain@7e38f4b43b4db5c8dd498af069a4f6196df1d067 # master 2026-09-03
+        if: matrix.language == 'rust'
+        with:
+          toolchain: "1.94"
+          components: rust-src
+
+      # The default `code-scanning` query suite, not security-extended: low-precision findings are
+      # alerts nobody triages.
+      - uses: github/codeql-action/init@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+
+      - uses: github/codeql-action/analyze@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1
+        with:
+          # One category per leg, so the uploads register as distinct analyses.
+          category: "/language:${{ matrix.language }}"
