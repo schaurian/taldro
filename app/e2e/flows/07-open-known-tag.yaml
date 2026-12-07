@@ -10,6 +10,7 @@ env:
 # nothing in the tape — a scan that never became one. The delay moves the injection to after the activity
 # is gone, so the sheet's 8 s life (4.4) starts when the wait below is ready to look at it.
 - openLink: "taldro-debug://scan?tag=${E2E_TAG_ITEM_C}&delay_ms=2000"
+- runFlow: subflows/ios-open-prompt.yaml
 - extendedWaitUntil:
     visible:
       id: "resolve.variant"
@@ -22,6 +23,7 @@ env:
 - assertVisible:
     id: "item.crumb.${E2E_BOX_A_ID}"
 - openLink: "taldro-debug://scan?tag=${E2E_TAG_ITEM_C}&delay_ms=2000"
+- runFlow: subflows/ios-open-prompt.yaml
 # 5.9: a re-scan of the item already on top opens NOTHING; it flashes the header instead. The flash lasts
 # `ItemViewModel.FLASH_MS` = 600 ms, and one Maestro hierarchy dump on this emulator under load takes seconds,
 # so waiting for the node was a coin toss — it is `optional` here for that reason, and `ItemViewModelTest` is
@@ -88,6 +90,7 @@ env:
 # child filter answered in 184 ms on the node that wait had just found. So: wait on the id alone, then assert
 # the name. A bare `text: ".*e2e box A.*"` is not an option either -- the list behind the scrim names box A too.
 - openLink: "taldro-debug://scan?tag=${E2E_TAG_ITEM_C}&delay_ms=2000"
+- runFlow: subflows/ios-open-prompt.yaml
 - extendedWaitUntil:
     visible:
       id: "resolve.parent"
@@ -153,6 +156,7 @@ env:
       id: "scan.root"
     timeout: 15000
 - openLink: "taldro-debug://scan?tag=${E2E_TAG_ITEM_C}&delay_ms=2000"
+- runFlow: subflows/ios-open-prompt.yaml
 - extendedWaitUntil:
     visible:
       id: "resolve.variant"
