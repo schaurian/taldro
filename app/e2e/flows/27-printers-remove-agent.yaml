@@ -4,12 +4,16 @@ env:
 ---
 # Printers: Remove agent asks in place, and its confirm is ON SCREEN (final parity pass, fix 8).
 #
-# WHAT THIS PROVES: the agent card is the last thing on the Printers screen, so its Remove agent sits at the
+# WHAT THIS COVERS: the agent card is the last thing on the Printers screen, so its Remove agent sits at the
 # bottom edge and the sentence and buttons it turns into used to be composed below the fold. Compose reports a
-# control below the fold as a sliver under the bottom edge and Maestro taps that sliver (#295), which on a phone
-# with a gesture bar does nothing -- the bug lane L3 hit by hand. ConfirmRemoval now brings itself into view, so
-# the flow taps Keep and then the red confirm WITHOUT scrolling first; the agent card disappearing proves the tap
-# landed on the real button.
+# control below the fold as a sliver under the bottom edge (#295). ConfirmRemoval now brings itself into view.
+# The flow taps Keep and then the red confirm WITHOUT scrolling first, and the agent card disappearing proves
+# the remove went through.
+#
+# WHAT IT DOES NOT PROVE: that the confirm is fully on screen. With the fix reverted (run fp27m2, 2026-12-07)
+# the buttons sat half under the gesture bar and Maestro's taps on their visible half still landed, so the flow
+# passed. The discriminating check is PrintersConfirmTest (androidApp testDebug), which measures the buttons'
+# unclipped bounds against the viewport; the `printers-confirm` screenshot below shows the same on a device.
 #
 # NEEDS: run.sh --fake-printer (seed.sh pairs "e2e agent" with the run's inventory). Without it the flow only
 # checks the screen opens. Runs after 04 and 13, which print through that agent; removing it is the last use.
