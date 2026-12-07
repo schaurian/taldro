@@ -147,13 +147,20 @@ env:
 # inside its text. The item rows' words are not in the iOS hierarchy Maestro reads at all (probed on w7,
 # 2026-12-07: `browse.row.*` is there, a text match inside it is not), so on iOS the rows are asserted by tag and
 # the names by import-fixture.sh's `check`, which reads every imported item back from the API.
-- assertVisible:
-    id: "scan.inventoryChip"
-    text: "(?s).*${E2E_IMPORT_NAME}.*"
+# On Android the chip's node carries no text of its own -- the name is a child -- so there the name is
+# matched as text, as before #15 (run 20261207T144344Z failed on the chip match).
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible:
+          id: "scan.inventoryChip"
+          text: "(?s).*${E2E_IMPORT_NAME}.*"
 - runFlow:
     when:
       platform: Android
     commands:
+      - assertVisible: "${E2E_IMPORT_NAME}"
       - assertVisible: "e2e import one"
       - assertVisible: "e2e import three"
 - runFlow:
