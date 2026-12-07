@@ -49,7 +49,10 @@ try {
           created_at: inv.created_at,
         }
       else if (path.endsWith('/tags/generate'))
-        body = { tag: 'tt-abcdefghijklmn23', url: 'https://production.taldro.com/t/tt-abcdefghijklmn23' }
+        body = {
+          tag: 'tt-abcdefghijklmn23',
+          url: 'https://production.taldro.com/t/tt-abcdefghijklmn23',
+        }
       else if (path.endsWith(`/items/${item.id}`)) body = item
       else if (path.endsWith(`/inventories/${inv.id}`)) body = inv
       else if (path.endsWith('/inventories')) body = [inv]
