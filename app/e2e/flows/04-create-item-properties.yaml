@@ -4,7 +4,6 @@ env:
 ---
 - runFlow: subflows/sign-in.yaml
 - openLink: "taldro-debug://scan?tag=${E2E_TAG_NEW}"
-- runFlow: subflows/ios-open-prompt.yaml
 - extendedWaitUntil:
     visible:
       id: "resolve.variant"

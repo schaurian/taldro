@@ -270,6 +270,12 @@ else
   log "step 2 skipped (--skip-build)"
 fi
 
+# 2b. iOS: answer the one-time "Open in "taldro"?" for debug links, so no flow meets it (lib.ios.sh).
+if [ "$STATUS" -eq 0 ] && [ "$PLATFORM" = "ios" ]; then
+  log "step 2b: answer the open-link prompt"
+  ios_answer_open_prompt
+fi
+
 # 3. Seed pass 1 (spec 9.5)
 if [ "$STATUS" -eq 0 ]; then
   log "step 3: seed.sh pass1"

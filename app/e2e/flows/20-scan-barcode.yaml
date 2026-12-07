@@ -12,7 +12,6 @@ env:
 # with zxing's writers and decodes it through the app's own decoder, from frames shaped like CameraX's.
 - runFlow: subflows/sign-in.yaml
 - openLink: "taldro-debug://scan?tag=${E2E_TAG_EAN}&source=QR&delay_ms=2000"
-- runFlow: subflows/ios-open-prompt.yaml
 - extendedWaitUntil:
     visible:
       id: "resolve.variant"
