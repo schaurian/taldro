@@ -81,7 +81,8 @@ class BrandMarkTest {
         assertTrue("box corner is cut off in the dark theme", night[cornerX, cornerY] == night[x, y])
         assertTrue(paper[x, y] == nightPaper[x, y])
         // The printed mark stays one ink (labels are black on white paper), so every pixel of the paper capture is a
-        // neutral grey. Mutation (B1): put the teal #0C6871 as an arm stroke in the label's mark -> a hue is found.
+        // neutral grey. Mutation (B1): drop TaldroMark's black tint for onPaper -> the coloured light mark (teal arms,
+        // kraft box) is drawn on the label and a hue is found; that was main from #4 until this test was fixed.
         for (py in 0 until paper.height) {
             for (px in 0 until paper.width) {
                 val c = paper[px, py]
