@@ -7,9 +7,11 @@
   "prHourlyLimit": 0,
   "prConcurrentLimit": 0,
   "dependencyDashboard": true,
-  "osvVulnerabilityAlerts": true,
-  "docker": { "pinDigests": true },
   "packageRules": [
+    {
+      "matchCategories": ["docker"],
+      "pinDigests": true
+    },
     {
       "description": "Block PostgreSQL majors: the data directory is not forward-compatible and there is no pg_upgrade path in these deployments",
       "matchDatasources": ["docker"],
