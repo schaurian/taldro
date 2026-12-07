@@ -141,7 +141,7 @@ jobs:
           # scripts/app-client.sh check, which is the only gate proving the committed Kotlin client
           # still matches the document. Filtering on ^app/ alone let an api-only change edit
           # openapi.json, skip this job, and go green with a client that no longer matches the API.
-          if echo "$files" | grep -Eq '^app/|^api/openapi\.json$'; then on app; else off app; fi
+          if echo "$files" | grep -Eq '^app/|^api/openapi\.json$|^scripts/robolectric-prefetch\.sh$'; then on app; else off app; fi
           # chart: the Helm chart only.
           if echo "$files" | grep -Eq '^deploy/'; then on chart; else off chart; fi
           # ui: the SPA, the proxy crate, the schema generator, and the Dockerfile that assembles
@@ -603,10 +603,31 @@ jobs:
       # exceeded" (runs 38952178102 on k8s-home and 38953354807 on w0), at 2g it filled 1.8 of 2 GiB.
       # Split, one variant at a time peaks at 0.8 GiB and passes even at 1g (probe run 38981499619,
       # no build cache). w0 rarely sees a cold compile because its runners keep a local build cache.
+      # Robolectric's android-all-instrumented jars, fetched before the tests rather than by them: Maven
+      # Central answers those ~200 MB downloads from the main-ha runners with HTTP 429, and every
+      # Robolectric class then failed (main red from 2026-12-06 23:50). scripts/robolectric-prefetch.sh
+      # says why and lists the versions.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: robolectric-jars-${{ hashFiles('scripts/robolectric-prefetch.sh') }}
+      - name: Robolectric jars
+        run: |
+          echo "HOME=$HOME; the JVM's user.home: $(getent passwd "$(id -u)" | cut -d: -f6)"
+          bash ../scripts/robolectric-prefetch.sh
+      # The unit tests then may not download anything: the repo URL points nowhere, so a jar the
+      # prefetch missed (a Robolectric bump, a new @Config(sdk)) fails here every time, not only on a
+      # day Maven Central rate-limits us. maven.repo.local because Robolectric finds ~/.m2 through
+      # the JVM's user.home, which on these runners is not $HOME (the first run of this step proved
+      # it: jars in $HOME/.m2, every class still went to the network).
       - name: Unit tests (debug)
-        run: ./gradlew --no-daemon :shared:testDebugUnitTest :androidApp:testDebugUnitTest
+        run: |
+          export JAVA_TOOL_OPTIONS="-Dmaven.repo.local=$HOME/.m2/repository -Drobolectric.dependency.repo.url=http://robolectric-prefetch-missed-a-jar.invalid"
+          ./gradlew --no-daemon :shared:testDebugUnitTest :androidApp:testDebugUnitTest
       - name: Unit tests (release)
-        run: ./gradlew --no-daemon :androidApp:testReleaseUnitTest
+        run: |
+          export JAVA_TOOL_OPTIONS="-Dmaven.repo.local=$HOME/.m2/repository -Drobolectric.dependency.repo.url=http://robolectric-prefetch-missed-a-jar.invalid"
+          ./gradlew --no-daemon :androidApp:testReleaseUnitTest
       # Two different gates, and the second is the one with teeth. Metadata compilation proves
       # commonMain uses only the common stdlib. Compiling the Apple targets proves the iosMain
       # actuals exist and type-check, which nothing else here does.
