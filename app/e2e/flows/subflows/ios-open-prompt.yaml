@@ -4,9 +4,10 @@ appId: ${APP_ID}
 # app, and the alert is SpringBoard's: it outlives the flow, so one unanswered prompt failed every later flow
 # at `signin.root` (run fpiosfull, 2026-12-07). Every `openLink` is followed by this. On Android it is nothing.
 #
-# It does NOT come every time (in run fpiosfull2 flow 08 got none), and the wait for it is time a scan's sheet
-# is already living: 5 s there let flow 08's sheet come and go unseen. 1.5 s: when the alert comes, it is up
-# before `openLink` returns (probe: found on the first look, 0.2 s).
+# It does NOT come every time (in run fpiosfull2 flow 08 got none), and any wait for it is time a scan's sheet
+# is already living: a 5 s and then a 1.5 s wait both let flow 08's sheet come and go unseen (each hierarchy
+# dump on the simulator takes seconds). So ONE look, no wait: when the alert comes it is up before `openLink`
+# returns (probe: found on the first look).
 #
 # By its text, and only while the alert is up: then the alert's buttons are what Maestro reads first. A tap by
 # POSITION does not reach SpringBoard's alert at all (probed on w7, 2026-12-07: the tap ran, the alert stayed).
@@ -14,10 +15,6 @@ appId: ${APP_ID}
     when:
       platform: iOS
     commands:
-      - extendedWaitUntil:
-          visible: "Open in .*"
-          timeout: 1500
-          optional: true
       - runFlow:
           when:
             visible: "Open in .*"
