@@ -96,7 +96,7 @@ usage: app/e2e/run.sh [--platform android|ios] [--flows LIST] [--skip-build] [--
   --platform P   android (default) or ios; ios needs macOS, Xcode and a simulator runtime
   --flows LIST   comma-separated flow numbers for pass 1 (e.g. 04,07); default: every flow
   --skip-build   reuse the installed debug app: skip the build, the install and the instrumented tests
-  --fake-printer pair a fake print agent with the run's inventory (flows 04, 13; label printers #420)
+  --fake-printer pair a fake print agent with the run's inventory (flows 04, 13, 27; label printers #420)
 Environment: TALDRO_E2E_BASE_URL, TALDRO_E2E_SEED_TOKEN, and optionally TALDRO_E2E_OWNER_EMAIL /
              TALDRO_E2E_OWNER_PASSWORD (the staging owner, which flows 21, 22 and 25 sign in as because
              that account holds an Enterprise plan key on staging). Without them flows 21, 22 and 25 are

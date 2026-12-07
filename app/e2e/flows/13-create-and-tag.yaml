@@ -176,6 +176,7 @@ env:
       id: "scan.root"
     timeout: 10000
 - openLink: "taldro-debug://scan?tag=${output.typedTag}"
+- runFlow: subflows/ios-open-prompt.yaml
 - extendedWaitUntil:
     visible:
       id: "resolve.variant"

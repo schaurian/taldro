@@ -1,0 +1,89 @@
+appId: ${APP_ID}
+env:
+  FORCE_NO_INDEX: "false"
+---
+# Printers: Remove agent asks in place, and its confirm is ON SCREEN (final parity pass, fix 8).
+#
+# WHAT THIS PROVES: the agent card is the last thing on the Printers screen, so its Remove agent sits at the
+# bottom edge and the sentence and buttons it turns into used to be composed below the fold. Compose reports a
+# control below the fold as a sliver under the bottom edge and Maestro taps that sliver (#295), which on a phone
+# with a gesture bar does nothing -- the bug lane L3 hit by hand. ConfirmRemoval now brings itself into view, so
+# the flow taps Keep and then the red confirm WITHOUT scrolling first; the agent card disappearing proves the tap
+# landed on the real button.
+#
+# NEEDS: run.sh --fake-printer (seed.sh pairs "e2e agent" with the run's inventory). Without it the flow only
+# checks the screen opens. Runs after 04 and 13, which print through that agent; removing it is the last use.
+#
+# WHO: the staging owner (subflows/sign-in-owner.yaml): Remove agent is an owner's write, and the throwaway
+# user is a member of the run's inventory, not its owner (the first run of this flow, fp27b, saw no button).
+- runFlow: subflows/sign-in-owner.yaml
+- tapOn:
+    id: "home.hub"
+- extendedWaitUntil:
+    visible:
+      id: "hub.root"
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: "hub.printers"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "hub.printers"
+- extendedWaitUntil:
+    visible:
+      id: "printers.root"
+    timeout: 15000
+- runFlow:
+    when:
+      true: ${E2E_FAKE_PRINTER == "true"}
+    commands:
+      # On a tall emulator the whole screen fits without scrolling, and then the confirm has room whether or not
+      # it brings itself into view: the first runs of this flow passed with the fix reverted. Add printer's
+      # pairing block makes the page taller than the screen, and scrolling only until Remove agent is FULLY on
+      # screen (not centred) leaves it at the bottom edge -- the case the fix is for. The pairing code is
+      # harmless: it expires unused.
+      - tapOn:
+          id: "printers.add"
+      - extendedWaitUntil:
+          visible:
+            id: "printers.pairingCommand"
+          timeout: 15000
+      - scrollUntilVisible:
+          element:
+            id: "printers\\.removeAgent\\..*"
+          direction: DOWN
+          timeout: 20000
+          visibilityPercentage: 100
+      - runFlow:
+          when:
+            platform: iOS
+          file: subflows/ios-settle.yaml
+      - tapOn:
+          id: "printers\\.removeAgent\\..*"
+      # No scroll from here on: the confirm must have brought itself into view.
+      - extendedWaitUntil:
+          visible:
+            id: "printers\\.keep\\..*"
+          timeout: 10000
+      - waitForAnimationToEnd
+      - takeScreenshot: app/e2e/out/${RUN_ID}/printers-confirm
+      - tapOn:
+          id: "printers\\.keep\\..*"
+      - extendedWaitUntil:
+          visible:
+            id: "printers\\.removeAgent\\..*"
+          timeout: 10000
+      - tapOn:
+          id: "printers\\.removeAgent\\..*"
+      - extendedWaitUntil:
+          visible:
+            id: "printers\\.confirm\\..*"
+          timeout: 10000
+      - waitForAnimationToEnd
+      - tapOn:
+          id: "printers\\.confirm\\..*"
+      - extendedWaitUntil:
+          notVisible:
+            id: "printers\\.agent\\..*"
+          timeout: 15000

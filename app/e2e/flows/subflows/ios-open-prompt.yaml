@@ -1,0 +1,21 @@
+appId: ${APP_ID}
+---
+# iOS asks "Open in "taldro"?" before it hands a `taldro-debug://` link from `openLink` (simctl openurl) to the
+# app, and the alert is SpringBoard's: it outlives the flow, so one unanswered prompt failed every later flow
+# at `signin.root` (run fpiosfull, 2026-12-07). Every `openLink` is followed by this. On Android it is nothing.
+#
+# By its text, and only while the alert is up: then the alert's buttons are what Maestro reads first. A tap by
+# POSITION does not reach SpringBoard's alert at all (probed on w7, 2026-12-07: the tap ran, the alert stayed).
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - extendedWaitUntil:
+          visible: "Open in .*"
+          timeout: 5000
+          optional: true
+      - runFlow:
+          when:
+            visible: "Open in .*"
+          commands:
+            - tapOn: "Open"

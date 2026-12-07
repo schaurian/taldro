@@ -136,7 +136,8 @@ every_runflow_reference_resolves() {
   [ "$missing" -eq 0 ]
 }
 
-# Flows 21, 22, 25 and 26 are in the default selection only where the owner's credentials are.
+# Flows 21, 22, 25, 26 and 27 are in the default selection only where the owner's credentials are (27 is
+# no AI flow, but it removes a print agent, which only the owner may).
 #
 # They call a REAL AI provider and cost money, so a provider outage or a spend limit must not be able to
 # turn every other lane's full-suite run red for a reason that is nothing to do with their change
@@ -153,7 +154,7 @@ the_ai_flow_is_opt_in() {
   E2E_DIR="$PWD"
 
   local number
-  for number in 21 22 25 26; do
+  for number in 21 22 25 26 27; do
     TALDRO_E2E_OWNER_EMAIL="" TALDRO_E2E_OWNER_PASSWORD="" \
       select_flows "" | grep -q "/$number-" && return 1
     TALDRO_E2E_OWNER_EMAIL=owner@taldro.test TALDRO_E2E_OWNER_PASSWORD=secret \
@@ -170,7 +171,7 @@ the_ai_flow_is_opt_in() {
   local said
   said="$(TALDRO_E2E_OWNER_EMAIL="" TALDRO_E2E_OWNER_PASSWORD="" select_flows "" 2>&1 >/dev/null)"
   case "$said" in
-    *"flows 21, 22, 25 and 26 SKIPPED"*) return 0 ;;
+    *"flows 21, 22, 25, 26 and 27 SKIPPED"*) return 0 ;;
     *) return 1 ;;
   esac
 }
