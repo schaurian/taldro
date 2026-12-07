@@ -69,8 +69,8 @@ Home inventory with NFC and QR tags: a Rust API (`api/`), a web UI (`ui/` — a 
 - Local ports: run the API on `127.0.0.1:8090`; `compose.test.yml` publishes 8090 too. The container default is `0.0.0.0:8080`.
 
 ## Deploy
-- Merge to `main` → `sha-*` images (`taldro-api` **and** `taldro-ui`, same tag) + `taldro-staging` chart → `staging.api.taldro.com` and `staging.ui.taldro.com` within a few minutes (ArgoCD polls the chart registry; the CI refresh call is best-effort).
-- Merge the release-please PR → `vX.Y.Z` images + `taldro` chart → `api.taldro.com` and `ui.taldro.com`. One chart `appVersion` names both images, so they always move together.
+- Merge to `main` → `sha-*` images (`taldro-api` **and** `taldro-ui`, same tag) + `taldro-staging` chart → `staging.api.taldro.com` and `staging.taldro.com` within a few minutes (ArgoCD polls the chart registry; the CI refresh call is best-effort).
+- Merge the release-please PR → `vX.Y.Z` images + `taldro` chart → `api.taldro.com` and `production.taldro.com`. One chart `appVersion` names both images, so they always move together.
 - `ui.enabled` defaults to `false` in `deploy/helm/taldro/values.yaml`; each environment's ArgoCD values turn it on. `scripts/chart-lint.sh` diffs the `ui.enabled=false` render against a committed golden, proving the chart is still byte-identical to the API-only one whenever the flag is off.
 - Cluster manifests live in `~/Sync/code/k8s/clusters/main-ha/apps/taldro-*`; change them there, never with kubectl.
 - Both environments run their PostgreSQL as a CloudNativePG `Cluster` owned by the k8s repo

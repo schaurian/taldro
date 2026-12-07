@@ -123,7 +123,7 @@ fn bundle_missing() -> UiError {
 }
 
 /// Apple's universal-link association document (iOS design, "Host app"). The OS fetches it over HTTPS
-/// with no redirect and no credentials before it will open `https://ui.taldro.com/t/<tag>` in the app;
+/// with no redirect and no credentials before it will open `https://production.taldro.com/t/<tag>` in the app;
 /// `/t/*` and `/invite/*` are the only path patterns taldro claims, so every other route stays in Safari.
 ///
 /// It must be `application/json`. Apple does not require the `.json` extension, but it ignores the
@@ -152,9 +152,26 @@ pub async fn apple_app_site_association(State(state): State<AppState>) -> Respon
 }
 
 /// The production UI origin, whose association claims only the release-signed app.
-pub const PROD_ORIGIN: &str = "https://ui.taldro.com";
+pub const PROD_ORIGIN: &str = "https://production.taldro.com";
 /// The staging UI origin. It also claims the debug build, which is what staging is driven with.
-pub const STAGING_ORIGIN: &str = "https://staging.ui.taldro.com";
+pub const STAGING_ORIGIN: &str = "https://staging.taldro.com";
+/// The origins prod and staging had until 2026-12-07 (`ui.taldro.com`, `staging.ui.taldro.com`).
+/// Those hosts now answer 301 to the ones above for every path except the two association files,
+/// which the cluster still routes to this server: printed labels carry the old host for good, and the
+/// OS fetches these files without following a redirect. So an instance configured with either origin,
+/// old or new, makes the same claim -- the k8s rollout can flip `publicOrigin` independently of this
+/// release.
+pub const LEGACY_PROD_ORIGIN: &str = "https://ui.taldro.com";
+/// See [`LEGACY_PROD_ORIGIN`].
+pub const LEGACY_STAGING_ORIGIN: &str = "https://staging.ui.taldro.com";
+
+fn is_prod(origin: &str) -> bool {
+    origin == PROD_ORIGIN || origin == LEGACY_PROD_ORIGIN
+}
+
+fn is_staging(origin: &str) -> bool {
+    origin == STAGING_ORIGIN || origin == LEGACY_STAGING_ORIGIN
+}
 
 /// The debug build's application id (`applicationIdSuffix = ".debug"` in `androidApp/build.gradle.kts`).
 pub const DEBUG_PACKAGE: &str = "com.taldro.app.debug";
@@ -176,10 +193,10 @@ pub const RELEASE_CERT_SHA256: &[&str] = &[];
 /// official app by accident: a self-hosted instance answers 404 exactly like it does for the AASA.
 fn asset_link_targets(origin: &str) -> Vec<(&'static str, Vec<&'static str>)> {
     let mut targets = Vec::new();
-    if (origin == PROD_ORIGIN || origin == STAGING_ORIGIN) && !RELEASE_CERT_SHA256.is_empty() {
+    if (is_prod(origin) || is_staging(origin)) && !RELEASE_CERT_SHA256.is_empty() {
         targets.push((RELEASE_PACKAGE, RELEASE_CERT_SHA256.to_vec()));
     }
-    if origin == STAGING_ORIGIN {
+    if is_staging(origin) {
         targets.push((DEBUG_PACKAGE, vec![DEBUG_CERT_SHA256]));
     }
     targets

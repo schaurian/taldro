@@ -34,4 +34,4 @@ Melde dich auf taldros Server unter taldro.com an, gehostet in Deutschland. Kont
 DATENSCHUTZ
 Keine Werbung, keine Analyse, kein Tracking. Die App nutzt die Kamera nur für Fotos und Codes und NFC nur zum Lesen von Tags. Dein Konto kannst du in der App löschen.
 
-Auch im Browser unter ui.taldro.com. Die App-Oberfläche ist derzeit auf Englisch; was du einträgst, kann in jeder Sprache sein.
+Auch im Browser unter production.taldro.com. Die App-Oberfläche ist derzeit auf Englisch; was du einträgst, kann in jeder Sprache sein.

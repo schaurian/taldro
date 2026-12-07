@@ -34,4 +34,4 @@ Sign in to taldro's server at taldro.com, hosted in Germany. Accounts there are 
 PRIVACY
 No ads, no analytics, no tracking. The app uses the camera only for photos and codes, NFC only to read tags. You can delete your account in the app.
 
-Also on the web at ui.taldro.com. The app is in English; what you write into it can be in any language.
+Also on the web at production.taldro.com. The app is in English; what you write into it can be in any language.

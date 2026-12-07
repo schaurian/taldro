@@ -117,7 +117,7 @@ data:
   TALDRO_SMTP_PORT: "587"
   TALDRO_SMTP_TLS: "starttls"
   TALDRO_SMTP_FROM: "taldro <noreply@taldro.com>"
-  TALDRO_PUBLIC_UI_URL: "https://staging.ui.taldro.com"
+  TALDRO_PUBLIC_UI_URL: "https://staging.taldro.com"
   TALDRO_MAIL_VERIFY_TTL: "24h"
   TALDRO_MAIL_RESET_TTL: "1h"
   TALDRO_MAIL_RESEND_COOLDOWN: "60s"

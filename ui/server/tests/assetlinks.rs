@@ -1,13 +1,13 @@
 //! Android's Digital Asset Links statement list. Without it an `autoVerify` filter on
-//! `https://staging.ui.taldro.com/t/<tag>` never verifies, and the link opens the browser instead of
+//! `https://staging.taldro.com/t/<tag>` never verifies, and the link opens the browser instead of
 //! the app with nothing anywhere saying why -- so its shape, its type and who gets it are pinned here.
 mod common;
 
 use axum::http::{StatusCode, header};
 use common::{get, harness, harness_with, send};
 use taldro_ui::assets::{
-    DEBUG_CERT_SHA256, DEBUG_PACKAGE, PROD_ORIGIN, RELEASE_CERT_SHA256, RELEASE_PACKAGE,
-    STAGING_ORIGIN,
+    DEBUG_CERT_SHA256, DEBUG_PACKAGE, LEGACY_PROD_ORIGIN, LEGACY_STAGING_ORIGIN, PROD_ORIGIN,
+    RELEASE_CERT_SHA256, RELEASE_PACKAGE, STAGING_ORIGIN,
 };
 
 const PATH: &str = "/.well-known/assetlinks.json";
@@ -61,6 +61,20 @@ async fn staging_claims_the_debug_build_as_json() {
         target(debug),
         (DEBUG_PACKAGE, vec![DEBUG_CERT_SHA256]),
         "the w0 debug keystore's certificate"
+    );
+}
+
+/// The pre-2026-12-07 hosts still serve this file (the cluster exempts it from their 301), and an
+/// instance still configured with the old origin must claim exactly what the new one does.
+#[tokio::test]
+async fn the_legacy_origins_claim_what_the_new_ones_do() {
+    assert_eq!(
+        statements(LEGACY_STAGING_ORIGIN).await,
+        statements(STAGING_ORIGIN).await
+    );
+    assert_eq!(
+        statements(LEGACY_PROD_ORIGIN).await,
+        statements(PROD_ORIGIN).await
     );
 }
 

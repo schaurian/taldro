@@ -69,7 +69,7 @@ phone size.
 |---|---|---|
 | Privacy policy | `https://taldro.com/privacy` | `https://taldro.com/privacy` |
 | Support / contact | website `https://taldro.com`, email `taldro@schauer.to` | Support URL `https://taldro.com` (the launch checklist defines no `/support`), Marketing URL `https://taldro.com` |
-| Account deletion URL (Play only) | `https://ui.taldro.com/account` (sign in, **Delete this account**) | in-app: Settings → **Delete this account** |
+| Account deletion URL (Play only) | `https://production.taldro.com/account` (sign in, **Delete this account**) | in-app: Settings → **Delete this account** |
 | Category | **House & Home** | Primary **Productivity**, secondary **Lifestyle** |
 | Price | Free, no in-app purchases, no ads | Free, no in-app purchases |
 
@@ -94,7 +94,7 @@ is HTTPS. None of this applies when the app is connected to someone else's serve
 - Does the app collect or share any of the required user data types? **Yes.**
 - Is all user data encrypted in transit? **Yes.**
 - Do you provide a way for users to request that their data is deleted? **Yes** (in the app and at
-  `https://ui.taldro.com/account`; the user can also delete single things, inventories and conversations).
+  `https://production.taldro.com/account`; the user can also delete single things, inventories and conversations).
 - **Shared** with third parties: **none**. Anthropic receives photos and questions as a service provider acting on
   taldro's behalf, which Play does not count as sharing.
 
@@ -132,9 +132,9 @@ Purchases, Audio Data, Other Data.
 
 Production is invite-only, so the reviewer needs an account the owner makes:
 
-1. In the web app on `ui.taldro.com`, as the owner, create an inventory named `App Review`, open it, **Members →
+1. In the web app on `production.taldro.com`, as the owner, create an inventory named `App Review`, open it, **Members →
    Invite**, role **Can edit**, one use, 30 days. Copy the invite code.
-2. Register the reviewer account with that code: open the app (or `ui.taldro.com`) → **Create account**, email an
+2. Register the reviewer account with that code: open the app (or `production.taldro.com`) → **Create account**, email an
    alias the owner reads (for example `appreview@example.com`), a strong password, display name `App Review`.
    Confirm the email from the mail it receives: AI actions need a confirmed address. Store the credentials in
    Bitwarden ("taldro App Review account").

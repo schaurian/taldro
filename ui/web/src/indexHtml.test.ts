@@ -11,7 +11,7 @@ describe('index.html', () => {
   it('names an absolute https og:image', () => {
     const doc = new DOMParser().parseFromString(indexHtml, 'text/html')
     const image = doc.querySelector('meta[property="og:image"]')?.getAttribute('content')
-    expect(image).toBe('https://ui.taldro.com/opengraph.png')
+    expect(image).toBe('https://production.taldro.com/opengraph.png')
   })
 
   /**
