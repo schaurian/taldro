@@ -13,7 +13,10 @@ env:
 #
 # NEEDS: run.sh --fake-printer (seed.sh pairs "e2e agent" with the run's inventory). Without it the flow only
 # checks the screen opens. Runs after 04 and 13, which print through that agent; removing it is the last use.
-- runFlow: subflows/sign-in.yaml
+#
+# WHO: the staging owner (subflows/sign-in-owner.yaml): Remove agent is an owner's write, and the throwaway
+# user is a member of the run's inventory, not its owner (the first run of this flow, fp27b, saw no button).
+- runFlow: subflows/sign-in-owner.yaml
 - tapOn:
     id: "home.hub"
 - extendedWaitUntil:

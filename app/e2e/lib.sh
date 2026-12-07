@@ -81,10 +81,11 @@ select_flows() {
     # Flows 21, 22, 25 and 26 call a real AI provider and cost money, so they are NOT in the default selection
     # unless this host has the owner's credentials. A provider outage or a spend limit must not be able to
     # turn every other lane's full-suite run red for a reason that is nothing to do with their change; the
-    # lane that owns the AI slice, and the release gate, set the two variables and get them.
+    # lane that owns the AI slice, and the release gate, set the two variables and get them. Flow 27 calls no
+    # AI, but removes a print agent, an owner's write, so it signs in as the owner too and goes with them.
     if ! owner_credentials_present; then
-      log "flows 21, 22, 25 and 26 SKIPPED: no owner credentials in .env.e2e (TALDRO_E2E_OWNER_EMAIL/PASSWORD)"
-      all="$(printf '%s\n' "$all" | grep -vE '/(21|22|25|26)-')"
+      log "flows 21, 22, 25, 26 and 27 SKIPPED: no owner credentials in .env.e2e (TALDRO_E2E_OWNER_EMAIL/PASSWORD)"
+      all="$(printf '%s\n' "$all" | grep -vE '/(21|22|25|26|27)-')"
     fi
     # Flow 24 redeems a real plan key as a fixed account (#186); without that account there is nothing to redeem.
     if ! plan_account_present; then
@@ -99,7 +100,7 @@ select_flows() {
     number="$(printf '%s' "$number" | tr -d '[:space:]')"
     # Asked for by name, it is an error rather than a skip: somebody who typed `--flows 21` wants the AI
     # flow, and quietly running nothing would be a green run that never asked whether AI works.
-    if { [ "$number" = "21" ] || [ "$number" = "22" ] || [ "$number" = "25" ] || [ "$number" = "26" ]; } &&
+    if { [ "$number" = "21" ] || [ "$number" = "22" ] || [ "$number" = "25" ] || [ "$number" = "26" ] || [ "$number" = "27" ]; } &&
       ! owner_credentials_present; then
       die "flow $number needs TALDRO_E2E_OWNER_EMAIL and TALDRO_E2E_OWNER_PASSWORD in .env.e2e (Bitwarden: taldro staging seed owner)"
     fi
