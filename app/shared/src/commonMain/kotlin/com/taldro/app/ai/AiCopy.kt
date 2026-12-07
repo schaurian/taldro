@@ -566,7 +566,7 @@ object AiCopy {
     const val ACTION_CLOSED: String = "This suggestion is closed."
     const val ACTION_FAILED: String = "Not done. Try again."
 
-    /** Spoken after the prose when Speak answers is on and the answer carries a proposal. Android only. */
+    /** Spoken after the prose when Speak answers is on and the answer carries a proposal. Apps only. */
     const val ACTION_TAP_TO_CONFIRM: String = "Tap Do it to confirm."
 
     // --- the naming rule: call AI if it's AI (owner, 2026-09-22) ---

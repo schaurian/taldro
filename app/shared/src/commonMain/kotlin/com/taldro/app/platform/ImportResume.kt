@@ -14,7 +14,7 @@ interface ImportResume {
 
     suspend fun clear()
 
-    /** What tests and iOS get: nothing reaches disk. */
+    /** What tests get: nothing reaches disk. Both platforms persist the record (ImportResume.android.kt, .ios.kt). */
     class InMemory(
         private var stored: String? = null,
     ) : ImportResume {

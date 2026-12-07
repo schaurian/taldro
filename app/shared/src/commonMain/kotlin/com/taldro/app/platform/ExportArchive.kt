@@ -37,5 +37,5 @@ interface ExportArchives {
     fun manifestOnly(manifest: ByteArray): ByteArray
 }
 
-/** Android: `java.util.zip`. iOS: a stub, because iOS has no document picker to hand it a file yet. */
+/** Android: `java.util.zip`. iOS: a reader and writer over the system zlib (ExportArchive.ios.kt, Zlib.kt). */
 expect fun exportArchives(): ExportArchives

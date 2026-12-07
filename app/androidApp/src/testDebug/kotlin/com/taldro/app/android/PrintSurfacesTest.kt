@@ -19,6 +19,7 @@ import com.taldro.app.ui.Tags
 import com.taldro.app.ui.screens.LabelsScreen
 import com.taldro.app.ui.screens.PrintContents
 import com.taldro.app.ui.screens.PrintersRow
+import com.taldro.app.ui.text.PrintersCopy
 import com.taldro.app.ui.theme.TaldroTheme
 import com.taldro.app.vm.LabelsUiState
 import com.taldro.app.vm.SendState
@@ -199,15 +200,27 @@ class PrintSurfacesTest {
     }
 
     /**
-     * Parity #9: the printer-setup line and link are an owner's.
-     * MUTATION (MU4): `if (!isOwner) return` dropped from `PrintersRow` -> the editor sees the line.
+     * Parity #9: the printers row is an owner's, and it opens the app's own Printers screen -- no longer the web.
+     * MUTATION (MU4): `if (!isOwner) return` dropped from `PrintersRow` -> the editor sees the row.
+     * MUTATION (MU5): `onClick = onOpen` replaced by `onClick = {}` -> the tap opens nothing.
      */
     @Test
-    fun printer_setup_is_shown_to_owners_only() {
+    fun printers_row_is_an_owners_and_opens_the_printers_screen() {
         var owner by mutableStateOf(false)
+        var opened = 0
         compose.setContent {
-            TaldroTheme(darkTheme = false) { PrintersRow(isOwner = owner, url = "https://ui.test/inv/x/printers") }
+            TaldroTheme(darkTheme = false) { PrintersRow(isOwner = owner, onOpen = { opened++ }) }
         }
+        compose.onNodeWithText(PrintersCopy.HUB_SENTENCE).assertDoesNotExist()
+        compose.onNodeWithTag(Tags.SETTINGS_PRINTERS_OPEN).assertDoesNotExist()
+        owner = true
+        compose.waitForIdle()
+        compose.onNodeWithText(PrintersCopy.HUB_SENTENCE).assertIsDisplayed()
+        compose.onNodeWithText("on the web", substring = true).assertDoesNotExist()
+        compose.onNodeWithTag(Tags.SETTINGS_PRINTERS_OPEN).assertIsDisplayed().performClick()
+        compose.waitForIdle()
+        assertEquals(1, opened)
+    }
         compose.onNodeWithText("Printers are set up in taldro on the web.").assertDoesNotExist()
         compose.onNodeWithTag(Tags.SETTINGS_PRINTERS_OPEN).assertDoesNotExist()
         owner = true

@@ -5,8 +5,9 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 
 /**
- * The files of the receipt cache: flat names in one private directory. Android: `<cacheDir>/receipts`. iOS and
- * tests: memory -- the cache is a convenience across a backgrounded screen, never a record anybody relies on.
+ * The files of the receipt cache: flat names in one private directory. Android: `<cacheDir>/receipts`. iOS:
+ * `Library/Caches/receipts`. Tests: memory -- the cache is a convenience across a backgrounded screen, never a
+ * record anybody relies on.
  */
 interface ReceiptFiles {
     suspend fun list(): List<String>

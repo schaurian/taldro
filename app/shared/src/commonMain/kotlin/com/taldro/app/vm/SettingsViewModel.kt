@@ -26,7 +26,6 @@ import com.taldro.app.platform.ScannerPreferences
 import com.taldro.app.platform.SystemClock
 import com.taldro.app.platform.ThemeChoice
 import com.taldro.app.platform.ZIP_MIME
-import com.taldro.app.print.PrinterRepository
 import com.taldro.app.repo.AccountRepository
 import com.taldro.app.repo.ExportRepository
 import com.taldro.app.repo.InventoryRepository
@@ -223,15 +222,9 @@ class SettingsViewModel(
     version: String,
     scope: CoroutineScope? = null,
     private val clock: AppClock = SystemClock,
-    /** Null in hand-built test fixtures: no link to the web's printer settings. */
-    private val printers: PrinterRepository? = null,
 ) : ViewModel() {
     private val work: CoroutineScope = scope ?: viewModelScope
 
-    private val printersSetup = MutableStateFlow<String?>(null)
-
-    /** The web page where this inventory's printers are set up (#420, decided question 17), or null. */
-    val printersSetupUrl: StateFlow<String?> = printersSetup.asStateFlow()
     private var displayNameTouched = false
     private var numberingTouched = false
     private var warrantyTouched = false
@@ -267,10 +260,6 @@ class SettingsViewModel(
     )
 
     init {
-        val repo = printers
-        if (repo != null) {
-            work.launch { printersSetup.value = (repo.list() as? ApiResult.Ok)?.value?.setupUrl }
-        }
         work.launch {
             combine(
                 active.current,

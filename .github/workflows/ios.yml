@@ -1,9 +1,10 @@
 name: iOS
 
 # The Apple half of the `app` job in ci.yml, in a file of its own so that one definition serves
-# three callers: ci.yml for a pull request that touches app/iosApp/, nightly.yml every night
-# against main, and a workflow_dispatch for whoever wants it now. iOS is parked, so those are
-# deliberately the only three ways this reaches w7.
+# three callers: ci.yml for a pull request that touches app/iosApp/, app/shared/, the app's Gradle
+# build or this file (ci.yml's `ios` filter line), nightly.yml every night against main, and a
+# workflow_dispatch for whoever wants it now. Those are deliberately the only three ways this
+# reaches w7, the owner's Mac.
 #
 # It is a job apart from `app` rather than steps in it because it is the only thing in this
 # repository that cannot run on w0: linking a framework, xcodebuild and a simulator all need macOS.

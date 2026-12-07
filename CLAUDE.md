@@ -46,8 +46,9 @@ Home inventory with NFC and QR tags: a Rust API (`api/`), a web UI (`ui/` — a 
   that still does, or exports `DATABASE_URL` at `localhost:5432`, is redirected to the run's own server, and a
   `DATABASE_URL` line in the worktree's `.env` is commented out because mise lets it override the export.
   `W0_BUILD_SHARED_PG=1` opts out. `MAILPIT_URL` / `MAILPIT_SMTP` are set to the shared `taldro-mailpit`.
-- **iOS is parked.** The Mac job runs nightly and on changes under `app/iosApp/`; the two Apple compile tasks in the
-  `app` job are the PR gate for shared code.
+- **The Mac job (iOS).** It runs nightly and on any PR that changes `app/iosApp/`, `app/shared/`, the app's Gradle
+  build or `.github/workflows/ios.yml` (the `ios` line of ci.yml's change filter); the two Apple compile tasks in
+  the `app` job still type-check iosMain on every app change.
 
 ## Working here
 - `mise install` once; `mise run check` runs what CI runs. `mise run db` starts Postgres and Mailpit; `cp .env.example .env`.
