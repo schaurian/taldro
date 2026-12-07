@@ -35,9 +35,9 @@ argon2 = "0.5"
 # The only zip writer in the ecosystem that streams: `write_entry_stream` emits a data descriptor
 # after the entry instead of seeking back to patch its local header, which is what lets an entry of
 # unknown size (inventory.json, built from row pages) go straight out to the client. The `zip` crate
-# already in Cargo.lock cannot do this -- it is a BUILD dependency of utoipa-swagger-ui, and its
-# `ZipWriter` requires `Write + Seek` for exactly that patch -- so it is used below as a dev
-# dependency, to READ the archives these tests produce. MIT, pinned: 0.0.19 (2026-08-22).
+# already in Cargo.lock cannot do this -- it comes in through utoipa-swagger-ui's build script and
+# candle-core, and its `ZipWriter` requires `Write + Seek` for exactly that patch -- so it is used
+# below as a dev dependency, to READ the archives these tests produce. MIT, pinned: 0.0.19 (2026-08-22).
 async_zip = { version = "0.0.19", default-features = false, features = ["deflate", "tokio"] }
 axum = { version = "0.8", features = ["macros"] }
 base64 = "0.22"
@@ -160,9 +160,9 @@ bytes = "1"
 # out of the build; the schema has no external `$ref`.
 jsonschema = { version = "0.56", default-features = false }
 # Reads back what `async_zip` wrote, so the round-trip test is checked by an independent
-# implementation rather than by the one under test. 9 and not the 3 that utoipa-swagger-ui builds
-# with (or the 7 candle-core reads with): every zip before 9.0.0 carries RUSTSEC-2026-0367/0368/0369.
-# Those two older copies are allowed only behind the wrappers named in deny.toml.
+# implementation rather than by the one under test. 9, the same copy utoipa-swagger-ui 10 builds
+# with and candle-core 0.11 reads with: every zip before 9.0.0 carries RUSTSEC-2026-0367/0368/0369,
+# and deny.toml bans zip < 9 outright.
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 # Decodes the QR code of every rendered label back to its link (label printers plan, decided
 # question 7): a pure-Rust decoder, so the check needs no JVM and no C++ build. MIT OR Apache-2.0.
