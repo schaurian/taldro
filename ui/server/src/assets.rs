@@ -185,8 +185,9 @@ pub const RELEASE_PACKAGE: &str = "com.taldro.app";
 /// `taldro-release`, Bitwarden "taldro Android release keystore (2026-12-07)", the `ANDROID_KEYSTORE_*`
 /// Actions secrets `apk.yml` signs with). The old repository's key did not come over, so APKs it
 /// signed no longer verify. When Play App Signing re-signs the app, add Play's certificate here too.
-pub const RELEASE_CERT_SHA256: &[&str] =
-    &["C2:C0:66:EA:71:8E:25:85:86:2D:E5:14:22:91:0E:17:C5:C9:59:45:64:9D:A5:FC:F0:3E:E9:A4:62:5D:F1:A9"];
+pub const RELEASE_CERT_SHA256: &[&str] = &[
+    "C2:C0:66:EA:71:8E:25:85:86:2D:E5:14:22:91:0E:17:C5:C9:59:45:64:9D:A5:FC:F0:3E:E9:A4:62:5D:F1:A9",
+];
 
 /// Which `(package, fingerprints)` this origin's Digital Asset Links statement names: the release
 /// app on prod and staging, the debug app on staging only, nothing anywhere else. Keyed on the

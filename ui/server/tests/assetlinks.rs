@@ -136,8 +136,7 @@ async fn prod_never_names_the_debug_build() {
 /// The certificate of the release key generated 2026-12-07, spelled out rather than through the
 /// constant: `apksigner verify --print-certs` on a CI-signed APK printed exactly this. With the
 /// constant empty, prod answered 404 and no release build verified a single link.
-const RELEASE_KEY_2026_12_07: &str =
-    "C2:C0:66:EA:71:8E:25:85:86:2D:E5:14:22:91:0E:17:C5:C9:59:45:64:9D:A5:FC:F0:3E:E9:A4:62:5D:F1:A9";
+const RELEASE_KEY_2026_12_07: &str = "C2:C0:66:EA:71:8E:25:85:86:2D:E5:14:22:91:0E:17:C5:C9:59:45:64:9D:A5:FC:F0:3E:E9:A4:62:5D:F1:A9";
 
 #[tokio::test]
 async fn prod_and_staging_claim_the_release_build_by_its_certificate() {
@@ -149,7 +148,11 @@ async fn prod_and_staging_claim_the_release_build_by_its_certificate() {
     ] {
         let (status, content_type, json) = statements(origin).await;
         assert_eq!(status, StatusCode::OK, "{origin}");
-        assert_eq!(content_type.as_deref(), Some("application/json"), "{origin}");
+        assert_eq!(
+            content_type.as_deref(),
+            Some("application/json"),
+            "{origin}"
+        );
         let release = json
             .as_array()
             .expect("a statement list")
