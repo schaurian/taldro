@@ -40,7 +40,8 @@ export function AppShell({ children }: { children: ReactNode }) {
    * The account links render in exactly one place, chosen here, rather than twice with
    * `visibleFrom` / `hiddenFrom` -- CSS hides one copy from the eye and from nothing else.
    */
-  const wide = useMediaQuery('(min-width: 48em)', false, { getInitialValueInEffect: false }) === true
+  const wide =
+    useMediaQuery('(min-width: 48em)', false, { getInitialValueInEffect: false }) === true
 
   /**
    * An SPA route change moves no focus by itself: without this, focus stays on the header link

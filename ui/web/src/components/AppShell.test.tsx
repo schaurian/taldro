@@ -159,9 +159,7 @@ describe('AppShell', () => {
         'aria-current',
         'page',
       )
-      expect(within(nav).getByRole('link', { name: 'Account' })).not.toHaveAttribute(
-        'aria-current',
-      )
+      expect(within(nav).getByRole('link', { name: 'Account' })).not.toHaveAttribute('aria-current')
       expect(nav.querySelectorAll('[aria-current]')).toHaveLength(1)
       tokens.unmount()
 
