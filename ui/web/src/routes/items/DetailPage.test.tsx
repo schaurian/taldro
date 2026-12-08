@@ -472,6 +472,7 @@ describe('DetailPage', () => {
     )
     const qc = makeQueryClient()
     const { container } = await wrapAs('owner', <DetailPage id={ITEM.id} />, qc)
+    await openEditor()
 
     await userEvent.upload(await screen.findByLabelText(/add a photo/i), pickable())
     expect(await screen.findByRole('button', { name: /remove the photo/i })).toBeInTheDocument()
@@ -513,6 +514,7 @@ describe('DetailPage', () => {
     server.use(patchRecorder(bodies))
     const qc = makeQueryClient()
     const { container } = await wrapAs('owner', <DetailPage id={ITEM.id} />, qc)
+    await openEditor()
 
     await userEvent.click(await screen.findByRole('button', { name: /remove the photo/i }))
     expect(container.querySelector('img.hero')).toBeNull()
@@ -541,8 +543,6 @@ describe('DetailPage', () => {
       }),
     )
     await wrapAs('owner', <DetailPage id={ITEM.id} />)
-    await openEditor()
-    await openEditor()
     expect(await screen.findByRole('link', { name: 'Item 7' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Inside — 2 things' })).toBeInTheDocument()
   })

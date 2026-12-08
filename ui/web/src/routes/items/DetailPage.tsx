@@ -586,9 +586,8 @@ export function DetailPage({ id }: { id: string }) {
               </DemoLock>
               <Button
                 type="button"
-                variant="default"
+                variant="subtle"
                 color="danger"
-                c="var(--destructive)"
                 leftSection={<TrashIcon />}
                 onClick={() => setConfirming(true)}
               >
