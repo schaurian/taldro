@@ -29,6 +29,23 @@ async function mountShell(role: Role | null) {
   )
 }
 
+/**
+ * The setup's `matchMedia` answers "no match" to everything, which is the phone layout. This runs
+ * `body` with `(min-width: 48em)` -- Mantine's `sm` -- matching, which is the desktop one.
+ */
+async function asWide(body: () => Promise<void>): Promise<void> {
+  const phone = window.matchMedia.bind(window)
+  window.matchMedia = (query: string) => ({
+    ...phone(query),
+    matches: query.includes('min-width: 48em'),
+  })
+  try {
+    await body()
+  } finally {
+    window.matchMedia = phone
+  }
+}
+
 function inventoryNav(): HTMLElement {
   return screen.getByRole('navigation', { name: 'Inventory' })
 }
@@ -135,23 +152,61 @@ describe('AppShell', () => {
    * assertion fails, `aria-current="page"` is on it.
    */
   it('marks only the account screen the reader is on as the current page', async () => {
-    const tokens = await mountAt('/account/tokens')
-    let nav = await screen.findByRole('navigation', { name: 'Account' })
-    expect(within(nav).getByRole('link', { name: 'Devices' })).toHaveAttribute(
-      'aria-current',
-      'page',
-    )
-    expect(within(nav).getByRole('link', { name: 'Account' })).not.toHaveAttribute('aria-current')
-    expect(nav.querySelectorAll('[aria-current]')).toHaveLength(1)
-    tokens.unmount()
+    const check = async () => {
+      const tokens = await mountAt('/account/tokens')
+      let nav = await screen.findByRole('navigation', { name: 'Account' })
+      expect(within(nav).getByRole('link', { name: 'Devices' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      )
+      expect(within(nav).getByRole('link', { name: 'Account' })).not.toHaveAttribute('aria-current')
+      expect(nav.querySelectorAll('[aria-current]')).toHaveLength(1)
+      tokens.unmount()
 
-    await mountAt('/account')
-    nav = await screen.findByRole('navigation', { name: 'Account' })
-    expect(within(nav).getByRole('link', { name: 'Account' })).toHaveAttribute(
-      'aria-current',
-      'page',
-    )
-    expect(nav.querySelectorAll('[aria-current]')).toHaveLength(1)
+      const account = await mountAt('/account')
+      nav = await screen.findByRole('navigation', { name: 'Account' })
+      expect(within(nav).getByRole('link', { name: 'Account' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      )
+      expect(nav.querySelectorAll('[aria-current]')).toHaveLength(1)
+      account.unmount()
+    }
+    // The drawer's copy on a phone, the header's on a desktop: two implementations, one rule.
+    await check()
+    await asWide(check)
+  })
+
+  /**
+   * At 390px the header wrapped onto a second row of Scan, Account, Devices and Sign out. On a
+   * phone they are the bottom block of the ☰ drawer, and the header is one row: the burger, the
+   * wordmark and the switcher. Outside an inventory too, where there was no burger at all.
+   * Mutation (H1): render the header's `AccountNav` whatever `wide` says -> the first assertion
+   * fails, the account nav is inside the banner.
+   * Mutation (H2): put back `hiddenFrom` on an inventory-only burger (render it only when `inv`
+   * is set) -> the outside-an-inventory arm finds no menu button.
+   */
+  it('puts the account links in the ☰ drawer on a phone, and in the header on a desktop', async () => {
+    for (const role of ['owner', null] as const) {
+      const { unmount } = await mountShell(role)
+      const banner = screen.getByRole('banner')
+      expect(within(banner).queryByRole('navigation', { name: 'Account' })).toBeNull()
+      expect(within(banner).queryByRole('button', { name: 'Sign out' })).toBeNull()
+      expect(within(banner).getByRole('button', { name: /menu/i })).toBeInTheDocument()
+      const nav = screen.getByRole('navigation', { name: 'Account' })
+      expect(within(nav).getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
+      expect(screen.getAllByRole('navigation', { name: 'Account' })).toHaveLength(1)
+      unmount()
+    }
+
+    await asWide(async () => {
+      await mountShell('owner')
+      const banner = screen.getByRole('banner')
+      const nav = within(banner).getByRole('navigation', { name: 'Account' })
+      expect(within(nav).getByRole('link', { name: 'Scan' })).toHaveAttribute('href', '/scan')
+      expect(within(nav).getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
+      expect(screen.getAllByRole('navigation', { name: 'Account' })).toHaveLength(1)
+    })
   })
 
   it('puts the demo banner first on a demo and nothing off it', async () => {

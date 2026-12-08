@@ -68,7 +68,8 @@ describe('AccountPage', () => {
         <AccountPage onDeleted={vi.fn()} />
       </AppShell>,
     )
-    const header = screen.getByRole('banner')
+    // The account nav: in the header on a desktop, in the ☰ drawer on a phone (which jsdom is).
+    const header = screen.getByRole('navigation', { name: 'Account' })
     expect(await within(header).findByText(user.display_name)).toBeInTheDocument()
 
     const input = await screen.findByDisplayValue(user.display_name)
