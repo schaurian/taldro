@@ -8,6 +8,7 @@ import {
   Textarea,
   TextInput,
   Title,
+  UnstyledButton,
 } from '@mantine/core'
 import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
@@ -19,7 +20,6 @@ import { useInventory } from '@/api/roles'
 import type { ItemDetail } from '@/api/types'
 import { Breadcrumbs } from '@/components/Breadcrumbs'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
-import { DangerZone } from '@/components/DangerZone'
 import { EmptyState } from '@/components/EmptyState'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { fieldError, useFieldErrors } from '@/components/FieldErrors'
@@ -44,7 +44,7 @@ import { DemoLock } from '@/demo/DemoLock'
 import { AddedLine } from './DuplicateHints'
 import { PurchaseSection } from './PurchaseSection'
 import { useItemQuery, useTrashItem, useUpdateItem } from './useItem'
-import { ErrorText, TrashIcon } from './status'
+import { ErrorText, PencilIcon, PinIcon, TrashIcon } from './status'
 
 /**
  * The trash dialog's second sentence. Three cases rather than one string with a pluralised noun:
@@ -91,6 +91,8 @@ export function DetailPage({ id }: { id: string }) {
   const [picking, setPicking] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [scanning, setScanning] = useState(false)
+  /** View first, as on the apps: the form is behind Edit, not always open. */
+  const [editing, setEditing] = useState(false)
   const children = useInfiniteItems(inv, id, '')
 
   /**
@@ -204,90 +206,121 @@ export function DetailPage({ id }: { id: string }) {
       ? err
       : null
 
+  const startEditing = () => {
+    update.reset()
+    setEditing(true)
+  }
+  const stopEditing = () => {
+    // Back to what the server has: Cancel means the typing is thrown away, not kept for later.
+    setForm(formOf(item))
+    setSeeds((n) => n + 1)
+    update.reset()
+    setEditing(false)
+  }
+  const hasFacts = item.tags.length > 0 || Object.keys(item.properties).length > 0
+
   return (
-    <Stack gap="md" maw={720} mx="auto" w="100%">
+    <Stack gap="md" maw={720} w="100%">
       <Breadcrumbs inv={inv} path={item.path} currentName={item.name} rootName={inventory.name} />
 
-      {/* The locate block FIRST, under the trail: `ItemScreen.kt:280-343` puts "IN", the
-          ancestors and then the immediate parent as the one control that opens that level,
-          because "where is this" is the question the screen exists to answer. At the root it
-          reads "Top level" in words -- a blank line where the location goes is the defect this
-          replaces. `Move…` and `Take out of box` belong with it rather than three screens down
-          in a card of their own: they are what you do to the answer. */}
+      {/* The locate chip FIRST, under the trail, as on the apps (`ItemScreen.kt` LocateBlock):
+          "where is this" is the question the screen exists to answer. At the root it reads "Top
+          level" in words -- a blank line where the location goes is the defect this replaces.
+          The parent is the one control that opens that level. Take out of box sits beside it
+          because it changes the answer. */}
       <Group gap="xs" align="center" wrap="wrap">
-        <Text size="sm" c="dimmed">
-          IN
-        </Text>
-        {item.parent_id == null ? (
-          <Text fw={600}>Top level</Text>
-        ) : (
-          <AnchorLink
-            to="/inv/$inv/items"
-            params={{ inv }}
-            search={{ parent: item.parent_id }}
-            fw={600}
+        <Group
+          gap={6}
+          align="center"
+          wrap="nowrap"
+          px="sm"
+          mih={34}
+          maw="100%"
+          data-testid="item-locate"
+          style={{
+            background: 'var(--primary-container)',
+            color: 'var(--on-primary-container)',
+            borderRadius: 'var(--mantine-radius-md)',
+          }}
+        >
+          <PinIcon />
+          {item.parent_id == null ? (
+            <Text fw={600} truncate>
+              Top level
+            </Text>
+          ) : (
+            <AnchorLink
+              to="/inv/$inv/items"
+              params={{ inv }}
+              search={{ parent: item.parent_id }}
+              fw={600}
+              c="var(--on-primary-container)"
+              underline="always"
+              truncate
+            >
+              {item.path.at(-1)?.name ?? 'another item'}
+            </AnchorLink>
+          )}
+        </Group>
+        {caps.write && item.parent_id != null ? (
+          <Button
+            type="button"
+            variant="subtle"
+            size="compact-md"
+            onClick={() =>
+              // The one control in the whole UI that sends parent_id: null.
+              update.mutate(
+                { parent_id: null },
+                { onSuccess: () => toast('Moved to the top level.') },
+              )
+            }
           >
-            {item.path.at(-1)?.name ?? 'another item'}
-          </AnchorLink>
-        )}
-        {caps.write ? (
-          <>
-            <Button type="button" variant="default" onClick={() => setPicking(true)}>
-              Move…
-            </Button>
-            {item.parent_id == null ? null : (
-              <Button
-                type="button"
-                variant="default"
-                onClick={() =>
-                  // The one control in the whole UI that sends parent_id: null.
-                  update.mutate(
-                    { parent_id: null },
-                    { onSuccess: () => toast('Moved to the top level.') },
-                  )
-                }
-              >
-                Take out of box
-              </Button>
-            )}
-            {/* Spec "Printing": a 25 mm QR label for this one thing. Beside Move… because it belongs
-                to the same question — where is this, and what says so on the box. */}
-            {/* Demo plan Task 13: the demo prints nothing, so the print action is greyed out. */}
-            <DemoLock>
-              <ButtonLink
-                to="/inv/$inv/labels"
-                params={{ inv }}
-                search={{ items: id }}
-                variant="default"
-              >
-                Print label
-              </ButtonLink>
-            </DemoLock>
-            {/* Receipts (#377): this item's receipt, read with AI; its line attaches here. */}
-            {ai.receipts === true ? (
-              <DemoLock>
-                <ButtonLink
-                  to="/inv/$inv/receipts/new"
-                  params={{ inv }}
-                  search={{ item: id }}
-                  variant="default"
-                >
-                  {RECEIPT_ENTRY_ITEM}
-                </ButtonLink>
-              </DemoLock>
-            ) : null}
-          </>
+            Take out of box
+          </Button>
         ) : null}
       </Group>
 
       {/* The number sits with the name because it IS the name, for anyone reading a label off a
-          box rather than looking at the thing. */}
-      <Group gap="sm" align="center" wrap="wrap">
-        <Title order={1} tabIndex={-1}>
-          {item.name}
-        </Title>
-        <ItemNumberBadge number={item.number} />
-      </Group>
+          box rather than looking at the thing. Edit is the one door into changing anything on the
+          item itself -- view first, as on the apps, rather than a form that is always open. */}
+      <Stack gap={6}>
+        <Group gap="sm" align="flex-start" wrap="nowrap" justify="space-between">
+          <Title order={1} tabIndex={-1} style={{ overflowWrap: 'anywhere' }}>
+            {item.name}
+          </Title>
+          {caps.write && !editing ? (
+            <Button
+              type="button"
+              variant="default"
+              size="compact-md"
+              mt={2}
+              leftSection={<PencilIcon />}
+              onClick={startEditing}
+              style={{ flex: 'none' }}
+            >
+              Edit
+            </Button>
+          ) : null}
+        </Group>
+        {item.number != null || item.quantity !== 1 ? (
+          <Group gap="sm" align="center">
+            <ItemNumberBadge number={item.number} />
+            {item.quantity !== 1 ? (
+              <Text c="dimmed" data-testid="item-quantity">
+                {item.quantity}×
+              </Text>
+            ) : null}
+          </Group>
+        ) : null}
+      </Stack>
+      {caps.write && !editing ? (
+        <ItemActions
+          inv={inv}
+          id={id}
+          onMove={() => setPicking(true)}
+          onTrash={() => setConfirming(true)}
+        />
+      ) : null}
       {/* After a save with Print label on: what became of the label (#420). */}
       <PrintNote inv={inv} item={id} />
       {/* After **Add** on a duplicate hint (#378): what was added, and its Undo. */}
@@ -295,48 +328,48 @@ export function DetailPage({ id }: { id: string }) {
       <ErrorBanner error={banner} />
       {cycle ? <ErrorText role="alert">That item contains this box</ErrorText> : null}
 
-      <form
-        noValidate
-        onSubmit={(e) => {
-          e.preventDefault()
-          // Save is disabled while `buildUpdateItem` is empty (see `dirty`), and a disabled
-          // default button also cancels HTML's implicit submission -- so a submit only ever
-          // carries a non-empty body. The screen has one answer to "nothing changed", the
-          // disabled button, rather than a guard here that nothing could reach.
-          update.mutate(buildUpdateItem(item, form), { onSuccess: () => toast('Saved.') })
-        }}
-      >
-        <Stack gap="md">
-          <Paper withBorder radius="lg" p="md" bg="var(--card)">
-            <Stack gap="md">
-              <div>
+      {editing ? (
+        <form
+          noValidate
+          aria-label={`Edit ${item.name}`}
+          onSubmit={(e) => {
+            e.preventDefault()
+            // Save is disabled while `buildUpdateItem` is empty (see `dirty`), and a disabled
+            // default button also cancels HTML's implicit submission -- so a submit only ever
+            // carries a non-empty body. The screen has one answer to "nothing changed", the
+            // disabled button, rather than a guard here that nothing could reach. A refused save
+            // keeps the form open with its errors; only a saved one closes it.
+            update.mutate(buildUpdateItem(item, form), {
+              onSuccess: () => {
+                setEditing(false)
+                toast('Saved.')
+              },
+            })
+          }}
+        >
+          <Stack gap="md">
+            <Paper withBorder radius="lg" p="md" bg="var(--card)">
+              <Stack gap="md">
                 <TextInput
                   id="name"
                   label="Name"
                   type="text"
                   required
                   maxLength={200}
-                  readOnly={!caps.write}
+                  data-autofocus
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
                   {...fieldError(errors, 'name')}
                 />
-              </div>
-
-              <div>
                 <Textarea
                   id="description"
                   label="Description"
                   rows={4}
                   maxLength={10000}
-                  readOnly={!caps.write}
                   value={form.description}
                   onChange={(e) => setForm({ ...form, description: e.target.value })}
                   {...fieldError(errors, 'description')}
                 />
-              </div>
-
-              <div>
                 <TextInput
                   id="quantity"
                   label="Quantity"
@@ -344,80 +377,116 @@ export function DetailPage({ id }: { id: string }) {
                   min={0}
                   max={1000000}
                   w={160}
-                  readOnly={!caps.write}
                   value={form.quantity}
                   onChange={(e) => setForm({ ...form, quantity: Number(e.target.value) })}
                   {...fieldError(errors, 'quantity')}
                 />
-              </div>
-
-              {/* Beside the other facts about the item and saved by the same Save, rather than
-                  as a control of its own on the badge: the number is a field like the name, and
-                  a second write path would need its own pending state, its own failure surface
-                  and its own answer to "what happens to the edit in the box below". */}
-              <ItemNumberField
-                value={form.number}
-                onChange={(number) => setForm({ ...form, number })}
-                errors={errors}
-                readOnly={!caps.write}
-                conflict={numberTaken}
-                retired={numberRetired}
-                {...(caps.write ? { description: NUMBER_CLEAR_HELP } : {})}
-              />
-            </Stack>
-          </Paper>
-
-          {caps.write ? (
-            <>
-              <ImagePicker
-                key={seeds}
-                alt={item.name}
-                current={item.image ?? null}
-                value={form.image}
-                onPicked={(w) => setForm({ ...form, image: w })}
-                onRemoved={() => setForm({ ...form, image: null })}
-                disabled={update.isPending}
-              />
-              <TagInput
-                tags={form.tags}
-                onChange={(tags) => setForm({ ...form, tags })}
-                errors={errors}
-                conflict={conflict}
-                onScan={() => setScanning(true)}
-              />
-              <PropertiesEditor
-                properties={form.properties}
-                onChange={(properties) => setForm({ ...form, properties })}
-                errors={errors}
-              />
-              <Group>
-                <Button
-                  type="submit"
-                  disabled={update.isPending || !dirty}
-                  loading={update.isPending}
-                >
-                  {update.isPending ? 'Saving…' : 'Save'}
-                </Button>
-              </Group>
-            </>
-          ) : (
-            <>
-              <Photo image={item.image ?? null} alt={item.name} size="full" />
-              <ReadOnlyFacts tags={item.tags} properties={item.properties} />
-              {/* `ItemScreen.kt:1037`: a reader who cannot change anything is told why, rather
-                  than left to infer it from controls that are not there. */}
-              <Text c="dimmed">Viewer in {inventory.name}</Text>
-            </>
+                {/* Beside the other facts about the item and saved by the same Save, rather than
+                    as a control of its own on the badge: the number is a field like the name, and
+                    a second write path would need its own pending state, its own failure surface
+                    and its own answer to "what happens to the edit in the box below". */}
+                <ItemNumberField
+                  value={form.number}
+                  onChange={(number) => setForm({ ...form, number })}
+                  errors={errors}
+                  readOnly={false}
+                  conflict={numberTaken}
+                  retired={numberRetired}
+                  description={NUMBER_CLEAR_HELP}
+                />
+              </Stack>
+            </Paper>
+            <ImagePicker
+              key={seeds}
+              alt={item.name}
+              current={item.image ?? null}
+              value={form.image}
+              onPicked={(w) => setForm({ ...form, image: w })}
+              onRemoved={() => setForm({ ...form, image: null })}
+              disabled={update.isPending}
+            />
+            <TagInput
+              tags={form.tags}
+              onChange={(tags) => setForm({ ...form, tags })}
+              errors={errors}
+              conflict={conflict}
+              onScan={() => setScanning(true)}
+            />
+            <PropertiesEditor
+              properties={form.properties}
+              onChange={(properties) => setForm({ ...form, properties })}
+              errors={errors}
+            />
+            <Group gap="sm">
+              <Button
+                type="submit"
+                disabled={update.isPending || !dirty}
+                loading={update.isPending}
+              >
+                {update.isPending ? 'Saving…' : 'Save'}
+              </Button>
+              <Button type="button" variant="default" onClick={stopEditing}>
+                Cancel
+              </Button>
+            </Group>
+          </Stack>
+        </form>
+      ) : (
+        <>
+          {item.image != null ? (
+            <Photo image={item.image} alt={item.name} size="full" />
+          ) : caps.write ? (
+            // The apps' dashed "Add a photo": an empty frame that says what goes in it.
+            <UnstyledButton
+              type="button"
+              onClick={startEditing}
+              p="lg"
+              style={{
+                border: '1px dashed var(--border)',
+                borderRadius: 'var(--mantine-radius-lg)',
+                textAlign: 'center',
+              }}
+            >
+              <Text fw={600} c="var(--mantine-color-anchor)">
+                Add a photo
+              </Text>
+            </UnstyledButton>
+          ) : null}
+          {item.description.trim() === '' ? null : (
+            <Text style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+              {item.description}
+            </Text>
           )}
-        </Stack>
-      </form>
+          {hasFacts || !caps.write ? (
+            <ReadOnlyFacts tags={item.tags} properties={item.properties} hideEmpty={caps.write} />
+          ) : null}
+          {/* `ItemScreen.kt:1037`: a reader who cannot change anything is told why, rather
+              than left to infer it from controls that are not there. */}
+          {caps.write ? null : <Text c="dimmed">Viewer in {inventory.name}</Text>}
+        </>
+      )}
 
-      {/* What was bought, and its receipt (#377). Free: no AI anywhere in it. */}
+      {/* What was bought, and its receipt (#377). Free: no AI anywhere in it -- except the AI
+          receipt reader, which belongs with the receipt it reads. */}
       <PurchaseSection
         inv={inv}
         item={item}
         canWrite={caps.write}
         months={inventory.default_warranty_months ?? 24}
+        receiptAi={
+          caps.write && ai.receipts === true ? (
+            <DemoLock>
+              <ButtonLink
+                to="/inv/$inv/receipts/new"
+                params={{ inv }}
+                search={{ item: id }}
+                variant="default"
+              >
+                {RECEIPT_ENTRY_ITEM}
+              </ButtonLink>
+            </DemoLock>
+          ) : null
+        }
       />
 
       <Paper component="section" withBorder radius="lg" p="md" bg="var(--card)">
@@ -443,6 +512,7 @@ export function DetailPage({ id }: { id: string }) {
                 cols={{ base: 2, sm: 3 }}
                 spacing="sm"
                 p={0}
+                m={0}
                 w="100%"
                 style={{ listStyle: 'none' }}
               >
@@ -482,25 +552,6 @@ export function DetailPage({ id }: { id: string }) {
       <Text size="sm" c="dimmed">
         Added {formatDate(item.created_at)} · changed {formatRelative(item.updated_at)}
       </Text>
-
-      {caps.write ? (
-        <DangerZone title="Trash">
-          <Text>
-            Everything filed inside this goes to the trash with it. You can restore it later.
-          </Text>
-          {/* The ellipsis is the screen's word for "this opens a dialog", as on Move… above --
-              and it keeps this control's name distinct from the dialog's own confirm button. */}
-          <Button
-            type="button"
-            variant="subtle"
-            color="danger"
-            leftSection={<TrashIcon />}
-            onClick={() => setConfirming(true)}
-          >
-            Trash…
-          </Button>
-        </DangerZone>
-      ) : null}
 
       {/* Beside the tag editor rather than on its own screen: sticking a QR label on a box and
           scanning it straight into the item is the one-handed flow the tags exist for. The
@@ -581,27 +632,95 @@ export function DetailPage({ id }: { id: string }) {
   )
 }
 
+/**
+ * What you DO to the thing, the apps' bottom actions: Move… as the one filled button, then Add
+ * inside, Print label and Trash…. Editors only -- a viewer has none of these. The ellipses are the
+ * screen's word for "this opens a dialog".
+ *
+ * A row under the name rather than the apps' sticky bottom bar, on purpose: a bar pinned over a
+ * scrolling page covers whatever control scrolls under it, and axe's target-size audit failed the
+ * Purchase buttons it sat on, at 390px and at 1280px. An app screen is a fixed frame with the bar
+ * outside the list; a web page is not.
+ */
+function ItemActions({
+  inv,
+  id,
+  onMove,
+  onTrash,
+}: {
+  inv: string
+  id: string
+  onMove: () => void
+  onTrash: () => void
+}) {
+  return (
+    <Group role="toolbar" aria-label="Item actions" gap="xs" wrap="wrap">
+      <Button type="button" onClick={onMove}>
+        Move…
+      </Button>
+      <ButtonLink
+        to="/inv/$inv/items/new"
+        params={{ inv }}
+        search={{ parent: id }}
+        variant="default"
+      >
+        Add inside
+      </ButtonLink>
+      {/* Spec "Printing": a 25 mm QR label for this one thing. Demo plan Task 13: the demo
+          prints nothing, so the print action is greyed out. */}
+      <DemoLock>
+        <ButtonLink to="/inv/$inv/labels" params={{ inv }} search={{ items: id }} variant="default">
+          Print label
+        </ButtonLink>
+      </DemoLock>
+      <Button
+        type="button"
+        variant="subtle"
+        color="danger"
+        leftSection={<TrashIcon />}
+        onClick={onTrash}
+      >
+        Trash…
+      </Button>
+    </Group>
+  )
+}
+
+/**
+ * Tags and properties, read only. A viewer is told "None." for an empty one -- they cannot add
+ * one, and a missing heading would read as a screen that failed to load. An editor's view leaves
+ * an empty one out: Edit is where they are added, and two "None." rows are noise.
+ */
 function ReadOnlyFacts({
   tags,
   properties,
+  hideEmpty,
 }: {
   tags: string[]
   properties: Record<string, string>
+  hideEmpty: boolean
 }) {
+  const noProps = Object.keys(properties).length === 0
   return (
     <Paper withBorder radius="lg" p="md" bg="var(--card)">
       <Stack gap="sm">
-        <Title order={2} fz="lg">
-          Tags
-        </Title>
-        {tags.length === 0 ? <Text c="dimmed">None.</Text> : <Text>{tags.join(', ')}</Text>}
-        <Title order={2} fz="lg">
-          Properties
-        </Title>
-        {Object.keys(properties).length === 0 ? (
+        {hideEmpty && tags.length === 0 ? null : (
+          <>
+            <Title order={2} fz="lg">
+              Tags
+            </Title>
+            {tags.length === 0 ? <Text c="dimmed">None.</Text> : <Text>{tags.join(', ')}</Text>}
+          </>
+        )}
+        {hideEmpty && noProps ? null : (
+          <Title order={2} fz="lg">
+            Properties
+          </Title>
+        )}
+        {hideEmpty && noProps ? null : noProps ? (
           <Text c="dimmed">None.</Text>
         ) : (
-          <dl>
+          <dl style={{ margin: 0 }}>
             {Object.entries(properties).map(([k, v]) => (
               <div key={k}>
                 <Text component="dt" fw={600} size="sm">

@@ -40,6 +40,11 @@ function getReturns(body: ItemDetail) {
   server.use(http.get(`${base}/inventories/:inv/items/:id`, () => HttpResponse.json(body)))
 }
 
+/** The screen is view first, as on the apps: every field is behind Edit. */
+async function openEditor() {
+  await userEvent.click(await screen.findByRole('button', { name: 'Edit' }))
+}
+
 /** Records every PATCH body and echoes the patch back, the way the API does. */
 function patchRecorder(bodies: unknown[]) {
   return http.patch(`${base}/inventories/:inv/items/:id`, async ({ request }) => {
@@ -65,6 +70,7 @@ describe('DetailPage', () => {
     const bodies: unknown[] = []
     server.use(patchRecorder(bodies))
     await wrapAs('owner', <DetailPage id={ITEM.id} />)
+    await openEditor()
 
     const name = await screen.findByLabelText(/^name$/i)
     await userEvent.clear(name)
@@ -100,6 +106,7 @@ describe('DetailPage', () => {
       },
     )
     await wrapAs('owner', <DetailPage id={ITEM.id} />)
+    await openEditor()
 
     // Stick a QR label on a box and scan it straight into the item: the one-handed flow the
     // tags exist for, and the reason the scanner is beside the tag editor rather than on a
@@ -136,6 +143,7 @@ describe('DetailPage', () => {
       },
     )
     await wrapAs('owner', <DetailPage id={ITEM.id} />)
+    await openEditor()
 
     await userEvent.click(await screen.findByRole('button', { name: 'Scan QR code' }))
     expect(await screen.findByRole('button', { name: 'Remove tag shelf-b-3' })).toBeInTheDocument()
@@ -152,6 +160,7 @@ describe('DetailPage', () => {
     const bodies: unknown[] = []
     server.use(patchRecorder(bodies))
     await wrapAs('owner', <DetailPage id={ITEM.id} />)
+    await openEditor()
 
     await userEvent.click(await screen.findByRole('button', { name: 'Remove tag t1' }))
     await userEvent.click(screen.getByRole('button', { name: /^save$/i }))
@@ -170,6 +179,7 @@ describe('DetailPage', () => {
       ),
     )
     await wrapAs('owner', <DetailPage id={ITEM.id} />)
+    await openEditor()
 
     await userEvent.type(await screen.findByLabelText(/^tag$/i), 'abc')
     await userEvent.click(screen.getByRole('button', { name: /^add$/i }))
@@ -211,6 +221,7 @@ describe('DetailPage', () => {
       ),
     )
     await wrapAs('owner', <DetailPage id={ITEM.id} />)
+    await openEditor()
 
     await userEvent.type(await screen.findByLabelText('Value of colour'), 'r')
     await userEvent.click(screen.getByRole('button', { name: /^save$/i }))
@@ -280,6 +291,7 @@ describe('DetailPage', () => {
     const bodies: unknown[] = []
     server.use(patchRecorder(bodies))
     await wrapAs('owner', <DetailPage id={ITEM.id} />)
+    await openEditor()
 
     const name = await screen.findByLabelText(/^name$/i)
     expect(screen.getByRole('button', { name: /^save$/i })).toBeDisabled()
@@ -402,6 +414,7 @@ describe('DetailPage', () => {
     const bodies: unknown[] = []
     server.use(patchRecorder(bodies))
     await wrapAs('owner', <DetailPage id={ITEM.id} />)
+    await openEditor()
 
     await userEvent.upload(await screen.findByLabelText(/add a photo/i), pickable())
     await screen.findByRole('button', { name: /remove the photo/i })
@@ -417,6 +430,7 @@ describe('DetailPage', () => {
     const bodies: unknown[] = []
     server.use(patchRecorder(bodies))
     await wrapAs('owner', <DetailPage id={ITEM.id} />)
+    await openEditor()
 
     await userEvent.click(await screen.findByRole('button', { name: /remove the photo/i }))
     await userEvent.click(screen.getByRole('button', { name: /^save$/i }))
@@ -458,6 +472,7 @@ describe('DetailPage', () => {
     )
     const qc = makeQueryClient()
     const { container } = await wrapAs('owner', <DetailPage id={ITEM.id} />, qc)
+    await openEditor()
 
     await userEvent.upload(await screen.findByLabelText(/add a photo/i), pickable())
     expect(await screen.findByRole('button', { name: /remove the photo/i })).toBeInTheDocument()
@@ -499,6 +514,7 @@ describe('DetailPage', () => {
     server.use(patchRecorder(bodies))
     const qc = makeQueryClient()
     const { container } = await wrapAs('owner', <DetailPage id={ITEM.id} />, qc)
+    await openEditor()
 
     await userEvent.click(await screen.findByRole('button', { name: /remove the photo/i }))
     expect(container.querySelector('img.hero')).toBeNull()
@@ -553,6 +569,7 @@ describe('DetailPage', () => {
     const bodies: unknown[] = []
     server.use(patchRecorder(bodies))
     await wrapAs('owner', <DetailPage id={ITEM.id} />)
+    await openEditor()
 
     await userEvent.type(await screen.findByLabelText(/^number$/i), '  shelf-b-3  ')
     await userEvent.click(screen.getByRole('button', { name: /^save$/i }))
@@ -568,6 +585,7 @@ describe('DetailPage', () => {
     const bodies: unknown[] = []
     server.use(patchRecorder(bodies))
     await wrapAs('owner', <DetailPage id={ITEM.id} />)
+    await openEditor()
 
     await userEvent.clear(await screen.findByLabelText(/^number$/i))
     await userEvent.click(screen.getByRole('button', { name: /^save$/i }))
@@ -592,6 +610,7 @@ describe('DetailPage', () => {
       ),
     )
     await wrapAs('owner', <DetailPage id={ITEM.id} />)
+    await openEditor()
 
     await userEvent.type(await screen.findByLabelText(/^number$/i), '000-042')
     await userEvent.click(screen.getByRole('button', { name: /^save$/i }))
@@ -620,6 +639,7 @@ describe('DetailPage', () => {
       ),
     )
     await wrapAs('owner', <DetailPage id={ITEM.id} />)
+    await openEditor()
 
     await userEvent.type(await screen.findByLabelText(/^number$/i), '000-042')
     await userEvent.click(screen.getByRole('button', { name: /^save$/i }))
@@ -656,6 +676,7 @@ describe('DetailPage', () => {
       },
     )
     await wrapAs('owner', <DetailPage id={ITEM.id} />)
+    await openEditor()
 
     await userEvent.click(await screen.findByRole('button', { name: 'Scan QR code' }))
     expect(await screen.findByText(/is this item's number/i)).toBeInTheDocument()
@@ -679,22 +700,23 @@ describe('parity with the Android Item screen', () => {
 
   it('links the parent as the place it is in (row I1)', async () => {
     await detailed({ parent_id: PARENT.id, path: [PARENT] })
-    // Scoped to the locate row: the trail above it names the same level, and the row under
-    // the trail is the one `ItemScreen.kt:280-343` puts the chip in.
-    const inRow = (await screen.findByText('IN')).parentElement
-    expect(inRow).not.toBeNull()
-    const chip = within(inRow as HTMLElement).getByRole('link', { name: 'Garage' })
+    // Scoped to the locate chip: the trail above it names the same level, and the chip under
+    // the trail is the one `ItemScreen.kt` LocateBlock draws.
+    const inRow = await screen.findByTestId('item-locate')
+    const chip = within(inRow).getByRole('link', { name: 'Garage' })
     expect(chip.getAttribute('href')).toContain(`parent=${PARENT.id}`)
   })
 
   it('reads Top level at the root (row I1)', async () => {
     await detailed({ parent_id: null, path: [] })
     expect(await screen.findByText('Top level')).toBeInTheDocument()
-    expect(screen.getByText('IN')).toBeInTheDocument()
+    // The pin says "where"; a bare "IN" beside nothing was the stray label the apps carried too.
+    expect(screen.queryByText('IN')).toBeNull()
   })
 
   it('says what emptying the number box does, in the app’s words (row I4)', async () => {
     await detailed({})
+    await openEditor()
     expect(
       await screen.findByText('Leave it empty to take the number off this item'),
     ).toBeInTheDocument()
@@ -764,12 +786,14 @@ describe('parity with the Android Item screen', () => {
 
   it('names the tag field and the camera button the way the app does (row I13)', async () => {
     await detailed({})
+    await openEditor()
     expect(await screen.findByLabelText('Tag')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Scan QR code' })).toBeInTheDocument()
   })
 
   it('calls a property row what the app calls it (row I12)', async () => {
     await detailed({})
+    await openEditor()
     expect(await screen.findByRole('button', { name: 'Add detail' })).toBeInTheDocument()
   })
 
@@ -875,5 +899,88 @@ describe('DetailPage — the added line', () => {
     await wrapAs('owner', <DetailPage id={DRILL.id} />)
     await screen.findByRole('heading', { level: 1, name: 'Bohrmaschine' })
     expect(screen.queryByText('Added to Bohrmaschine')).toBeNull()
+  })
+})
+
+/**
+ * View first, as on the apps (release polish, 2026-12-08): the web item screen was an edit form
+ * that was always open, with four buttons wrapping above the name. Now it shows the thing, and
+ * changing it is behind Edit; what you DO to it is one bar of actions.
+ */
+describe('view first', () => {
+  /**
+   * Mutation (V1): `useState(true)` for `editing` -> the first assertion finds the Name field.
+   * Mutation (V2): drop `setEditing(false)` from Save's onSuccess -> the last one still finds it.
+   */
+  it('shows the item, opens the form behind Edit, and closes it once saved', async () => {
+    const bodies: unknown[] = []
+    server.use(patchRecorder(bodies))
+    getReturns(detail(0, { description: 'Down the stairs' }))
+    await wrapAs('owner', <DetailPage id={ITEM.id} />)
+
+    expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument()
+    expect(screen.getByText('Down the stairs')).toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: /^name$/i })).toBeNull()
+
+    await openEditor()
+    const name = screen.getByRole('textbox', { name: /^name$/i })
+    await userEvent.clear(name)
+    await userEvent.type(name, 'Renamed')
+    await userEvent.click(screen.getByRole('button', { name: /^save$/i }))
+
+    await vi.waitFor(() => expect(bodies).toHaveLength(1))
+    await vi.waitFor(() => expect(screen.queryByRole('textbox', { name: /^name$/i })).toBeNull())
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeInTheDocument()
+  })
+
+  /** Mutation (V3): drop `setForm(formOf(item))` from Cancel -> the reopened field says "Typed". */
+  it('throws the typing away on Cancel and sends nothing', async () => {
+    const bodies: unknown[] = []
+    server.use(patchRecorder(bodies))
+    await wrapAs('owner', <DetailPage id={ITEM.id} />)
+    await openEditor()
+    const name = screen.getByRole('textbox', { name: /^name$/i })
+    const before = (name as HTMLInputElement).value
+    await userEvent.type(name, ' Typed')
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('textbox', { name: /^name$/i })).toBeNull()
+
+    await openEditor()
+    expect(screen.getByRole('textbox', { name: /^name$/i })).toHaveValue(before)
+    expect(bodies).toHaveLength(0)
+  })
+
+  /**
+   * Mutation (V4): drop the Add inside link -> its assertion fails. The bar is the apps' sticky
+   * bottom actions: Move… filled, the rest secondary, and nothing for a viewer.
+   */
+  it('puts the actions in one bar, with Add inside opening a new item in this one', async () => {
+    await wrapAs('owner', <DetailPage id={ITEM.id} />)
+    const bar = await screen.findByRole('toolbar', { name: 'Item actions' })
+    expect(within(bar).getByRole('button', { name: 'Move…' })).toBeInTheDocument()
+    expect(within(bar).getByRole('button', { name: 'Trash…' })).toBeInTheDocument()
+    expect(within(bar).getByRole('link', { name: 'Print label' })).toBeInTheDocument()
+    const add = within(bar).getByRole('link', { name: 'Add inside' })
+    expect(add.getAttribute('href')).toContain(`parent=${ITEM.id}`)
+  })
+
+  /**
+   * The bar is a row under the name, not pinned over a scrolling page: a sticky bar covered the
+   * Purchase buttons under it and axe's target-size audit failed them, at 390px and at 1280px.
+   * Mutation (W1): move `<ItemActions>` back to the end of the page -> it follows the contents
+   * heading and the order assertion fails.
+   */
+  it('puts the actions under the name, above the contents', async () => {
+    await wrapAs('owner', <DetailPage id={ITEM.id} />)
+    const bar = await screen.findByRole('toolbar', { name: 'Item actions' })
+    const inside = screen.getByRole('heading', { name: /^Inside/ })
+    expect(bar.compareDocumentPosition(inside)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  })
+
+  it('gives a viewer no Edit and no action bar', async () => {
+    await wrapAs('viewer', <DetailPage id={ITEM.id} />)
+    expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
+    expect(screen.queryByRole('toolbar', { name: 'Item actions' })).toBeNull()
   })
 })
