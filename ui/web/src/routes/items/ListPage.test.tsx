@@ -75,7 +75,7 @@ describe('ItemsView', () => {
   it('puts New item and Print labels beside the name, above the search', async () => {
     await view({ parent: 'root' })
     const add = await screen.findByRole('link', { name: 'New item here' })
-    const search = screen.getByRole('textbox', { name: 'Search' })
+    const search = screen.getByRole('searchbox', { name: 'Search' })
     expect(add.compareDocumentPosition(search)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
     expect(
       screen.getByRole('button', { name: 'Print labels' }).compareDocumentPosition(search),
@@ -89,13 +89,16 @@ describe('ItemsView', () => {
    * Mutation (IC2): drop `className="taldro-above"` from "n inside" -> fails.
    */
   it('makes the whole tile the item and keeps "inside" its own target', async () => {
+    server.use(
+      http.get(`${base}/inventories/:inv/items`, () =>
+        HttpResponse.json(page([item(0, { child_count: 3 })], null, 1)),
+      ),
+    )
     await view({ parent: 'root' })
     const name = await screen.findByRole('link', { name: 'Item 0' })
     expect(name).toHaveClass('taldro-stretch')
     expect(name.closest('li')).toHaveClass('taldro-tile')
-    for (const inside of screen.queryAllByRole('link', { name: / inside$/ })) {
-      expect(inside).toHaveClass('taldro-above')
-    }
+    expect(screen.getByRole('link', { name: '3 inside' })).toHaveClass('taldro-above')
   })
 
   it('renders the first page and a Load more control that is a real button', async () => {

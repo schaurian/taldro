@@ -133,7 +133,7 @@ export function LookupView({
   return (
     // Centred on /scan, which has no inventory nav beside it; left-aligned with every other
     // inventory screen otherwise.
-    <Stack gap="md" maw={720} w="100%" mx={inv === null ? 'auto' : undefined}>
+    <Stack gap="md" maw={720} w="100%" {...(inv === null ? { mx: 'auto' } : {})}>
       <Title order={1} tabIndex={-1}>
         {inv === null ? 'Find a tag anywhere' : 'Find a tag'}
       </Title>
