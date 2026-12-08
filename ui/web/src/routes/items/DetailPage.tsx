@@ -563,31 +563,38 @@ export function DetailPage({ id }: { id: string }) {
           }}
         >
           <Stack gap="xs">
-            <Group gap="xs" grow wrap="nowrap">
+            <Group gap="xs" wrap="nowrap">
               <ButtonLink
                 to="/inv/$inv/items/new"
                 params={{ inv }}
                 search={{ parent: id }}
                 variant="default"
+                px="sm"
+                style={{ flex: '1 1 0' }}
               >
                 Add inside
               </ButtonLink>
               {/* Spec "Printing": a 25 mm QR label for this one thing. Demo plan Task 13: the
                   demo prints nothing, so the print action is greyed out. */}
-              <DemoLock>
+              <Box style={{ flex: '1 1 0', minWidth: 0 }}>
+                <DemoLock>
                 <ButtonLink
                   to="/inv/$inv/labels"
                   params={{ inv }}
                   search={{ items: id }}
                   variant="default"
+                  px="sm"
+                  w="100%"
                 >
                   Print label
                 </ButtonLink>
-              </DemoLock>
+                </DemoLock>
+              </Box>
               <Button
                 type="button"
                 variant="subtle"
                 color="danger"
+                px="sm"
                 leftSection={<TrashIcon />}
                 onClick={() => setConfirming(true)}
               >
@@ -714,7 +721,7 @@ function ReadOnlyFacts({
         {hideEmpty && noProps ? null : noProps ? (
           <Text c="dimmed">None.</Text>
         ) : (
-          <dl>
+          <dl style={{ margin: 0 }}>
             {Object.entries(properties).map(([k, v]) => (
               <div key={k}>
                 <Text component="dt" fw={600} size="sm">
