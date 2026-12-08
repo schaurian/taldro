@@ -96,7 +96,8 @@ export function DetailPage({ id }: { id: string }) {
   /** View first, as on the apps: the form is behind Edit, not always open. */
   const [editing, setEditing] = useState(false)
   /** Mantine's `sm`: where the action bar stops being a sticky bottom bar (`ItemActions`). */
-  const wide = useMediaQuery('(min-width: 48em)', false, { getInitialValueInEffect: false }) === true
+  const wide =
+    useMediaQuery('(min-width: 48em)', false, { getInitialValueInEffect: false }) === true
   const children = useInfiniteItems(inv, id, '')
 
   /**
@@ -679,44 +680,43 @@ function ItemActions({
   )
   const rest = (
     <>
-
-              <ButtonLink
-                to="/inv/$inv/items/new"
-                params={{ inv }}
-                search={{ parent: id }}
-                variant="default"
-                px="sm"
-                style={wide ? undefined : { flex: '1 1 0' }}
-              >
-                Add inside
-              </ButtonLink>
-              {/* Spec "Printing": a 25 mm QR label for this one thing. Demo plan Task 13: the
+      <ButtonLink
+        to="/inv/$inv/items/new"
+        params={{ inv }}
+        search={{ parent: id }}
+        variant="default"
+        px="sm"
+        style={wide ? undefined : { flex: '1 1 0' }}
+      >
+        Add inside
+      </ButtonLink>
+      {/* Spec "Printing": a 25 mm QR label for this one thing. Demo plan Task 13: the
                   demo prints nothing, so the print action is greyed out. */}
-              <Box style={wide ? undefined : { flex: '1 1 0', minWidth: 0 }}>
-                <DemoLock>
-                  <ButtonLink
-                    to="/inv/$inv/labels"
-                    params={{ inv }}
-                    search={{ items: id }}
-                    variant="default"
-                    px="sm"
-                    w={wide ? undefined : '100%'}
-                  >
-                    Print label
-                  </ButtonLink>
-                </DemoLock>
-              </Box>
-              <Button
-                type="button"
-                variant="subtle"
-                color="danger"
-                px="sm"
-                leftSection={<TrashIcon />}
-                onClick={onTrash}
-              >
-                Trash…
-              </Button>
-                </>
+      <Box style={wide ? undefined : { flex: '1 1 0', minWidth: 0 }}>
+        <DemoLock>
+          <ButtonLink
+            to="/inv/$inv/labels"
+            params={{ inv }}
+            search={{ items: id }}
+            variant="default"
+            px="sm"
+            w={wide ? undefined : '100%'}
+          >
+            Print label
+          </ButtonLink>
+        </DemoLock>
+      </Box>
+      <Button
+        type="button"
+        variant="subtle"
+        color="danger"
+        px="sm"
+        leftSection={<TrashIcon />}
+        onClick={onTrash}
+      >
+        Trash…
+      </Button>
+    </>
   )
   if (wide) {
     return (
