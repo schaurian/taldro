@@ -55,7 +55,7 @@ The accents are the pre-redesign taldro palette, re-measured on the neutral surf
 - **Compose:** `surfaceTint = Color.Transparent`, `tonalElevation = 0.dp`; secondary is the neutral ink, so Material never invents a second accent.
 
 ## 4. Type, spacing, shape
-- Display and headings: DejaVu Sans 700, the geometry of the mark. Body: the system sans at 400. Brand comes from type and the teal together.
+- Display and headings: DejaVu Sans 700, the geometry of the mark, bundled by the apps and self-hosted by the web (`taldro display`, a Latin woff2 subset, `font-display: swap`). Row names and card titles: the system sans at 600. Body: the system sans at 400. Brand comes from type and the teal together.
 - Large title 28/700; section label 13/600 in `--muted-foreground`; body 15 to 16/400 (16 on the web for anything typed into, the iOS zoom floor); numbers `tabular-nums`.
 - Spacing 4, 8, 12, 16, 24, 32. Radius: controls 10px, cards and sheets 16px, chips 6px.
 

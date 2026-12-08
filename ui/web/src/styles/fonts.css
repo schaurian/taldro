@@ -1,0 +1,28 @@
+/*
+ * The display face: DejaVu Sans Bold, the geometry of the ᵔ▭ᵔ mark (docs/design/theme.md section 4),
+ * which the apps bundle as `dejavu_sans_bold.ttf`. Shipped here too since the 2026-12-08 release polish:
+ * relying on a locally installed DejaVu Sans meant every Mac, iPhone and Windows visitor got the system
+ * sans for headings while the apps showed DejaVu -- one brand, two typefaces.
+ *
+ * A Latin subset (Basic Latin, Latin-1, Latin Extended-A/B, general punctuation, €, №, ™, arrows,
+ * minus) as woff2, 35 KB; the name table, licence notice included, is kept. `font-display: swap`: a
+ * heading paints in the system sans at once and swaps when the file lands, so a slow connection in a
+ * loft never shows a blank screen (the reason the old rule said "no webfont"). A machine that has the
+ * face installed uses its own copy and fetches nothing.
+ */
+@font-face {
+  font-family: 'taldro display';
+  src:
+    local('DejaVu Sans Bold'),
+    local('DejaVuSans-Bold'),
+    url('../assets/fonts/dejavu-sans-bold.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* The wordmark in the header and on the sign-in card: the same face as the mark beside it. */
+.taldro-wordmark {
+  font-family: var(--mantine-font-family-headings);
+  font-weight: 700;
+}

@@ -86,11 +86,22 @@ anything that holds text — a pill hides where the text starts.
 ## Type
 
 Weights: body 400, a card title or a row's name 600, a heading 700. Brand comes from type, not
-colour: headings name DejaVu Sans first (the geometry of the mark) and fall back to the system sans.
+colour: headings, the large title and the wordmark are DejaVu Sans Bold (the geometry of the mark) on
+all three clients; everything else is the system sans.
 
-System font for body text on both platforms (`system-ui` on web, the Compose default on Android). No webfont:
-the app has to paint on a phone on a bad connection in a loft, and a blocking font request there
-is a blank screen.
+DejaVu Sans Bold ships with every client (release polish, 2026-12-08). The apps bundle
+`dejavu_sans_bold.ttf`; the web self-hosts a 35 KB Latin woff2 subset of the same file as the
+`taldro display` family (`ui/web/src/styles/fonts.css`), behind `local()` so a machine that has the
+face fetches nothing. Until then the web only *named* DejaVu Sans, so every Mac, iPhone and Windows
+visitor got the system sans for headings while the apps showed DejaVu.
+
+It is the one webfont, and it is `font-display: swap`: a heading paints in the system sans at once
+and swaps when the file lands. The old rule -- no webfont, because a blocking font request on a
+phone on a bad connection in a loft is a blank screen -- still holds for anything that would block.
+
+Body and every control stay in the system font on every platform (`system-ui` on web, the Compose
+default on Android and iOS). A card's title or a row's name is that system font at 600 on all three
+(the apps' `title*` slots), not the display face.
 
 | Token | px | Line height | Used for |
 | --- | --- | --- | --- |

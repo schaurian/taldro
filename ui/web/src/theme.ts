@@ -474,6 +474,9 @@ const stock = Object.fromEntries(
 
 const sans = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif'
 
+/** The `@font-face` family `styles/fonts.css` declares: the bundled DejaVu Sans Bold. */
+export const DISPLAY_FACE = '"taldro display"'
+
 export const theme: MantineThemeOverride = createTheme({
   primaryColor: 'brand',
   black: anchors.light.foreground,
@@ -529,11 +532,12 @@ export const theme: MantineThemeOverride = createTheme({
     'ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace',
 
   /**
-   * Brand comes from type, not colour: DejaVu Sans is the geometry of the mark. No webfont is
-   * shipped, so a device without it falls back to the system sans.
+   * Brand comes from type, not colour: DejaVu Sans Bold is the geometry of the mark. Self-hosted as
+   * `taldro display` (`styles/fonts.css`), so every device gets it, as the apps do; the system sans
+   * is the fallback while it loads (`font-display: swap`).
    */
   headings: {
-    fontFamily: `"DejaVu Sans", ${sans}`,
+    fontFamily: `${DISPLAY_FACE}, "DejaVu Sans", ${sans}`,
     fontWeight: '700',
     sizes: {
       h1: { fontSize: '28px', lineHeight: '1.22' },

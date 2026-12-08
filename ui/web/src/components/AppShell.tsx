@@ -114,7 +114,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           <AnchorLink
             to="/"
             underline="never"
-            fw={750}
+            className="taldro-wordmark"
+            fw={700}
             fz="lg"
             style={{ letterSpacing: '-0.02em', whiteSpace: 'nowrap', flex: '0 0 auto' }}
           >
