@@ -412,6 +412,9 @@ describe('parity with the Android Trash screen', () => {
     await wrapAs('owner', <TrashPage />)
     expect(await screen.findByText('0 things')).toBeInTheDocument()
     expect(screen.queryByText(/the server lists at most/)).not.toBeInTheDocument()
+    // Release polish: the note about grouped rows explains rows; over an empty trash there are
+    // none. Mutation (TE1): render the note unconditionally -> fails.
+    expect(screen.queryByText(/removed automatically/)).not.toBeInTheDocument()
   })
 
   it('dates a row the way the app does (row T3)', async () => {
