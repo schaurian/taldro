@@ -964,6 +964,29 @@ describe('view first', () => {
     expect(add.getAttribute('href')).toContain(`parent=${ITEM.id}`)
   })
 
+  /**
+   * From `sm` up the bar is a row under the name, not pinned over the middle of a tall page (axe's
+   * target-size audit failed the Purchase buttons it covered).
+   * Mutation (W1): render the phone's sticky bar whatever `wide` says -> the bar comes after the
+   * contents heading and the order assertion fails.
+   */
+  it('puts the actions under the name on a desktop', async () => {
+    const phone = window.matchMedia.bind(window)
+    window.matchMedia = (query: string) => ({
+      ...phone(query),
+      matches: query.includes('min-width: 48em'),
+    })
+    try {
+      await wrapAs('owner', <DetailPage id={ITEM.id} />)
+      const bar = await screen.findByRole('toolbar', { name: 'Item actions' })
+      const inside = screen.getByRole('heading', { name: /^Inside/ })
+      expect(bar.compareDocumentPosition(inside)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+      expect(screen.getAllByRole('toolbar', { name: 'Item actions' })).toHaveLength(1)
+    } finally {
+      window.matchMedia = phone
+    }
+  })
+
   it('gives a viewer no Edit and no action bar', async () => {
     await wrapAs('viewer', <DetailPage id={ITEM.id} />)
     expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument()
