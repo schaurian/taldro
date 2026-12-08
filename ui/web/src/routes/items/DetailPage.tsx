@@ -411,7 +411,11 @@ export function DetailPage({ id }: { id: string }) {
               errors={errors}
             />
             <Group gap="sm">
-              <Button type="submit" disabled={update.isPending || !dirty} loading={update.isPending}>
+              <Button
+                type="submit"
+                disabled={update.isPending || !dirty}
+                loading={update.isPending}
+              >
                 {update.isPending ? 'Saving…' : 'Save'}
               </Button>
               <Button type="button" variant="default" onClick={stopEditing}>
@@ -447,11 +451,7 @@ export function DetailPage({ id }: { id: string }) {
             </Text>
           )}
           {hasFacts || !caps.write ? (
-            <ReadOnlyFacts
-              tags={item.tags}
-              properties={item.properties}
-              hideEmpty={caps.write}
-            />
+            <ReadOnlyFacts tags={item.tags} properties={item.properties} hideEmpty={caps.write} />
           ) : null}
           {/* `ItemScreen.kt:1037`: a reader who cannot change anything is told why, rather
               than left to infer it from controls that are not there. */}
