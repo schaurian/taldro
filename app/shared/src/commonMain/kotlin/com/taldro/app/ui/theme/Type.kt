@@ -50,11 +50,13 @@ val TaldroTypography: Typography =
         headlineLarge = scale(28, 34.2, Heading),
         headlineMedium = scale(21, 27.3, Heading),
         headlineSmall = scale(18, 24.3, Heading),
-        // Titles are headings too (the web sets h1-h6 in DejaVu Sans 700), so weight 700 in the display face:
-        // `xl` 22, `lg` 18 (a card's title), `md` 16. 700 and not 600 because the bundled face is Bold only.
-        titleLarge = scale(22, 35.2, Heading),
-        titleMedium = scale(18, 27.9, Heading),
-        titleSmall = scale(16, 24.0, Heading),
+        // Titles are a card's title or a row's name: the system sans at 600, as the web draws them (an
+        // `ItemCard` name, an overview card, a nav row are `fw={600}` text, not h1-h6). `xl` 22, `lg` 18, `md` 16.
+        // Release polish 2026-12-08: in the display face at 700 every row name and hub entry read heavier than
+        // the same words on the web, which was the owner's "different, heavier font" in the apps.
+        titleLarge = scale(22, 30.8, Title),
+        titleMedium = scale(18, 25.2, Title),
+        titleSmall = scale(16, 22.4, Title),
         // Body, weight 400. bodyLarge and bodyMedium are both the spec's body, 15/1.5 (the spec's floor; the
         // web's 16 is the iOS zoom floor for typed text). bodySmall stays the 12 caption, which item numbers
         // and tags also build on.
@@ -69,9 +71,9 @@ val TaldroTypography: Typography =
     )
 
 /**
- * [TaldroTypography] with the display, headline and title slots in DejaVu Sans Bold, the face the ᵔ▭ᵔ mark is
- * drawn in (docs/design/theme.md section 4: brand comes from type, not colour), as the web sets every h1-h6 in it.
- * Body and labels keep the system sans.
+ * [TaldroTypography] with the display and headline slots in DejaVu Sans Bold, the face the ᵔ▭ᵔ mark is drawn in
+ * (docs/design/theme.md section 4: brand comes from type, not colour), as the web sets every h1-h6 in it. Titles,
+ * body and labels keep the system sans.
  * The font is the stock DejaVu Sans Bold (Bitstream Vera licence, notice in the file's name table), bundled because
  * neither platform ships it.
  */
@@ -89,12 +91,9 @@ internal fun Typography.withDisplay(display: FontFamily): Typography =
         headlineLarge = headlineLarge.copy(fontFamily = display),
         headlineMedium = headlineMedium.copy(fontFamily = display),
         headlineSmall = headlineSmall.copy(fontFamily = display),
-        titleLarge = titleLarge.copy(fontFamily = display),
-        titleMedium = titleMedium.copy(fontFamily = display),
-        titleSmall = titleSmall.copy(fontFamily = display),
     )
 
-/** Item names (spec 3.3). */
+/** An item's name as a heading -- the item screen, a sheet (spec 3.3). A row's name is [titleMedium]. */
 val Typography.itemName: TextStyle get() = headlineSmall
 
 /** Body copy: 15/400 (docs/design/theme.md section 2). */

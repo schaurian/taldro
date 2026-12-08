@@ -155,7 +155,8 @@ private fun RowBodyContent(
         Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(
                 text = item.name,
-                style = MaterialTheme.typography.itemName,
+                // A row's name: the system sans at 600, as the web's item list draws it (release polish).
+                style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

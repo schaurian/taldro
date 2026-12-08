@@ -358,7 +358,7 @@ private fun GoneBody(onBack: () -> Unit) {
  * whole redesign is about (§4.3: the degradations are rendered as words, never as an empty row).
  */
 @Composable
-private fun LocateBlock(
+internal fun LocateBlock(
     state: ItemUiState,
     navigator: Navigator,
 ) {
@@ -368,13 +368,10 @@ private fun LocateBlock(
             Modifier.fillMaxWidth().heightIn(min = SECONDARY_DP),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // No "IN" here (release polish 2026-12-08). It labelled the crumb trail below, but sat on the back
+            // arrow's row, so at the top level -- where there is no trail -- it read as a stray word beside the
+            // arrow. The chip's pin says "where" on its own, as it does on the web.
             BackTarget(onBack = { navigator.back() }, tag = Tags.ITEM_BACK)
-            Text(
-                text = "IN",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 8.dp),
-            )
         }
         // The whole trail, parent included, exactly as before: a crumb opens that ancestor as an ITEM
         // (`openAncestor`, which never stacks an Item on an Item), and flows 07 and 10 assert on
@@ -406,7 +403,8 @@ private fun LocateBlock(
                 Icon(TaldroIcons.Place, contentDescription = null, modifier = Modifier.size(ICON_DP.dp))
                 Text(
                     text = parent?.name ?: "Top level",
-                    style = MaterialTheme.typography.headlineMedium,
+                    // The web chip's 16/600, not a 21 heading: the place is a control, the name below is the title.
+                    style = MaterialTheme.typography.titleSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

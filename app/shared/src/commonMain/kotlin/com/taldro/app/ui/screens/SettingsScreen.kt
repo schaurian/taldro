@@ -24,7 +24,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -75,6 +74,7 @@ import com.taldro.app.ui.components.LegalLinks
 import com.taldro.app.ui.components.PRIMARY_TARGET_DP
 import com.taldro.app.ui.components.SECONDARY_TARGET_DP
 import com.taldro.app.ui.components.ScreenHeader
+import com.taldro.app.ui.components.TaldroOutlinedButton
 import com.taldro.app.ui.components.ThumbBar
 import com.taldro.app.ui.components.ToggleRow
 import com.taldro.app.ui.nav.Sections
@@ -203,14 +203,7 @@ fun SettingsScreen(
             SettingsGroup("About") { AboutBlock(state, planState.plan?.let { PlanCopy.planView(it).about }) }
         }
         SettingsBanner(state)
-        ThumbBar {
-            Button(
-                onClick = vm::signOut,
-                enabled = !state.signOutBusy,
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth().heightIn(min = PRIMARY_TARGET_DP.dp).testTag(Tags.SETTINGS_SIGN_OUT),
-            ) { Text("Sign out") }
-        }
+        ThumbBar { SignOutButton(busy = state.signOutBusy, onClick = vm::signOut) }
     }
 }
 
@@ -926,3 +919,20 @@ private const val BAR_DP = 6
 private const val BAR_RADIUS_DP = 3
 private const val SEGMENT_INSET_DP = 4
 private const val SEGMENT_RADIUS_DP = 8
+
+/**
+ * Settings' bottom action. Secondary, not the filled primary (release polish 2026-12-08): leaving is not what this
+ * screen is for, and the web's Sign out is the outlined button too. Full width at the primary height, so it stays
+ * the thumb's target.
+ */
+@Composable
+internal fun SignOutButton(
+    busy: Boolean,
+    onClick: () -> Unit,
+) {
+    TaldroOutlinedButton(
+        onClick = onClick,
+        enabled = !busy,
+        modifier = Modifier.fillMaxWidth().heightIn(min = PRIMARY_TARGET_DP.dp).testTag(Tags.SETTINGS_SIGN_OUT),
+    ) { Text("Sign out") }
+}
