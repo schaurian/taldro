@@ -12,6 +12,7 @@ import { createRoot } from 'react-dom/client'
 
 import '@mantine/core/styles.css'
 import '@/styles/reset.css'
+import '@/styles/fonts.css'
 import '@/styles/components.css'
 import '@/styles/labels.css'
 import '@/styles/brand.css'
