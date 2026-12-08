@@ -358,7 +358,7 @@ private fun GoneBody(onBack: () -> Unit) {
  * whole redesign is about (§4.3: the degradations are rendered as words, never as an empty row).
  */
 @Composable
-internal fun LocateBlock(
+fun LocateBlock(
     state: ItemUiState,
     navigator: Navigator,
 ) {

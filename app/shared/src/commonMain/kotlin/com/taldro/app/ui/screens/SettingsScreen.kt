@@ -926,7 +926,7 @@ private const val SEGMENT_RADIUS_DP = 8
  * the thumb's target.
  */
 @Composable
-internal fun SignOutButton(
+fun SignOutButton(
     busy: Boolean,
     onClick: () -> Unit,
 ) {
