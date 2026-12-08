@@ -1,5 +1,14 @@
-import { AppShell as MantineAppShell, Box, Burger, Button, Group, Text } from '@mantine/core'
-import { useDisclosure } from '@mantine/hooks'
+import {
+  AppShell as MantineAppShell,
+  Box,
+  Burger,
+  Button,
+  Divider,
+  Group,
+  Stack,
+  Text,
+} from '@mantine/core'
+import { useDisclosure, useMediaQuery } from '@mantine/hooks'
 import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { useContext, useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
@@ -26,6 +35,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   const main = useRef<HTMLElement>(null)
   const navigated = useRef(false)
   const [opened, { toggle, close }] = useDisclosure(false)
+  /**
+   * Mantine's `sm`, read synchronously so a desktop's first paint is already the desktop header.
+   * The account links render in exactly one place, chosen here, rather than twice with
+   * `visibleFrom` / `hiddenFrom` -- CSS hides one copy from the eye and from nothing else.
+   */
+  const wide = useMediaQuery('(min-width: 48em)', false, { getInitialValueInEffect: false }) === true
 
   /**
    * An SPA route change moves no focus by itself: without this, focus stays on the header link
@@ -55,43 +70,44 @@ export function AppShell({ children }: { children: ReactNode }) {
   // `/inv/` with no id when there is no inventory: the navbar is not rendered in that case,
   // and no real pathname can start with it, so every entry reads as inactive.
   const base = `/inv/${inv ?? ''}`
-  const isSection = (suffix: string) => pathname.startsWith(`${base}${suffix}`)
+
+  const signOutNow = () =>
+    signOut.mutate(undefined, {
+      onSettled: () => {
+        void navigate({ to: '/signin', search: {}, replace: true })
+      },
+    })
 
   return (
     <MantineAppShell
-      // Two rows on a phone, one from `sm` up. At 412px the wordmark, the switcher, both
-      // account links and Sign out do not fit on one line -- they were being clipped -- and
-      // every one of them is offered on every signed-in screen by design, so none can be
-      // dropped. The header grows instead.
-      header={{ height: { base: 104, sm: 60 } }}
+      // One 60px row at every width. Below `sm` the account links and Sign out live in the ☰
+      // drawer with the inventory nav, rather than on a second header row: at 390px the wordmark,
+      // the switcher, three links and a button wrapped onto two lines and pushed every screen down
+      // by 44px.
+      header={{ height: 60 }}
       /**
        * The nav is a column from `sm` up and a burger-revealed drawer below it -- which is the
-       * phone, which is where this app is used. Declared only inside an inventory: the shell
-       * outside one has nothing to put in it, and `AppShell.test` asserts that a signed-in
-       * screen with no inventory has no navigation named "Inventory" at all.
+       * phone, which is where this app is used. On a phone the drawer exists outside an inventory
+       * too, because it is where the account links are; on a wide screen it is declared only inside
+       * an inventory, which is the only time it has anything in it. `AppShell.test` asserts that a
+       * signed-in screen with no inventory has no navigation named "Inventory" at all.
        */
-      {...(inv === undefined
-        ? {}
-        : {
-            navbar: {
-              width: 240,
-              breakpoint: 'sm' as const,
-              collapsed: { mobile: !opened },
-            },
-          })}
+      navbar={{
+        width: 240,
+        breakpoint: 'sm',
+        collapsed: { mobile: !opened, desktop: inv === undefined },
+      }}
       padding="md"
     >
       <MantineAppShell.Header>
-        <Group h="100%" px="md" py="xs" gap="sm" wrap="wrap" align="center">
-          {inv === undefined ? null : (
-            <Burger
-              opened={opened}
-              onClick={toggle}
-              hiddenFrom="sm"
-              size="sm"
-              aria-label="Inventory menu"
-            />
-          )}
+        <Group h="100%" px="md" gap="sm" wrap="nowrap" align="center">
+          <Burger
+            opened={opened}
+            onClick={toggle}
+            hiddenFrom="sm"
+            size="sm"
+            aria-label={inv === undefined ? 'Menu' : 'Inventory menu'}
+          />
           {/* `/`, not `/inventories`: the index route is what "home" means here -- it resumes the
               last inventory when there is one and hands over the list when there is not. */}
           <AnchorLink
@@ -99,153 +115,57 @@ export function AppShell({ children }: { children: ReactNode }) {
             underline="never"
             fw={750}
             fz="lg"
-            style={{ letterSpacing: '-0.02em' }}
+            style={{ letterSpacing: '-0.02em', whiteSpace: 'nowrap', flex: '0 0 auto' }}
           >
             <BrandMark /> taldro
           </AnchorLink>
 
           {/* Exactly one switcher in the whole shell. A second copy inside the navbar for
               narrow widths would put two controls named "Inventory" in the accessible tree at
-              once, which is ambiguous for `getByLabelText` and for a screen reader alike. */}
-          <Box style={{ flex: '1 1 140px', maxWidth: 220, minWidth: 0 }}>
+              once, which is ambiguous for `getByLabelText` and for a screen reader alike. Wide
+              enough on a desktop for a long inventory name: at 220px "Haushalt (AI slice 2
+              smoke)" was cut off beside a header that was otherwise empty. */}
+          <Box style={{ flex: '1 1 auto', maxWidth: 420, minWidth: 0 }}>
             <InventorySwitcher {...(inv === undefined ? {} : { current: inv })} />
           </Box>
 
-          {/* Both account screens are offered to every role and on every signed-in screen: they
-              belong to the account rather than to an inventory, and Devices is the only place a
-              token can be revoked -- the one control that evicts a device somebody else is
-              holding. Neither is gated, because there is nothing here another member's role can
-              refuse. */}
-          <Group component="nav" aria-label="Account" gap="sm" wrap="nowrap" ml="auto">
-            <Text size="sm" c="dimmed" visibleFrom="md" lineClamp={1} maw={160}>
-              {session.data?.display_name ?? ''}
-            </Text>
-            {/* `/scan` searches every inventory this account is a member of, so it belongs here
-                rather than in the inventory nav -- it is not scoped to one, and it is the only
-                screen that answers "where is this label" when the reader has no idea which
-                inventory to look in. */}
-            {/* The router calls a link current when the location is UNDER it, with the same
-                search: so Account read as current on Devices too, and Scan not at all once a tag
-                was in the search. Exact for Account, any search for Scan. */}
-            <AnchorLink to="/scan" search={{}} size="sm" activeOptions={{ includeSearch: false }}>
-              Scan
-            </AnchorLink>
-            <AnchorLink to="/account" size="sm" activeOptions={{ exact: true }}>
-              Account
-            </AnchorLink>
-            <AnchorLink to="/account/tokens" size="sm">
-              Devices
-            </AnchorLink>
-            <Button
-              variant="default"
-              size="compact-md"
-              onClick={() =>
-                signOut.mutate(undefined, {
-                  onSettled: () => {
-                    void navigate({ to: '/signin', search: {}, replace: true })
-                  },
-                })
-              }
-            >
-              Sign out
-            </Button>
-          </Group>
+          {wide ? (
+            <AccountNav
+              wide
+              name={session.data?.display_name ?? ''}
+              pathname={pathname}
+              onSignOut={signOutNow}
+              onNavigate={close}
+            />
+          ) : null}
         </Group>
       </MantineAppShell.Header>
 
-      {inv === undefined ? null : (
-        // `component="div"`: `AppShell.Navbar` is a `<nav>` by default, and a second unnamed
-        // navigation landmark wrapping the named one is a landmark that says nothing. The
-        // `<nav aria-label="Inventory">` inside is the one the whole app -- and every test --
-        // means by "the inventory nav".
-        <MantineAppShell.Navbar component="div" p="xs">
-          <nav aria-label="Inventory">
-            {/* Look up, like Trash and Members, is offered to every role: every member may read
-                a lookup, and the one write behind it -- Restore, on a hit that is in the trash
-                -- is a control only a trashed hit draws at all.
-                Trash, like Members, is offered to every role: every member may read the trash,
-                and a viewer who cannot see what became of an item has no answer to "where did it
-                go". Members is offered to every role -- the screen is readable by all of them
-                and carries "Leave this inventory", and a viewer with no link to it is a viewer
-                with no way out. Invites is behind `caps.admin`, because the screen behind it is. */}
-            <NavLinkLink
-              to="/inv/$inv"
-              params={{ inv }}
-              label="Overview"
-              active={pathname === base}
-              onClick={close}
+      <MantineAppShell.Navbar component="div" p="xs">
+        <Stack gap="md" h="100%" style={{ overflowY: 'auto' }}>
+          {inv === undefined ? null : (
+            <InventoryNav
+              inv={inv}
+              base={base}
+              pathname={pathname}
+              ask={ai.ask}
+              admin={scoped?.caps.admin === true}
+              onNavigate={close}
             />
-            {/* `parent: 'root'` rather than no search at all: the nav's Items link means "the top
-                of this inventory", not the API's flat listing of every live item. */}
-            <NavLinkLink
-              to="/inv/$inv/items"
-              params={{ inv }}
-              search={{ parent: 'root' }}
-              label="Items"
-              active={isSection('/items')}
-              onClick={close}
+          )}
+          {/* Below `sm` only, and then the ONLY copy: one `nav[aria-label="Account"]` in the
+              document at a time, so neither a screen reader nor `getByRole` meets two. */}
+          {wide ? null : (
+            <AccountNav
+              wide={false}
+              name={session.data?.display_name ?? ''}
+              pathname={pathname}
+              onSignOut={signOutNow}
+              onNavigate={close}
             />
-            <NavLinkLink
-              to="/inv/$inv/lookup"
-              params={{ inv }}
-              search={{}}
-              label="Look up"
-              active={isSection('/lookup')}
-              onClick={close}
-            />
-            <NavLinkLink
-              to="/inv/$inv/trash"
-              params={{ inv }}
-              label="Trash"
-              active={isSection('/trash')}
-              onClick={close}
-            />
-            {/* Only where the server answers questions. `useAi()` reads as NO_AI while the
-                capability query is loading and after it fails, so this cannot flash in and out,
-                and it is never a link to a page that can only 503. */}
-            {ai.ask ? (
-              <NavLinkLink
-                to="/inv/$inv/ask"
-                params={{ inv }}
-                label={ASK_NAV}
-                active={isSection('/ask')}
-                onClick={close}
-              />
-            ) : null}
-            <NavLinkLink
-              to="/inv/$inv/settings"
-              params={{ inv }}
-              label="Inventory settings"
-              active={isSection('/settings')}
-              onClick={close}
-            />
-            {/* Every role: the page shows a viewer the printers and hides the writes. */}
-            <NavLinkLink
-              to="/inv/$inv/printers"
-              params={{ inv }}
-              label={PRINTERS_TITLE}
-              active={isSection('/printers')}
-              onClick={close}
-            />
-            <NavLinkLink
-              to="/inv/$inv/members"
-              params={{ inv }}
-              label="People"
-              active={isSection('/members')}
-              onClick={close}
-            />
-            {scoped?.caps.admin === true ? (
-              <NavLinkLink
-                to="/inv/$inv/invites"
-                params={{ inv }}
-                label="Invite codes"
-                active={isSection('/invites')}
-                onClick={close}
-              />
-            ) : null}
-          </nav>
-        </MantineAppShell.Navbar>
-      )}
+          )}
+        </Stack>
+      </MantineAppShell.Navbar>
 
       <MantineAppShell.Main id="main" tabIndex={-1} ref={main}>
         <Box maw={1100} mx="auto">
@@ -257,5 +177,191 @@ export function AppShell({ children }: { children: ReactNode }) {
         </Box>
       </MantineAppShell.Main>
     </MantineAppShell>
+  )
+}
+
+/**
+ * The inventory's own screens. Look up, like Trash and Members, is offered to every role: every
+ * member may read a lookup, and the one write behind it -- Restore, on a hit that is in the trash
+ * -- is a control only a trashed hit draws at all. Trash, like Members, is offered to every role:
+ * a viewer who cannot see what became of an item has no answer to "where did it go". Members is
+ * offered to every role -- the screen is readable by all of them and carries "Leave this
+ * inventory", and a viewer with no link to it is a viewer with no way out. Invites is behind
+ * `caps.admin`, because the screen behind it is.
+ */
+function InventoryNav({
+  inv,
+  base,
+  pathname,
+  ask,
+  admin,
+  onNavigate,
+}: {
+  inv: string
+  base: string
+  pathname: string
+  ask: boolean
+  admin: boolean
+  onNavigate: () => void
+}) {
+  const isSection = (suffix: string) => pathname.startsWith(`${base}${suffix}`)
+  return (
+    <nav aria-label="Inventory">
+      <NavLinkLink
+        to="/inv/$inv"
+        params={{ inv }}
+        label="Overview"
+        active={pathname === base}
+        onClick={onNavigate}
+      />
+      {/* `parent: 'root'` rather than no search at all: the nav's Items link means "the top of
+          this inventory", not the API's flat listing of every live item. */}
+      <NavLinkLink
+        to="/inv/$inv/items"
+        params={{ inv }}
+        search={{ parent: 'root' }}
+        label="Items"
+        active={isSection('/items')}
+        onClick={onNavigate}
+      />
+      <NavLinkLink
+        to="/inv/$inv/lookup"
+        params={{ inv }}
+        search={{}}
+        label="Look up"
+        active={isSection('/lookup')}
+        onClick={onNavigate}
+      />
+      <NavLinkLink
+        to="/inv/$inv/trash"
+        params={{ inv }}
+        label="Trash"
+        active={isSection('/trash')}
+        onClick={onNavigate}
+      />
+      {/* Only where the server answers questions. `useAi()` reads as NO_AI while the capability
+          query is loading and after it fails, so this cannot flash in and out, and it is never a
+          link to a page that can only 503. */}
+      {ask ? (
+        <NavLinkLink
+          to="/inv/$inv/ask"
+          params={{ inv }}
+          label={ASK_NAV}
+          active={isSection('/ask')}
+          onClick={onNavigate}
+        />
+      ) : null}
+      <NavLinkLink
+        to="/inv/$inv/settings"
+        params={{ inv }}
+        label="Inventory settings"
+        active={isSection('/settings')}
+        onClick={onNavigate}
+      />
+      {/* Every role: the page shows a viewer the printers and hides the writes. */}
+      <NavLinkLink
+        to="/inv/$inv/printers"
+        params={{ inv }}
+        label={PRINTERS_TITLE}
+        active={isSection('/printers')}
+        onClick={onNavigate}
+      />
+      <NavLinkLink
+        to="/inv/$inv/members"
+        params={{ inv }}
+        label="People"
+        active={isSection('/members')}
+        onClick={onNavigate}
+      />
+      {admin ? (
+        <NavLinkLink
+          to="/inv/$inv/invites"
+          params={{ inv }}
+          label="Invite codes"
+          active={isSection('/invites')}
+          onClick={onNavigate}
+        />
+      ) : null}
+    </nav>
+  )
+}
+
+/**
+ * Both account screens are offered to every role and on every signed-in screen: they belong to the
+ * account rather than to an inventory, and Devices is the only place a token can be revoked -- the
+ * one control that evicts a device somebody else is holding. `/scan` searches every inventory this
+ * account is a member of, so it belongs here rather than in the inventory nav: it is the only screen
+ * that answers "where is this label" when the reader has no idea which inventory to look in.
+ *
+ * A row of text links in the header from `sm` up; the bottom block of the ☰ drawer below it.
+ */
+function AccountNav({
+  wide,
+  name,
+  pathname,
+  onSignOut,
+  onNavigate,
+}: {
+  wide: boolean
+  name: string
+  pathname: string
+  onSignOut: () => void
+  onNavigate: () => void
+}) {
+  if (wide) {
+    return (
+      <Group component="nav" aria-label="Account" gap="sm" wrap="nowrap" ml="auto">
+        <Text size="sm" c="dimmed" visibleFrom="md" lineClamp={1} maw={160}>
+          {name}
+        </Text>
+        {/* The router calls a link current when the location is UNDER it, with the same search:
+            so Account read as current on Devices too, and Scan not at all once a tag was in the
+            search. Exact for Account, any search for Scan. */}
+        <AnchorLink to="/scan" search={{}} size="sm" activeOptions={{ includeSearch: false }}>
+          Scan
+        </AnchorLink>
+        <AnchorLink to="/account" size="sm" activeOptions={{ exact: true }}>
+          Account
+        </AnchorLink>
+        <AnchorLink to="/account/tokens" size="sm">
+          Devices
+        </AnchorLink>
+        <Button variant="default" size="compact-md" onClick={onSignOut}>
+          Sign out
+        </Button>
+      </Group>
+    )
+  }
+  return (
+    <Box component="nav" aria-label="Account" mt="auto">
+      <Divider mb="xs" />
+      {name === '' ? null : (
+        <Text size="sm" c="dimmed" px="sm" py={6} lineClamp={1}>
+          {name}
+        </Text>
+      )}
+      <NavLinkLink
+        to="/scan"
+        search={{}}
+        label="Scan"
+        active={pathname === '/scan'}
+        onClick={onNavigate}
+      />
+      <NavLinkLink
+        to="/account"
+        label="Account"
+        active={pathname === '/account'}
+        onClick={onNavigate}
+      />
+      <NavLinkLink
+        to="/account/tokens"
+        label="Devices"
+        active={pathname.startsWith('/account/tokens')}
+        onClick={onNavigate}
+      />
+      <Button variant="default" fullWidth mt="sm" onClick={onSignOut}>
+        Sign out
+      </Button>
+    </Box>
   )
 }
