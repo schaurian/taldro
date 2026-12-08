@@ -23,20 +23,30 @@ export function ItemCard({
   onToggle?: (id: string) => void
 }) {
   return (
-    <Card component="li" withBorder radius="lg" padding="sm" bg="var(--card)">
+    <Card component="li" withBorder radius="lg" padding="sm" bg="var(--card)" className="taldro-tile">
       {onToggle === undefined ? null : (
         <Checkbox
           checked={selected === true}
           onChange={() => onToggle(item.id)}
           aria-label={`Select ${item.name}`}
           mb="xs"
+          className="taldro-above"
         />
       )}
       <Card.Section p="sm" pb={0}>
         <Photo image={item.image ?? null} alt={item.name} size="thumb" />
       </Card.Section>
       <Stack gap={4} mt="sm">
-        <AnchorLink to="/inv/$inv/items/$id" params={{ inv, id: item.id }} fw={600} lineClamp={2}>
+        {/* The whole card opens the item, as a row does on the apps; the name is the link. */}
+        <AnchorLink
+          to="/inv/$inv/items/$id"
+          params={{ inv, id: item.id }}
+          fw={600}
+          lineClamp={2}
+          underline="hover"
+          c="var(--foreground)"
+          className="taldro-stretch"
+        >
           {item.name}
         </AnchorLink>
         {/* Under the name, above the counts: somebody matching a number off a printed label
@@ -50,6 +60,7 @@ export function ItemCard({
               params={{ inv }}
               search={{ parent: item.id }}
               size="sm"
+              className="taldro-above"
             >
               {item.child_count} inside
             </AnchorLink>

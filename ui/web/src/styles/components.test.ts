@@ -109,4 +109,15 @@ describe('components.css', () => {
     expect(await declarations('.mantine-Button-root:active')).toContain('var(--taldro-pressed')
     expect(await declarations('.mantine-Button-root')).toContain('--button-height-md: 44px')
   })
+
+  /**
+   * A tile's link covers its card, and anything else on the card sits above it.
+   * Mutation (C-T1): drop `inset: 0` -> fails. Mutation (C-T2): drop the `z-index: 1` -> fails.
+   */
+  it('stretches a tile’s link over its card and keeps other controls above it', async () => {
+    const after = await declarations('.taldro-tile', '.taldro-stretch::after')
+    expect(after).toContain('position: absolute')
+    expect(after).toContain('inset: 0')
+    expect(await declarations('.taldro-tile', '.taldro-above')).toContain('z-index: 1')
+  })
 })

@@ -18,8 +18,11 @@ export const sentCount = (n: number, printer: string): string =>
 export const PRINTERS_TITLE = 'Printers'
 /** The overview tile's line: `PrintersCopy.HUB_SENTENCE` on the apps' hub. */
 export const PRINTERS_HUB_SENTENCE = 'Label printers, their settings and the labels waiting.'
-export const PRINTERS_EMPTY =
-  'No printers yet. taldro-print, a small program on a computer next to the printer, fetches the labels and hands them to CUPS.'
+/** The empty state's heading and its line: the apps' `EmptyState` splits `PRINTERS_EMPTY` the same way. */
+export const PRINTERS_EMPTY_TITLE = 'No printers yet'
+export const PRINTERS_EMPTY_BODY =
+  'taldro-print, a small program on a computer next to the printer, fetches the labels and hands them to CUPS.'
+export const PRINTERS_EMPTY = `${PRINTERS_EMPTY_TITLE}. ${PRINTERS_EMPTY_BODY}`
 export const ADD_PRINTER = 'Add printer'
 export const PAIRING_TITLE = 'Pairing code'
 export const PAIRING_HELP =

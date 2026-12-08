@@ -28,6 +28,21 @@ function listLink(name: string): HTMLElement {
 }
 
 describe('OverviewPage', () => {
+  /**
+   * Release polish: each way in is a whole card with a chevron, as on the apps' hub, not a lone
+   * underlined teal word in a box. Mutation (O1): drop `className="taldro-stretch"` from a link
+   * -> fails.
+   */
+  it('makes every tile one target, its name in the ink', async () => {
+    await mountAs('owner')
+    const links = within(screen.getByRole('list')).getAllByRole('link')
+    expect(links.length).toBeGreaterThan(5)
+    for (const a of links) {
+      expect(a).toHaveClass('taldro-stretch')
+      expect(a.closest('li')).toHaveClass('taldro-tile')
+    }
+  })
+
   it('links an owner to every screen inside the inventory', async () => {
     await mountAs('owner')
     // `?parent=root` rather than a bare `/items`: this link means "the top of this inventory",

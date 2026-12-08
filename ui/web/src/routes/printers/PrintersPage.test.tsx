@@ -61,7 +61,11 @@ describe('PrintersPage', () => {
       ),
     )
     await mount(<PrintersPage />)
-    expect(await screen.findByText(copy.PRINTERS_EMPTY)).toBeInTheDocument()
+    // An empty state, as on the apps: the heading, then what would fill it.
+    expect(
+      await screen.findByRole('heading', { name: copy.PRINTERS_EMPTY_TITLE }),
+    ).toBeInTheDocument()
+    expect(screen.getByText(copy.PRINTERS_EMPTY_BODY)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: copy.ADD_PRINTER }))
     expect(
       await screen.findByText('taldro-print pair https://api.taldro.com ABCD2345'),

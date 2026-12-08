@@ -15,6 +15,7 @@ import { useState } from 'react'
 
 import { useInventory } from '@/api/roles'
 import type { LabelContent, Media, Printer, PrinterAgent } from '@/api/types'
+import { EmptyState } from '@/components/EmptyState'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { ErrorText, PresenceDot, TrashIcon } from '@/routes/inventories/icons'
 
@@ -47,13 +48,13 @@ export function PrintersPage() {
   const agents = view.data?.agents ?? []
 
   return (
-    <Stack gap="md" maw={760} mx="auto" w="100%">
+    <Stack gap="md" maw={760} w="100%">
       <Title order={1} tabIndex={-1}>
         {copy.PRINTERS_TITLE}
       </Title>
       <ErrorBanner error={view.error ?? pairing.error} />
       {printers.length === 0 && agents.length === 0 && view.isSuccess ? (
-        <Text>{copy.PRINTERS_EMPTY}</Text>
+        <EmptyState title={copy.PRINTERS_EMPTY_TITLE} body={copy.PRINTERS_EMPTY_BODY} />
       ) : null}
       {owner ? (
         <Group>
