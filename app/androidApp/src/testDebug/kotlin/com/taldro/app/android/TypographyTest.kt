@@ -74,7 +74,11 @@ class TypographyTest {
         val t = requireNotNull(type)
 
         listOf(t.titleLarge, t.titleMedium, t.titleSmall).forEach { title ->
-            assertEquals("titles are in the system sans, like the web's row names", FontFamily.Default, title.fontFamily)
+            assertEquals(
+                "titles are in the system sans, like the web's row names",
+                FontFamily.Default,
+                title.fontFamily,
+            )
             assertEquals("titles are 600, like the web's row names", FontWeight(600), title.fontWeight)
         }
         assertEquals("labels stay in the system sans", FontFamily.Default, t.labelLarge.fontFamily)
