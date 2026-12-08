@@ -38,6 +38,16 @@ describe('SignInPage', () => {
     expect(mark?.nextElementSibling?.textContent).toBe('taldro')
   })
 
+  /**
+   * Release polish: the device-name hint names the screen by the word the nav uses. There is no
+   * "Sessions page"; it is Devices. Mutation (SI1): the old wording -> fails.
+   */
+  it('points the device name at Devices, the screen the nav names', async () => {
+    await wrap(<SignInPage onSignedIn={() => {}} />)
+    expect(screen.getByText(/Shown under Devices/)).toBeInTheDocument()
+    expect(screen.queryByText(/Sessions page/)).not.toBeInTheDocument()
+  })
+
   it('sends email, password, a token name and remember, and calls onSignedIn', async () => {
     const seen: unknown[] = []
     const urls: string[] = []

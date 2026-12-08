@@ -100,7 +100,7 @@ export function SignInPage({ onSignedIn }: { onSignedIn: () => void }) {
               {...fieldError(errors, 'token_name')}
             />
             <Text size="sm" c="dimmed" mt={4}>
-              Shown on your Sessions page, so you can sign this browser out later.
+              Shown under Devices, so you can sign this browser out later.
             </Text>
           </div>
 
