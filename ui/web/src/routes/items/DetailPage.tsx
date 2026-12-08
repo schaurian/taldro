@@ -578,16 +578,16 @@ export function DetailPage({ id }: { id: string }) {
                   demo prints nothing, so the print action is greyed out. */}
               <Box style={{ flex: '1 1 0', minWidth: 0 }}>
                 <DemoLock>
-                <ButtonLink
-                  to="/inv/$inv/labels"
-                  params={{ inv }}
-                  search={{ items: id }}
-                  variant="default"
-                  px="sm"
-                  w="100%"
-                >
-                  Print label
-                </ButtonLink>
+                  <ButtonLink
+                    to="/inv/$inv/labels"
+                    params={{ inv }}
+                    search={{ items: id }}
+                    variant="default"
+                    px="sm"
+                    w="100%"
+                  >
+                    Print label
+                  </ButtonLink>
                 </DemoLock>
               </Box>
               <Button
