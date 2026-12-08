@@ -553,7 +553,6 @@ export function DetailPage({ id }: { id: string }) {
         Added {formatDate(item.created_at)} · changed {formatRelative(item.updated_at)}
       </Text>
 
-
       {/* Beside the tag editor rather than on its own screen: sticking a QR label on a box and
           scanning it straight into the item is the one-handed flow the tags exist for. The
           scanned text is appended, never substituted -- an item may carry up to 100 tags -- and
