@@ -318,3 +318,30 @@ nav[aria-label='Account'] .mantine-Anchor-root[aria-current='page'] {
   font-weight: 600;
   text-decoration-thickness: 2px;
 }
+
+/*
+ * Tiles whose whole card is the target (the overview's ways in, the item grid's cards): the
+ * `.taldro-stretch` link stretches over its card, so the name is not a lone underlined word in a
+ * box. Any other control on the card (`.taldro-above`: "3 inside", the selection checkbox) sits
+ * above the stretched link. The link keeps its own focus ring; the card's edge darkens on hover so
+ * the pointer has a cue too.
+ */
+.taldro-tile {
+  position: relative;
+}
+
+.taldro-tile .taldro-above {
+  position: relative;
+  z-index: 1;
+}
+
+.taldro-tile .taldro-stretch::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.taldro-tile:hover {
+  border-color: var(--input);
+}

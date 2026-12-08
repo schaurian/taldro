@@ -67,6 +67,40 @@ function Navigable({
 }
 
 describe('ItemsView', () => {
+  /**
+   * Release polish: what you can do here (New item, Print labels) sits beside the name, not as
+   * two more full-width rows between the filters and the grid.
+   * Mutation (L1): put the action group back after the filters -> the order assertion fails.
+   */
+  it('puts New item and Print labels beside the name, above the search', async () => {
+    await view({ parent: 'root' })
+    const add = await screen.findByRole('link', { name: 'New item here' })
+    const search = screen.getByRole('searchbox', { name: 'Search' })
+    expect(add.compareDocumentPosition(search)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(
+      screen.getByRole('button', { name: 'Print labels' }).compareDocumentPosition(search),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  })
+
+  /**
+   * The whole tile opens the item (`.taldro-tile` stretches the name's link over it), and the
+   * "n inside" link stays its own target above that.
+   * Mutation (IC1): drop `className="taldro-stretch"` from the name -> fails.
+   * Mutation (IC2): drop `className="taldro-above"` from "n inside" -> fails.
+   */
+  it('makes the whole tile the item and keeps "inside" its own target', async () => {
+    server.use(
+      http.get(`${base}/inventories/:inv/items`, () =>
+        HttpResponse.json(page([item(0, { child_count: 3 })], null, 1)),
+      ),
+    )
+    await view({ parent: 'root' })
+    const name = await screen.findByRole('link', { name: 'Item 0' })
+    expect(name).toHaveClass('taldro-stretch')
+    expect(name.closest('li')).toHaveClass('taldro-tile')
+    expect(screen.getByRole('link', { name: '3 inside' })).toHaveClass('taldro-above')
+  })
+
   it('renders the first page and a Load more control that is a real button', async () => {
     // An IntersectionObserver sentinel is unreachable without a pointer. The button is the
     // keyboard path and is always rendered beside it, never instead of it.

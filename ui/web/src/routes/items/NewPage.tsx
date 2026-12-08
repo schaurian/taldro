@@ -351,7 +351,7 @@ function NewItemForm({
       : null
 
   return (
-    <Stack gap="md" maw={640} mx="auto" w="100%">
+    <Stack gap="md" maw={640} w="100%">
       <Title order={1} tabIndex={-1}>
         {/* `browse.create` names the level it belongs to (`BrowseScreen.kt:681`): the create
             opened from inside something adds it there, and the title is what says so. `root`

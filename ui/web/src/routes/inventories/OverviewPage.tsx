@@ -1,4 +1,4 @@
-import { Card, SimpleGrid, Stack, Text, Title } from '@mantine/core'
+import { Card, Group, SimpleGrid, Stack, Text, Title } from '@mantine/core'
 import type { ReactNode } from 'react'
 
 import { roleSentence, useInventory } from '@/api/roles'
@@ -41,7 +41,15 @@ export function OverviewPage() {
         style={{ listStyle: 'none' }}
       >
         <OverviewTile>
-          <AnchorLink to="/inv/$inv/items" params={{ inv }} search={{ parent: 'root' }} fw={600}>
+          <AnchorLink
+            to="/inv/$inv/items"
+            params={{ inv }}
+            search={{ parent: 'root' }}
+            fw={600}
+            underline="never"
+            c="var(--foreground)"
+            className="taldro-stretch"
+          >
             Everything in here
           </AnchorLink>
           <Text size="sm" c="dimmed">
@@ -49,7 +57,15 @@ export function OverviewPage() {
           </Text>
         </OverviewTile>
         <OverviewTile>
-          <AnchorLink to="/inv/$inv/lookup" params={{ inv }} search={{}} fw={600}>
+          <AnchorLink
+            to="/inv/$inv/lookup"
+            params={{ inv }}
+            search={{}}
+            fw={600}
+            underline="never"
+            c="var(--foreground)"
+            className="taldro-stretch"
+          >
             Look up
           </AnchorLink>
           <Text size="sm" c="dimmed">
@@ -57,7 +73,14 @@ export function OverviewPage() {
           </Text>
         </OverviewTile>
         <OverviewTile>
-          <AnchorLink to="/inv/$inv/trash" params={{ inv }} fw={600}>
+          <AnchorLink
+            to="/inv/$inv/trash"
+            params={{ inv }}
+            fw={600}
+            underline="never"
+            c="var(--foreground)"
+            className="taldro-stretch"
+          >
             Trash
           </AnchorLink>
           <Text size="sm" c="dimmed">
@@ -65,7 +88,14 @@ export function OverviewPage() {
           </Text>
         </OverviewTile>
         <OverviewTile>
-          <AnchorLink to="/inv/$inv/settings" params={{ inv }} fw={600}>
+          <AnchorLink
+            to="/inv/$inv/settings"
+            params={{ inv }}
+            fw={600}
+            underline="never"
+            c="var(--foreground)"
+            className="taldro-stretch"
+          >
             Inventory settings
           </AnchorLink>
           <Text size="sm" c="dimmed">
@@ -75,7 +105,14 @@ export function OverviewPage() {
         {/* Every role, as on the apps' hub: reading printers is a Viewer operation (decided question
             26); the page hides the writes from anyone who is not an owner. */}
         <OverviewTile>
-          <AnchorLink to="/inv/$inv/printers" params={{ inv }} fw={600}>
+          <AnchorLink
+            to="/inv/$inv/printers"
+            params={{ inv }}
+            fw={600}
+            underline="never"
+            c="var(--foreground)"
+            className="taldro-stretch"
+          >
             {PRINTERS_TITLE}
           </AnchorLink>
           <Text size="sm" c="dimmed">
@@ -83,7 +120,14 @@ export function OverviewPage() {
           </Text>
         </OverviewTile>
         <OverviewTile>
-          <AnchorLink to="/inv/$inv/members" params={{ inv }} fw={600}>
+          <AnchorLink
+            to="/inv/$inv/members"
+            params={{ inv }}
+            fw={600}
+            underline="never"
+            c="var(--foreground)"
+            className="taldro-stretch"
+          >
             People
           </AnchorLink>
           <Text size="sm" c="dimmed">
@@ -92,7 +136,14 @@ export function OverviewPage() {
         </OverviewTile>
         {caps.admin ? (
           <OverviewTile>
-            <AnchorLink to="/inv/$inv/invites" params={{ inv }} fw={600}>
+            <AnchorLink
+              to="/inv/$inv/invites"
+              params={{ inv }}
+              fw={600}
+              underline="never"
+              c="var(--foreground)"
+              className="taldro-stretch"
+            >
               Invite codes
             </AnchorLink>
             <Text size="sm" c="dimmed">
@@ -105,10 +156,48 @@ export function OverviewPage() {
   )
 }
 
+/**
+ * One way in, drawn as the apps' hub row (`HubScreen.kt`): the name at 600 in the ink, what it is
+ * for under it, and a chevron. The whole card is the target -- the link stretches over it
+ * (`.taldro-tile` in `components.css`) -- so the name is no longer a lone underlined teal word in
+ * a box, which read as unfinished next to the apps.
+ */
 function OverviewTile({ children }: { children: ReactNode }) {
   return (
-    <Card component="li" withBorder radius="md" padding="md" bg="var(--card)">
-      <Stack gap={4}>{children}</Stack>
+    <Card
+      component="li"
+      withBorder
+      radius="lg"
+      padding="md"
+      bg="var(--card)"
+      className="taldro-tile"
+    >
+      <Group gap="sm" wrap="nowrap" justify="space-between" h="100%">
+        <Stack gap={4}>{children}</Stack>
+        <ChevronRight />
+      </Group>
     </Card>
+  )
+}
+
+/** lucide `ChevronRight`: this row opens a screen. Decorative; the link is named by its words. */
+function ChevronRight() {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width={18}
+      height={18}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+      style={{ flex: 'none', color: 'var(--muted-foreground)' }}
+    >
+      <path d="m9 18 6-6-6-6" />
+    </svg>
   )
 }

@@ -1,9 +1,8 @@
 import {
   Button,
-  Fieldset,
   Group,
   NativeSelect,
-  Radio,
+  SegmentedControl,
   SimpleGrid,
   Stack,
   Text,
@@ -311,10 +310,68 @@ export function ItemsView({
 
   return (
     <Stack gap="md">
-      <Title order={1} tabIndex={-1}>
-        {levelItem?.name ?? inventory.name}
-      </Title>
-      {identity === null ? null : <Text c="dimmed">{identity}</Text>}
+      {/* The name and what is in it on the left, what you can DO here on the right: the
+          apps' header and bottom actions, on one row of a wide screen. At 390px the actions wrap
+          under the name rather than stacking one per row between the filters. */}
+      <Group justify="space-between" align="flex-start" gap="sm" wrap="wrap">
+        <Stack gap={4} style={{ minWidth: 0 }}>
+          <Title order={1} tabIndex={-1}>
+            {levelItem?.name ?? inventory.name}
+          </Title>
+          {identity === null ? null : <Text c="dimmed">{identity}</Text>}
+        </Stack>
+        {caps.write ? (
+          <Group gap="sm" wrap="wrap">
+            {caps.write ? (
+              // A typed `Link` now that task 6 has registered the route: the plain anchor it
+              // replaces was a full page load in an SPA, and nothing type-checked its href.
+              <ButtonLink
+                to="/inv/$inv/items/new"
+                params={{ inv }}
+                search={levelId === null ? {} : { parent: levelId }}
+              >
+                {inLevel ? 'New item here' : 'New item'}
+              </ButtonLink>
+            ) : null}
+            {/* Inside a box only, and only where receipts are read (#377): the lines land here. */}
+            {caps.write && inLevel && levelId !== null && ai.receipts === true ? (
+              <DemoLock>
+                <ButtonLink
+                  to="/inv/$inv/receipts/new"
+                  params={{ inv }}
+                  search={{ parent: levelId }}
+                  variant="default"
+                >
+                  {RECEIPT_ENTRY_HERE}
+                </ButtonLink>
+              </DemoLock>
+            ) : null}
+
+            {/* Demo plan Task 13: the demo prints nothing, so picking labels never starts there. */}
+            <DemoLock>
+              <Button
+                type="button"
+                variant="default"
+                onClick={() => {
+                  setPicking(!picking)
+                  setPicked([])
+                }}
+              >
+                {picking ? 'Cancel' : 'Print labels'}
+              </Button>
+            </DemoLock>
+            {picking && picked.length > 0 ? (
+              <ButtonLink
+                to="/inv/$inv/labels"
+                params={{ inv }}
+                search={{ items: picked.join(',') }}
+              >
+                Print labels ({picked.length})
+              </ButtonLink>
+            ) : null}
+          </Group>
+        ) : null}
+      </Group>
 
       {/* No trail over the flat listing: that screen is Home, which has a place bar and no
           back bar at all. Inside a level the trail's root crumb is the inventory's own name
@@ -341,27 +398,29 @@ export function ItemsView({
           }
         />
 
-        <Fieldset legend="Show" radius="md" p="xs" pt={4}>
-          <Group gap="md" wrap="nowrap">
-            {/* Everything first, then This level: `HomeScreen.kt::ScopeSortRow`. The wider of
-                the two views is the one the app could not express at any tap count before, and
-                it is the default -- so it is also the option that is offered first. */}
-            <Radio
-              name="scope"
-              label="Everything"
-              checked={parent === undefined}
-              onChange={() => {
-                onSearchChange(without(search, 'parent'))
-              }}
-            />
-            <Radio
-              name="scope"
-              label="This level"
-              checked={parent !== undefined}
-              onChange={() => onSearchChange({ ...search, parent: 'root' })}
-            />
-          </Group>
-        </Fieldset>
+        {/* Everything first, then This level: `HomeScreen.kt::ScopeSortRow`. The wider of the two
+            views is the one the app could not express at any tap count before, and it is the
+            default -- so it is also the option that is offered first. A segmented pair, as on the
+            apps, rather than a boxed fieldset of two radios. */}
+        <Stack gap={4}>
+          <Text component="span" fw={500} id="scope-label">
+            Show
+          </Text>
+          <SegmentedControl
+            aria-labelledby="scope-label"
+            radius="md"
+            value={parent === undefined ? 'everything' : 'level'}
+            onChange={(v) =>
+              onSearchChange(
+                v === 'everything' ? without(search, 'parent') : { ...search, parent: 'root' },
+              )
+            }
+            data={[
+              { value: 'everything', label: 'Everything' },
+              { value: 'level', label: 'This level' },
+            ]}
+          />
+        </Stack>
 
         <NativeSelect
           id="sort"
@@ -370,31 +429,6 @@ export function ItemsView({
           onChange={(e) => onSearchChange({ ...search, sort: e.target.value as SortKey })}
           data={SORTS.map((value) => ({ value, label: SORT_LABEL[value] }))}
         />
-
-        {caps.write ? (
-          // A typed `Link` now that task 6 has registered the route: the plain anchor it
-          // replaces was a full page load in an SPA, and nothing type-checked its href.
-          <ButtonLink
-            to="/inv/$inv/items/new"
-            params={{ inv }}
-            search={levelId === null ? {} : { parent: levelId }}
-          >
-            {inLevel ? 'New item here' : 'New item'}
-          </ButtonLink>
-        ) : null}
-        {/* Inside a box only, and only where receipts are read (#377): the lines land here. */}
-        {caps.write && inLevel && levelId !== null && ai.receipts === true ? (
-          <DemoLock>
-            <ButtonLink
-              to="/inv/$inv/receipts/new"
-              params={{ inv }}
-              search={{ parent: levelId }}
-              variant="default"
-            >
-              {RECEIPT_ENTRY_HERE}
-            </ButtonLink>
-          </DemoLock>
-        ) : null}
       </Group>
 
       {/* `HomeUiState.sortCaveat`, and NOT a permanent apology line: the API's keyset orders by
@@ -477,28 +511,6 @@ export function ItemsView({
           print is a choice and this list is where it is made. The bar appears with the mode and its
           primary stays out until something is on the sheet — a control that would print an empty sheet
           is a control that lies about what it does. */}
-      {caps.write ? (
-        <Group gap="sm" wrap="wrap">
-          {/* Demo plan Task 13: the demo prints nothing, so picking labels never starts there. */}
-          <DemoLock>
-            <Button
-              type="button"
-              variant="default"
-              onClick={() => {
-                setPicking(!picking)
-                setPicked([])
-              }}
-            >
-              {picking ? 'Cancel' : 'Print labels'}
-            </Button>
-          </DemoLock>
-          {picking && picked.length > 0 ? (
-            <ButtonLink to="/inv/$inv/labels" params={{ inv }} search={{ items: picked.join(',') }}>
-              Print labels ({picked.length})
-            </ButtonLink>
-          ) : null}
-        </Group>
-      ) : null}
 
       {/* Denser than the inventory grid: an item tile is a thumbnail, a name and a line of
           metadata, and two fit across a 400px phone comfortably. The old `.itemGrid` class that
