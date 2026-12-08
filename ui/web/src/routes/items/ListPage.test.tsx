@@ -77,9 +77,9 @@ describe('ItemsView', () => {
     const add = await screen.findByRole('link', { name: 'New item here' })
     const search = screen.getByRole('textbox', { name: 'Search' })
     expect(add.compareDocumentPosition(search)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
-    expect(screen.getByRole('button', { name: 'Print labels' }).compareDocumentPosition(search)).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING,
-    )
+    expect(
+      screen.getByRole('button', { name: 'Print labels' }).compareDocumentPosition(search),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   })
 
   /**

@@ -41,7 +41,15 @@ export function OverviewPage() {
         style={{ listStyle: 'none' }}
       >
         <OverviewTile>
-          <AnchorLink to="/inv/$inv/items" params={{ inv }} search={{ parent: 'root' }} fw={600} underline="never" c="var(--foreground)" className="taldro-stretch">
+          <AnchorLink
+            to="/inv/$inv/items"
+            params={{ inv }}
+            search={{ parent: 'root' }}
+            fw={600}
+            underline="never"
+            c="var(--foreground)"
+            className="taldro-stretch"
+          >
             Everything in here
           </AnchorLink>
           <Text size="sm" c="dimmed">
@@ -49,7 +57,15 @@ export function OverviewPage() {
           </Text>
         </OverviewTile>
         <OverviewTile>
-          <AnchorLink to="/inv/$inv/lookup" params={{ inv }} search={{}} fw={600} underline="never" c="var(--foreground)" className="taldro-stretch">
+          <AnchorLink
+            to="/inv/$inv/lookup"
+            params={{ inv }}
+            search={{}}
+            fw={600}
+            underline="never"
+            c="var(--foreground)"
+            className="taldro-stretch"
+          >
             Look up
           </AnchorLink>
           <Text size="sm" c="dimmed">
@@ -57,7 +73,14 @@ export function OverviewPage() {
           </Text>
         </OverviewTile>
         <OverviewTile>
-          <AnchorLink to="/inv/$inv/trash" params={{ inv }} fw={600} underline="never" c="var(--foreground)" className="taldro-stretch">
+          <AnchorLink
+            to="/inv/$inv/trash"
+            params={{ inv }}
+            fw={600}
+            underline="never"
+            c="var(--foreground)"
+            className="taldro-stretch"
+          >
             Trash
           </AnchorLink>
           <Text size="sm" c="dimmed">
@@ -65,7 +88,14 @@ export function OverviewPage() {
           </Text>
         </OverviewTile>
         <OverviewTile>
-          <AnchorLink to="/inv/$inv/settings" params={{ inv }} fw={600} underline="never" c="var(--foreground)" className="taldro-stretch">
+          <AnchorLink
+            to="/inv/$inv/settings"
+            params={{ inv }}
+            fw={600}
+            underline="never"
+            c="var(--foreground)"
+            className="taldro-stretch"
+          >
             Inventory settings
           </AnchorLink>
           <Text size="sm" c="dimmed">
@@ -75,7 +105,14 @@ export function OverviewPage() {
         {/* Every role, as on the apps' hub: reading printers is a Viewer operation (decided question
             26); the page hides the writes from anyone who is not an owner. */}
         <OverviewTile>
-          <AnchorLink to="/inv/$inv/printers" params={{ inv }} fw={600} underline="never" c="var(--foreground)" className="taldro-stretch">
+          <AnchorLink
+            to="/inv/$inv/printers"
+            params={{ inv }}
+            fw={600}
+            underline="never"
+            c="var(--foreground)"
+            className="taldro-stretch"
+          >
             {PRINTERS_TITLE}
           </AnchorLink>
           <Text size="sm" c="dimmed">
@@ -83,7 +120,14 @@ export function OverviewPage() {
           </Text>
         </OverviewTile>
         <OverviewTile>
-          <AnchorLink to="/inv/$inv/members" params={{ inv }} fw={600} underline="never" c="var(--foreground)" className="taldro-stretch">
+          <AnchorLink
+            to="/inv/$inv/members"
+            params={{ inv }}
+            fw={600}
+            underline="never"
+            c="var(--foreground)"
+            className="taldro-stretch"
+          >
             People
           </AnchorLink>
           <Text size="sm" c="dimmed">
@@ -92,7 +136,14 @@ export function OverviewPage() {
         </OverviewTile>
         {caps.admin ? (
           <OverviewTile>
-            <AnchorLink to="/inv/$inv/invites" params={{ inv }} fw={600} underline="never" c="var(--foreground)" className="taldro-stretch">
+            <AnchorLink
+              to="/inv/$inv/invites"
+              params={{ inv }}
+              fw={600}
+              underline="never"
+              c="var(--foreground)"
+              className="taldro-stretch"
+            >
               Invite codes
             </AnchorLink>
             <Text size="sm" c="dimmed">
@@ -113,7 +164,14 @@ export function OverviewPage() {
  */
 function OverviewTile({ children }: { children: ReactNode }) {
   return (
-    <Card component="li" withBorder radius="lg" padding="md" bg="var(--card)" className="taldro-tile">
+    <Card
+      component="li"
+      withBorder
+      radius="lg"
+      padding="md"
+      bg="var(--card)"
+      className="taldro-tile"
+    >
       <Group gap="sm" wrap="nowrap" justify="space-between" h="100%">
         <Stack gap={4}>{children}</Stack>
         <ChevronRight />

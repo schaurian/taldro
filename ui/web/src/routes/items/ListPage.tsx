@@ -322,49 +322,53 @@ export function ItemsView({
         </Stack>
         {caps.write ? (
           <Group gap="sm" wrap="wrap">
-        {caps.write ? (
-          // A typed `Link` now that task 6 has registered the route: the plain anchor it
-          // replaces was a full page load in an SPA, and nothing type-checked its href.
-          <ButtonLink
-            to="/inv/$inv/items/new"
-            params={{ inv }}
-            search={levelId === null ? {} : { parent: levelId }}
-          >
-            {inLevel ? 'New item here' : 'New item'}
-          </ButtonLink>
-        ) : null}
-        {/* Inside a box only, and only where receipts are read (#377): the lines land here. */}
-        {caps.write && inLevel && levelId !== null && ai.receipts === true ? (
-          <DemoLock>
-            <ButtonLink
-              to="/inv/$inv/receipts/new"
-              params={{ inv }}
-              search={{ parent: levelId }}
-              variant="default"
-            >
-              {RECEIPT_ENTRY_HERE}
-            </ButtonLink>
-          </DemoLock>
-        ) : null}
+            {caps.write ? (
+              // A typed `Link` now that task 6 has registered the route: the plain anchor it
+              // replaces was a full page load in an SPA, and nothing type-checked its href.
+              <ButtonLink
+                to="/inv/$inv/items/new"
+                params={{ inv }}
+                search={levelId === null ? {} : { parent: levelId }}
+              >
+                {inLevel ? 'New item here' : 'New item'}
+              </ButtonLink>
+            ) : null}
+            {/* Inside a box only, and only where receipts are read (#377): the lines land here. */}
+            {caps.write && inLevel && levelId !== null && ai.receipts === true ? (
+              <DemoLock>
+                <ButtonLink
+                  to="/inv/$inv/receipts/new"
+                  params={{ inv }}
+                  search={{ parent: levelId }}
+                  variant="default"
+                >
+                  {RECEIPT_ENTRY_HERE}
+                </ButtonLink>
+              </DemoLock>
+            ) : null}
 
-          {/* Demo plan Task 13: the demo prints nothing, so picking labels never starts there. */}
-          <DemoLock>
-            <Button
-              type="button"
-              variant="default"
-              onClick={() => {
-                setPicking(!picking)
-                setPicked([])
-              }}
-            >
-              {picking ? 'Cancel' : 'Print labels'}
-            </Button>
-          </DemoLock>
-          {picking && picked.length > 0 ? (
-            <ButtonLink to="/inv/$inv/labels" params={{ inv }} search={{ items: picked.join(',') }}>
-              Print labels ({picked.length})
-            </ButtonLink>
-          ) : null}
+            {/* Demo plan Task 13: the demo prints nothing, so picking labels never starts there. */}
+            <DemoLock>
+              <Button
+                type="button"
+                variant="default"
+                onClick={() => {
+                  setPicking(!picking)
+                  setPicked([])
+                }}
+              >
+                {picking ? 'Cancel' : 'Print labels'}
+              </Button>
+            </DemoLock>
+            {picking && picked.length > 0 ? (
+              <ButtonLink
+                to="/inv/$inv/labels"
+                params={{ inv }}
+                search={{ items: picked.join(',') }}
+              >
+                Print labels ({picked.length})
+              </ButtonLink>
+            ) : null}
           </Group>
         ) : null}
       </Group>
@@ -425,7 +429,6 @@ export function ItemsView({
           onChange={(e) => onSearchChange({ ...search, sort: e.target.value as SortKey })}
           data={SORTS.map((value) => ({ value, label: SORT_LABEL[value] }))}
         />
-
       </Group>
 
       {/* `HomeUiState.sortCaveat`, and NOT a permanent apology line: the API's keyset orders by
