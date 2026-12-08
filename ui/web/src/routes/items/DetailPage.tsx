@@ -1,5 +1,4 @@
 import {
-  Box,
   Button,
   Group,
   Paper,
@@ -11,7 +10,6 @@ import {
   Title,
   UnstyledButton,
 } from '@mantine/core'
-import { useMediaQuery } from '@mantine/hooks'
 import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 
@@ -95,9 +93,6 @@ export function DetailPage({ id }: { id: string }) {
   const [scanning, setScanning] = useState(false)
   /** View first, as on the apps: the form is behind Edit, not always open. */
   const [editing, setEditing] = useState(false)
-  /** Mantine's `sm`: where the action bar stops being a sticky bottom bar (`ItemActions`). */
-  const wide =
-    useMediaQuery('(min-width: 48em)', false, { getInitialValueInEffect: false }) === true
   const children = useInfiniteItems(inv, id, '')
 
   /**
@@ -318,11 +313,10 @@ export function DetailPage({ id }: { id: string }) {
           </Group>
         ) : null}
       </Stack>
-      {caps.write && !editing && wide ? (
+      {caps.write && !editing ? (
         <ItemActions
           inv={inv}
           id={id}
-          wide
           onMove={() => setPicking(true)}
           onTrash={() => setConfirming(true)}
         />
@@ -559,17 +553,6 @@ export function DetailPage({ id }: { id: string }) {
         Added {formatDate(item.created_at)} · changed {formatRelative(item.updated_at)}
       </Text>
 
-      {/* On a phone the sticky bar at the bottom of the screen; on a desktop it sits under the
-          name instead (see `ItemActions`). */}
-      {caps.write && !editing && !wide ? (
-        <ItemActions
-          inv={inv}
-          id={id}
-          wide={false}
-          onMove={() => setPicking(true)}
-          onTrash={() => setConfirming(true)}
-        />
-      ) : null}
 
       {/* Beside the tag editor rather than on its own screen: sticking a QR label on a box and
           scanning it straight into the item is the one-handed flow the tags exist for. The
@@ -651,101 +634,56 @@ export function DetailPage({ id }: { id: string }) {
 }
 
 /**
- * What you DO to the thing: Add inside, Print label, Trash… and Move…, the one filled button.
- * Editors only -- a viewer has none of these. The ellipses are the screen's word for "this opens
- * a dialog".
+ * What you DO to the thing, the apps' bottom actions: Move… as the one filled button, then Add
+ * inside, Print label and Trash…. Editors only -- a viewer has none of these. The ellipses are the
+ * screen's word for "this opens a dialog".
  *
- * On a phone it is the apps' sticky bottom bar, always in the thumb's reach. From `sm` up it is a
- * row in the flow under the name: there a bar pinned to the bottom of a tall window covers the
- * middle of the page -- axe's target-size audit failed the Purchase buttons it sat on -- and the
- * mouse does not need it brought closer.
+ * A row under the name rather than the apps' sticky bottom bar, on purpose: a bar pinned over a
+ * scrolling page covers whatever control scrolls under it, and axe's target-size audit failed the
+ * Purchase buttons it sat on, at 390px and at 1280px. An app screen is a fixed frame with the bar
+ * outside the list; a web page is not.
  */
 function ItemActions({
   inv,
   id,
-  wide,
   onMove,
   onTrash,
 }: {
   inv: string
   id: string
-  wide: boolean
   onMove: () => void
   onTrash: () => void
 }) {
-  const move = (
-    <Button type="button" fullWidth={!wide} onClick={onMove}>
-      Move…
-    </Button>
-  )
-  const rest = (
-    <>
+  return (
+    <Group role="toolbar" aria-label="Item actions" gap="xs" wrap="wrap">
+      <Button type="button" onClick={onMove}>
+        Move…
+      </Button>
       <ButtonLink
         to="/inv/$inv/items/new"
         params={{ inv }}
         search={{ parent: id }}
         variant="default"
-        px="sm"
-        style={wide ? undefined : { flex: '1 1 0' }}
       >
         Add inside
       </ButtonLink>
-      {/* Spec "Printing": a 25 mm QR label for this one thing. Demo plan Task 13: the
-                  demo prints nothing, so the print action is greyed out. */}
-      <Box style={wide ? undefined : { flex: '1 1 0', minWidth: 0 }}>
-        <DemoLock>
-          <ButtonLink
-            to="/inv/$inv/labels"
-            params={{ inv }}
-            search={{ items: id }}
-            variant="default"
-            px="sm"
-            w={wide ? undefined : '100%'}
-          >
-            Print label
-          </ButtonLink>
-        </DemoLock>
-      </Box>
+      {/* Spec "Printing": a 25 mm QR label for this one thing. Demo plan Task 13: the demo
+          prints nothing, so the print action is greyed out. */}
+      <DemoLock>
+        <ButtonLink to="/inv/$inv/labels" params={{ inv }} search={{ items: id }} variant="default">
+          Print label
+        </ButtonLink>
+      </DemoLock>
       <Button
         type="button"
         variant="subtle"
         color="danger"
-        px="sm"
         leftSection={<TrashIcon />}
         onClick={onTrash}
       >
         Trash…
       </Button>
-    </>
-  )
-  if (wide) {
-    return (
-      <Group role="toolbar" aria-label="Item actions" gap="xs" wrap="wrap">
-        {move}
-        {rest}
-      </Group>
-    )
-  }
-  return (
-    <Box
-      role="toolbar"
-      aria-label="Item actions"
-      pos="sticky"
-      bottom={0}
-      py="sm"
-      style={{
-        zIndex: 2,
-        background: 'var(--background)',
-        borderTop: '1px solid var(--border)',
-      }}
-    >
-      <Stack gap="xs">
-        <Group gap="xs" wrap="nowrap">
-          {rest}
-        </Group>
-        {move}
-      </Stack>
-    </Box>
+    </Group>
   )
 }
 
