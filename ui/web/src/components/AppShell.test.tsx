@@ -34,7 +34,7 @@ async function mountShell(role: Role | null) {
  * `body` with `(min-width: 48em)` -- Mantine's `sm` -- matching, which is the desktop one.
  */
 async function asWide(body: () => Promise<void>): Promise<void> {
-  const phone = window.matchMedia
+  const phone = window.matchMedia.bind(window)
   window.matchMedia = (query: string) => ({
     ...phone(query),
     matches: query.includes('min-width: 48em'),
