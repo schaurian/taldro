@@ -12,6 +12,7 @@ import {
 } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useId, useState } from 'react'
+import type { ReactNode } from 'react'
 
 import { api, unwrap, unwrapVoid } from '@/api/client'
 import type { ApiError } from '@/api/errors'
@@ -141,11 +142,14 @@ export function PurchaseSection({
   item,
   canWrite,
   months,
+  receiptAi = null,
 }: {
   inv: string
   item: ItemDetail
   canWrite: boolean
   months: number
+  /** The item screen's "AI add receipt", drawn beside Add / Edit purchase where it belongs. */
+  receiptAi?: ReactNode
 }) {
   const qc = useQueryClient()
   const demo = useDemo() !== null
@@ -258,6 +262,7 @@ export function PurchaseSection({
             <Button variant="default" onClick={() => setEditing(draftOf(null))}>
               {PURCHASE_ADD}
             </Button>
+            {receiptAi}
           </Group>
         ) : (
           <>
@@ -267,6 +272,7 @@ export function PurchaseSection({
                 <Button variant="default" onClick={() => setEditing(draftOf(p))}>
                   {PURCHASE_EDIT}
                 </Button>
+                {receiptAi}
               </Group>
             ) : null}
           </>
