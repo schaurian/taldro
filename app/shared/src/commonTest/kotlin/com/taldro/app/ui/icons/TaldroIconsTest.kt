@@ -6,13 +6,13 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * The set is eighteen glyphs on one 24 dp viewport, each named and each drawn: a blank icon beside a word is
+ * The set is nineteen glyphs on one 24 dp viewport, each named and each drawn: a blank icon beside a word is
  * worse than no icon.
  */
 class TaldroIconsTest {
     @Test
-    fun eighteenUniquelyNamedGlyphs() {
-        assertEquals(20, TaldroIcons.all.size)
+    fun twentyOneUniquelyNamedGlyphs() {
+        assertEquals(21, TaldroIcons.all.size)
         assertEquals(
             TaldroIcons.all.size,
             TaldroIcons.all

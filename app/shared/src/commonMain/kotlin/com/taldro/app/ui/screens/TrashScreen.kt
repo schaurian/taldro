@@ -39,6 +39,8 @@ import coil3.compose.AsyncImage
 import com.taldro.app.api.generated.models.TrashEntry
 import com.taldro.app.images.thumbRef
 import com.taldro.app.ui.Tags
+import com.taldro.app.ui.components.PhotoPlaceholder
+import com.taldro.app.ui.components.isContainer
 import com.taldro.app.ui.components.COMPACT_TARGET_DP
 import com.taldro.app.ui.components.EmptyState
 import com.taldro.app.ui.components.ErrorLine
@@ -228,6 +230,8 @@ private fun PhotoBox(entry: TrashEntry) {
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
+        } else {
+            PhotoPlaceholder(container = entry.item.isContainer())
         }
     }
 }
