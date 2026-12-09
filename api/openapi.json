@@ -11174,6 +11174,28 @@
           }
         }
       },
+      "RetentionInfo": {
+        "type": "object",
+        "description": "The two clocks the hourly job runs (`tasks::retention`), in days. `0` means the job is off\nfor that kind and nothing is ever removed automatically.",
+        "required": [
+          "trash_days",
+          "ask_thread_days"
+        ],
+        "properties": {
+          "ask_thread_days": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Days an Ask conversation nobody has touched is kept (`TALDRO_AI_THREAD_RETENTION_DAYS`).\n`0`: kept until its owner deletes it.",
+            "minimum": 0
+          },
+          "trash_days": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Days an item stays in the trash before it is removed for good (`TALDRO_TRASH_RETENTION_DAYS`).\n`0`: kept until somebody empties the trash.",
+            "minimum": 0
+          }
+        }
+      },
       "Role": {
         "type": "string",
         "enum": [
@@ -11315,6 +11337,10 @@
           "registration": {
             "$ref": "#/components/schemas/Registration",
             "description": "`invite`: registration needs an invite code, so a client shows the invite flow rather\nthan a \"Register\" link."
+          },
+          "retention": {
+            "$ref": "#/components/schemas/RetentionInfo",
+            "description": "How long this server keeps what it deletes on its own, so a client can say the real\nnumber instead of \"after a while\". Always sent; declared optional so the apps' own\nfixtures keep compiling."
           },
           "version": {
             "type": "string",

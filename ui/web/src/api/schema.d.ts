@@ -2639,6 +2639,22 @@ export interface components {
             /** @description The `token` query parameter of the link in the mail. */
             token: string;
         };
+        /** @description The two clocks the hourly job runs (`tasks::retention`), in days. `0` means the job is off
+         *     for that kind and nothing is ever removed automatically. */
+        RetentionInfo: {
+            /**
+             * Format: int32
+             * @description Days an Ask conversation nobody has touched is kept (`TALDRO_AI_THREAD_RETENTION_DAYS`).
+             *     `0`: kept until its owner deletes it.
+             */
+            ask_thread_days: number;
+            /**
+             * Format: int32
+             * @description Days an item stays in the trash before it is removed for good (`TALDRO_TRASH_RETENTION_DAYS`).
+             *     `0`: kept until somebody empties the trash.
+             */
+            trash_days: number;
+        };
         /** @enum {string} */
         Role: "viewer" | "editor" | "owner";
         RoleWrite: {
@@ -2702,6 +2718,10 @@ export interface components {
             /** @description `invite`: registration needs an invite code, so a client shows the invite flow rather
              *     than a "Register" link. */
             registration: components["schemas"]["Registration"];
+            /** @description How long this server keeps what it deletes on its own, so a client can say the real
+             *     number instead of "after a while". Always sent; declared optional so the apps' own
+             *     fixtures keep compiling. */
+            retention?: components["schemas"]["RetentionInfo"];
             /** @description The version the binary reports; the same string as this document's `info.version`. */
             version: string;
         };
@@ -3009,6 +3029,7 @@ export type SchemaRegisterRequest = components['schemas']['RegisterRequest'];
 export type SchemaRegisterResponse = components['schemas']['RegisterResponse'];
 export type SchemaRegistration = components['schemas']['Registration'];
 export type SchemaResetRequest = components['schemas']['ResetRequest'];
+export type SchemaRetentionInfo = components['schemas']['RetentionInfo'];
 export type SchemaRole = components['schemas']['Role'];
 export type SchemaRoleWrite = components['schemas']['RoleWrite'];
 export type SchemaSearchHit = components['schemas']['SearchHit'];
