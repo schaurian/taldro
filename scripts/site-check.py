@@ -7,6 +7,8 @@
 3. One brand display face (review #16): the site's display font is "taldro display", and its file is
    byte-identical to the one the web app ships (ui/web/src/assets/fonts/dejavu-sans-bold.woff2), which is the
    DejaVu Sans Bold the apps bundle. No second display face.
+4. What the landing page says about iOS matches the app (review #2): the iOS app is "coming soon", never
+   "planned", and the one-repository line names it beside the API, the web app and the Android app.
 
 Exit 0 when all hold; otherwise every failure on stderr and exit 1.
 """
@@ -81,6 +83,15 @@ def main() -> int:
         errors.append(f"expected exactly one web font in site/, found {[f.name for f in fonts]}")
     elif fonts[0].read_bytes() != APP_FONT.read_bytes():
         errors.append(f"{fonts[0].name} is not the web app's {APP_FONT.relative_to(ROOT)}")
+
+    index = (SITE / "index.html").read_text(encoding="utf-8")
+    if re.search(r"\bplanned\b", index, re.IGNORECASE):
+        errors.append('index.html still calls something "planned"; the iOS app is "coming soon"')
+    ios = re.search(r"<h3>iOS</h3>\s*<p>([^<]*)</p>", index)
+    if ios is None or not ios.group(1).startswith("Coming soon"):
+        errors.append(f"index.html's iOS column must start with \"Coming soon\", is {ios and ios.group(1)!r}")
+    if not re.search(r"the Android app and the iOS app come from one repository", index):
+        errors.append("index.html's one-repository line must name the iOS app")
 
     for e in errors:
         print(f"site-check: {e}", file=sys.stderr)
