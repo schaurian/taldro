@@ -18,6 +18,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -297,6 +298,9 @@ class RowWordsTest {
             )
         }
         for (i in 0..2) {
+            // `boundsInRoot` is clipped to the window: a row the form has scrolled below the fold measures 0 wide.
+            // The AI block's disclosure line (review #5) moved the third row there, so each row is brought in first.
+            compose.onNodeWithTag(Tags.draftPropRemove(i)).performScrollTo()
             assertRealWidth(Tags.draftPropKey(i))
             assertRealWidth(Tags.draftPropValue(i))
             assertApart(Tags.draftPropKey(i), Tags.draftPropValue(i))
