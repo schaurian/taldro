@@ -107,6 +107,18 @@ describe('AppShell', () => {
     await mountShell(null)
     expect(screen.queryByRole('navigation', { name: 'Inventory' })).not.toBeInTheDocument()
   })
+
+  /**
+   * Release polish: outside an inventory the switcher's empty option is short enough for the
+   * ~170px it gets in a 390px header; "Choose an inventory…" was cut to "Choose an invento".
+   * Mutation (SW1): the old placeholder -> fails.
+   */
+  it('offers a placeholder short enough for a phone header outside an inventory', async () => {
+    await mountShell(null)
+    const select = await screen.findByRole('combobox', { name: 'Inventory' })
+    const empty = select.querySelector('option[value=""]')
+    expect(empty?.textContent).toBe('Inventories…')
+  })
   /**
    * **MUST-RUN mutation MW1 (the nav half).** The way into the chat exists only where the server
    * answers questions. `useAi()` reads as `NO_AI` while the capability query is loading and after
