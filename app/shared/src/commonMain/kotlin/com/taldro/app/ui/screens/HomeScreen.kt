@@ -156,6 +156,8 @@ fun HomeScreen(
     /** `GET /server`'s `ai.drafts`: false composes no camera control in the create panel at all. */
     aiDrafts: Boolean,
     onDraftFromPhoto: () -> Unit,
+    /** **Add details** (review r1): the whole New item form, for the create panel's place and typed name. */
+    onAddDetails: (parentId: String?, name: String) -> Unit = { _, _ -> },
     /** `GET /server`'s `ai.find` (#342): false composes no **AI photo** option on the look-up panel. */
     aiFind: Boolean = false,
     onFindByPhoto: () -> Unit = {},
@@ -324,6 +326,7 @@ fun HomeScreen(
                 banner = banner,
                 aiDrafts = aiDrafts,
                 onDraftFromPhoto = onDraftFromPhoto,
+                onAddDetails = { onAddDetails(state.createParentId, state.createName) },
             )
         }
         if (debug) {
@@ -1042,6 +1045,7 @@ private fun HomeBar(
     banner: TapeRow?,
     aiDrafts: Boolean,
     onDraftFromPhoto: () -> Unit,
+    onAddDetails: () -> Unit,
 ) {
     // `state` is a delegated property upstream and never smart-cast, hence `as?` rather than `is`; a Resolved
     // resume draws its own chip on the sheet, and this screen must not draw a second (one node per tag).
@@ -1135,22 +1139,8 @@ private fun HomeBar(
                         hint = state.createNumberHint,
                         onValueChange = vm::setCreateNumber,
                     )
-                    // A photograph is the third way to start an item, beside a name and a number, so it is
-                    // the third control on the same line rather than a fourth stacked one: `ThumbBar` caps at
-                    // 45 % of the screen and this panel already stacks Cancel, this row and the 56 dp primary
-                    // -- a full-width fourth pushed **Add** off the bottom edge the last time one was added
-                    // here. Icon-only, with the fixed copy as its accessible name, so the words and the
-                    // action agree.
-                    if (aiDrafts) {
-                        IconButton(
-                            onClick = onDraftFromPhoto,
-                            modifier =
-                                Modifier
-                                    .size(SECONDARY_TARGET_DP.dp)
-                                    .testTag(Tags.BROWSE_CREATE_PHOTO),
-                        ) { Icon(TaldroIcons.Camera, contentDescription = AiCopy.ACTION) }
-                    }
                 }
+                CreateMoreRow(aiDrafts = aiDrafts, onDetails = onAddDetails, onDraftFromPhoto = onDraftFromPhoto)
                 // Print label (#420): nothing at all while this inventory has no printer.
                 PrintLabelSwitch(state = vm.printState.collectAsState().value, onToggle = vm::setPrintOn)
                 Button(
@@ -1377,3 +1367,44 @@ fun ScanStateProbe(
         modifier = modifier.testTag(Tags.SCAN_STATE),
     )
 }
+
+/**
+ * The quick create panel's way to the WHOLE form, and its AI draft, in words (review r1: the apps' Add item had
+ * no description field and only an unlabelled camera icon, where the web's New item is a full form with
+ * **AI draft from photo** on it). One compact row of two text buttons, not a full-width control: `ThumbBar` caps
+ * at 45 % of the screen and a full-width fourth row pushed **Add** off the bottom edge before. The camera icon
+ * that used to sit beside the number is gone; its tag moved here with the words.
+ */
+@Composable
+fun CreateMoreRow(
+    aiDrafts: Boolean,
+    onDetails: () -> Unit,
+    onDraftFromPhoto: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TextButton(
+            onClick = onDetails,
+            shape = MaterialTheme.shapes.medium,
+            contentPadding = SEGMENT_PADDING,
+            modifier = Modifier.heightIn(min = COMPACT_TARGET_DP.dp).testTag(Tags.BROWSE_CREATE_DETAILS),
+        ) { Text(ADD_DETAILS) }
+        if (aiDrafts) {
+            TextButton(
+                onClick = onDraftFromPhoto,
+                shape = MaterialTheme.shapes.medium,
+                contentPadding = SEGMENT_PADDING,
+                modifier = Modifier.heightIn(min = COMPACT_TARGET_DP.dp).testTag(Tags.BROWSE_CREATE_PHOTO),
+            ) {
+                Icon(TaldroIcons.Camera, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text(AiCopy.ACTION, modifier = Modifier.padding(start = 6.dp))
+            }
+        }
+    }
+}
+
+/** The create panel's way to the whole form: description, properties, a photo and the AI draft. */
+const val ADD_DETAILS: String = "Add details"

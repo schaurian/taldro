@@ -100,6 +100,8 @@ class DraftViewModelTest {
         drafts: Boolean = true,
         generic: Boolean = false,
         remaining: Long? = 3,
+        manual: Boolean = false,
+        name: String = "",
     ): DraftViewModel {
         sh.server.setServer(drafts = drafts, generic = generic)
         sh.server.respond("GET", "/me/ai", 200, myAi(remaining))
@@ -108,7 +110,12 @@ class DraftViewModelTest {
         sh.graph.baseUrl.set("https://api.example")
         sh.signedIn(owner, home.id)
         advanceUntilIdle()
-        return sh.graph.draftViewModel(parentId = null, compress = { bytes, _, _ -> bytes })
+        return sh.graph.draftViewModel(
+            parentId = null,
+            manual = manual,
+            name = name,
+            compress = { bytes, _, _ -> bytes },
+        )
     }
 
     private fun draftPath(sh: TestGraph) = "/inventories/${sh.active.id}/ai/draft"
@@ -428,6 +435,73 @@ class DraftViewModelTest {
             assertFalse(state.canDraftNow)
             assertTrue(sh.server.calls().none { it.endsWith("/ai/draft") })
             assertContentEquals(shot, state.photo, "the photograph is still the item's photograph")
+            sh.close()
+        }
+
+    /**
+     * **Add details** (review r1): the apps' Add item had no description field, where the web's New item is a
+     * whole form. The form now opens on its FIELDS with the quick panel's name, and a name is enough to add an
+     * item -- with the description typed, and with no photograph.
+     * Mutation: put `photo != null` back into `canSave` -> `assertTrue(state.canSave)` fails, and no create.
+     */
+    @Test
+    fun add_details_opens_the_form_without_a_photo_and_saves_the_description() =
+        runTest(dispatcher) {
+            val sh = TestGraph(scheduler = testScheduler)
+            val vm = ready(sh, manual = true, name = "Ladder")
+            advanceUntilIdle()
+            val opened = vm.state.value
+            assertEquals(DraftStage.Editing, opened.stage, "the fields first, not the camera")
+            assertEquals("Ladder", opened.name, "what the quick panel held is not lost")
+            assertNull(opened.photo)
+            vm.setDescription("Three-step, aluminium")
+            assertTrue(vm.state.value.canSave, "a name is all an item needs")
+            vm.save()
+            advanceUntilIdle()
+            val inv = sh.active.id
+            val body =
+                sh.server.requests
+                    .single { it.method == "POST" && it.path == "/inventories/$inv/items" }
+                    .body!!
+                    .jsonObject
+            assertEquals("Ladder", body["name"]!!.jsonPrimitive.content)
+            assertEquals("Three-step, aluminium", body["description"]!!.jsonPrimitive.content)
+            assertTrue(body["image"] == null || body["image"] is JsonNull, "no photograph, no image: $body")
+            sh.close()
+        }
+
+    /**
+     * **Add a photo** on that form keeps what was typed, and the capture runs the same automatic AI draft as the
+     * camera-first path -- but the draft fills only what is empty or drafted, as the web's `applyDraft` does, so
+     * the person's name stays.
+     * Mutations: make `takePhoto` call `retake()` -> the typed description is gone; drop the `replaceable` check
+     * on the name in `apply` -> "Cordless drill" replaces "Ladder". Each fails its assertion.
+     */
+    @Test
+    fun add_a_photo_keeps_what_was_typed_and_back_returns_to_the_form() =
+        runTest(dispatcher) {
+            val sh = TestGraph(scheduler = testScheduler)
+            val vm = ready(sh, manual = true, name = "Ladder")
+            advanceUntilIdle()
+            vm.setDescription("Three-step")
+            vm.takePhoto()
+            assertEquals(DraftStage.Capturing, vm.state.value.stage)
+            assertTrue(vm.state.value.photoFromForm)
+            vm.backToForm()
+            assertEquals(DraftStage.Editing, vm.state.value.stage, "Back from that camera is the form again")
+            assertEquals("Three-step", vm.state.value.description)
+            vm.takePhoto()
+            sh.server.respond("POST", draftPath(sh), 200, draftBody())
+            vm.captured(shot)
+            advanceUntilIdle()
+            val state = vm.state.value
+            assertEquals(DraftStage.Editing, state.stage)
+            assertContentEquals(shot, state.photo)
+            assertEquals("Ladder", state.name, "the typed name is still the name")
+            assertFalse(state.nameDrafted, "and nobody marks it as the model's")
+            assertEquals("Three-step", state.description, "the typed description too")
+            assertEquals(listOf("brand", "colour", "serial"), state.properties.map { it.key }, "the draft ran")
+            assertFalse(state.photoFromForm)
             sh.close()
         }
 }

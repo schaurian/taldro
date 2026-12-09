@@ -71,6 +71,8 @@ fun ScanScreen(
     /** Forwarded to Home's create panel; defaulted so this screen's other callers are unchanged. */
     aiDrafts: Boolean = false,
     onDraftFromPhoto: () -> Unit = {},
+    /** **Add details** (review r1), forwarded to Home's create panel. */
+    onAddDetails: (parentId: String?, name: String) -> Unit = { _, _ -> },
     /**
      * **AI photo** (#342). The option appears on the look-up panel only when the server has the route AND this
      * screen was given what it takes to run one -- a view model and a picture source. All three are defaulted,
@@ -163,6 +165,7 @@ fun ScanScreen(
                 onResendVerification = onResendVerification,
                 aiDrafts = aiDrafts,
                 onDraftFromPhoto = onDraftFromPhoto,
+                onAddDetails = onAddDetails,
                 aiFind = aiFind && find != null && imageSource != null,
                 onFindByPhoto = { findOpen = true },
             )

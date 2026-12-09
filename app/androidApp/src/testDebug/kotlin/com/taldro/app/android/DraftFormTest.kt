@@ -3,6 +3,11 @@ package com.taldro.app.android
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
+import com.taldro.app.ui.screens.ADD_PHOTO_AI
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -152,5 +157,29 @@ class DraftFormTest {
         show(drafted().copy(autoDraft = true))
         compose.onNodeWithTag(Tags.DRAFT_ACTION).assertDoesNotExist()
         compose.onNodeWithTag(Tags.DRAFT_DISCLOSURE, useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+    }
+
+    /**
+     * A form opened by **Add details** has no photograph (review r1): it offers **Add a photo** -- in words that
+     * say it is for the AI draft where this server drafts -- instead of a **Retake** of nothing, and the
+     * description field is right there.
+     * Mutation: compose the Retake button whatever `state.photo` is -> the Retake assertion fails.
+     */
+    @Test
+    fun aFormWithoutAPhotoOffersToAddOneForTheDraft() {
+        var asked = 0
+        compose.setContent {
+            TaldroTheme {
+                DraftForm(
+                    DraftUiState(parentId = null, stage = DraftStage.Editing, name = "Ladder", canDraft = true),
+                    DraftFormActions(takePhoto = { asked++ }),
+                )
+            }
+        }
+        compose.onNodeWithTag(Tags.DRAFT_ADD_PHOTO).assertIsDisplayed().assertTextEquals(ADD_PHOTO_AI)
+        compose.onAllNodesWithTag(Tags.DRAFT_RETAKE).assertCountEquals(0)
+        compose.onNodeWithTag(Tags.DRAFT_DESCRIPTION).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag(Tags.DRAFT_ADD_PHOTO).performClick()
+        assertEquals(1, asked)
     }
 }
