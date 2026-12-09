@@ -35,6 +35,15 @@ function wrapAs(role: Role, onLeft = vi.fn(), queryClient = makeQueryClient()) {
 }
 
 /** The signed-in account is one of the members, which is the state every real page is in. */
+/** The reader is the viewer row: someone who may leave, unlike the only owner. */
+function meIsTheViewer(): void {
+  server.use(
+    http.get(`${base}/inventories/:inv/members`, () =>
+      HttpResponse.json([member(1, 'owner'), member(2, 'editor'), { ...member(3, 'viewer'), user_id: user.id }]),
+    ),
+  )
+}
+
 function meIsPerson1(): void {
   server.use(
     http.get(`${base}/inventories/:inv/members`, () =>
@@ -173,7 +182,7 @@ describe('MembersPage', () => {
   })
 
   it('leaves by removing your own membership and tells the route', async () => {
-    meIsPerson1()
+    meIsTheViewer()
     let removedUser = ''
     server.use(
       http.delete(`${base}/inventories/:inv/members/:user`, ({ params }) => {
@@ -194,7 +203,7 @@ describe('MembersPage', () => {
   it('drops this inventory from the cache on the way out rather than asking for it again', async () => {
     // Invalidating would ask the API for members, items and the inventory itself the instant
     // after losing access to all three. `useDeleteInventory` removes for the same reason.
-    meIsPerson1()
+    meIsTheViewer()
     const queryClient = makeQueryClient()
     queryClient.setQueryData(qk.inventory(inventory.id), inventory)
     queryClient.setQueryData(qk.invites(inventory.id), [])

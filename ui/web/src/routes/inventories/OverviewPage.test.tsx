@@ -138,10 +138,10 @@ describe('parity with the Android hub', () => {
       'Everything in here',
       'Look up',
       'Trash',
-      'Inventory settings',
-      'Printers',
       'People',
       'Invite codes',
+      'Printers',
+      'Inventory settings',
     ])
   })
 })
