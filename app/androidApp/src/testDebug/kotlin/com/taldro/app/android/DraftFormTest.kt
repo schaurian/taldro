@@ -2,22 +2,22 @@ package com.taldro.app.android
 
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.test.assertIsDisplayed
-import com.taldro.app.ui.screens.ADD_PHOTO_AI
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import com.taldro.app.ai.AiCopy
 import com.taldro.app.api.generated.models.AiAccess
 import com.taldro.app.api.generated.models.MyAi
 import com.taldro.app.ui.Tags
+import com.taldro.app.ui.screens.ADD_PHOTO_AI
 import com.taldro.app.ui.screens.DraftForm
 import com.taldro.app.ui.screens.DraftFormActions
 import com.taldro.app.ui.theme.TaldroTheme

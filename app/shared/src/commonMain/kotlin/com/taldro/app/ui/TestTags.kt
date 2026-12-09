@@ -668,6 +668,7 @@ object Tags {
     const val DRAFT_PREVIEW = "draft.preview"
     const val DRAFT_SHUTTER = "draft.shutter"
     const val DRAFT_PICK = "draft.pick"
+
     /** **Add a photo** on a form opened by **Add details**, which has none yet (review r1). */
     const val DRAFT_ADD_PHOTO = "draft.addPhoto"
     const val DRAFT_RETAKE = "draft.retake"
@@ -783,9 +784,10 @@ object Tags {
     const val FIND_REFUSAL = "find.refusal"
     const val FIND_REFUSAL_CODE = "find.refusalCode"
 
-    /** The camera control in the create panel, on Home and in a Place. */
     /** **Add details** on a create panel: the whole New item form (review r1). */
     const val BROWSE_CREATE_DETAILS = "browse.createDetails"
+
+    /** The camera control in the create panel, on Home and in a Place. */
     const val BROWSE_CREATE_PHOTO = "browse.createPhoto"
     const val SETTINGS_INVENTORY_NAME = "settings.inventoryName"
     const val SETTINGS_INVENTORY_NAME_FIELD = "settings.inventoryNameField"

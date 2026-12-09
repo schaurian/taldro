@@ -500,7 +500,6 @@ class DraftViewModel(
 
     fun clearError() = mutable.update { it.copy(error = null) }
 
-    /** A new photograph is a new item: everything the old one produced goes, the ambient facts stay. */
     /**
      * **Add a photo** on a form that has none (review r1): to the camera, KEEPING everything typed. [retake]
      * starts a new item; this adds a picture to the one on screen. The capture comes back through [captured],
@@ -515,6 +514,7 @@ class DraftViewModel(
         mutable.update { it.copy(stage = DraftStage.Editing, photoFromForm = false) }
     }
 
+    /** A new photograph is a new item: everything the old one produced goes, the ambient facts stay. */
     fun retake() {
         mutable.update {
             DraftUiState(
