@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import type { ApiError } from '@/api/errors'
 import { CircleAlert, inline } from '@/plan/icons'
 
+import { AiDisclosure } from './AiDisclosure'
 import { GENERIC_MODEL, failureLine } from './copy'
 import type { AiCounter } from './copy'
 
@@ -87,6 +88,7 @@ export function AiAction({
           {line}
         </Text>
       )}
+      <AiDisclosure generic={generic} testId={`${testId}-disclosure`} />
     </Stack>
   )
 }
