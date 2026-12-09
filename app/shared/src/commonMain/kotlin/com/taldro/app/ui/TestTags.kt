@@ -358,6 +358,9 @@ object Tags {
     const val ITEM_PRINT_CONTENTS = "item.printContents"
     const val ITEM_MOVE = "item.move"
 
+    /** Item: creates a NEW item inside this one (review r1 parity; not [ITEM_STOW_INTO], which moves things in). */
+    const val ITEM_ADD_INSIDE = "item.addInside"
+
     /** The item screen's primary: opens the name's editor (review r1, P2 #12). */
     const val ITEM_EDIT = "item.edit"
     const val ITEM_STOW_INTO = "item.stowInto"
@@ -1277,6 +1280,7 @@ object Tags {
             ITEM_PRINT_LABEL,
             ITEM_PRINT_CONTENTS,
             ITEM_MOVE,
+            ITEM_ADD_INSIDE,
             ITEM_EDIT,
             ITEM_STOW_INTO,
             ITEM_TRASH,

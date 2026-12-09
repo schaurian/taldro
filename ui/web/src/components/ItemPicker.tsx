@@ -32,6 +32,8 @@ export function ItemPicker({
   excludeId,
   title,
   confirmLabel = 'Move here',
+  searchLabel = 'Search for the destination',
+  withRoot = true,
   onPick,
   onCancel,
 }: {
@@ -44,7 +46,14 @@ export function ItemPicker({
    * `BrowseScreen.kt:741` — **Move here** for a move, **Attach here** for a tag; **Put it here**
    * for the place of an item that does not exist yet (#374, `routes/items/placeCopy.ts`).
    */
-  confirmLabel?: 'Move here' | 'Attach here' | 'Put it here'
+  confirmLabel?: 'Move here' | 'Attach here' | 'Put it here' | 'Put in'
+  /** The search field's label: a destination for a move, the thing itself for **Put things in this**. */
+  searchLabel?: string
+  /**
+   * Whether **Top level** is a row. It is a place, not a thing, so **Put things in this** -- which
+   * picks a THING to move in -- leaves it out.
+   */
+  withRoot?: boolean
   /**
    * The chosen destination. The ROW comes with the id because the caller may need what is on it
    * and the picker already has it: attaching a tag replaces the whole `tags` array, so the
@@ -87,6 +96,8 @@ export function ItemPicker({
             inv={inv}
             picked={picked}
             onSelect={setPicked}
+            searchLabel={searchLabel}
+            withRoot={withRoot}
             {...(excludeId === undefined ? {} : { excludeId })}
           />
         ) : null}
@@ -119,11 +130,15 @@ function ItemPickerBody({
   excludeId,
   picked,
   onSelect,
+  searchLabel,
+  withRoot,
 }: {
   inv: string
   excludeId?: string
   picked: Picked | null
   onSelect: (p: Picked) => void
+  searchLabel: string
+  withRoot: boolean
 }) {
   const uid = useId()
   const [typed, setTyped] = useState('')
@@ -138,13 +153,14 @@ function ItemPickerBody({
     <>
       <TextInput
         id={`${uid}-search`}
-        label="Search for the destination"
+        label={searchLabel}
         type="search"
         value={typed}
         onChange={(e) => setTyped(e.target.value)}
       />
       <ScrollArea.Autosize mah={320} type="auto">
         <Stack component="ul" gap={2} p={0} style={{ listStyle: 'none' }}>
+          {withRoot ? (
           <li>
             {/* `BrowseScreen.kt:636` — "Top level", and the tick is the selected state rather
                 than part of the name, so the row reads the same whichever it is in. */}
@@ -156,6 +172,7 @@ function ItemPickerBody({
               onClick={() => onSelect({ id: null, name: 'Top level' })}
             />
           </li>
+          ) : null}
           {candidates.map((i) => (
             <li key={i.id}>
               <NavLink

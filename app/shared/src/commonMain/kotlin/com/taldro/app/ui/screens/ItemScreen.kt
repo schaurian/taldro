@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -55,6 +56,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -1168,9 +1170,9 @@ private fun FieldError(
 /**
  * The thumb zone (3.3, as amended). **Edit** is the 56 dp primary on every platform (review r1, P2 #12) and it
  * is LAST, which is what the content-height bar's reach guarantee is built on. Above it, the same secondaries the
- * web has, in two even rows: **Move…** and **Print label**, then **Put things in this** and the destructive
- * **Trash**. Rows and not an overflow menu, because Maestro cannot reach a popup and every one of these is a
- * flow's step. **Edit** opens the name's editor -- this screen's editor is one field at a time (see [ItemScreen])
+ * web has, in two even rows: **Move…**, **Add inside** and **Print label**, then **Put things in this** and the
+ * destructive **Trash**. Rows and not an overflow menu, because Maestro cannot reach a popup and every one of
+ * these is a flow's step. **Edit** opens the name's editor -- this screen's editor is one field at a time (see [ItemScreen])
  * and every other field keeps its own pencil.
  */
 @Composable
@@ -1237,6 +1239,8 @@ private fun ItemThumbBar(
                     busy = state.busy,
                     onEdit = onEdit,
                     onMove = { navigator.openBrowse(BrowseRoute(pickMoveOf = vm.itemId)) },
+                    // A NEW item inside this one: the whole New item form with this as its place (review r1).
+                    onAddInside = { navigator.openDraftForm(parentId = vm.itemId, name = "") },
                     onPrintLabel = { navigator.openLabels(listOf(vm.itemId)) },
                     onStowInto = {
                         navigator.popToScan()
@@ -1261,12 +1265,13 @@ fun ItemEditorActions(
     busy: Boolean,
     onEdit: () -> Unit,
     onMove: () -> Unit,
+    onAddInside: () -> Unit,
     onPrintLabel: () -> Unit,
     onStowInto: () -> Unit,
     onTrash: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ItemMoveRow(onMove = onMove, onPrintLabel = onPrintLabel)
+        ItemMoveRow(onMove = onMove, onAddInside = onAddInside, onPrintLabel = onPrintLabel)
         ItemActionRow(hasChildren = hasChildren, busy = busy, onStowInto = onStowInto, onTrash = onTrash)
         Button(
             onClick = onEdit,
@@ -1282,31 +1287,42 @@ fun ItemEditorActions(
 }
 
 /**
- * The first secondary row: **Move…** and **Print label**, equal halves. Both used to live elsewhere -- Move… was
- * the filled primary and Print label a text button beside the tags -- and the web has had them in one row of
- * secondaries all along (review r1, P2 #12).
+ * The first secondary row: **Move…**, **Add inside** and **Print label**, equal thirds. Move… was the filled
+ * primary and Print label a text button beside the tags; the web has had them in one row of secondaries all
+ * along (review r1, P2 #12). **Add inside** creates a NEW item in this one, which the web had and the apps did
+ * not; it is not **Put things in this** below, which moves things that already exist. A third in this row
+ * rather than a row of its own, because the thumb bar is height-capped. The narrow padding is what lets
+ * "Print label" fit a third of 360 dp; at a large font a label wraps rather than being cut.
  */
 @Composable
 fun ItemMoveRow(
     onMove: () -> Unit,
+    onAddInside: () -> Unit,
     onPrintLabel: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        OutlinedButton(
-            onClick = onMove,
-            shape = MaterialTheme.shapes.medium,
-            border = monoOutlineEdge(),
-            modifier = Modifier.heightIn(min = SECONDARY_DP).weight(1f).testTag(Tags.ITEM_MOVE),
-        ) { Text("Move…", maxLines = 1) }
-        OutlinedButton(
-            onClick = onPrintLabel,
-            shape = MaterialTheme.shapes.medium,
-            border = monoOutlineEdge(),
-            modifier = Modifier.heightIn(min = SECONDARY_DP).weight(1f).testTag(Tags.ITEM_PRINT_LABEL),
-        ) { Text("Print label", maxLines = 1) }
+        for ((label, tag, onClick) in listOf(
+            Triple("Move…", Tags.ITEM_MOVE, onMove),
+            Triple(ADD_INSIDE, Tags.ITEM_ADD_INSIDE, onAddInside),
+            Triple("Print label", Tags.ITEM_PRINT_LABEL, onPrintLabel),
+        )) {
+            OutlinedButton(
+                onClick = onClick,
+                shape = MaterialTheme.shapes.medium,
+                border = monoOutlineEdge(),
+                contentPadding = THIRD_PADDING,
+                modifier = Modifier.heightIn(min = SECONDARY_DP).weight(1f).testTag(tag),
+            ) { Text(label, textAlign = TextAlign.Center) }
+        }
     }
 }
+
+/** Creates a new item inside this one; the same words on the web and both apps. */
+const val ADD_INSIDE: String = "Add inside"
+
+/** A third of a 360 dp row leaves no room for the default 24 dp sides. */
+private val THIRD_PADDING = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
 
 /**
  * The editable item's secondary row: **Put things in this** beside the trash control, which is a

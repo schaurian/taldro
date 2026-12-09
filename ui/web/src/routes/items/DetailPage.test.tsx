@@ -208,6 +208,50 @@ describe('DetailPage', () => {
     expect(screen.queryByText('that move makes a cycle')).not.toBeInTheDocument()
   })
 
+  /**
+   * Review r1 parity: **Put things in this…** moves ANOTHER, existing thing into this one (the
+   * apps' stow, by picking) -- it is not **Add inside**, which makes a new one. The PATCH goes to
+   * the picked thing's id with this item as its parent, and Top level is no row: it is a place,
+   * not a thing. Mutation: send `{ id: into, into: thing }` (the move the wrong way round) -> the
+   * path and body assertions fail. Mutation: `withRoot={true}` -> the Top level assertion fails.
+   */
+  it('puts an existing thing in this one, which is not Add inside', async () => {
+    const calls: { id: string | undefined; body: unknown }[] = []
+    server.use(
+      http.patch(`${base}/inventories/:inv/items/:id`, async ({ request, params }) => {
+        const body = await request.json()
+        calls.push({ id: params.id as string | undefined, body })
+        return HttpResponse.json({ ...ITEM, ...(body as object) })
+      }),
+    )
+    await wrapAs('owner', <DetailPage id={ITEM.id} />)
+    const bar = await screen.findByRole('toolbar', { name: 'Item actions' })
+    expect(within(bar).getByRole('link', { name: 'Add inside' })).toBeInTheDocument()
+
+    await userEvent.click(within(bar).getByRole('button', { name: 'Put things in this…' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).queryByRole('button', { name: 'Top level' })).not.toBeInTheDocument()
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Item 1' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Put in — Item 1' }))
+
+    await vi.waitFor(() => expect(calls).toHaveLength(1))
+    expect(calls[0]!.id).not.toBe(ITEM.id)
+    expect(calls[0]!.body).toEqual({ parent_id: ITEM.id })
+  })
+
+  it('says why a thing that holds this one cannot go inside it', async () => {
+    server.use(
+      http.patch(`${base}/inventories/:inv/items/:id`, () =>
+        HttpResponse.json(envelope('cycle', 'that move makes a cycle'), { status: 409 }),
+      ),
+    )
+    await wrapAs('owner', <DetailPage id={ITEM.id} />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Put things in this…' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Item 1' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Put in — Item 1' }))
+    expect(await screen.findByText(/so it cannot go inside it/)).toBeInTheDocument()
+  })
+
   it('binds a properties.<key> failure to that row', async () => {
     getReturns(detail(0, { properties: { colour: 'blue' } }))
     server.use(
