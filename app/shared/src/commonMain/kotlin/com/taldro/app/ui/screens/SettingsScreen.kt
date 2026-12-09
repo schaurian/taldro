@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.taldro.app.ai.AiCopy
 import com.taldro.app.ai.VoiceCopy
+import com.taldro.app.api.generated.models.PlanDto
 import com.taldro.app.auth.AuthCopy
 import com.taldro.app.auth.Role
 import com.taldro.app.plan.PlanCopy
@@ -169,45 +170,17 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(GROUP_GAP_DP.dp),
         ) {
             settingsGroups(section).forEach { group ->
-                when (group) {
-                    SettingsPart.ACCOUNT ->
-                        SettingsGroup("Your account", modifier = Modifier.testTag(Tags.SETTINGS_ACCOUNT_BLOCK)) {
-                            AccountBlock(state, vm)
-                        }
-                    // Only once `GET /me/plan` has answered: while loading, in the contract's 501 window and after
-                    // a failure there is no About line to show, and a heading over nothing is a promise.
-                    SettingsPart.PLAN ->
-                        planState.plan?.let { current ->
-                            SettingsGroup(
-                                PlanCopy.PLAN_CARD_TITLE,
-                                modifier = Modifier.testTag(Tags.SETTINGS_PLAN_BLOCK),
-                            ) { SettingsPlanBlock(current, onOpen = onPlan) }
-                        }
-                    SettingsPart.DEVICES ->
-                        SettingsGroup(AuthCopy.TOKENS_HEADING) { TokensBlock(tokenState, tokenActions, clipboard) }
-                    // EITHER capability composes the block: a server with ask and no drafts still has AI
-                    // settings, and a server with neither has no heading at all.
-                    SettingsPart.AI ->
-                        if (state.aiDrafts || state.aiAsk) {
-                            SettingsGroup(AiCopy.AI_CARD_TITLE, modifier = Modifier.testTag(Tags.SETTINGS_AI_BLOCK)) {
-                                SettingsAiBlock(state, vm::setAutoDraft, vm::setSpeakAnswers, vm::setAiConsent)
-                            }
-                        }
-                    SettingsPart.APPEARANCE -> SettingsGroup("Appearance") { AppearanceBlock(state, vm) }
-                    SettingsPart.DELETE_ACCOUNT ->
-                        SettingsGroup("Delete account", headingColor = MaterialTheme.colorScheme.error) {
-                            AccountDangerBlock(state, vm)
-                        }
-                    SettingsPart.ABOUT ->
-                        SettingsGroup("About") { AboutBlock(state, planState.plan?.let { PlanCopy.planView(it).about }) }
-                    SettingsPart.INVENTORY ->
-                        SettingsGroup("This inventory") { InventoryBlock(state, vm, onMembers, onSwitch, onPrinters) }
-                    SettingsPart.INVENTORY_DANGER ->
-                        SettingsGroup(
-                            if (state.isOwner) "Leave or delete" else "Leave",
-                            headingColor = MaterialTheme.colorScheme.error,
-                        ) { InventoryDangerBlock(state, vm) }
-                }
+                SettingsPartBlock(
+                    group = group,
+                    state = state,
+                    vm = vm,
+                    plan = planState.plan,
+                    onPlan = onPlan,
+                    tokens = { TokensBlock(tokenState, tokenActions, clipboard) },
+                    onMembers = onMembers,
+                    onSwitch = onSwitch,
+                    onPrinters = onPrinters,
+                )
             }
         }
         SettingsBanner(state)
@@ -674,7 +647,11 @@ private fun AccountBlock(
         singleLine = true,
         shape = MaterialTheme.shapes.medium,
         visualTransformation = PasswordVisualTransformation(),
-        modifier = Modifier.fillMaxWidth().labelled(AuthCopy.CURRENT_PASSWORD_LABEL).testTag(Tags.SETTINGS_PASSWORD_CURRENT),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .labelled(AuthCopy.CURRENT_PASSWORD_LABEL)
+                .testTag(Tags.SETTINGS_PASSWORD_CURRENT),
     )
     FieldError(state, "current_password")
     FieldLabel("New password")
@@ -866,7 +843,11 @@ private fun AccountDangerBlock(
         singleLine = true,
         shape = MaterialTheme.shapes.medium,
         visualTransformation = PasswordVisualTransformation(),
-        modifier = Modifier.fillMaxWidth().labelled("Password, to delete this account").testTag(Tags.SETTINGS_DELETE_ACCOUNT_PASSWORD),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .labelled("Password, to delete this account")
+                .testTag(Tags.SETTINGS_DELETE_ACCOUNT_PASSWORD),
     )
     FieldError(state, "password")
     if (state.deleteAccountPassword.isNotEmpty()) {
@@ -974,6 +955,60 @@ fun SignOutButton(
         enabled = !busy,
         modifier = Modifier.fillMaxWidth().heightIn(min = PRIMARY_TARGET_DP.dp).testTag(Tags.SETTINGS_SIGN_OUT),
     ) { Text("Sign out") }
+}
+
+/** One of the groups [settingsGroups] names, drawn. */
+@Composable
+private fun SettingsPartBlock(
+    group: SettingsPart,
+    state: SettingsUiState,
+    vm: SettingsViewModel,
+    plan: PlanDto?,
+    onPlan: () -> Unit,
+    tokens: @Composable () -> Unit,
+    onMembers: () -> Unit,
+    onSwitch: () -> Unit,
+    onPrinters: () -> Unit,
+) {
+    when (group) {
+        SettingsPart.ACCOUNT ->
+            SettingsGroup("Your account", modifier = Modifier.testTag(Tags.SETTINGS_ACCOUNT_BLOCK)) {
+                AccountBlock(state, vm)
+            }
+        // Only once `GET /me/plan` has answered: while loading, in the contract's 501 window and after
+        // a failure there is no About line to show, and a heading over nothing is a promise.
+        SettingsPart.PLAN ->
+            plan?.let { current ->
+                SettingsGroup(
+                    PlanCopy.PLAN_CARD_TITLE,
+                    modifier = Modifier.testTag(Tags.SETTINGS_PLAN_BLOCK),
+                ) { SettingsPlanBlock(current, onOpen = onPlan) }
+            }
+        SettingsPart.DEVICES ->
+            SettingsGroup(AuthCopy.TOKENS_HEADING) { tokens() }
+        // EITHER capability composes the block: a server with ask and no drafts still has AI
+        // settings, and a server with neither has no heading at all.
+        SettingsPart.AI ->
+            if (state.aiDrafts || state.aiAsk) {
+                SettingsGroup(AiCopy.AI_CARD_TITLE, modifier = Modifier.testTag(Tags.SETTINGS_AI_BLOCK)) {
+                    SettingsAiBlock(state, vm::setAutoDraft, vm::setSpeakAnswers, vm::setAiConsent)
+                }
+            }
+        SettingsPart.APPEARANCE -> SettingsGroup("Appearance") { AppearanceBlock(state, vm) }
+        SettingsPart.DELETE_ACCOUNT ->
+            SettingsGroup("Delete account", headingColor = MaterialTheme.colorScheme.error) {
+                AccountDangerBlock(state, vm)
+            }
+        SettingsPart.ABOUT ->
+            SettingsGroup("About") { AboutBlock(state, plan?.let { PlanCopy.planView(it).about }) }
+        SettingsPart.INVENTORY ->
+            SettingsGroup("This inventory") { InventoryBlock(state, vm, onMembers, onSwitch, onPrinters) }
+        SettingsPart.INVENTORY_DANGER ->
+            SettingsGroup(
+                if (state.isOwner) "Leave or delete" else "Leave",
+                headingColor = MaterialTheme.colorScheme.error,
+            ) { InventoryDangerBlock(state, vm) }
+    }
 }
 
 /**

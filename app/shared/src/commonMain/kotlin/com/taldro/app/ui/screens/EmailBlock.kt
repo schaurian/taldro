@@ -80,7 +80,11 @@ fun EmailBlock(
         singleLine = true,
         shape = MaterialTheme.shapes.medium,
         visualTransformation = PasswordVisualTransformation(),
-        modifier = Modifier.fillMaxWidth().labelled(AuthCopy.EMAIL_PASSWORD_LABEL).testTag(Tags.SETTINGS_EMAIL_PASSWORD),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .labelled(AuthCopy.EMAIL_PASSWORD_LABEL)
+                .testTag(Tags.SETTINGS_EMAIL_PASSWORD),
     )
     Text(
         text = AuthCopy.CHANGE_EMAIL_WHY,
