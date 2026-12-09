@@ -44,8 +44,10 @@ import com.taldro.app.ui.components.EmptyState
 import com.taldro.app.ui.components.ErrorLine
 import com.taldro.app.ui.components.HoldToConfirm
 import com.taldro.app.ui.components.PRIMARY_TARGET_DP
+import com.taldro.app.ui.components.PhotoPlaceholder
 import com.taldro.app.ui.components.ScreenHeader
 import com.taldro.app.ui.components.ThumbBar
+import com.taldro.app.ui.components.isContainer
 import com.taldro.app.ui.text.TrashCopy
 import com.taldro.app.ui.text.formatDate
 import com.taldro.app.ui.theme.extended
@@ -228,6 +230,8 @@ private fun PhotoBox(entry: TrashEntry) {
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
+        } else {
+            PhotoPlaceholder(container = entry.item.isContainer())
         }
     }
 }

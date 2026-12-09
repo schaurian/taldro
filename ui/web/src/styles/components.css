@@ -27,6 +27,22 @@ img.thumb {
   height: auto;
 }
 
+/* The empty box (review r1, P1 #4): a kraft tint -- the cardboard of the mark -- and one small
+   glyph centred in it, so a grid of photoless things reads as things and not as missing photos.
+   Kraft is the decorative accent (theme.md section 3), which is exactly what this is. */
+.photo-empty {
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--tertiary-container) 55%, var(--card));
+  color: var(--tertiary);
+}
+.photo-empty svg {
+  width: 34%;
+  max-width: 4rem;
+  height: auto;
+  opacity: 0.8;
+}
+
 .hero {
   max-width: 100%;
   height: auto;

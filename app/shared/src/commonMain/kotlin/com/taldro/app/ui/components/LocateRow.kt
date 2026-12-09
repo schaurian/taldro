@@ -203,6 +203,8 @@ fun ReservedPhoto(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.size(size.dp),
             )
+        } else {
+            PhotoPlaceholder(container = item.isContainer())
         }
     }
 }

@@ -4,7 +4,7 @@ import type { ItemDto } from '@/api/types'
 import { ItemNumberLine } from '@/components/ItemNumber'
 import { AnchorLink } from '@/components/links'
 
-import { Photo } from './Photo'
+import { Photo, photoKind } from './Photo'
 
 /**
  * One tile in the item grid. A `Card` rendered as the `<li>` of the grid's `<ul>`, so the list
@@ -47,7 +47,7 @@ export function ItemCard({
         />
       )}
       <Card.Section p="sm" pb={0}>
-        <Photo image={item.image ?? null} alt={item.name} size="thumb" />
+        <Photo image={item.image ?? null} alt={item.name} size="thumb" kind={photoKind(item)} />
       </Card.Section>
       <Stack gap={4} mt="sm">
         {/* The whole card opens the item, as a row does on the apps; the name is the link. */}

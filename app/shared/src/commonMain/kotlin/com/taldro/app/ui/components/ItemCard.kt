@@ -132,6 +132,8 @@ private fun PhotoBox(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
+        } else {
+            PhotoPlaceholder(container = item.isContainer())
         }
     }
 }

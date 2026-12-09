@@ -25,7 +25,7 @@ import { ErrorBanner } from '@/components/ErrorBanner'
 import { ItemNumberLine } from '@/components/ItemNumber'
 import { ItemPicker } from '@/components/ItemPicker'
 import { AnchorLink, ButtonLink, MenuItemLink } from '@/components/links'
-import { Photo } from '@/components/Photo'
+import { Photo, photoKind } from '@/components/Photo'
 import { QrScanner } from '@/components/QrScanner'
 import { StatusIcon } from '@/components/StatusIcon'
 import { useToast } from '@/components/Toasts'
@@ -536,7 +536,12 @@ function Hit({
         <Stack gap="sm">
           <Group gap="md" wrap="nowrap" align="center">
             <Box64>
-              <Photo image={item.image ?? null} alt={item.name} size="thumb" />
+              <Photo
+                image={item.image ?? null}
+                alt={item.name}
+                size="thumb"
+                kind={photoKind(item)}
+              />
             </Box64>
             <Stack gap={4} align="flex-start" style={{ flex: '1 1 12rem', minWidth: 0 }}>
               <AnchorLink to="/inv/$inv/items/$id" params={{ inv, id: item.id }} fw={600}>

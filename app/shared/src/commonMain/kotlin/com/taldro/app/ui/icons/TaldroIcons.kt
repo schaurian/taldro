@@ -59,6 +59,18 @@ object TaldroIcons {
                 "c.57-.35 1-.97 1-1.69V4c0-1.1-1-2-2-2zm-5 12H9v-2h6v2zm5-7H4V4h16v3z",
         )
 
+    /**
+     * A thing that is not a container: Material's `category`. Drawn in the empty photo box of a photoless item,
+     * beside [Box] for a photoless container (review r1, P1 #4); the web's `Photo` draws the same paths.
+     */
+    val Item: ImageVector =
+        icon(
+            "item",
+            "M12 2l-5.5 9h11z",
+            "M17.5 13c-2.49 0-4.5 2.01-4.5 4.5s2.01 4.5 4.5 4.5 4.5-2.01 4.5-4.5-2.01-4.5-4.5-4.5z",
+            "M3 13.5h8v8H3z",
+        )
+
     /** Where a thing is — the locate line's leading glyph and the sheet's "IN" block. */
     val Place: ImageVector =
         icon(
@@ -146,7 +158,7 @@ object TaldroIcons {
                 "0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z",
         )
 
-    /** Every glyph, for the test that pins the set: sixteen, uniquely named, none empty. */
+    /** Every glyph, for the test that pins the set: twenty-one, uniquely named, none empty. */
     val all: List<ImageVector> =
         listOf(
             Chevron,
@@ -156,6 +168,7 @@ object TaldroIcons {
             Camera,
             Nfc,
             Box,
+            Item,
             Place,
             Tag,
             Trash,

@@ -19,10 +19,12 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.ItemCard
 import com.taldro.app.ui.theme.TaldroTheme
 import org.junit.Assert.assertEquals
@@ -318,6 +320,35 @@ class ItemCardTest {
             name.left.value,
             count.left.value,
             EDGE_SLOP,
+        )
+    }
+
+    /**
+     * Review r1, P1 #4: a photoless item was a bare grey square, and a grid of them a grey wall. The empty box
+     * now draws one glyph on a kraft tint: the box for a container, a thing for anything else.
+     *
+     * MUTATION: drop the `else { PhotoPlaceholder(…) }` arm of `PhotoBox` -> neither tag exists.
+     * MUTATION: `isContainer()` returns false always -> the box's tag is `photo.empty.item`.
+     */
+    @Test
+    fun aPhotolessCardDrawsABoxForAContainerAndAThingOtherwise() {
+        compose.setContent {
+            TaldroTheme(darkTheme = false) {
+                Row {
+                    Box(Modifier.width(CARD_W.dp)) {
+                        ItemCard(item(name = "Shelf", childCount = 3, id = BOX_ID), "c.box", "e.box", {}, {})
+                    }
+                    Box(Modifier.width(CARD_W.dp)) {
+                        ItemCard(item(name = "Drill", id = LEAF_ID), "c.leaf", "e.leaf", {}, null)
+                    }
+                }
+            }
+        }
+        compose.onNodeWithTag(Tags.PHOTO_EMPTY_BOX, useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag(Tags.PHOTO_EMPTY_ITEM, useUnmergedTree = true).assertExists()
+        assertEquals(
+            1,
+            compose.onAllNodesWithTag(Tags.PHOTO_EMPTY_BOX, useUnmergedTree = true).fetchSemanticsNodes().size,
         )
     }
 

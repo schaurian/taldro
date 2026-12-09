@@ -1024,6 +1024,10 @@ object Tags {
     const val HOME_TERMINATOR = "home.terminator"
     const val HOME_EMPTY = "home.empty"
 
+    /** The empty photo box of a photoless item: which glyph it drew (`PhotoPlaceholder`). One per box. */
+    const val PHOTO_EMPTY_BOX = "photo.empty.box"
+    const val PHOTO_EMPTY_ITEM = "photo.empty.item"
+
     /** The first page in flight with nothing on screen yet: a blank Home is not an empty one. */
     const val HOME_PROGRESS = "home.progress"
 
@@ -1509,6 +1513,8 @@ object Tags {
             HOME_LOAD_MORE,
             HOME_TERMINATOR,
             HOME_EMPTY,
+            PHOTO_EMPTY_BOX,
+            PHOTO_EMPTY_ITEM,
             HOME_PROGRESS,
             HOME_EMPTY_LOOKUP,
             HOME_ERROR,
