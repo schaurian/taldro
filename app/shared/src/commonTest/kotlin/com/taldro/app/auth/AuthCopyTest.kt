@@ -277,10 +277,10 @@ class AuthCopyTest {
         assertEquals("Name", AuthCopy.TOKEN_NAME_LABEL)
         assertEquals("What it is for, like “Backup script”.", AuthCopy.TOKEN_NAME_HELP)
         assertEquals("Expires", AuthCopy.TOKEN_EXPIRY_LABEL)
-        assertEquals("never", AuthCopy.EXPIRY_NEVER)
-        assertEquals("in 30 days", AuthCopy.EXPIRY_30)
-        assertEquals("in 90 days", AuthCopy.EXPIRY_90)
-        assertEquals("in a year", AuthCopy.EXPIRY_365)
+        assertEquals("Never", AuthCopy.EXPIRY_NEVER)
+        assertEquals("In 30 days", AuthCopy.EXPIRY_30)
+        assertEquals("In 90 days", AuthCopy.EXPIRY_90)
+        assertEquals("In a year", AuthCopy.EXPIRY_365)
         assertEquals("Read-only", AuthCopy.READ_ONLY_LABEL)
         assertEquals(
             "A read-only key can read everything you can read, and change nothing.",
