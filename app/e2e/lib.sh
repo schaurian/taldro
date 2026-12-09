@@ -92,9 +92,21 @@ select_flows() {
       log "flow 24 SKIPPED: no plan account in .env.e2e (TALDRO_E2E_PLAN_EMAIL/PASSWORD/KEY)"
       all="$(printf '%s\n' "$all" | grep -vE '/24-')"
     fi
+    # Flow 28 deletes user a, and pass 2 (07, 08), the export check (18), the import check (23) and the teardown
+    # all sign in as user a after pass 1. It is never in the default selection; asked for by name it runs, and
+    # nothing that needs user a may be named with it.
+    log "flow 28 SKIPPED: it deletes the run's user, so it runs only by name (--flows 28)"
+    all="$(printf '%s\n' "$all" | grep -vE '/28-')"
     printf '%s\n' "$all"
     return 0
   fi
+  case ",$(printf '%s' "$csv" | tr -d '[:space:]')," in
+    *,28,*)
+      case ",$(printf '%s' "$csv" | tr -d '[:space:]')," in
+        *,07,* | *,08,* | *,18,* | *,23,*) die "flow 28 deletes user a, which flows 07, 08, 18 and 23 still need after it; run it on its own" ;;
+      esac
+      ;;
+  esac
   local IFS=,
   for number in $csv; do
     number="$(printf '%s' "$number" | tr -d '[:space:]')"

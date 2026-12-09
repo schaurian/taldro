@@ -203,6 +203,21 @@ the_plan_flow_is_opt_in() {
   esac
 }
 
+# Review #6: flow 28 deletes the run's user a in the app, and pass 2, the export and import checks and the
+# teardown all sign in as user a after pass 1. So it is never in the default selection, it runs by name, and it
+# cannot be named with a flow that needs user a after it.
+#
+# Mutation: drop the `grep -vE '/28-'` line from `select_flows` -> the first assertion fails.
+the_delete_account_flow_runs_only_by_name() {
+  E2E_DIR="$PWD"
+  TALDRO_E2E_OWNER_EMAIL=owner@taldro.test TALDRO_E2E_OWNER_PASSWORD=secret \
+    select_flows "" 2>/dev/null | grep -q "/28-" && return 1
+  select_flows 28 2>/dev/null | grep -q "/28-" || return 1
+  local status=0
+  ( select_flows 07,28 >/dev/null 2>&1 ) || status=$?
+  [ "$status" -ne 0 ]
+}
+
 # #429: a full /data is measured, not assumed. The device's own `df -k` answer, CRs and all, is read in MiB.
 free_space_reads_device_df() {
   adb_run() {
@@ -458,6 +473,7 @@ run_case probe_time_counts_toward_boot_deadline
 run_case every_runflow_reference_resolves
 run_case the_ai_flow_is_opt_in
 run_case the_plan_flow_is_opt_in
+run_case the_delete_account_flow_runs_only_by_name
 run_case free_space_reads_device_df
 run_case low_storage_wipes_once
 run_case enough_storage_never_wipes
