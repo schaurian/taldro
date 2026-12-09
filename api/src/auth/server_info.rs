@@ -37,6 +37,23 @@ pub struct ServerInfo {
     /// fixtures keep compiling (they ignore it).
     #[schema(required = false)]
     pub demo: Option<DemoInfo>,
+    /// How long this server keeps what it deletes on its own, so a client can say the real
+    /// number instead of "after a while". Always sent; declared optional so the apps' own
+    /// fixtures keep compiling.
+    #[schema(required = false)]
+    pub retention: RetentionInfo,
+}
+
+/// The two clocks the hourly job runs (`tasks::retention`), in days. `0` means the job is off
+/// for that kind and nothing is ever removed automatically.
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct RetentionInfo {
+    /// Days an item stays in the trash before it is removed for good (`TALDRO_TRASH_RETENTION_DAYS`).
+    /// `0`: kept until somebody empties the trash.
+    pub trash_days: u32,
+    /// Days an Ask conversation nobody has touched is kept (`TALDRO_AI_THREAD_RETENTION_DAYS`).
+    /// `0`: kept until its owner deletes it.
+    pub ask_thread_days: u32,
 }
 
 /// Which AI features this server has: booleans, and which receipt inputs ship. A client draws a
@@ -104,5 +121,9 @@ pub async fn server_info(State(state): State<AppState>) -> Json<ServerInfo> {
             mode: state.plans.mode(),
         },
         demo: DemoInfo::of(&state.config),
+        retention: RetentionInfo {
+            trash_days: state.config.trash_retention_days,
+            ask_thread_days: state.config.ai_thread_retention_days,
+        },
     })
 }
