@@ -6,9 +6,9 @@ import { describe, expect, it } from 'vitest'
 
 import { InventoryContext, caps } from '@/api/roles'
 import type { Role } from '@/api/types'
-import { TrashPage } from '@/routes/trash/TrashPage'
+import { TrashPage, trashRetentionLine } from '@/routes/trash/TrashPage'
 
-import { envelope, inventory, item, trashEntry } from '../../../test/fixtures'
+import { envelope, inventory, item, serverInfo, trashEntry } from '../../../test/fixtures'
 import { base, trashEntries } from '../../../test/handlers'
 import { renderWithRouter } from '../../../test/renderWithRouter'
 import { server } from '../../../test/server'
@@ -79,6 +79,25 @@ describe('TrashPage', () => {
     // Otherwise "I trashed 5 things and the trash shows 2" reads as data loss.
     await wrapAs('owner', <TrashPage />)
     expect(await screen.findByText(/only the top of each group/i)).toBeInTheDocument()
+  })
+
+  /**
+   * Review r1, #10: "removed automatically after a while" became the server's own number.
+   * Mutation: hard-code 30 in `trashRetentionLine` -> the 45 is not found.
+   */
+  it('says how many days the server keeps the trash', async () => {
+    server.use(
+      http.get(`${base}/server`, () =>
+        HttpResponse.json(serverInfo({ retention: { trash_days: 45, ask_thread_days: 30 } })),
+      ),
+    )
+    await wrapAs('owner', <TrashPage />)
+    expect(await screen.findByText(/removed for good after 45 days\./)).toBeInTheDocument()
+  })
+
+  it('says the trash keeps things until emptied where the server never removes them', () => {
+    expect(trashRetentionLine(0)).toBe('Trashed items stay until you empty the trash.')
+    expect(trashRetentionLine(null)).toBe('Trashed items are removed automatically after a while.')
   })
 
   it('restores a row and removes it from the list', async () => {

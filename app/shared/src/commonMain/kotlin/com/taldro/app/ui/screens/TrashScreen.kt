@@ -66,10 +66,12 @@ fun TrashScreen(
     vm: TrashViewModel,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    retentionDays: Int? = null,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     TrashScreen(
         state = state,
+        retentionDays = retentionDays,
         onBack = onBack,
         onRestore = vm::restore,
         onPurge = vm::purge,
@@ -82,6 +84,7 @@ fun TrashScreen(
 @Composable
 fun TrashScreen(
     state: TrashUiState,
+    retentionDays: Int? = null,
     onBack: () -> Unit,
     onRestore: (String) -> Unit,
     onPurge: (String) -> Unit,
@@ -107,6 +110,16 @@ fun TrashScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = GUTTER_DP.dp, vertical = 4.dp).testTag(Tags.TRASH_COUNT),
         )
+        // How long the server keeps it (review r1, #10), over a list only: over an empty trash it explains
+        // rows that are not there.
+        TrashCopy.retention(retentionDays)?.takeIf { !state.isEmpty }?.let { line ->
+            Text(
+                text = line,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = GUTTER_DP.dp).testTag(Tags.TRASH_RETENTION),
+            )
+        }
         if (state.isEmpty) {
             Box(Modifier.weight(1f).padding(horizontal = GUTTER_DP.dp, vertical = 8.dp)) {
                 EmptyState(

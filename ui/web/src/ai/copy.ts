@@ -302,22 +302,36 @@ export const THREADS_DELETE_ALL_CONFIRM = 'Delete them all'
 /**
  * What is kept, who can see it, and what you can do about it -- in one paragraph beside the list.
  *
- * It states NO number of days on purpose. The retention is `TALDRO_AI_THREAD_RETENTION_DAYS` on
- * the server (30 by default, `0` meaning for ever) and NO endpoint publishes it: `GET /server`
- * carries the version, the registration mode, whether mail works and four AI booleans, and
- * nothing else. A screen that printed "kept for 30 days" would be stating a setting it cannot
- * read and would be wrong on the first self-hosted instance that changed it. What this says is
- * true on every instance, and the two actions it names are buttons on the same screen.
+ * The number of days is the server's own (`GET /server`'s `retention.ask_thread_days`, from
+ * `TALDRO_AI_THREAD_RETENTION_DAYS`), so it is right on every instance (review r1, #10). `0` is
+ * "stay until you delete them"; a server that does not say keeps the old words.
  *
  * The facts behind it: a thread belongs to one person and one inventory, another member of that
  * inventory gets a 404 for it, the stored body is the question as typed and the answer as
  * returned and never the assembled prompt, and deleting the account or the inventory takes the
  * threads with them.
  */
-export const THREAD_PRIVACY =
-  'Only you can see these conversations. Your questions and taldro’s answers are kept on ' +
-  'this server so you can pick one up again, and are deleted after a while without use. ' +
-  'You can delete one, or all of them, at any time.'
+export function threadPrivacy(days: number | null): string {
+  const kept =
+    days === null
+      ? 'are deleted after a while without use'
+      : days === 0
+        ? 'stay until you delete them'
+        : `are deleted after ${daysWord(days)} without use`
+  return (
+    'Only you can see these conversations. Your questions and taldro’s answers are kept on ' +
+    `this server so you can pick one up again, and ${kept}. ` +
+    'You can delete one, or all of them, at any time.'
+  )
+}
+
+/** "1 day", "30 days". */
+export function daysWord(n: number): string {
+  return n === 1 ? '1 day' : `${n} days`
+}
+
+/** The server that does not say: the paragraph as it read before the number was published. */
+export const THREAD_PRIVACY = threadPrivacy(null)
 
 /** A row's second line. Every screen in this app prepends its own word to the relative phrase. */
 export function threadWhen(iso: string, now: Date = new Date()): string {

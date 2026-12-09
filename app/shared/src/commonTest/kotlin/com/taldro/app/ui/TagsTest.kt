@@ -139,6 +139,7 @@ class TagsTest {
         assertEquals("hub.people", Tags.HUB_PEOPLE)
         assertEquals("hub.invites", Tags.HUB_INVITES)
         assertEquals("trash.count", Tags.TRASH_COUNT)
+        assertEquals("trash.retention", Tags.TRASH_RETENTION)
         assertEquals("settings.email", Tags.SETTINGS_EMAIL)
         assertEquals("members.count", Tags.MEMBERS_COUNT)
         assertEquals("members.inviteShare.i-1", Tags.membersInviteShare("i-1"))
@@ -161,6 +162,7 @@ class TagsTest {
                     Tags.HUB_ERROR,
                     Tags.HUB_ERROR_CODE,
                     Tags.TRASH_COUNT,
+                    Tags.TRASH_RETENTION,
                     Tags.TRASH_EMPTY,
                     Tags.TRASH_ERROR,
                     Tags.TRASH_ERROR_CODE,

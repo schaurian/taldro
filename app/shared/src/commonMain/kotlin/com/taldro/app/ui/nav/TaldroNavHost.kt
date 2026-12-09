@@ -102,6 +102,7 @@ fun MainNavHost(
     // One anonymous `GET /server` per signed-in session. This host is composed only once `session.current`
     // is non-null (`TaldroApp`), so "a boot with no session asks nothing" still holds.
     val ai by graph.capabilities.ai.collectAsStateWithLifecycle()
+    val retention by graph.capabilities.retention.collectAsStateWithLifecycle()
     // The one ask a signed-in app makes of `GET /server`: whether this instance sends mail decides whether
     // the banner can appear at all, and nothing else on this path would have asked.
     LaunchedEffect(graph) { graph.capabilities.refresh() }
@@ -294,6 +295,7 @@ fun MainNavHost(
                     vm = threads,
                     onBack = { navigator.back() },
                     onOpen = { id -> navigator.openAsk(id) },
+                    retentionDays = retention?.askDays,
                 )
             }
             composable<PlanRoute> {
@@ -326,7 +328,7 @@ fun MainNavHost(
             }
             composable<TrashRoute> {
                 val trash = viewModel { graph.trashViewModel() }
-                TrashScreen(vm = trash, onBack = { navigator.back() })
+                TrashScreen(vm = trash, onBack = { navigator.back() }, retentionDays = retention?.trashDays)
             }
             composable<ReceiptRoute> { entry -> ReceiptDestination(graph, navigator, entry.toRoute()) }
         }

@@ -5,6 +5,7 @@ import com.taldro.app.api.generated.models.PathEntry
 import com.taldro.app.net.TaldroError
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * Every word of AI slice 2, pinned character for character against the web's `ui/web/src/ai/copy.ts`.
@@ -87,6 +88,29 @@ class AiCopyMappingTest {
                 "delete one, or all of them, at any time.",
             AiCopy.THREAD_PRIVACY,
         )
+    }
+
+    /**
+     * Review r1, #10: the web's `threadPrivacy` with the server's own number of days.
+     * Mutation: hard-code 30 in `AiCopy.threadPrivacy` -> the 45 assertion fails.
+     */
+    @Test
+    fun the_retention_sentence_names_the_servers_days() {
+        assertTrue(AiCopy.threadPrivacy(45).contains("and are deleted after 45 days without use."))
+        assertTrue(AiCopy.threadPrivacy(1).contains("after 1 day without use."))
+        assertTrue(AiCopy.threadPrivacy(0).contains("and stay until you delete them."))
+        assertEquals(AiCopy.THREAD_PRIVACY, AiCopy.threadPrivacy(null))
+    }
+
+    /**
+     * The trash's line, the web's `trashRetentionLine`; null (no line) when the server does not say.
+     * Mutation: return the 0 sentence for every number -> the 45 assertion fails.
+     */
+    @Test
+    fun the_trash_names_the_servers_days() {
+        assertEquals("Trashed items are removed for good after 45 days.", com.taldro.app.ui.text.TrashCopy.retention(45))
+        assertEquals("Trashed items stay until you empty the trash.", com.taldro.app.ui.text.TrashCopy.retention(0))
+        assertEquals(null, com.taldro.app.ui.text.TrashCopy.retention(null))
     }
 
     /**

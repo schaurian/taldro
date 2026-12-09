@@ -31,6 +31,7 @@ import {
   MEANING_MARK,
   NO_COUNTER,
   THREAD_PRIVACY,
+  threadPrivacy,
   aiActionsLeft,
   aiCounter,
   askFailureLine,
@@ -245,6 +246,18 @@ describe('the conversation copy', () => {
         'You can delete one, or all of them, at any time.',
     )
     expect(THREAD_PRIVACY).not.toMatch(/\d/)
+  })
+
+  /**
+   * Review r1, #10: "after a while" became the server's own number of days. `0` is "until you
+   * delete them"; a server that does not publish it keeps the old words.
+   * Mutation: hard-code 30 in `threadPrivacy` -> the 45 assertion fails.
+   */
+  it('names the server\'s own retention for conversations', () => {
+    expect(threadPrivacy(45)).toContain('and are deleted after 45 days without use.')
+    expect(threadPrivacy(1)).toContain('after 1 day without use.')
+    expect(threadPrivacy(0)).toContain('and stay until you delete them.')
+    expect(threadPrivacy(null)).toBe(THREAD_PRIVACY)
   })
 
   /** A row's second line prepends its own word to the app's relative phrase, as every screen does. */

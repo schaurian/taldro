@@ -2,7 +2,7 @@ import { Button, Group, Stack, Text, Title } from '@mantine/core'
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 
-import { useAi } from '@/api/useServerInfo'
+import { useAi, useRetention } from '@/api/useServerInfo'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { AnchorLink } from '@/components/links'
@@ -16,7 +16,7 @@ import {
   THREADS_EMPTY,
   THREADS_HEADING,
   THREAD_DELETE,
-  THREAD_PRIVACY,
+  threadPrivacy,
   threadWhen,
 } from './copy'
 import { useDeleteThread, useDeleteThreads, useThreads } from './useAi'
@@ -31,6 +31,7 @@ import { useDeleteThread, useDeleteThreads, useThreads } from './useAi'
  * cost of the mistake is asking it again.
  */
 export function ThreadList({ inv, openId }: { inv: string; openId: string | null }): ReactNode {
+  const { askDays } = useRetention()
   const ai = useAi()
   const list = useThreads(inv, ai.ask)
   const removeOne = useDeleteThread(inv)
@@ -97,9 +98,9 @@ export function ThreadList({ inv, openId }: { inv: string; openId: string | null
       )}
 
       {/* The whole privacy story of this feature, in one paragraph, beside the list it is about
-          and beside the two buttons that act on it. It states no number of days: see `copy.ts`. */}
+          and beside the two buttons that act on it, with the server's own number of days. */}
       <Text size="sm" c="dimmed">
-        {THREAD_PRIVACY}
+        {threadPrivacy(askDays)}
       </Text>
 
       {threads.length > 0 ? (

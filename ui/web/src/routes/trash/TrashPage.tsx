@@ -1,7 +1,9 @@
 import { Button, Card, Group, Stack, Text, Title } from '@mantine/core'
 import { useState } from 'react'
 
+import { daysWord } from '@/ai/copy'
 import { useInventory } from '@/api/roles'
+import { useRetention } from '@/api/useServerInfo'
 import type { ItemDto, TrashEntry } from '@/api/types'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { DangerZone } from '@/components/DangerZone'
@@ -35,6 +37,13 @@ const TRASH_CAP = 1000
  * panel directly beneath already says the trash is empty, and "0 things · the server lists at
  * most 1000" over it is that fact said worse.
  */
+/** How long the trash keeps things, in the server's own days; `0` is never; `null` is unknown. */
+export function trashRetentionLine(days: number | null): string {
+  if (days === null) return 'Trashed items are removed automatically after a while.'
+  if (days === 0) return 'Trashed items stay until you empty the trash.'
+  return `Trashed items are removed for good after ${daysWord(days)}.`
+}
+
 export function trashCountLine(loaded: boolean, n: number): string {
   if (!loaded) return 'Looking in the trash…'
   const things = n === 1 ? '1 thing' : `${n} things`
@@ -104,6 +113,7 @@ export function TrashPage() {
   const purge = usePurgeItem(inv)
   const purgeAll = usePurgeAll(inv)
   const toast = useToast()
+  const { trashDays } = useRetention()
 
   const [purging, setPurging] = useState<TrashEntry | null>(null)
   const [emptying, setEmptying] = useState(false)
@@ -123,15 +133,14 @@ export function TrashPage() {
       </Title>
       {/* The count, directly under the title, the way `TrashScreen.kt` has it. */}
       <Text c="dimmed">{trashCountLine(trash.isSuccess, entries.length)}</Text>
-      {/* And the one thing the count cannot say: why five trashed things are two rows. The
-          retention period is a server setting the API does not expose, so this says that items
-          are removed eventually without naming a number it cannot know. Only over a list: over
-          an empty trash it explains rows that are not there, above the panel that says so. */}
+      {/* And the one thing the count cannot say: why five trashed things are two rows, and how
+          long they stay -- the server's own number (`GET /server`'s `retention.trash_days`, review
+          r1 #10). Only over a list: over an empty trash it explains rows that are not there. */}
       {entries.length === 0 ? null : (
         <Text size="sm" c="dimmed" maw={640}>
-          Trashed items are removed automatically after a while. This list shows only the top of
-          each group: when a container went to the trash, everything inside it went too and is
-          listed with it rather than separately.
+          {trashRetentionLine(trashDays)} This list shows only the top of each group: when a
+          container went to the trash, everything inside it went too and is listed with it rather
+          than separately.
         </Text>
       )}
 
