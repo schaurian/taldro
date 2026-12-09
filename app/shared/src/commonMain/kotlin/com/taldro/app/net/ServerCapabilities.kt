@@ -41,6 +41,11 @@ class ServerCapabilities(
     private val mutableAi = MutableStateFlow(AiCapability.NONE)
     val ai: StateFlow<AiCapability> = mutableAi.asStateFlow()
 
+    private val mutableRetention = MutableStateFlow<Retention?>(null)
+
+    /** `GET /server`'s `retention`, in days; null until the server has said (or when it is older than the field). */
+    val retention: StateFlow<Retention?> = mutableRetention.asStateFlow()
+
     private var asked: String? = null
 
     /** [force] re-asks whatever was asked before: the sign-in server field is where a person points elsewhere. */
@@ -54,6 +59,7 @@ class ServerCapabilities(
             is ApiResult.Ok -> {
                 mutableAuth.value = result.value.toAuthCapability()
                 mutableAi.value = result.value.ai.toCapability()
+                mutableRetention.value = result.value.retention?.let { Retention(it.trashDays, it.askThreadDays) }
                 asked = current
             }
             // Nothing drawn, nothing reported, nothing remembered. There is no screen for "the server did not
@@ -61,8 +67,15 @@ class ServerCapabilities(
             is ApiResult.Err -> {
                 mutableAuth.value = AuthCapability.UNKNOWN
                 mutableAi.value = AiCapability.NONE
+                mutableRetention.value = null
                 asked = null
             }
         }
     }
 }
+
+/** How long the server keeps the trash and untouched Ask conversations, in days; `0` is never removed. */
+data class Retention(
+    val trashDays: Int,
+    val askDays: Int,
+)

@@ -42,6 +42,7 @@ fun ThreadsScreen(
     onBack: () -> Unit,
     onOpen: (String) -> Unit,
     modifier: Modifier = Modifier,
+    retentionDays: Int? = null,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     ThreadsScreen(
@@ -52,6 +53,7 @@ fun ThreadsScreen(
         onDeleteAll = vm::deleteAll,
         onRetry = vm::refresh,
         modifier = modifier,
+        retentionDays = retentionDays,
     )
 }
 
@@ -74,6 +76,7 @@ fun ThreadsScreen(
     onDeleteAll: () -> Unit,
     onRetry: () -> Unit = {},
     modifier: Modifier = Modifier,
+    retentionDays: Int? = null,
 ) {
     Column(
         modifier
@@ -84,7 +87,7 @@ fun ThreadsScreen(
     ) {
         ScreenHeader(title = AiCopy.THREADS_HEADING, backTag = Tags.THREADS_BACK, onBack = onBack)
         Text(
-            AiCopy.THREAD_PRIVACY,
+            AiCopy.threadPrivacy(retentionDays),
             Modifier.padding(horizontal = GUTTER_DP.dp).testTag(Tags.THREADS_PRIVACY),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

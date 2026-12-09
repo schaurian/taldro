@@ -971,6 +971,7 @@ object Tags {
 
     /** "12 things · the server lists at most 1000" (3.6). */
     const val TRASH_COUNT = "trash.count"
+    const val TRASH_RETENTION = "trash.retention"
 
     /** The `EmptyState` panel, composed instead of the list when the trash holds nothing. */
     const val TRASH_EMPTY = "trash.empty"
@@ -1499,6 +1500,7 @@ object Tags {
             TRASH_ROOT,
             TRASH_BACK,
             TRASH_COUNT,
+            TRASH_RETENTION,
             TRASH_EMPTY,
             TRASH_ERROR,
             TRASH_ERROR_CODE,

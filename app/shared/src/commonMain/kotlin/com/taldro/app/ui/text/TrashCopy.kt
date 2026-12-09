@@ -18,6 +18,17 @@ package com.taldro.app.ui.text
  */
 object TrashCopy {
     /**
+     * The web's `trashRetentionLine`, from `GET /server`'s `retention.trash_days` (review r1, #10). Null when the
+     * server does not say, which draws no line rather than "after a while".
+     */
+    fun retention(days: Int?): String? =
+        when (days) {
+            null -> null
+            0 -> "Trashed items stay until you empty the trash."
+            else -> "Trashed items are removed for good after ${com.taldro.app.ai.AiCopy.daysWord(days)}."
+        }
+
+    /**
      * Where the restore actually put it, from the API's OWN answer: `parentId` in the restored `ItemDto` is
      * where the item landed, which is not always where it was. Never the row's stored path -- the row is what
      * the listing said BEFORE the write, and an item whose container is still in the trash has just moved.

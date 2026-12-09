@@ -51,6 +51,16 @@ export function useRegistrationMode(): Registration | null {
   return useServerInfo().data?.registration ?? null
 }
 
+/**
+ * How long this server keeps the trash and untouched Ask conversations, in days (`GET /server`'s
+ * `retention`). `null` when the server is older than the field or has not answered yet: the copy
+ * then says "after a while" rather than a number it does not have. `0` means never removed.
+ */
+export function useRetention(): { trashDays: number | null; askDays: number | null } {
+  const r = useServerInfo().data?.retention
+  return { trashDays: r?.trash_days ?? null, askDays: r?.ask_thread_days ?? null }
+}
+
 // --- AI slice 1 ---
 
 /**

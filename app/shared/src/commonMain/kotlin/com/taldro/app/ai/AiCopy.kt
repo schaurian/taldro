@@ -306,14 +306,25 @@ object AiCopy {
     const val THREADS_DELETE_ALL_CONFIRM: String = "Delete them all"
 
     /**
-     * No number of days, on purpose. Retention is `TALDRO_AI_THREAD_RETENTION_DAYS` -- 30 by default, `0`
-     * meaning for ever -- and no endpoint publishes it, so "kept for 30 days" would be this screen stating a
-     * server setting it cannot read and being wrong on the first self-hosted instance that changed it.
+     * The web's `threadPrivacy`: the server's own number of days (`GET /server`'s `retention.ask_thread_days`,
+     * review r1 #10), `0` as "stay until you delete them", and the old words when the server does not say.
      */
-    const val THREAD_PRIVACY: String =
-        "Only you can see these conversations. Your questions and taldro’s answers are kept on this server " +
-            "so you can pick one up again, and are deleted after a while without use. You can delete one, " +
-            "or all of them, at any time."
+    fun threadPrivacy(days: Int?): String {
+        val kept =
+            when (days) {
+                null -> "are deleted after a while without use"
+                0 -> "stay until you delete them"
+                else -> "are deleted after ${daysWord(days)} without use"
+            }
+        return "Only you can see these conversations. Your questions and taldro’s answers are kept on this server " +
+            "so you can pick one up again, and $kept. You can delete one, or all of them, at any time."
+    }
+
+    /** "1 day", "30 days". */
+    fun daysWord(n: Int): String = if (n == 1) "1 day" else "$n days"
+
+    /** The server that does not say. */
+    val THREAD_PRIVACY: String = threadPrivacy(null)
 
     /** [relative] comes from `ui/text/Dates.kt`, which owns every relative phrase this product prints. */
     fun threadWhen(relative: String): String = "Last used $relative"
