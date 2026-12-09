@@ -12,6 +12,7 @@ import {
   receiptNotAdded,
   receiptNotSaved,
   receiptSave,
+  warrantyTerm,
   words,
 } from '@/routes/receipts/receiptCopy'
 
@@ -82,6 +83,8 @@ const TABLE: Record<string, string> = {
   'purchase.deleteConfirm': 'Delete the receipt? The purchase details stay.',
   'purchase.defaultWarranty': 'Default warranty',
   'purchase.months': '{n} months',
+  'purchase.year': '1 year',
+  'purchase.years': '{n} years',
   'purchase.none': 'None',
   'purchase.defaultHint': 'Used when a receipt states no warranty.',
   'receipt.title': 'Receipt',
@@ -128,6 +131,20 @@ describe('the receipt wording table', () => {
     expect(receiptAdd('Bohrmaschine')).toBe('Add Bohrmaschine')
     expect(purchaseWarranty('4 Mar 2028')).toBe('Warranty until 4 Mar 2028')
     expect(purchaseMonths(24)).toBe('24 months')
+  })
+
+  /**
+   * Review r1, #20: the default warranty read "120 months". Whole years are years; a term that
+   * is not one (6, 18) stays in months, and 0 is None.
+   * Mutation: return `purchaseMonths(months)` for every term -> 24 reads "24 months".
+   */
+  it('words a warranty term in years when it is whole years', () => {
+    expect(warrantyTerm(0)).toBe('None')
+    expect(warrantyTerm(6)).toBe('6 months')
+    expect(warrantyTerm(12)).toBe('1 year')
+    expect(warrantyTerm(18)).toBe('18 months')
+    expect(warrantyTerm(24)).toBe('2 years')
+    expect(warrantyTerm(120)).toBe('10 years')
   })
 
   /** With an empty path the sentence ends at the name: "in " with nothing after it says nothing. */

@@ -144,6 +144,7 @@ describe('SettingsPage', () => {
       ),
     )
     await wrapAs('owner', <SettingsPage onDeleted={() => {}} />)
+    await userEvent.type(screen.getByLabelText(/name/i), '!')
     await userEvent.click(screen.getByRole('button', { name: 'Save name' }))
     expect(await screen.findByText(/1 to 100/)).toBeInTheDocument()
     expect(screen.getByLabelText(/name/i)).toHaveAttribute('aria-invalid', 'true')
@@ -249,13 +250,16 @@ describe('SettingsPage', () => {
 
     expect(screen.getByLabelText(/number new items automatically/i)).toBeChecked()
     expect(screen.getByLabelText(/numbers of deleted items stay taken/i)).toBeChecked()
+    expect(screen.getByLabelText('Next number')).toHaveValue(0)
+    // Save waits for a change; the counter is the one changed, the other two go as defaulted.
+    await userEvent.type(screen.getByLabelText('Next number'), '5')
     await userEvent.click(screen.getByRole('button', { name: /save numbering/i }))
 
     await vi.waitFor(() => expect(bodies).toHaveLength(1))
     expect(bodies[0]).toEqual({
       name: 'Kitchen',
       numbering: 'auto',
-      next_number: 0,
+      next_number: 5,
       reuse_numbers: false,
     })
   })
@@ -309,7 +313,7 @@ describe('parity with the Android Settings screen', () => {
 
   it('heads the destructive block with what it costs (rows S7, S8)', async () => {
     await wrapAs('owner', <SettingsPage onDeleted={vi.fn()} />)
-    expect(await screen.findByText('These cannot be undone')).toBeInTheDocument()
+    expect(await screen.findByText('Delete this inventory')).toBeInTheDocument()
     expect(screen.queryByText('Danger zone')).not.toBeInTheDocument()
     expect(
       screen.getByRole('button', { name: 'Delete this inventory and everything in it' }),
@@ -317,18 +321,49 @@ describe('parity with the Android Settings screen', () => {
   })
 })
 
-describe('label printers (#420)', () => {
-  // Mutation: render the Printers section outside the owner branch -> the editor finds the link.
-  it('links an owner to the Printers page, and nobody else', async () => {
-    await wrapAs('owner', <SettingsPage onDeleted={vi.fn()} />)
-    expect(screen.getByRole('link', { name: PRINTERS_TITLE })).toHaveAttribute(
-      'href',
-      `/inv/${inventory.id}/printers`,
-    )
+/**
+ * Review r1, #19/#20: every Save stood ready before anything was edited, and the apps grey theirs
+ * out. Each is enabled by a change to its own form, and disabled again when the change is undone.
+ * Mutation: drop `|| !nameChanged` (or `!numberingChanged`, `!warrantyChanged`) -> the matching
+ * `toBeDisabled` on the untouched form fails.
+ */
+describe('saving only what changed', () => {
+  it('keeps each Save disabled until its own form changes', async () => {
+    await wrapAs('owner', <SettingsPage onDeleted={vi.fn()} />, vi.fn(), {
+      default_warranty_months: 24,
+    })
+    const saveName = screen.getByRole('button', { name: 'Save name' })
+    const saveNumbering = screen.getByRole('button', { name: /save numbering/i })
+    const saveWarranty = screen.getByRole('button', { name: 'Save default warranty' })
+    expect(saveName).toBeDisabled()
+    expect(saveNumbering).toBeDisabled()
+    expect(saveWarranty).toBeDisabled()
+
+    await userEvent.type(screen.getByLabelText('Inventory name'), 's')
+    expect(saveName).toBeEnabled()
+    expect(saveNumbering).toBeDisabled()
+    await userEvent.type(screen.getByLabelText('Inventory name'), '{backspace}')
+    expect(saveName).toBeDisabled()
+
+    await userEvent.click(screen.getByLabelText(/numbers of deleted items stay taken/i))
+    expect(saveNumbering).toBeEnabled()
+
+    await userEvent.selectOptions(screen.getByLabelText('Default warranty'), '36')
+    expect(saveWarranty).toBeEnabled()
   })
 
-  it('shows an editor no Printers link', async () => {
-    await wrapAs('editor', <SettingsPage onDeleted={vi.fn()} />)
+  /** Mutation: `termLabel = purchaseMonths` -> the option reads "36 months". */
+  it('offers the default warranty in years', async () => {
+    await wrapAs('owner', <SettingsPage onDeleted={vi.fn()} />)
+    expect(screen.getByRole('option', { name: '3 years' })).toHaveValue('36')
+    expect(screen.queryByRole('option', { name: '120 months' })).toBeNull()
+  })
+
+  it('is called Inventory settings, whatever the inventory is called', async () => {
+    await wrapAs('owner', <SettingsPage onDeleted={vi.fn()} />)
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Inventory settings' }),
+    ).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: PRINTERS_TITLE })).toBeNull()
   })
 })

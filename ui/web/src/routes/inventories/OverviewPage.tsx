@@ -9,6 +9,12 @@ import { PRINTERS_HUB_SENTENCE, PRINTERS_TITLE } from '@/routes/printers/printCo
 export function OverviewPage() {
   const { inventory, caps } = useInventory()
   const inv = inventory.id
+  /**
+   * The tiles, in the one order every platform uses (review r1, #18): the things, finding one,
+   * the trash, the people and their codes, the printers, the settings. Two columns; an odd count
+   * lets the last tile take the whole row instead of leaving it half empty.
+   */
+  const tiles = caps.admin ? 7 : 6
   return (
     <Stack gap="lg">
       <Stack gap={4}>
@@ -35,7 +41,7 @@ export function OverviewPage() {
           inventory" lives. A viewer without that link is a viewer with no way out. */}
       <SimpleGrid
         component="ul"
-        cols={{ base: 1, xs: 2, md: 3 }}
+        cols={{ base: 1, xs: 2 }}
         spacing="sm"
         p={0}
         style={{ listStyle: 'none' }}
@@ -89,38 +95,6 @@ export function OverviewPage() {
         </OverviewTile>
         <OverviewTile>
           <AnchorLink
-            to="/inv/$inv/settings"
-            params={{ inv }}
-            fw={600}
-            underline="never"
-            c="var(--foreground)"
-            className="taldro-stretch"
-          >
-            Inventory settings
-          </AnchorLink>
-          <Text size="sm" c="dimmed">
-            Rename it, leave it, delete it.
-          </Text>
-        </OverviewTile>
-        {/* Every role, as on the apps' hub: reading printers is a Viewer operation (decided question
-            26); the page hides the writes from anyone who is not an owner. */}
-        <OverviewTile>
-          <AnchorLink
-            to="/inv/$inv/printers"
-            params={{ inv }}
-            fw={600}
-            underline="never"
-            c="var(--foreground)"
-            className="taldro-stretch"
-          >
-            {PRINTERS_TITLE}
-          </AnchorLink>
-          <Text size="sm" c="dimmed">
-            {PRINTERS_HUB_SENTENCE}
-          </Text>
-        </OverviewTile>
-        <OverviewTile>
-          <AnchorLink
             to="/inv/$inv/members"
             params={{ inv }}
             fw={600}
@@ -151,6 +125,38 @@ export function OverviewPage() {
             </Text>
           </OverviewTile>
         ) : null}
+        {/* Every role, as on the apps' hub: reading printers is a Viewer operation (decided question
+            26); the page hides the writes from anyone who is not an owner. */}
+        <OverviewTile>
+          <AnchorLink
+            to="/inv/$inv/printers"
+            params={{ inv }}
+            fw={600}
+            underline="never"
+            c="var(--foreground)"
+            className="taldro-stretch"
+          >
+            {PRINTERS_TITLE}
+          </AnchorLink>
+          <Text size="sm" c="dimmed">
+            {PRINTERS_HUB_SENTENCE}
+          </Text>
+        </OverviewTile>
+        <OverviewTile last={tiles % 2 === 1}>
+          <AnchorLink
+            to="/inv/$inv/settings"
+            params={{ inv }}
+            fw={600}
+            underline="never"
+            c="var(--foreground)"
+            className="taldro-stretch"
+          >
+            Inventory settings
+          </AnchorLink>
+          <Text size="sm" c="dimmed">
+            Rename it, export it, delete it.
+          </Text>
+        </OverviewTile>
       </SimpleGrid>
     </Stack>
   )
@@ -162,10 +168,11 @@ export function OverviewPage() {
  * (`.taldro-tile` in `components.css`) -- so the name is no longer a lone underlined teal word in
  * a box, which read as unfinished next to the apps.
  */
-function OverviewTile({ children }: { children: ReactNode }) {
+function OverviewTile({ children, last = false }: { children: ReactNode; last?: boolean }) {
   return (
     <Card
       component="li"
+      style={last ? { gridColumn: '1 / -1' } : undefined}
       withBorder
       radius="lg"
       padding="md"

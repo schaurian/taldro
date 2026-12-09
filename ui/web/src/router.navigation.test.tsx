@@ -199,7 +199,8 @@ describe('the shell inside an inventory', () => {
     await userEvent.type(field, 'Pantry')
     await userEvent.click(screen.getByRole('button', { name: 'Save name' }))
 
-    expect(await screen.findByRole('heading', { name: 'Pantry settings' })).toBeInTheDocument()
+    // The screen is "Inventory settings"; the inventory's own name stands under that title.
+    expect(await screen.findByText('Pantry', { selector: 'p' })).toBeInTheDocument()
     expect(await screen.findByRole('option', { name: 'Pantry' })).toBeInTheDocument()
   })
 
