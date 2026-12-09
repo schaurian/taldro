@@ -24,7 +24,7 @@ export function meaningHits(
 }
 
 /**
- * "Also matching by meaning": the second section of the item list, on a server that computes
+ * "Close in meaning": the second section of the item list, on a server that computes
  * embeddings.
  *
  * It renders nothing at all when there is nothing to render, which is what makes a server
@@ -56,7 +56,9 @@ export function MeaningResults({
 
   return (
     <Stack gap="sm" mt="lg">
-      <Title order={2} fz="md">
+      {/* Softer than the grid above: dimmed and small, because these are guesses above the
+          server's floor and not matches. Still a real heading, so a screen reader can jump to it. */}
+      <Title order={2} fz="sm" fw={600} c="dimmed">
         {MEANING_HEADING}
       </Title>
       <SimpleGrid
@@ -68,17 +70,12 @@ export function MeaningResults({
         style={{ listStyle: 'none' }}
       >
         {hits.map((h) => (
-          <Stack key={h.id} gap={4}>
-            {/* A `SearchHit` IS an `ItemDto` plus `path`, `score` and `matched`; the cast is the
-                generated intersection, not a reshape -- the hit is passed through whole. */}
-            <ItemCard inv={inv} item={h as ItemDto} />
-            {/* A word under the card, not a colour on it. "Status is never carried by colour
-                alone" (web design spec, section 11) and the mark is the only thing that tells a
-                reader why this row is here rather than in the grid above. */}
-            <Text c="dimmed" size="xs">
-              {MEANING_MARK}
-            </Text>
-          </Stack>
+          // The mark is the card's own last line, pinned to its bottom edge, so the marks of one
+          // row of cards sit on one line whatever the names above them wrap to. It used to sit
+          // under the card in a wrapper, at whatever height each card ended (review r1, P1 #3).
+          // A `SearchHit` IS an `ItemDto` plus `path`, `score` and `matched`; the cast is the
+          // generated intersection, not a reshape -- the hit is passed through whole.
+          <ItemCard key={h.id} inv={inv} item={h as ItemDto} caption={MEANING_MARK} />
         ))}
       </SimpleGrid>
     </Stack>

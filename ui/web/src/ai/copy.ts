@@ -374,8 +374,11 @@ export const FIND_WORDS_NOTE = 'This server matches on words only, so this is a 
 
 // --- AI slice 2: search by meaning ---
 
-/** Above the second section of the item list. */
-export const MEANING_HEADING = 'Also matching by meaning'
+/**
+ * Above the second section of the item list. Softer than a heading over the word matches on
+ * purpose: these are the server's nearest guesses above `search::MEANING_FLOOR`, not matches.
+ */
+export const MEANING_HEADING = 'Close in meaning'
 /** On every row of it. A WORD, never a tint: status is never carried by colour alone. */
 export const MEANING_MARK = 'matched by meaning'
 /** In the section's place when the search route fails. Quiet: the word list above still works. */
@@ -385,8 +388,11 @@ export const MEANING_FAILED = 'Could not look by meaning this time'
  * "Search looks at names and descriptions — not tags, and not property values." -- is FALSE
  * there, and stays exactly as it is on a server that does not.
  */
-export const NOTHING_BY_MEANING =
-  'Nothing matches those words, and nothing in here is close in meaning either.'
+export const NOTHING_BY_MEANING = 'Nothing in here is close in meaning either.'
+/** The search's empty-state title, on every platform; it stands even over a meaning section. */
+export function noItemsMatch(term: string): string {
+  return `No items match “${term}”`
+}
 
 // --- reading a refusal ---
 

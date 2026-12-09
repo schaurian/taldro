@@ -825,9 +825,11 @@ fun HomeList(
 }
 
 /**
- * "Also matching by meaning": the heading, or the one failure line in its place, and the marked rows. Written
- * as a `LazyListScope` extension so the same three blocks serve the list and the grid, where the only
- * difference is the span.
+ * "Close in meaning": the heading, or the one failure line in its place, and the marked rows. Written as a
+ * `LazyListScope` extension so the same three blocks serve the list and the grid, where the only difference is
+ * the span. Over an EMPTY word list it is led by "No items match …" (review r1, P1 #3): the section is the
+ * server's nearest guesses above its floor, not matches, and a screen that went straight to them read as though
+ * the term had matched.
  */
 private fun LazyListScope.meaningSection(
     state: HomeUiState,
@@ -835,6 +837,7 @@ private fun LazyListScope.meaningSection(
     onEnter: (String) -> Unit,
 ) {
     if (!state.showsMeaning) return
+    if (state.rows.isEmpty()) item(key = NO_MATCH_KEY) { NoWordMatch(state) }
     item(key = MEANING_HEADER_KEY) { MeaningHeader(state) }
     items(state.meaningRows, key = { "meaning:" + it.item.id }) { row ->
         MeaningRow(
@@ -857,6 +860,7 @@ private fun LazyGridScope.meaningSection(
     span: (LazyGridItemSpanScope.() -> GridItemSpan),
 ) {
     if (!state.showsMeaning) return
+    if (state.rows.isEmpty()) item(key = NO_MATCH_KEY, span = span) { NoWordMatch(state) }
     item(key = MEANING_HEADER_KEY, span = span) { MeaningHeader(state) }
     items(state.meaningRows, key = { "meaning:" + it.item.id }, span = { span() }) { row ->
         MeaningRow(
@@ -869,6 +873,19 @@ private fun LazyGridScope.meaningSection(
             onEnter = if (row.item.childCount > 0) ({ onEnter(row.item.id) }) else null,
         )
     }
+}
+
+/** The word list's empty answer, as a title over the meaning section rather than a panel instead of it. */
+@Composable
+private fun NoWordMatch(state: HomeUiState) {
+    Text(
+        AiCopy.noItemsMatch(state.query.trim()),
+        Modifier
+            .padding(start = GUTTER_DP.dp, end = GUTTER_DP.dp, top = GUTTER_DP.dp)
+            .testTag(Tags.HOME_NO_MATCH)
+            .semantics { heading() },
+        style = MaterialTheme.typography.titleMedium,
+    )
 }
 
 @Composable
@@ -957,7 +974,7 @@ fun HomeEmptyState(
             )
         state.searching ->
             EmptyState(
-                title = "Nothing matches “$query”",
+                title = AiCopy.noItemsMatch(query),
                 // The old sentence is true only where this server does NOT search by meaning. Where it
                 // does, it is a statement about a search that is no longer the search being run.
                 body =
@@ -1292,8 +1309,11 @@ private const val MIN_TAG_LENGTH = 3
 
 private const val FOOTER_KEY = "home.footer"
 
-/** The "Also matching by meaning" heading's key: one per list, whichever layout is drawing it. */
+/** The "Close in meaning" heading's key: one per list, whichever layout is drawing it. */
 private const val MEANING_HEADER_KEY = "home.meaningHeader"
+
+/** "No items match …" over the meaning section. */
+private const val NO_MATCH_KEY = "home.noMatch"
 
 /**
  * A secondary button's edge on the screens of Home, scan and browse (theme.md section 3): 1.5 dp of the

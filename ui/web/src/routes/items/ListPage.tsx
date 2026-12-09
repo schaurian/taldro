@@ -17,7 +17,7 @@ import { inventoryLine, useInventory } from '@/api/roles'
 import type { ItemDetail, ItemDto } from '@/api/types'
 import { Breadcrumbs } from '@/components/Breadcrumbs'
 import { MeaningResults, meaningHits } from '@/ai/MeaningResults'
-import { NOTHING_BY_MEANING } from '@/ai/copy'
+import { NOTHING_BY_MEANING, noItemsMatch } from '@/ai/copy'
 import { useSmartSearch } from '@/ai/useAi'
 import { useAi } from '@/api/useServerInfo'
 import { EmptyState } from '@/components/EmptyState'
@@ -453,31 +453,31 @@ export function ItemsView({
         />
       ) : list.status === 'success' && items.length === 0 ? (
         searching ? (
-          // The case this feature exists for: "something to make holes in a wall" has no word
-          // match and a full meaning list, and "Nothing matches" over a section of answers is a
-          // screen contradicting itself. So the empty state gives way whenever the section below
-          // has something -- and when neither has anything, the old sentence is replaced,
-          // because "not tags, and not property values" is false on a server that also looks at
-          // meaning.
-          meaning.length > 0 ? null : (
-            <EmptyState
-              title={`Nothing matches “${term}”`}
-              body={
-                ai.smart_search
+          // "No items match" stands whenever the WORD list is empty, even over a meaning section:
+          // the section below is the server's nearest guesses above its floor, not matches, and a
+          // screen that went straight to guesses read as though the term had matched them (design
+          // review r1, P1 #3: "xyzzyqq" showed five cards and no word that nothing matched). When
+          // the section has nothing either, the body says so -- the old "not tags, and not
+          // property values" is false on a server that also looks at meaning.
+          <EmptyState
+            title={noItemsMatch(term)}
+            body={
+              meaning.length > 0
+                ? undefined
+                : ai.smart_search
                   ? NOTHING_BY_MEANING
                   : inLevel
                     ? 'Search looks at names and descriptions — not tags, and not the details in a property.'
                     : 'Search looks at names and descriptions — not tags, and not property values.'
-              }
-              action={
-                offer === null ? null : (
-                  <AnchorLink to="/inv/$inv/lookup" params={{ inv }} search={{ tag: term }}>
-                    {offer}
-                  </AnchorLink>
-                )
-              }
-            />
-          )
+            }
+            action={
+              offer === null ? null : (
+                <AnchorLink to="/inv/$inv/lookup" params={{ inv }} search={{ tag: term }}>
+                  {offer}
+                </AnchorLink>
+              )
+            }
+          />
         ) : parent === 'root' ? (
           <EmptyState
             title="Nothing at the top level"
