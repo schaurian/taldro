@@ -466,6 +466,10 @@ async fn gibberish_finds_nothing_by_meaning_and_a_synonym_still_does(pool: PgPoo
         .filter(|h| h["matched"] == "meaning")
         .map(|h| h["id"].as_str().unwrap())
         .collect();
-    assert_eq!(by_meaning, vec![akku.as_str()], "only the synonym is near: {body}");
+    assert_eq!(
+        by_meaning,
+        vec![akku.as_str()],
+        "only the synonym is near: {body}"
+    );
     assert!(!by_meaning.contains(&pot.as_str()));
 }

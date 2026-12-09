@@ -522,18 +522,14 @@ pub async fn hits_above(
                     }
                     // The scored twin of the same query, same scopes, same order; the floor is the
                     // only difference, so a cut list is always a prefix of the uncut one.
-                    Some(floor) => meaning_scored(
-                        pool,
-                        inventory_id,
-                        &v,
-                        e.embedder().model(),
-                        limit as i64,
-                    )
-                    .await?
-                    .into_iter()
-                    .filter(|(_, score)| *score >= floor)
-                    .map(|(id, _)| id)
-                    .collect(),
+                    Some(floor) => {
+                        meaning_scored(pool, inventory_id, &v, e.embedder().model(), limit as i64)
+                            .await?
+                            .into_iter()
+                            .filter(|(_, score)| *score >= floor)
+                            .map(|(id, _)| id)
+                            .collect()
+                    }
                 },
                 // A model that failed on one query is a narrower search, not a failed request:
                 // the word half already has an answer and the person is waiting for it.
