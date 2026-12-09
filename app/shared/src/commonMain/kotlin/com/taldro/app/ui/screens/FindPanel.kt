@@ -278,6 +278,7 @@ private fun FindAnswerBody(
                     notes = Tags.FIND_ACTION_NOTES,
                     counter = Tags.FIND_COUNTER,
                     generic = Tags.FIND_GENERIC,
+                    disclosure = Tags.FIND_DISCLOSURE,
                 ),
         )
         // A plan's refusal is an explanation and not a fault, so it is the plan's OWN banner where the action

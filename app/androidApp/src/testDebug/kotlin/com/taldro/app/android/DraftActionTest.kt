@@ -1,5 +1,8 @@
 package com.taldro.app.android
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -18,6 +21,8 @@ import com.taldro.app.ui.Tags
 import com.taldro.app.ui.screens.DraftAiBlock
 import com.taldro.app.ui.theme.TaldroTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -134,5 +139,51 @@ class DraftActionTest {
         show(AiCounter(null, exhausted = false), generic = false)
         compose.onNodeWithTag(Tags.DRAFT_ACTION_NOTES).assertDoesNotExist()
         compose.onNodeWithTag(Tags.DRAFT_ACTION).assertIsEnabled()
+    }
+
+    private fun showWithUri(
+        generic: Boolean,
+        opened: MutableList<String>,
+    ) {
+        val uri =
+            object : UriHandler {
+                override fun openUri(uri: String) {
+                    opened += uri
+                }
+            }
+        compose.setContent {
+            CompositionLocalProvider(LocalUriHandler provides uri) {
+                TaldroTheme { DraftAiBlock(AiCounter(null, exhausted = false), generic, false, {}) }
+            }
+        }
+    }
+
+    /**
+     * Review #5: under the draft's action, on a server configured with Anthropic, one line names Anthropic and
+     * opens the privacy policy's AI section. Mutation: point `DISCLOSURE_URL` at `/privacy` -> the list differs.
+     */
+    @Test
+    fun an_anthropic_server_names_anthropic_and_links_what_is_sent() {
+        val opened = mutableListOf<String>()
+        showWithUri(generic = false, opened)
+
+        assertEquals(AiCopy.disclosure(false) + AiCopy.DISCLOSURE_LINK, textUnder(Tags.DRAFT_DISCLOSURE))
+        assertTrue(textUnder(Tags.DRAFT_DISCLOSURE).contains("Anthropic"))
+        compose.onNodeWithTag("${Tags.DRAFT_DISCLOSURE}.link", useUnmergedTree = true).performClick()
+        assertEquals(listOf("https://taldro.com/privacy#en-9"), opened)
+    }
+
+    /**
+     * MUST-RUN (privacy): an operator's own endpoint is not Anthropic, and taldro.com's policy does not speak for
+     * it. Mutation: swap the arms of `AiCopy.disclosure`, or drop `if (!generic)` around the link -> this fails.
+     */
+    @Test
+    fun a_generic_server_never_names_or_links_anthropic() {
+        showWithUri(generic = true, mutableListOf())
+
+        val line = textUnder(Tags.DRAFT_DISCLOSURE)
+        assertFalse(line.contains("Anthropic"))
+        assertTrue(line.contains("own AI endpoint"))
+        compose.onNodeWithTag("${Tags.DRAFT_DISCLOSURE}.link", useUnmergedTree = true).assertDoesNotExist()
     }
 }

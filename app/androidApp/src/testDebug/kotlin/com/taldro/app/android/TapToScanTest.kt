@@ -2,6 +2,7 @@ package com.taldro.app.android
 
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -40,6 +41,8 @@ class TapToScanTest {
             }
         }
         compose.onNodeWithTag(Tags.SCAN_TAP_TO_SCAN).assertIsDisplayed().assertHeightIsAtLeast(56.dp)
+        // Review #22: the button the band names ("Tap Scan to read a tag"). Mutation: label it "Tap to scan".
+        compose.onNodeWithTag(Tags.SCAN_TAP_TO_SCAN).assertTextEquals("Scan")
         compose.onNodeWithTag(Tags.SCAN_TAP_TO_SCAN).performClick()
         assertEquals(1, taps)
     }

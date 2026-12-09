@@ -12,6 +12,7 @@ import com.taldro.app.scan.ScannedTag
 import com.taldro.app.scan.ScannerState
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Instant
 
@@ -108,7 +109,19 @@ class StatusLineTest {
             "This phone has no NFC — use Look up",
             statusLine(ScanState.Idle, ScannerState.Unavailable, null),
         )
-        assertEquals("Tap to scan", statusLine(ScanState.Idle, ScannerState.RequiresGesture, null))
+        assertEquals("Tap Scan to read a tag", statusLine(ScanState.Idle, ScannerState.RequiresGesture, null))
+    }
+
+    /**
+     * Review #22: while an iOS reader session is open the band says where an iPhone reads NFC -- its top edge --
+     * and never Android's "back of the phone", which is what `Reading` used to fall through to.
+     * Mutation: drop the `ScannerState.Reading` arm from `statusLine` -> the idle Android sentence comes back.
+     */
+    @Test
+    fun an_open_iphone_session_says_hold_the_top_of_the_iphone() {
+        val line = statusLine(ScanState.Idle, ScannerState.Reading, null)
+        assertEquals("Hold the top of your iPhone to the tag", line)
+        assertFalse(line.contains("back of the phone"))
     }
 
     /** A pipeline `Status` effect still wins over everything: it is the one line that was written for the moment. */

@@ -39,7 +39,7 @@ class TapToScanRuleTest {
     fun theControlIsThereExactlyWhenTheBandSaysTapToScan() {
         everyState.forEach { scanner ->
             assertEquals(
-                statusLine(ScanState.Idle, scanner, status = null) == "Tap to scan",
+                statusLine(ScanState.Idle, scanner, status = null) == TAP_TO_SCAN_LINE,
                 showsTapToScan(scanner),
                 "the band and the control disagree for $scanner",
             )

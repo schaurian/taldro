@@ -357,4 +357,16 @@ class AiCopyMappingTest {
             "ask.action.failed" to "Not done. Try again.",
             "ask.action.speak" to "Tap Do it to confirm.",
         )
+
+    /**
+     * Review #5: the line beside every AI control, word for word the web's `aiDisclosure`, and never Anthropic on
+     * an operator's own endpoint. Mutation: swap the two arms of `AiCopy.disclosure` -> both assertions fail.
+     */
+    @Test
+    fun who_does_the_ai_is_the_web_s_line() {
+        assertEquals("AI by Anthropic, only when you use it.", AiCopy.disclosure(generic = false))
+        assertEquals("AI runs on this server’s own AI endpoint, only when you use it.", AiCopy.disclosure(true))
+        assertEquals("What is sent", AiCopy.DISCLOSURE_LINK)
+        assertEquals("https://taldro.com/privacy#en-9", AiCopy.DISCLOSURE_URL)
+    }
 }

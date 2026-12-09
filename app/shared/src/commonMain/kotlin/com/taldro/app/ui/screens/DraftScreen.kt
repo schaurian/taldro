@@ -57,6 +57,7 @@ import com.taldro.app.scan.CameraPreview
 import com.taldro.app.scan.CodeScanner
 import com.taldro.app.scan.CodeScannerState
 import com.taldro.app.ui.Tags
+import com.taldro.app.ui.components.AiDisclosure
 import com.taldro.app.ui.components.DraftedChip
 import com.taldro.app.ui.components.DraftedMark
 import com.taldro.app.ui.components.ErrorBanner
@@ -492,6 +493,7 @@ data class AiActionTags(
     val notes: String = Tags.DRAFT_ACTION_NOTES,
     val counter: String = Tags.DRAFT_COUNTER,
     val generic: String = Tags.DRAFT_GENERIC,
+    val disclosure: String = Tags.DRAFT_DISCLOSURE,
 )
 
 /**
@@ -576,6 +578,8 @@ fun DraftAiBlock(
                 }
             }
         }
+        // Review #5: who does the AI, every time and not only in the one-off consent dialog.
+        AiDisclosure(generic = generic, tag = tags.disclosure)
     }
 }
 

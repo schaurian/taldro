@@ -165,6 +165,24 @@ object AiCopy {
                 "questions. Anthropic deletes them within 30 days and does not train on them. Provider: Anthropic."
         }
 
+    // --- who the AI is (review #5): one line beside every AI control; word for word the web's `aiDisclosure` ---
+
+    /**
+     * Under Ask, the draft's AI action and the find's **AI photo**. `generic` is the server's `ai.generic`, i.e. its
+     * configured provider read back: an operator's own endpoint is never called Anthropic, and never linked to
+     * taldro.com's policy, which does not speak for that server.
+     */
+    fun disclosure(generic: Boolean): String =
+        if (generic) {
+            "AI runs on this server’s own AI endpoint, only when you use it."
+        } else {
+            "AI by Anthropic, only when you use it."
+        }
+
+    /** The link after it on an Anthropic server: the privacy policy's AI section. */
+    const val DISCLOSURE_LINK: String = "What is sent"
+    const val DISCLOSURE_URL: String = "https://taldro.com/privacy#en-9"
+
     // --- the permission to send content to the AI provider (App Store 5.1.2(i)); word for word the web's ---
 
     const val CONSENT_TITLE: String = "Allow AI features?"

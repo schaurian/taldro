@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.taldro.app.platform.PermissionCopy
 import com.taldro.app.platform.openAppSystemSettings
 import com.taldro.app.scan.CameraPreview
 import com.taldro.app.scan.CodeScanner
@@ -135,7 +136,7 @@ private fun PermissionPanel(
             CodeScannerState.NoCamera ->
                 Text("This phone has no camera", style = MaterialTheme.typography.bodyLarge)
             CodeScannerState.PermissionDenied -> {
-                Text("taldro needs the camera to read QR codes", style = MaterialTheme.typography.bodyLarge)
+                Text(PermissionCopy.CAMERA, style = MaterialTheme.typography.bodyLarge)
                 Button(
                     onClick = { openAppSystemSettings() },
                     shape = MaterialTheme.shapes.medium,
@@ -148,7 +149,7 @@ private fun PermissionPanel(
                 }
             }
             else -> {
-                Text("taldro needs the camera to read QR codes", style = MaterialTheme.typography.bodyLarge)
+                Text(PermissionCopy.CAMERA, style = MaterialTheme.typography.bodyLarge)
                 Button(
                     onClick = onAllow,
                     shape = MaterialTheme.shapes.medium,
