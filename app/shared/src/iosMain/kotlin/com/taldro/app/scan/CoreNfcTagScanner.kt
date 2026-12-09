@@ -186,7 +186,7 @@ class CoreNfcTagScanner(
     }
 
     private companion object {
-        const val ALERT = "Hold your iPhone near the tag"
+        const val ALERT = "Hold the top of your iPhone near the tag"
         const val UNREADABLE = "Could not read that tag"
         const val NO_ID = "That tag has no readable id"
     }

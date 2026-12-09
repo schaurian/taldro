@@ -47,6 +47,8 @@ env:
     notVisible:
       id: "browse.createPhoto"
     timeout: 10000
+# Review #6: the system's camera prompt as a person meets it, kept with the run's evidence.
+- takeScreenshot: app/e2e/out/${RUN_ID}/camera-permission
 # The one system control the flows touch (spec 9.4): the camera permission dialog's allow button.
 - runFlow:
     when:
@@ -84,6 +86,19 @@ env:
 # Before the place checks below, which may scroll the form and take the photograph off screen.
 - assertVisible:
     id: "draft.preview"
+# Review #5: who does the AI, under the draft's action. Scrolled to and back, so the place checks below start
+# from the same scroll position they always had.
+- scrollUntilVisible:
+    element:
+      id: "draft.disclosure"
+    direction: DOWN
+    timeout: 20000
+- takeScreenshot: app/e2e/out/${RUN_ID}/draft-disclosure
+- scrollUntilVisible:
+    element:
+      id: "draft.preview"
+    direction: UP
+    timeout: 20000
 # #374, answered for real: the drafted TV goes in the box its likes live in, and the row says why. The box's
 # name is fixed by seed.sh; the reason is matched on its shape, not its count -- the count is the model's (the
 # probe of 2026-09-28 answered 2 of 3). 30 s: the 500 ms debounce, one embedding on staging and a hierarchy
@@ -99,6 +114,14 @@ env:
 - scrollUntilVisible:
     element:
       id: "draft.place"
+    direction: DOWN
+    timeout: 20000
+# And on to the name itself: since the AI disclosure line (review #5) sits above the form, "Goes in" can be
+# the last thing on screen when the scroll above stops, with the row under it still past the fold (run
+# 20261209T063150Z). Still by id alone, for the reason given above.
+- scrollUntilVisible:
+    element:
+      id: "draft.placeName"
     direction: DOWN
     timeout: 20000
 - extendedWaitUntil:

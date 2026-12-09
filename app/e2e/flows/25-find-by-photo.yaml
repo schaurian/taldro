@@ -62,6 +62,13 @@ env:
     visible:
       id: "find.action"
     timeout: 20000
+# Review #5: who does the AI, under **AI photo**, before anything is sent.
+- scrollUntilVisible:
+    element:
+      id: "find.disclosure"
+    direction: DOWN
+    timeout: 20000
+- takeScreenshot: app/e2e/out/${RUN_ID}/find-disclosure
 - tapOn:
     id: "find.action"
 - runFlow:

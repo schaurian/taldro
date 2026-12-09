@@ -50,6 +50,7 @@ import com.taldro.app.platform.Speaker
 import com.taldro.app.platform.rememberSpeaker
 import com.taldro.app.platform.rememberSpeechRecogniser
 import com.taldro.app.ui.Tags
+import com.taldro.app.ui.components.AiDisclosure
 import com.taldro.app.ui.components.COMPACT_TARGET_DP
 import com.taldro.app.ui.components.EmptyState
 import com.taldro.app.ui.components.PRIMARY_TARGET_DP
@@ -483,6 +484,8 @@ private fun QuestionBar(
         ) {
             Text(state.sendLabel)
         }
+        // Review #5: who answers, beside the send button, every time.
+        AiDisclosure(generic = state.generic, tag = Tags.ASK_DISCLOSURE)
     }
 }
 

@@ -167,20 +167,25 @@ same payload path the camera uses).
 
 ### Permission strings
 
-`app/iosApp/taldro/Info.plist`, checked 2026-10-02:
+`app/iosApp/taldro/Info.plist`, checked 2026-12-09 (release polish, review #6). The words live in
+`PermissionCopy.kt` as well, and `IosPermissionStringsTest` fails when the two differ.
 
-| Key | Text | State |
-|---|---|---|
-| `NSCameraUsageDescription` | taldro uses the camera to take photos of your things and to scan the QR codes and barcodes on them. | **fixed** here: it used to name only scanning, but New item, the draft and find by photo take photos |
-| `NFCReaderUsageDescription` | taldro reads the NFC tag you hold your iPhone to, to open the box or thing it belongs to. | reworded here |
-| `NSPhotoLibraryAddUsageDescription` | taldro saves a photo of an item to your library when you ask it to. | unchanged |
-| `NSMicrophoneUsageDescription`, `NSSpeechRecognitionUsageDescription` | — | **not added on purpose**: the iOS app has no voice input yet and links neither the microphone nor Speech. Add both with the voice feature, e.g. "taldro listens only while you hold the microphone button, to turn your question into text on this iPhone." |
+| Key | Text |
+|---|---|
+| `NSCameraUsageDescription` | taldro uses the camera to take photos of your things, to find an item from a photo and to scan QR codes and barcodes. |
+| `NFCReaderUsageDescription` | taldro reads the NFC tag you hold the top of your iPhone to, to find or label your things. |
+| `NSMicrophoneUsageDescription` | taldro uses the microphone only while you ask a question by voice. |
+| `NSSpeechRecognitionUsageDescription` | taldro turns your spoken question into text on this iPhone, and sends only that text with your question. |
+
+No photo-library key: nothing in the app saves to the library (the old `NSPhotoLibraryAddUsageDescription` claimed
+it did, and was removed).
 
 Picking photos uses `PHPickerViewController`, which needs no library permission. Export compliance is already
 answered in the plist (`ITSAppUsesNonExemptEncryption = false`: system HTTPS only).
 
-On Android the camera, NFC and microphone are runtime permissions with the system's own dialogs; the microphone is
-asked for only when the user taps it in Ask taldro.
+On Android the camera and microphone are runtime permissions with the system's own dialogs (NFC is granted at
+install). Before the camera dialog the scanner panel shows `PermissionCopy.CAMERA` with **Allow camera**; the
+microphone is asked for only when the user taps it in Ask taldro.
 
 ## Content rating
 

@@ -515,7 +515,7 @@ fun ScanStrip(
                 Text("Look up", style = MaterialTheme.typography.bodyMedium)
             }
             // Spec 7.5: CoreNFC is session-modal, so on iOS there is a gesture where Android has a radio
-            // that is simply on. `statusLine` already says "Tap to scan" in this state; this is the thing to
+            // that is simply on. `statusLine` already says "Tap Scan to read a tag" here; this is the thing to
             // tap. It is a 56 dp primary and not a 34 dp text button because it is the only way to scan on
             // that platform, where **Look up** is an alternative to one. No Android scanner ever reports
             // `RequiresGesture`, so nothing composes it there.
@@ -528,7 +528,7 @@ fun ScanStrip(
                             .heightIn(min = PRIMARY_TARGET_DP.dp)
                             .testTag(Tags.SCAN_TAP_TO_SCAN),
                 ) {
-                    Text("Tap to scan", style = MaterialTheme.typography.bodyMedium)
+                    Text(SCAN_BUTTON, style = MaterialTheme.typography.bodyMedium)
                 }
             }
         }
@@ -1224,9 +1224,21 @@ internal fun statusLine(
         state is ScanState.Resolved -> resolvedLine(state.resolution)
         scanner == ScannerState.Unavailable -> "This phone has no NFC — use Look up"
         scanner == ScannerState.Disabled -> "NFC is off"
-        scanner == ScannerState.RequiresGesture -> "Tap to scan"
+        scanner == ScannerState.RequiresGesture -> TAP_TO_SCAN_LINE
+        // Review #22: an iPhone reads NFC at its TOP edge, and only inside the session **Scan** opened -- "the
+        // back of the phone" is Android's sentence and was what iOS fell through to while the sheet was up.
+        scanner == ScannerState.Reading -> IPHONE_READING_LINE
         else -> "Hold a tag to the back of the phone"
     }
+
+/** The band on a session-modal scanner (iOS) with no session open: it names the button under it. */
+internal const val TAP_TO_SCAN_LINE = "Tap Scan to read a tag"
+
+/** The band while an iOS reader session is open. CoreNFC's own sheet says the same (`CoreNfcTagScanner.ALERT`). */
+internal const val IPHONE_READING_LINE = "Hold the top of your iPhone to the tag"
+
+/** The button that opens an iOS reader session (spec 7.5). */
+internal const val SCAN_BUTTON = "Scan"
 
 /**
  * What the band says once a scan has landed, in the same vocabulary `resolve.variant` uses and short enough for

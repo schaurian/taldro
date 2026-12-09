@@ -239,4 +239,19 @@ class FindPanelTest {
 
         compose.onNodeWithTag(Tags.FIND_ACTION).performScrollTo().assertIsNotEnabled()
     }
+
+    /**
+     * Review #5: **AI photo** says who does the AI, under the action.
+     * Mutation: drop `disclosure =` from `FindPanel`'s tags -> the line wears `draft.disclosure` and this fails.
+     */
+    @Test
+    fun the_ai_photo_says_who_does_the_ai() {
+        show(FindSamples.sure())
+
+        compose
+            .onNodeWithTag(Tags.FIND_DISCLOSURE, useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        compose.onNodeWithText(AiCopy.disclosure(generic = false), useUnmergedTree = true).assertExists()
+    }
 }

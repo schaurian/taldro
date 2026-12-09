@@ -23,27 +23,27 @@
   <key>CFBundleVersion</key>
   <string>$(CURRENT_PROJECT_VERSION)</string>
   <!-- Every string the system shows in a permission alert. An iOS app is REJECTED at submission
-       when it links a framework that can reach one of these APIs and does not declare a reason. -->
+       when it links a framework that can reach one of these APIs and does not declare a reason.
+       The words live in PermissionCopy.kt too, and IosPermissionStringsTest holds the two equal.
+       No photo-library key: the picker (PHPicker) needs none, and nothing saves to the library. -->
   <key>NSCameraUsageDescription</key>
-  <string>taldro uses the camera to take photos of your things and to scan the QR codes and barcodes on them.</string>
+  <string>taldro uses the camera to take photos of your things, to find an item from a photo and to scan QR codes and barcodes.</string>
   <!-- Export compliance, answered once here so no TestFlight build waits on the question: the app
        uses only the system's HTTPS, which is exempt. Without this key every processed build sits in
        MISSING_EXPORT_COMPLIANCE and TestFlight hands it to nobody (v0.15.0's first build did). -->
   <key>ITSAppUsesNonExemptEncryption</key>
   <false/>
   <key>NFCReaderUsageDescription</key>
-  <string>taldro reads the NFC tag you hold your iPhone to, to open the box or thing it belongs to.</string>
+  <string>taldro reads the NFC tag you hold the top of your iPhone to, to find or label your things.</string>
   <!-- Ask's microphone and speech recognition. Recognition is on the device only
-       (SpeechRecogniser.ios.kt sets requiresOnDeviceRecognition), which is what "on this device"
+       (SpeechRecogniser.ios.kt sets requiresOnDeviceRecognition), which is what "on this iPhone"
        says. iOS puts its own sentence about Apple ahead of the speech string ("Speech data from this
        app will be sent to Apple..."), so ours must not claim that nothing is sent anywhere: it says
        what taldro does and where, and nothing that contradicts the line above it. -->
   <key>NSMicrophoneUsageDescription</key>
   <string>taldro uses the microphone only while you ask a question by voice.</string>
   <key>NSSpeechRecognitionUsageDescription</key>
-  <string>taldro turns your spoken question into text on this device to search your inventory.</string>
-  <key>NSPhotoLibraryAddUsageDescription</key>
-  <string>taldro saves a photo of an item to your library when you ask it to.</string>
+  <string>taldro turns your spoken question into text on this iPhone, and sends only that text with your question.</string>
   <!-- The debug scan scheme (spec 9.2). Harmless in a release build, where IosAppHost.open ignores
        it unless `debug` was passed as a launch argument, which no App Store build ever is. -->
   <key>CFBundleURLTypes</key>

@@ -265,4 +265,16 @@ class AskSurfacesTest {
         }
         compose.onNodeWithTag(Tags.THREADS_EMPTY).assertDoesNotExist()
     }
+
+    /**
+     * Review #5: Ask says who answers, beside the send button.
+     * Mutation: drop `AiDisclosure` from `QuestionBar` -> "ask.disclosure" does not exist.
+     */
+    @Test
+    fun the_question_bar_says_who_answers() {
+        show(AskUiState(canAsk = true))
+
+        compose.onNodeWithTag(Tags.ASK_DISCLOSURE, useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText(AiCopy.disclosure(generic = false), useUnmergedTree = true).assertIsDisplayed()
+    }
 }

@@ -597,6 +597,7 @@ object Tags {
     const val ASK_MIC_NOTICE = "ask.micNotice"
     const val ASK_SEND = "ask.send"
     const val ASK_COUNTER = "ask.counter"
+    const val ASK_DISCLOSURE = "ask.disclosure"
 
     /** The one plain sentence a failure gets, and the API `code` beside it (spec 6.7, 9.3). */
     const val ASK_NOTICE = "ask.notice"
@@ -680,6 +681,9 @@ object Tags {
     const val DRAFT_COUNTER = "draft.counter"
     const val DRAFT_GENERIC = "draft.generic"
 
+    /** Review #5: who does the AI, under the draft's action. [FIND_DISCLOSURE] and [ASK_DISCLOSURE] are its twins. */
+    const val DRAFT_DISCLOSURE = "draft.disclosure"
+
     /**
      * The one quiet line under the AI action. [DRAFT_COUNTER] and [DRAFT_GENERIC] are the two spans inside it,
      * still their own nodes so the flows and the tests that already read them are unchanged.
@@ -747,6 +751,7 @@ object Tags {
     const val FIND_ACTION_NOTES = "find.actionNotes"
     const val FIND_COUNTER = "find.counter"
     const val FIND_GENERIC = "find.generic"
+    const val FIND_DISCLOSURE = "find.disclosure"
 
     /** "Found with AI": the answer surface's own name, above whichever of the three states is drawn. */
     const val FIND_TITLE = "find.title"
@@ -1308,6 +1313,7 @@ object Tags {
             ASK_MIC_NOTICE,
             ASK_SEND,
             ASK_COUNTER,
+            ASK_DISCLOSURE,
             ASK_NOTICE,
             ASK_NOTICE_CODE,
             ASK_SPEAK_STOP,
@@ -1351,6 +1357,7 @@ object Tags {
             DRAFT_SAVE,
             DRAFT_COUNTER,
             DRAFT_GENERIC,
+            DRAFT_DISCLOSURE,
             DRAFT_ACTION_NOTES,
             DRAFT_NOTICE,
             DRAFT_NOTICE_CODE,
@@ -1391,6 +1398,7 @@ object Tags {
             FIND_ACTION_NOTES,
             FIND_COUNTER,
             FIND_GENERIC,
+            FIND_DISCLOSURE,
             FIND_TITLE,
             FIND_HEADING,
             FIND_WORDS_NOTE,
