@@ -163,6 +163,16 @@ object AuthCopy {
     const val BADGE_THIS_DEVICE: String = "This device"
     const val BADGE_API_TOKEN: String = "Script key"
     const val BADGE_READ_ONLY: String = "Read-only"
+    /** Sign in's one line after a session ended (spec 11.4): the account's own deletion is not a revoked token. */
+    const val SIGNED_OUT_REVOKED: String = "Signed out — your token was revoked"
+    const val ACCOUNT_DELETED: String = "Your account was deleted."
+
+    fun signedOutNotice(reason: SignOutReason): String =
+        when (reason) {
+            SignOutReason.AccountDeleted -> ACCOUNT_DELETED
+            SignOutReason.Expired, SignOutReason.UserRequested -> SIGNED_OUT_REVOKED
+        }
+
     const val EXPIRES_NEVER: String = "never expires"
     const val CREATE_TOKEN: String = "Create script key"
     const val CREATE_TOKEN_TITLE: String = "Create a script key"

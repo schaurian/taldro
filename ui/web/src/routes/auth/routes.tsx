@@ -57,9 +57,19 @@ export function validateNext(search: Record<string, unknown>): { next?: string }
  * absent. The router JSON-parses search values, so `ended=1` in a typed URL arrives as the number
  * 1 and `client.ts`'s full-page `assign` arrives that way too; both mean the same.
  */
-export function validateSignIn(search: Record<string, unknown>): { next?: string; ended?: '1' } {
+export function validateSignIn(search: Record<string, unknown>): {
+  next?: string
+  ended?: '1'
+  deleted?: '1'
+} {
   const ended = search.ended === '1' || search.ended === 1
-  return { ...validateNext(search), ...(ended ? { ended: '1' as const } : {}) }
+  // `?deleted=1`: Account's Delete account lands here, and the page says the account is gone.
+  const deleted = search.deleted === '1' || search.deleted === 1
+  return {
+    ...validateNext(search),
+    ...(ended ? { ended: '1' as const } : {}),
+    ...(deleted ? { deleted: '1' as const } : {}),
+  }
 }
 
 export const signInRoute = createRoute({
@@ -82,6 +92,7 @@ export const signInRoute = createRoute({
     const { next } = validateNext(search)
     return (
       <SignInPage
+        deleted={validateSignIn(search).deleted === '1'}
         onSignedIn={() => {
           // A deep link survives the sign-in hop, which is what makes an emailed or pasted
           // link to a specific item work for a signed-out reader. `href`, not `to`: `next` is a

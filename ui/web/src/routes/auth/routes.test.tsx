@@ -59,5 +59,7 @@ describe('validateSignIn', () => {
     expect(validateSignIn({ ended: 1 })).toEqual({ ended: '1' })
     expect(validateSignIn({ ended: 'yes' })).toEqual({})
     expect(validateSignIn({ next: '/inv/x', ended: '1' })).toEqual({ next: '/inv/x', ended: '1' })
+    expect(validateSignIn({ deleted: 1 })).toEqual({ deleted: '1' })
+    expect(validateSignIn({ deleted: 'yes' })).toEqual({})
   })
 })
