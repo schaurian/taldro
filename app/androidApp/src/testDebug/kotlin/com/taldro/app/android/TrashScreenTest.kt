@@ -1,5 +1,7 @@
 package com.taldro.app.android
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -17,6 +19,7 @@ import com.taldro.app.api.generated.models.ItemDto
 import com.taldro.app.api.generated.models.TrashEntry
 import com.taldro.app.net.TaldroError
 import com.taldro.app.ui.Tags
+import com.taldro.app.ui.components.placeholderTint
 import com.taldro.app.ui.screens.TrashScreen
 import com.taldro.app.ui.text.TrashCopy
 import com.taldro.app.ui.text.formatDate
@@ -25,6 +28,7 @@ import com.taldro.app.ui.theme.LightExtendedColors
 import com.taldro.app.ui.theme.TaldroTheme
 import com.taldro.app.vm.TrashUiState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -303,8 +307,8 @@ class TrashScreenTest {
     }
 
     /**
-     * theme.md section 7: a row is a card, `--card` with a 1 dp `--border` edge, so the `--muted` photo box
-     * inside it stays visible. MUTATION (T1): put `extended.trashedContainer` back as the row's colour -> the
+     * theme.md section 7: a row is a card, `--card` with a 1 dp `--border` edge, so the photo box inside it
+     * (the kraft placeholder since review r1) stays visible. MUTATION (T1): put `extended.trashedContainer` back as the row's colour -> the
      * fill is the photo box's own #E0E0E0 and the box vanishes into it. MUTATION (T2): drop the row's `border`.
      */
     @Test
@@ -319,7 +323,11 @@ class TrashScreenTest {
         // At 420 dpi: the 1 dp edge is about 2.6 px, the row's 8 dp padding about 21 px, then the 56 dp box.
         assertEquals("edge", LightExtendedColors.border, pixels[pixels.width / 2, 0])
         assertEquals("fill", LightColors.surfaceContainerLow, pixels[EDGE_TO_PADDING_PX, mid])
-        assertEquals("photo box", LightColors.surfaceVariant, pixels[INSIDE_PHOTO_BOX_PX, mid])
+        // A trashed row has no photograph, so its box is the kraft placeholder (review r1, P1 #4) -- still a
+        // fill of its own against the card's, which is what "stands out" asks of it.
+        val kraft = Color(placeholderTint(LightColors.tertiaryContainer, LightColors.surfaceContainerLow).toArgb())
+        assertEquals("photo box", kraft, pixels[INSIDE_PHOTO_BOX_PX, mid])
+        assertNotEquals("the box is not the card", LightColors.surfaceContainerLow, kraft)
     }
 
     private companion object {
