@@ -51,13 +51,10 @@ async fn words_first_then_meaning(pool: PgPool) {
     assert_eq!(hits[0]["id"], drill, "the word match is first");
     assert_eq!(hits[0]["matched"], "word");
     assert!(hits[0]["path"].is_array(), "and carries its path");
-    // The meaning half is a NEAREST-NEIGHBOUR query, so in an inventory of three items it returns
-    // all three: `order by <=> limit k` has no notion of "too far", and giving it one would be an
-    // absolute cosine threshold -- exactly the calibration decided question 9 rejects, and one
-    // that demonstrably cannot work for this model (api/tests/embed_model.rs measures unrelated
-    // same-language items at 0.71-0.78 and a RELEVANT cross-lingual one at 0.75). What is true
-    // for every model and every corpus size is the ORDER, so that is what is asserted: the
-    // synonym outranks the unrelated item among the meaning hits.
+    // The meaning half is a NEAREST-NEIGHBOUR query cut at `search::MEANING_FLOOR` (calibrated
+    // against the real model in `search_floor.rs`). The fake embedder puts the synonym AT the word
+    // and the unrelated pot near nowhere, so the floor keeps the one and drops the other; what is
+    // asserted here is the ORDER, which holds whatever the floor: the synonym outranks the pot.
     let by_meaning: Vec<&str> = hits
         .iter()
         .filter(|h| h["matched"] == "meaning")

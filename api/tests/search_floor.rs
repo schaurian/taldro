@@ -2,11 +2,10 @@
 //! `api/tests/fixtures/search_calibration.json` by `search_calibrate.rs` (the only place the real
 //! model runs; CI never loads it). Pure: no database, no model, no route.
 //!
-//! The two claims the floor exists for, and each fails in its own direction:
-//! - every `noise` term's BEST score is below the floor, so a keyboard mash answers "No items
-//!   match" with nothing under it;
-//! - every `synonym` term's named item is at or above it, so search by meaning still finds the
-//!   head torch for "flashlight".
+//! The floor is precision-first (see its doc): with this model a keyboard mash and a far synonym
+//! overlap, so the fixture's synonyms split into the ones the floor keeps and the ones it gives up.
+//! Both lists are written out here, so moving the floor in either direction fails a test that names
+//! the term it changed.
 
 use serde_json::Value;
 use taldro::search::MEANING_FLOOR;
@@ -20,42 +19,78 @@ fn terms() -> Vec<Value> {
     doc["terms"].as_array().unwrap().clone()
 }
 
-fn of_kind(kind: &str) -> Vec<Value> {
-    terms().into_iter().filter(|t| t["kind"] == kind).collect()
+fn best(t: &Value) -> f32 {
+    t["top"][0]["score"].as_f64().unwrap() as f32
 }
 
-/// Mutation: lower `MEANING_FLOOR` below the highest noise score in the fixture -> this fails,
-/// naming the term that would get a section of guesses.
+/// The synonyms whose item the floor keeps: what search by meaning still finds.
+const KEPT: [&str; 7] = [
+    "tent",
+    "laptop",
+    "Zelt",
+    "screwdrivers",
+    "gas cooker",
+    "xmas",
+    "Laptop",
+];
+
+/// **MUST-RUN mutation M-FLOOR-LOW.** A keyboard mash, and a word for something nobody owns, finds
+/// NOTHING by meaning: its best item in the whole inventory is below the floor (review r1, P1 #3).
+/// Mutation: `MEANING_FLOOR = 0.845` -> "qqqqqqqqqqqq" (0.850) clears it and this fails naming it.
 #[test]
-fn every_keyboard_mash_is_below_the_floor() {
-    let noise = of_kind("noise");
-    assert!(noise.len() >= 10, "the fixture lost its noise terms");
-    for t in noise {
-        let best = t["top"][0]["score"].as_f64().unwrap() as f32;
+fn no_keyboard_mash_and_no_absent_thing_clears_the_floor() {
+    let far: Vec<Value> = terms()
+        .into_iter()
+        .filter(|t| t["kind"] == "noise" || t["kind"] == "absent")
+        .collect();
+    assert!(far.len() >= 25, "the fixture lost its noise terms");
+    for t in far {
         assert!(
-            best < MEANING_FLOOR,
-            "{} {:?} scores {best} against {:?}, at or above the floor {MEANING_FLOOR}",
+            best(&t) < MEANING_FLOOR,
+            "{} {} {:?} reaches {} ({:?}), at or above the floor {MEANING_FLOOR}",
+            t["kind"],
             t["lang"],
             t["term"],
+            best(&t),
             t["top"][0]["name"]
         );
     }
 }
 
-/// Mutation: raise `MEANING_FLOOR` above the lowest synonym's score -> this fails, naming the item
-/// search by meaning would no longer find.
+/// **MUST-RUN mutation M-FLOOR-HIGH.** The near synonyms still reach their item, and it is their
+/// NEAREST item, so it is the first card of the section.
+/// Mutation: `MEANING_FLOOR = 0.87` -> "gas cooker" (0.865) is lost and this fails naming it.
 #[test]
-fn every_synonym_still_reaches_its_item() {
-    let synonyms = of_kind("synonym");
-    assert!(synonyms.len() >= 10, "the fixture lost its synonym terms");
-    for t in synonyms {
+fn the_near_synonyms_still_reach_their_item() {
+    let all = terms();
+    for term in KEPT {
+        let t = all
+            .iter()
+            .find(|t| t["kind"] == "synonym" && t["term"] == term)
+            .unwrap_or_else(|| panic!("{term} is not in the fixture"));
         let want = t["want_score"].as_f64().unwrap() as f32;
         assert!(
             want >= MEANING_FLOOR,
-            "{} {:?} finds {:?} at {want}, under the floor {MEANING_FLOOR}",
-            t["lang"],
-            t["term"],
+            "{term:?} finds {:?} at {want}, under the floor {MEANING_FLOOR}",
             t["want"]
         );
+        assert_eq!(t["top"][0]["name"], t["want"], "{term:?}: the item is the nearest");
     }
+}
+
+/// The trade, written down: every OTHER synonym is below the floor, so a lower floor that would
+/// find them shows up here as a list to update, not as a silent change of what search shows.
+#[test]
+fn the_far_synonyms_are_the_known_price() {
+    let given_up: Vec<String> = terms()
+        .iter()
+        .filter(|t| t["kind"] == "synonym")
+        .filter(|t| !KEPT.contains(&t["term"].as_str().unwrap()))
+        .filter(|t| t["want_score"].as_f64().unwrap() as f32 >= MEANING_FLOOR)
+        .map(|t| t["term"].as_str().unwrap().to_owned())
+        .collect();
+    assert!(
+        given_up.is_empty(),
+        "these synonyms clear the floor but are not in KEPT: {given_up:?}"
+    );
 }

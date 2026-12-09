@@ -173,9 +173,6 @@ fn measure_the_search_calibration() {
                 "term": term,
                 "want": want,
                 "want_score": target.map(|s| (s * 10000.0).round() / 10000.0),
-                "all": scored.iter().map(|(n, s)| json!({
-                    "name": n, "score": (s * 10000.0).round() / 10000.0
-                })).collect::<Vec<_>>(),
                 "top": scored.iter().take(5).map(|(n, s)| json!({
                     "name": n, "score": (s * 10000.0).round() / 10000.0
                 })).collect::<Vec<_>>(),
