@@ -1,0 +1,89 @@
+appId: ${APP_ID}
+---
+# The STAGING OWNER, not the throwaway user `subflows/sign-in.yaml` uses. Only flow 22 needs this, and it
+# needs it for one reason: the owner holds an Enterprise plan key on staging, so its AI is uncounted -- no
+# taste allowance, no daily cap. The throwaway user is registered by
+# `seed.sh` and never verifies its address, and a `taste` instance answers an unverified account
+# `403 forbidden` with `details.reason = "email_unverified"` -- which is a refusal this flow would then be
+# asserting instead of a draft.
+#
+# The owner owns every `e2e-<RUN_ID>` inventory (seed.sh creates them with SEED_TOKEN), so the picker below
+# needs no extra seeding. It DOES need a scroll: the owner has accumulated inventories and the seeded one is
+# rarely the first row, which the throwaway user's two-row picker never has to deal with.
+- launchApp:
+    clearState: true
+    arguments:
+      base_url: ${BASE_URL}
+      force_no_index: ${FORCE_NO_INDEX}
+- extendedWaitUntil:
+    visible:
+      id: "signin.root"
+    timeout: 15000
+# Both fields through type-into.yaml (#370): the keyboard settled before typing, and the address read back.
+- runFlow:
+    file: type-into.yaml
+    env:
+      FIELD: "signin.email"
+      VALUE: ${E2E_OWNER_EMAIL}
+      CHECK: "true"
+- runFlow:
+    file: type-into.yaml
+    env:
+      FIELD: "signin.password"
+      VALUE: ${E2E_OWNER_PASSWORD}
+      CHECK: "false"
+# Android ONLY. Maestro 1.41's iOS `hideKeyboard` is not a no-op: it flicks the middle of the screen, and on
+# the sign-in screen that lands on "Forgot password?" (run ios-b1: 18 of 20 flows ended on the reset form with
+# `signin.submit` not found). iOS closes the keyboard with the field's own Done action instead, below.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+# iOS closes the keyboard with the password field's own Done action (see subflows/sign-in.yaml).
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - pressKey: Enter
+- tapOn:
+    id: "signin.submit"
+# Two round trips before the picker, as `subflows/sign-in.yaml` explains at length: `Session.signIn`
+# publishes the session and only then calls `refreshInventories()`, and `mustPickInventory` is raised when
+# that answer lands. 40 s covers both plus one hierarchy dump on this AVD.
+- extendedWaitUntil:
+    visible:
+      id: "inventories.root"
+    timeout: 40000
+# 60 s, not 20: the owner's list holds every e2e-<RUN_ID> inventory a failed run left behind for up to a day (seed.sh
+# prune_old), three per run. Run 20261002T115931Z found 43 rows there, and its row was the 41st; on the simulator one
+# swipe and its glide take about four seconds, so 20 s ran out at row 38 and flow 21 failed on a row that existed.
+- scrollUntilVisible:
+    element:
+      id: "inventories.row.${E2E_INVENTORY_ID}"
+    direction: DOWN
+    timeout: 60000
+# iOS: centre the row and let the list come to rest before the tap, as flow 19 does for `item.printLabel`. The
+# owner is a member of every e2e inventory a failed run left in place, so this list scrolls; in runs
+# pr388-ios-r3 and -r4 the tap on a row the plain scroll had just brought to the bottom opened nothing and left
+# the picker on screen (`scan.root` not visible); settling alone did not fix it (r4), centring did (r5).
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: "inventories.row.${E2E_INVENTORY_ID}"
+          direction: DOWN
+          centerElement: true
+          timeout: 60000
+      - runFlow: ios-settle.yaml
+- tapOn:
+    id: "inventories.row.${E2E_INVENTORY_ID}"
+- extendedWaitUntil:
+    visible:
+      id: "scan.root"
+    timeout: 15000
+- assertVisible:
+    id: "scan.state"
+    text: "Idle"

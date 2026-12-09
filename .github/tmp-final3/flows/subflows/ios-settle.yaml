@@ -1,0 +1,19 @@
+appId: ${APP_ID}
+---
+# iOS only (callers gate it with `when: platform: iOS`): let a scroll come to rest before the next tap.
+#
+# Maestro's `scrollUntilVisible` is a swipe, and on the simulator Compose lets the list keep gliding after it --
+# the element is reported visible while it is still moving. A tap in that window stops the glide instead of
+# pressing anything, or presses whatever has slid under the old point: run ios-b3 tapped `settings.tokenCreate`
+# and `settings.planOpen` with nothing happening, and `item.printContents` landed on **Move…**. The same tap after
+# `waitForAnimationToEnd` opened the token form every time it was probed.
+- waitForAnimationToEnd:
+    timeout: 5000
+# ...and then hold still for two seconds more, because "the screen stopped changing" is not "the scroll stopped".
+# The glide's last stretch moves less than a pixel between Maestro's two screenshots, so `waitForAnimationToEnd`
+# reports a static screen while Compose still counts the list as flinging -- and a tap on a flinging list only stops
+# the fling. Run 20261002T115931Z lost flow 17 that way: the screen was static, the tap landed at the centre of
+# `settings.tokenCreate` (102, 636), and the form never opened; the button sat exactly there in the failure shot.
+# Measured on w7 with the token form opened after a full scroll each time: 1 tap of 10 missed with the wait above
+# alone, 0 of 30 with this pause added. Maestro 1.41 has no sleep command, so the pause is a busy-wait in its JS.
+- evalScript: ${const t0 = Date.now(); while (Date.now() - t0 < 2000) {}}

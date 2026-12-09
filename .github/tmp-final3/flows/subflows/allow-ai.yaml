@@ -1,0 +1,21 @@
+appId: ${APP_ID}
+---
+# The AI permission (App Store 5.1.2(i)): the first AI action on an account that has not allowed AI yet
+# puts up "Allow AI features?" before anything is sent. A caller runs this right after the tap that starts an
+# AI action. The account the flows use keeps its answer, so the dialog appears on the first AI flow of the
+# first run after the permission shipped (or after somebody took it back) and on no other: the wait is
+# optional, and the tap happens only when the dialog is there.
+#
+# By TEXT, not id: an AlertDialog is a window of its own, and the activity's testTagsAsResourceId does not
+# reach into it. The title is unique on screen; "Allow" is the dialog's own button, and the camera permission
+# dialog (whose buttons read "While using the app" / "Only this time") has been answered before any caller
+# gets here.
+- extendedWaitUntil:
+    visible: "Allow AI features\\?"
+    timeout: 8000
+    optional: true
+- runFlow:
+    when:
+      visible: "Allow AI features\\?"
+    commands:
+      - tapOn: "Allow"

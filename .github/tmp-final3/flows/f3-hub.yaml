@@ -1,0 +1,107 @@
+appId: ${APP_ID}
+---
+- runFlow: subflows/sign-in-owner.yaml
+- tapOn:
+    id: "home.hub"
+- extendedWaitUntil:
+    visible:
+      id: "hub.root"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: ${OUT}/overview-${THEME}
+- tapOn:
+    id: "hub.trash"
+- extendedWaitUntil:
+    visible:
+      id: "trash.root"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: ${OUT}/trash-${THEME}
+- runFlow: back.yaml
+- tapOn:
+    id: "hub.people"
+- extendedWaitUntil:
+    visible:
+      id: "members.root"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: ${OUT}/members-${THEME}
+- runFlow: back.yaml
+- tapOn:
+    id: "hub.invites"
+- waitForAnimationToEnd
+- takeScreenshot: ${OUT}/invites-${THEME}
+- runFlow: back.yaml
+- tapOn:
+    id: "hub.printers"
+- extendedWaitUntil:
+    visible:
+      id: "printers.root"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: ${OUT}/printers-${THEME}
+- runFlow: back.yaml
+- tapOn:
+    id: "hub.settings"
+- extendedWaitUntil:
+    visible:
+      id: "settings.root"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: ${OUT}/settings-${THEME}
+- scrollUntilVisible:
+    element:
+      id: "settings.deleteInventory"
+    direction: DOWN
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: ${OUT}/settings-bottom-${THEME}
+- runFlow: back.yaml
+- extendedWaitUntil:
+    visible:
+      id: "hub.root"
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: "hub.account"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "hub.account"
+- extendedWaitUntil:
+    visible:
+      id: "settings.root"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: ${OUT}/account-${THEME}
+- scrollUntilVisible:
+    element:
+      id: "settings\\.token\\..*"
+    direction: DOWN
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: ${OUT}/devices-${THEME}
+- scrollUntilVisible:
+    element:
+      id: "settings.aiBlock"
+    direction: DOWN
+    centerElement: true
+    timeout: 120000
+- waitForAnimationToEnd
+- takeScreenshot: ${OUT}/account-ai-${THEME}
+- scrollUntilVisible:
+    element:
+      id: "settings.deleteAccountPassword"
+    direction: DOWN
+    centerElement: true
+    timeout: 120000
+- waitForAnimationToEnd
+- takeScreenshot: ${OUT}/account-delete-${THEME}
+- scrollUntilVisible:
+    element:
+      id: "legal.privacy"
+    direction: DOWN
+    timeout: 60000
+- scroll
+- waitForAnimationToEnd
+- takeScreenshot: ${OUT}/account-bottom-${THEME}

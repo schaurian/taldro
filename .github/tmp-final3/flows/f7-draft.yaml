@@ -1,0 +1,65 @@
+appId: ${APP_ID}
+---
+# Camera permission prompt and the AI draft disclosure (Android; a simulator has no camera).
+- runFlow: subflows/sign-in-owner.yaml
+- launchApp:
+    stopApp: true
+    permissions:
+      all: unset
+- extendedWaitUntil:
+    visible:
+      id: "scan.root"
+    timeout: 20000
+- tapOn:
+    id: "browse.create"
+- extendedWaitUntil:
+    visible:
+      id: "browse.createPhoto"
+    timeout: 10000
+- tapOn:
+    id: "browse.createPhoto"
+- waitForAnimationToEnd
+- takeScreenshot: ${OUT}/perm-camera-${THEME}
+- runFlow:
+    when:
+      visible:
+        id: "com.android.permissioncontroller:id/permission_allow_foreground_only_button"
+    commands:
+      - tapOn:
+          id: "com.android.permissioncontroller:id/permission_allow_foreground_only_button"
+- runFlow:
+    when:
+      visible:
+        id: "com.android.permissioncontroller:id/permission_allow_button"
+    commands:
+      - tapOn:
+          id: "com.android.permissioncontroller:id/permission_allow_button"
+- extendedWaitUntil:
+    visible:
+      id: "draft.shutter"
+    timeout: 20000
+- takeScreenshot: ${OUT}/additem-camera-${THEME}
+- tapOn:
+    id: "draft.shutter"
+- extendedWaitUntil:
+    visible: "Allow AI features\\?"
+    timeout: 8000
+    optional: true
+- runFlow:
+    when:
+      visible: "Allow AI features\\?"
+    commands:
+      - takeScreenshot: ${OUT}/draft-consent-${THEME}
+      - tapOn: "Allow"
+- extendedWaitUntil:
+    visible:
+      id: "draft.markName"
+    timeout: 90000
+- scrollUntilVisible:
+    element:
+      id: "draft.disclosure"
+    direction: DOWN
+    centerElement: true
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: ${OUT}/additem-ai-${THEME}

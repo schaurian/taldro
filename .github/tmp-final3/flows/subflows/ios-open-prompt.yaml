@@ -1,0 +1,22 @@
+appId: ${APP_ID}
+---
+# iOS asks "Open in "taldro"?" before it hands a `taldro-debug://` link from `openLink` (simctl openurl) to the
+# app. The alert is SpringBoard's, so it outlives a flow: in run fpiosfull (2026-12-07) one unanswered prompt
+# in flow 04 failed every later flow at `signin.root`.
+#
+# It is asked ONCE: after Open, this simulator stopped asking, through later uninstalls and installs (run
+# fpiosfull2 saw no prompt in any of its 21 links). So run.sh answers it once per iOS run, before pass 1
+# (`ios_answer_open_prompt`, lib.ios.sh), instead of every flow looking for it after every `openLink`. Looking
+# costs: Maestro's `when: visible` waits about 7 s for an element that is not there, and a Here sheet lives
+# 8 s, so a look after each link let flow 08's sheet come and go unseen.
+#
+# The tag is one no inventory carries; whatever the app does with it changes nothing. Open is tapped by its
+# text: a tap by POSITION does not reach SpringBoard's alert (probed on w7, 2026-12-07).
+- launchApp
+- openLink: "taldro-debug://scan?tag=e2e-open-prompt"
+- runFlow:
+    when:
+      visible: "Open in .*"
+    commands:
+      - tapOn: "Open"
+- assertNotVisible: "Open in .*"

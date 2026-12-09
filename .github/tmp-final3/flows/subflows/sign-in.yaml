@@ -1,0 +1,71 @@
+appId: ${APP_ID}
+---
+# The sign-in every flow but 01 and 02 starts with (spec 9.4). The throwaway user is a member of two
+# inventories, so Inventories is always shown after a cleared state and the flow picks the seeded one by id.
+- launchApp:
+    clearState: true
+    arguments:
+      base_url: ${BASE_URL}
+      force_no_index: ${FORCE_NO_INDEX}
+- extendedWaitUntil:
+    visible:
+      id: "signin.root"
+    timeout: 15000
+# Both fields through type-into.yaml (#370): the keyboard settled before typing, and the address read back.
+- runFlow:
+    file: type-into.yaml
+    env:
+      FIELD: "signin.email"
+      VALUE: ${E2E_EMAIL}
+      CHECK: "true"
+- runFlow:
+    file: type-into.yaml
+    env:
+      FIELD: "signin.password"
+      VALUE: ${E2E_PASSWORD}
+      CHECK: "false"
+# Android ONLY. Maestro 1.41's iOS `hideKeyboard` is not a no-op: it flicks the middle of the screen, and on
+# the sign-in screen that lands on "Forgot password?" (run ios-b1: 18 of 20 flows ended on the reset form with
+# `signin.submit` not found). iOS closes the keyboard with the field's own Done action instead, below.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+# iOS ONLY, and not a second way of doing what the line above does: `hideKeyboard` does not close a Compose keyboard on a
+# simulator. Maestro's iOS driver implements it as two 3 % flicks in the middle of the screen -- a
+# native UIScrollView with a `keyboardDismissMode` would take the hint, Compose does not -- and the
+# command still reports COMPLETED with the keyboard up over whatever the next step wants to tap.
+# Measured in run 20260917T060037Z: flow 13's second `browse.createConfirm` tap landed on the letter
+# `t` of the keyboard and typed it into the name field. `pressKey: Enter` runs the focused field's
+# own IME action instead, and every field a flow hides the keyboard over is `singleLine`, so that
+# action is `Done`, which Compose's `defaultKeyboardAction` maps to "hide the keyboard". Exactly
+# once: with the field still focused a second Enter brings the keyboard straight back.
+# Android skips the whole block (`when: platform:`), where `hideKeyboard` presses Back and works.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - pressKey: Enter
+- tapOn:
+    id: "signin.submit"
+# A LOGIN REACHES THE PICKER ONLY AFTER A SECOND ROUND TRIP, so this waits for two of them and not one.
+# `Session.signIn` publishes the session — which swaps SignIn out and composes Main on Home — and only
+# THEN calls `refreshInventories()`; `mustPickInventory` is raised at Session.kt:235-237, when that call
+# comes back. Its own KDoc says it: "Main composes before its pick lands". So between the tap and the
+# picker there is a Home reading "No inventory selected", by design, for as long as `GET /inventories`
+# takes. 15 s could not cover that plus one Maestro hierarchy dump — dumps on this AVD measured 12-20 s
+# under load — and flow 10 failed here with the app signed in and waiting on exactly that call.
+- extendedWaitUntil:
+    visible:
+      id: "inventories.root"
+    timeout: 40000
+- tapOn:
+    id: "inventories.row.${E2E_INVENTORY_ID}"
+- extendedWaitUntil:
+    visible:
+      id: "scan.root"
+    timeout: 15000
+- assertVisible:
+    id: "scan.state"
+    text: "Idle"

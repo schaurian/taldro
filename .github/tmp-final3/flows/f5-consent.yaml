@@ -1,0 +1,21 @@
+appId: ${APP_ID}
+---
+# The account's AI consent is revoked beforehand: the first send shows "Allow AI features?".
+- runFlow: subflows/sign-in-owner.yaml
+- tapOn:
+    id: "home.ask"
+- extendedWaitUntil:
+    visible:
+      id: "ask.root"
+    timeout: 15000
+- tapOn:
+    id: "ask.field"
+- inputText: "Where is the cordless drill?"
+- runFlow: kb.yaml
+- tapOn:
+    id: "ask.send"
+- extendedWaitUntil:
+    visible: "Allow AI features\\?"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: ${OUT}/ask-consent-${THEME}

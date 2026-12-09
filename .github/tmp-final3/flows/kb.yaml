@@ -1,0 +1,13 @@
+appId: ${APP_ID}
+---
+# close the keyboard on either platform
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - pressKey: Enter

@@ -1,0 +1,4 @@
+appId: ${APP_ID}
+---
+- runFlow: subflows/sign-in-owner.yaml
+- waitForAnimationToEnd

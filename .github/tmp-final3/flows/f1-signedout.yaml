@@ -1,0 +1,28 @@
+appId: ${APP_ID}
+---
+- launchApp:
+    clearState: true
+    arguments:
+      base_url: ${BASE_URL}
+      force_no_index: ${FORCE_NO_INDEX}
+- extendedWaitUntil:
+    visible:
+      id: "signin.root"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: ${OUT}/signin-${THEME}
+- tapOn:
+    id: "signin.registerToggle"
+- waitForAnimationToEnd
+- takeScreenshot: ${OUT}/register-${THEME}
+- tapOn:
+    id: "signin.inviteCode"
+- inputText: ${INVITE_CODE}
+- runFlow: kb.yaml
+- extendedWaitUntil:
+    visible:
+      id: "signin.invitePreview"
+    timeout: 15000
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: ${OUT}/register-invite-${THEME}

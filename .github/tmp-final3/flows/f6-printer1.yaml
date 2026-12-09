@@ -1,0 +1,17 @@
+appId: ${APP_ID}
+---
+- runFlow: subflows/sign-in-owner.yaml
+- tapOn:
+    id: "home.hub"
+- extendedWaitUntil:
+    visible:
+      id: "hub.root"
+    timeout: 15000
+- tapOn:
+    id: "hub.printers"
+- extendedWaitUntil:
+    visible:
+      id: "printers.root"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: ${OUT}/printers-one-${THEME}

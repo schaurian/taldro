@@ -1,0 +1,11 @@
+appId: ${APP_ID}
+---
+- runFlow: subflows/sign-in-owner.yaml
+- tapOn:
+    id: "browse.create"
+- extendedWaitUntil:
+    visible:
+      id: "browse.createPhoto"
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: ${OUT}/additem-${THEME}

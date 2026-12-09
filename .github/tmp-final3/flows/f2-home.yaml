@@ -1,0 +1,83 @@
+appId: ${APP_ID}
+---
+- runFlow: subflows/sign-in-owner.yaml
+- waitForAnimationToEnd
+- takeScreenshot: ${OUT}/items-${THEME}
+# item detail: container, then thing with a photo
+- tapOn: "Christmas decorations"
+- extendedWaitUntil:
+    visible:
+      id: "item.root"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: ${OUT}/itemdetail-container-${THEME}
+- runFlow: back.yaml
+- extendedWaitUntil:
+    visible:
+      id: "scan.root"
+    timeout: 15000
+- tapOn: "Glass baubles"
+- extendedWaitUntil:
+    visible:
+      id: "item.root"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: ${OUT}/itemdetail-thing-${THEME}
+- runFlow: back.yaml
+- extendedWaitUntil:
+    visible:
+      id: "scan.root"
+    timeout: 15000
+# search: results, no match, meaning
+- tapOn:
+    id: "browse.search"
+- inputText: "drill"
+- runFlow: kb.yaml
+- waitForAnimationToEnd
+- takeScreenshot: ${OUT}/search-results-${THEME}
+- tapOn:
+    id: "browse.search"
+- eraseText: 40
+- inputText: "xyzzyqq"
+- runFlow: kb.yaml
+- extendedWaitUntil:
+    visible:
+      id: "home.noMatch"
+    timeout: 15000
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: ${OUT}/search-nomatch-${THEME}
+- tapOn:
+    id: "browse.search"
+- eraseText: 40
+- inputText: "gas cooker"
+- runFlow: kb.yaml
+- extendedWaitUntil:
+    visible:
+      id: "home.meaningHeader"
+    timeout: 20000
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: ${OUT}/search-meaning-${THEME}
+# Look up sheet
+- tapOn:
+    id: "scan.lookup"
+- waitForAnimationToEnd
+- takeScreenshot: ${OUT}/lookup-${THEME}
+- tapOn:
+    id: "scan.lookupClose"
+- waitForAnimationToEnd
+# Ask taldro (disclosure)
+- tapOn:
+    id: "home.ask"
+- extendedWaitUntil:
+    visible:
+      id: "ask.root"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: ${OUT}/ask-${THEME}
+- runFlow: back.yaml
+- extendedWaitUntil:
+    visible:
+      id: "scan.root"
+    timeout: 15000
