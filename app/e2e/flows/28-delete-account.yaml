@@ -2,8 +2,8 @@ appId: ${APP_ID}
 ---
 # Store requirements, review #6, on the run's THROWAWAY user a (seed.sh made it for this run alone):
 #   1. the first AI action asks for permission before anything is sent, and "Not now" sends nothing;
-#   2. Settings carries the "Allow AI features" switch with the provider's paragraph;
-#   3. the account can be deleted in the app, and deleting it signs out.
+#   2. Account carries the "Allow AI features" switch with the provider's paragraph;
+#   3. the account can be deleted in the app (Account), and deleting it signs out.
 # User a does not exist after it, so it is NEVER in the default selection (`select_flows`): pass 2, the export
 # and import checks and the teardown all sign in as user a. Run it by name (`--flows 28`); the teardown's
 # login for user a then fails and is logged, which is the expected outcome. Android only: it has none of the
@@ -43,7 +43,8 @@ appId: ${APP_ID}
       id: "home.hub"
     timeout: 10000
 
-# 2. Settings, top to bottom.
+# 2. Account, top to bottom: the AI switch and the account delete are the account's, not the inventory's
+# settings (review r1 #19 split them into two screens).
 - tapOn:
     id: "home.hub"
 - extendedWaitUntil:
@@ -51,7 +52,7 @@ appId: ${APP_ID}
       id: "hub.root"
     timeout: 10000
 - tapOn:
-    id: "hub.settings"
+    id: "hub.account"
 - extendedWaitUntil:
     visible:
       id: "settings.root"
@@ -63,9 +64,12 @@ appId: ${APP_ID}
     direction: DOWN
     timeout: 60000
 - takeScreenshot: app/e2e/out/${RUN_ID}/settings-2-ai
+# Scrolled to the server address in About, BELOW the password field, never to the field itself: a field that
+# Maestro sees as a sliver on the bottom edge is tapped in the bar's padding (flow 17 explains the band), no
+# keyboard opens, and the hideKeyboard below then presses Back out of Account.
 - scrollUntilVisible:
     element:
-      id: "settings.deleteAccountPassword"
+      id: "settings.baseUrl"
     direction: DOWN
     timeout: 60000
 - takeScreenshot: app/e2e/out/${RUN_ID}/settings-3-danger
