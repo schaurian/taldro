@@ -207,7 +207,7 @@ describe('CreateTokenDialog', () => {
 
     await screen.findByText('You already have a key with that name.')
     expect(await screen.findByLabelText(/^name$/i)).toHaveAccessibleDescription(
-      /already have a token with that name/,
+      /already have a key with that name/,
     )
   })
 
