@@ -253,7 +253,7 @@ describe('the conversation copy', () => {
    * delete them"; a server that does not publish it keeps the old words.
    * Mutation: hard-code 30 in `threadPrivacy` -> the 45 assertion fails.
    */
-  it('names the server\'s own retention for conversations', () => {
+  it("names the server's own retention for conversations", () => {
     expect(threadPrivacy(45)).toContain('and are deleted after 45 days without use.')
     expect(threadPrivacy(1)).toContain('after 1 day without use.')
     expect(threadPrivacy(0)).toContain('and stay until you delete them.')
