@@ -18,18 +18,15 @@ import { DangerZone } from '@/components/DangerZone'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { fieldError, useFieldErrors } from '@/components/FieldErrors'
 import { useToast } from '@/components/Toasts'
-import { AnchorLink } from '@/components/links'
 import { COUNTER_EXHAUSTED, counterNumber } from '@/lib/itemNumber'
-import { PRINTERS_TITLE } from '@/routes/printers/printCopy'
 import { DemoLock } from '@/demo/DemoLock'
 import { useDemo } from '@/demo/useDemo'
 import {
   PURCHASE_DEFAULT_HINT,
   PURCHASE_DEFAULT_WARRANTY,
-  PURCHASE_NONE,
   PURCHASE_SAVE_DEFAULT,
   WARRANTY_TERMS,
-  purchaseMonths,
+  warrantyTerm,
 } from '@/routes/receipts/receiptCopy'
 
 import { useDeleteInventory, useRenameInventory, useUpdateInventory } from './useInventories'
@@ -80,6 +77,10 @@ function ExportPanel({ inventoryId }: { inventoryId: string }) {
   )
 }
 
+/** One name for the screen on every platform (review r1, #7): not "Home settings". */
+export const SETTINGS_TITLE = 'Inventory settings'
+export const DELETE_HEADING = 'Delete this inventory'
+
 export function SettingsPage({ onDeleted }: { onDeleted: () => void }) {
   const { inventory, caps } = useInventory()
   const rename = useRenameInventory(inventory.id)
@@ -117,12 +118,25 @@ export function SettingsPage({ onDeleted }: { onDeleted: () => void }) {
   const nextOk = /^\d{1,7}$/.test(next.trim()) && nextValue >= 0 && nextValue <= COUNTER_EXHAUSTED
   const nextRendered = nextOk ? counterNumber(nextValue) : null
 
+  /**
+   * Each Save is enabled only once its own form differs from what is saved -- the apps' rule
+   * (`SettingsScreen.kt`), and the web's buttons stood ready to save nothing (review r1, #19).
+   */
+  const savedMonths = String(inventory.default_warranty_months ?? 24)
+  const nameChanged = name.trim() !== '' && name.trim() !== inventory.name
+  const numberingChanged =
+    auto !== ((inventory.numbering ?? 'auto') === 'auto') ||
+    (nextOk && nextValue !== (inventory.next_number ?? 0)) ||
+    stayTaken !== !(inventory.reuse_numbers ?? false)
+  const warrantyChanged = months !== savedMonths
+
   if (!caps.admin) {
     return (
       <Stack gap="sm">
         <Title order={1} tabIndex={-1}>
-          {inventory.name}
+          {SETTINGS_TITLE}
         </Title>
+        <Text c="dimmed">{inventory.name}</Text>
         <Text>Only an owner can change or delete this inventory.</Text>
         {/* `SettingsScreen.kt:323-329`. The wire enum reached a screen here: the same person
             read "You are owner here." beside "You are the owner" one click away. */}
@@ -135,8 +149,11 @@ export function SettingsPage({ onDeleted }: { onDeleted: () => void }) {
   return (
     <Stack gap="lg">
       <Title order={1} tabIndex={-1}>
-        {inventory.name} settings
+        {SETTINGS_TITLE}
       </Title>
+      <Text c="dimmed" mt={-12}>
+        {inventory.name}
+      </Text>
 
       <ExportPanel inventoryId={inventory.id} />
 
@@ -166,7 +183,11 @@ export function SettingsPage({ onDeleted }: { onDeleted: () => void }) {
               />
             </div>
             <Group>
-              <Button type="submit" disabled={rename.isPending} loading={rename.isPending}>
+              <Button
+                type="submit"
+                disabled={rename.isPending || !nameChanged}
+                loading={rename.isPending}
+              >
                 {rename.isPending ? 'Saving…' : 'Save name'}
               </Button>
             </Group>
@@ -221,6 +242,9 @@ export function SettingsPage({ onDeleted }: { onDeleted: () => void }) {
                 min={0}
                 max={COUNTER_EXHAUSTED}
                 w={200}
+                // The "Next: 000-038" line under the box it explains, not between its label and
+                // the box (review r1, #20).
+                inputWrapperOrder={['label', 'input', 'description', 'error']}
                 value={next}
                 onChange={(e) => setNext(e.target.value)}
                 {...(nextOk
@@ -245,7 +269,7 @@ export function SettingsPage({ onDeleted }: { onDeleted: () => void }) {
             <Switch
               id="reuseNumbers"
               label="Numbers of deleted items stay taken"
-              description="Off, a number goes back into use when the item holding it is purged."
+              description="Off, a number can be used again once its item is gone from the trash."
               checked={stayTaken}
               onChange={(e) => setStayTaken(e.currentTarget.checked)}
               {...fieldError(numberingErrors, 'reuse_numbers')}
@@ -254,7 +278,7 @@ export function SettingsPage({ onDeleted }: { onDeleted: () => void }) {
             <Group>
               <Button
                 type="submit"
-                disabled={numbering.isPending || !nextOk}
+                disabled={numbering.isPending || !nextOk || !numberingChanged}
                 loading={numbering.isPending}
               >
                 {numbering.isPending ? 'Saving…' : 'Save numbering'}
@@ -293,7 +317,11 @@ export function SettingsPage({ onDeleted }: { onDeleted: () => void }) {
               {...fieldError(warrantyErrors, 'default_warranty_months')}
             />
             <Group>
-              <Button type="submit" disabled={warranty.isPending} loading={warranty.isPending}>
+              <Button
+                type="submit"
+                disabled={warranty.isPending || !warrantyChanged}
+                loading={warranty.isPending}
+              >
                 {PURCHASE_SAVE_DEFAULT}
               </Button>
             </Group>
@@ -301,20 +329,9 @@ export function SettingsPage({ onDeleted }: { onDeleted: () => void }) {
         </form>
       </Paper>
 
-      {/* Label printers (#420): set up here, for owners (plan decided question 26). */}
-      <Paper withBorder radius="lg" p="md" bg="var(--card)">
-        <Group justify="space-between">
-          <Title order={2} fz="lg">
-            {PRINTERS_TITLE}
-          </Title>
-          <AnchorLink to="/inv/$inv/printers" params={{ inv: inventory.id }}>
-            {PRINTERS_TITLE}
-          </AnchorLink>
-        </Group>
-      </Paper>
-
-      {/* `SettingsScreen.kt:127` -- a heading that says what it costs, not what it is called. */}
-      <DangerZone title="These cannot be undone">
+      {/* The Printers card only linked to Printers, which the nav already does (review r1, #20).
+          The danger heading names what is in it. */}
+      <DangerZone title={DELETE_HEADING}>
         <Text>
           Deleting removes every item, tag, photo and invite in this inventory, for every member. It
           cannot be undone and the trash does not hold it.
@@ -364,9 +381,7 @@ export function SettingsPage({ onDeleted }: { onDeleted: () => void }) {
   )
 }
 
-function termLabel(n: number): string {
-  return n === 0 ? PURCHASE_NONE : purchaseMonths(n)
-}
+const termLabel = warrantyTerm
 
 /** The offered terms, plus the stored one if somebody set another through the API. */
 function terms(current: number): number[] {

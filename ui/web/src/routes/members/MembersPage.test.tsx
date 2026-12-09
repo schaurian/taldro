@@ -9,7 +9,7 @@ import { qk } from '@/api/queryKeys'
 import { InventoryContext, caps } from '@/api/roles'
 import type { InventorySummary, Role } from '@/api/types'
 import { ToastProvider } from '@/components/Toasts'
-import { MembersPage, memberLine } from '@/routes/members/MembersPage'
+import { MembersPage, SOLE_OWNER, memberLine } from '@/routes/members/MembersPage'
 
 import { render } from '../../../test/render'
 
@@ -72,6 +72,21 @@ describe('MembersPage', () => {
     // id, so gating it behind `caps.admin` would trap a viewer in an inventory for good.
     wrapAs('viewer')
     expect(await screen.findByRole('button', { name: /leave this inventory/i })).toBeInTheDocument()
+  })
+
+  /**
+   * Review r1, #17: the only owner was offered an Owner dropdown on their own row and a red Leave
+   * button, both of which the API can only refuse. Both are disabled and the reason is said.
+   * Mutation: `const soleOwner = false` -> the Leave button is enabled.
+   */
+  it('tells the only owner why they cannot leave or change their own role', async () => {
+    meIsPerson1()
+    wrapAs('owner')
+    expect(await screen.findByText(SOLE_OWNER)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /leave this inventory/i })).toBeDisabled()
+    expect(screen.getByRole('combobox', { name: /role of Person 1/i })).toBeDisabled()
+    // Everybody else's role is still the owner's to change.
+    expect(screen.getByRole('combobox', { name: /role of Person 2/i })).toBeEnabled()
   })
 
   it('changes a role and sends only { role }', async () => {
@@ -196,9 +211,12 @@ describe('MembersPage', () => {
 
   it('explains a last_owner refusal inside the Leave dialog, where the reader is looking', async () => {
     // The page-level note is behind a modal while the dialog is open, so the one case that can
-    // refuse a Leave has to say so in the dialog itself.
-    meIsPerson1()
+    // refuse a Leave has to say so in the dialog itself. Two owners on screen: the other one was
+    // demoted under this tab, which is how a Leave the page offered can still meet `last_owner`.
     server.use(
+      http.get(`${base}/inventories/:inv/members`, () =>
+        HttpResponse.json([{ ...member(1, 'owner'), user_id: user.id }, member(2, 'owner')]),
+      ),
       http.delete(`${base}/inventories/:inv/members/:user`, () =>
         HttpResponse.json(
           envelope('last_owner', 'an inventory must keep an owner', {

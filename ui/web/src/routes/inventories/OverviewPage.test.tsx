@@ -43,6 +43,35 @@ describe('OverviewPage', () => {
     }
   })
 
+  /**
+   * Review r1, #18: the tiles came in a different order on every platform, and an owner's seventh
+   * tile sat alone on a three-column row. One order, and the odd last tile spans the row.
+   * Mutation: move the People tile back after Printers -> the order fails; drop `last` -> the
+   * settings tile has no `grid-column`.
+   */
+  it('lists the tiles in the shared order, the odd last one across the row', async () => {
+    await mountAs('owner')
+    const names = within(screen.getByRole('list'))
+      .getAllByRole('link')
+      .map((a) => a.textContent)
+    expect(names).toEqual([
+      'Everything in here',
+      'Look up',
+      'Trash',
+      'People',
+      'Invite codes',
+      'Printers',
+      'Inventory settings',
+    ])
+    expect(listLink('Inventory settings').closest('li')).toHaveStyle({ gridColumn: '1 / -1' })
+    expect(screen.getByText('Rename it, export it, delete it.')).toBeInTheDocument()
+  })
+
+  it('spans nothing for a viewer, whose six tiles fill their rows', async () => {
+    await mountAs('viewer')
+    expect(listLink('Inventory settings').closest('li')).not.toHaveStyle({ gridColumn: '1 / -1' })
+  })
+
   it('links an owner to every screen inside the inventory', async () => {
     await mountAs('owner')
     // `?parent=root` rather than a bare `/items`: this link means "the top of this inventory",

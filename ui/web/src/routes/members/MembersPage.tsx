@@ -46,6 +46,10 @@ const ROLES = [
  * entry promised, spelled out on arrival, and who the reader is in it — because whether the
  * role control on every row does anything is the first thing they need to know.
  */
+/** Why the only owner can neither leave nor change their own role. */
+export const SOLE_OWNER =
+  'You are the only owner. Make someone else an owner before you can leave or change your role.'
+
 export function memberCountLine(n: number, admin: boolean): string {
   const people = n === 1 ? '1 person' : `${n} people`
   return `${people} · ${admin ? 'you are the owner' : 'only an owner can change this'}`
@@ -70,6 +74,17 @@ export function MembersPage({ onLeft }: { onLeft: () => void }) {
   const [leaving, setLeaving] = useState(false)
 
   const meId = session.data?.id
+  /**
+   * The reader is the inventory's only owner: their own role cannot change and they cannot
+   * leave -- the API answers both with `last_owner`. Offering them anyway was a red Leave box
+   * and an Owner dropdown that could only fail (review r1, #17); they are shown disabled, with
+   * the reason, instead.
+   */
+  const members = list.data ?? []
+  const soleOwner =
+    meId !== undefined &&
+    members.some((m) => m.user_id === meId && m.role === 'owner') &&
+    members.filter((m) => m.role === 'owner').length === 1
 
   const dismiss = () => {
     setRemoving(null)
@@ -129,7 +144,7 @@ export function MembersPage({ onLeft }: { onLeft: () => void }) {
                       size="sm"
                       w={120}
                       value={m.role}
-                      disabled={update.isPending}
+                      disabled={update.isPending || (soleOwner && m.user_id === meId)}
                       data={ROLES}
                       onChange={(e) =>
                         update.mutate({ user: m.user_id, role: e.target.value as Role })
@@ -165,13 +180,18 @@ export function MembersPage({ onLeft }: { onLeft: () => void }) {
           the last_owner rule. Gating this on admin would trap a viewer in an inventory. */}
       {meId === undefined ? null : (
         <DangerZone title="Leave">
-          <Text>You lose access to every item, photo and tag in {inventory.name}.</Text>
+          <Text>
+            {soleOwner
+              ? SOLE_OWNER
+              : `You lose access to every item, photo and tag in ${inventory.name}.`}
+          </Text>
           <DemoLock>
             <Button
               type="button"
               variant="subtle"
               color="danger"
               leftSection={<LogOutIcon />}
+              disabled={soleOwner}
               onClick={() => setLeaving(true)}
             >
               Leave this inventory

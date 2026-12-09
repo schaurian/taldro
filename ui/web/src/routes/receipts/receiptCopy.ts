@@ -77,6 +77,8 @@ export const RECEIPT_WORDS: Readonly<Record<string, string>> = Object.freeze({
   'purchase.deleteConfirm': 'Delete the receipt? The purchase details stay.',
   'purchase.defaultWarranty': 'Default warranty',
   'purchase.months': '{n} months',
+  'purchase.year': '1 year',
+  'purchase.years': '{n} years',
   'purchase.none': 'None',
   'purchase.defaultHint': 'Used when a receipt states no warranty.',
   // --- the strings the flow needs that the spec's table does not name ---
@@ -181,8 +183,12 @@ export const PURCHASE_CANCEL = w('purchase.cancel')
 export const PURCHASE_REMOVE = w('purchase.remove')
 export const PURCHASE_RECEIPT_FILE = w('purchase.receiptFile')
 export const PURCHASE_SAVE_DEFAULT = w('purchase.saveDefault')
-/** The terms the settings offer, in months; 0 is **None**. */
-export const WARRANTY_TERMS = [0, 6, 12, 18, 24, 36, 48, 60, 72, 84, 96, 108, 120] as const
+/**
+ * The terms the settings offer, stored in months (the API's unit); 0 is **None**. Shown in years
+ * from 12 on (design review r1, #20: "120 months"); 6 months stays, it is a real term for used
+ * goods. A stored value that is not on the list (18) is still offered, as `warrantyTerm` words it.
+ */
+export const WARRANTY_TERMS = [0, 6, 12, 24, 36, 48, 60, 72, 84, 96, 108, 120] as const
 
 export const receiptNotAdded = (n: number): string => words('receipt.notAdded', { n })
 /** `receipt.itIs`: the item a line attaches to, with where it is; no path at the top level. */
@@ -200,6 +206,12 @@ export const receiptAdd = (name: string): string => words('receipt.add', { name 
 export const receiptImportMissed = (n: number): string => words('receipt.importMissed', { n })
 export const purchaseWarranty = (date: string): string => words('purchase.warranty', { date })
 export const purchaseMonths = (n: number): string => words('purchase.months', { n })
+/** A warranty term in the unit people say it in: whole years as years, the rest as months. */
+export function warrantyTerm(months: number): string {
+  if (months === 0) return PURCHASE_NONE
+  if (months % 12 !== 0) return purchaseMonths(months)
+  return months === 12 ? words('purchase.year', {}) : words('purchase.years', { n: months / 12 })
+}
 
 /**
  * The receipt controls that spend an AI action, by table id. Joined into `AI_SPENDING_CONTROLS`
