@@ -205,7 +205,7 @@ describe('CreateTokenDialog', () => {
     await renderWithRouter(<CreateTokenDialog open onClose={vi.fn()} />)
     await create()
 
-    await screen.findByText('You already have a token with that name.')
+    await screen.findByText('You already have a key with that name.')
     expect(await screen.findByLabelText(/^name$/i)).toHaveAccessibleDescription(
       /already have a token with that name/,
     )
@@ -216,7 +216,7 @@ describe('CreateTokenDialog', () => {
    * read-only one is the one the spec's testing section names: a read-only token may only GET and
    * HEAD, and the extractor refuses this POST before any handler runs.
    * Mutation: answer `SESSION_REQUIRED` for every forbidden -> the first arm fails on
-   * `expect(await screen.findByText('This token is read-only. It can read, and nothing else.'))`.
+   * `expect(await screen.findByText('This key is read-only. It can read, and nothing else.'))`.
    */
   it('says why a read-only token and an API token are refused', async () => {
     server.use(
@@ -229,7 +229,7 @@ describe('CreateTokenDialog', () => {
     const first = await renderWithRouter(<CreateTokenDialog open onClose={vi.fn()} />)
     await create()
     expect(
-      await screen.findByText('This token is read-only. It can read, and nothing else.'),
+      await screen.findByText('This key is read-only. It can read, and nothing else.'),
     ).toBeInTheDocument()
     // The form stays: the refusal is about the credential, not about what was typed.
     expect(screen.getByLabelText(/^name$/i)).toBeInTheDocument()
@@ -246,7 +246,7 @@ describe('CreateTokenDialog', () => {
     await create()
     expect(
       await screen.findByText(
-        'Only a signed-in browser can create a token. An API token cannot create another one.',
+        'Only a signed-in browser can create a key. A script key cannot create another one.',
       ),
     ).toBeInTheDocument()
   })

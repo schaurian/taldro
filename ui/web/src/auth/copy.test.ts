@@ -21,7 +21,7 @@ import {
   tooManyAttempts,
   verifyBanner,
 } from '@/auth/copy'
-import { formatDateTime } from '@/lib/format'
+import { formatDayTime } from '@/lib/format'
 
 import { token } from '../../test/fixtures'
 
@@ -178,6 +178,6 @@ describe('tokenSubtitle', () => {
     const morning = token(5, { last_used_at: null, created_at: '2026-01-01T08:00:00Z' })
     const evening = token(6, { last_used_at: null, created_at: '2026-01-01T19:30:00Z' })
     expect(tokenSubtitle(morning)).not.toBe(tokenSubtitle(evening))
-    expect(tokenSubtitle(morning)).toBe(`signed in ${formatDateTime(morning.created_at)}`)
+    expect(tokenSubtitle(morning)).toBe(`signed in ${formatDayTime(morning.created_at)}`)
   })
 })

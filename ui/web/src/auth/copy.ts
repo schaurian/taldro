@@ -1,6 +1,6 @@
 import type { ApiError } from '@/api/errors'
 import type { TokenDto } from '@/api/types'
-import { formatDate, formatDateTime, formatRelative } from '@/lib/format'
+import { formatDate, formatDayTime, formatRelative } from '@/lib/format'
 
 /**
  * Every user-visible string of password reset, email verification, email change, registration
@@ -243,6 +243,6 @@ export function tokenSubtitle(t: TokenDto): string {
   const made =
     t.kind === 'api'
       ? `added ${formatDate(t.created_at)}`
-      : `signed in ${formatDateTime(t.created_at)}`
+      : `signed in ${formatDayTime(t.created_at)}`
   return [used, made, expiry].filter((p) => p !== null).join(' · ')
 }

@@ -39,13 +39,13 @@ describe('TokensPage', () => {
     expect(within(rows[0]!).getByText('This device')).toBeInTheDocument()
     // One line now, in the app's order: last used first, because which device is the stale
     // one is the question this row is read for (row A6).
-    expect(within(rows[0]!).getByText(/^last used .* · added /i)).toBeInTheDocument()
+    expect(within(rows[0]!).getByText(/^last used .* · signed in /i)).toBeInTheDocument()
 
     expect(within(rows[1]!).getByText(OTHER)).toBeInTheDocument()
     expect(within(rows[1]!).queryByText('This device')).not.toBeInTheDocument()
     // A token that has never been used says nothing about it -- `tokenSubtitle` drops the
     // clause rather than printing "last used never", which is what `SettingsScreen.kt` does.
-    expect(within(rows[1]!).getByText(/^added /i)).toBeInTheDocument()
+    expect(within(rows[1]!).getByText(/^signed in /i)).toBeInTheDocument()
     expect(within(rows[1]!).queryByText(/last used/i)).not.toBeInTheDocument()
   })
 
@@ -239,7 +239,7 @@ describe('parity with the Android devices block', () => {
     )
     await mountTokens()
     // Last used FIRST: which device is the stale one is the question this row is read for.
-    expect(await screen.findByText('last used 2 minutes ago · added 1 Mar')).toBeInTheDocument()
+    expect(await screen.findByText(/^last used 2 minutes ago · signed in 1 Mar, \d\d:\d\d$/)).toBeInTheDocument()
   })
 
   it('says nothing about a device that has never been used (row A6)', async () => {
@@ -251,7 +251,7 @@ describe('parity with the Android devices block', () => {
       ),
     )
     await mountTokens()
-    expect(await screen.findByText('added 1 Mar')).toBeInTheDocument()
+    expect(await screen.findByText(/^signed in 1 Mar, \d\d:\d\d$/)).toBeInTheDocument()
     expect(screen.queryByText(/last used/)).not.toBeInTheDocument()
   })
 
