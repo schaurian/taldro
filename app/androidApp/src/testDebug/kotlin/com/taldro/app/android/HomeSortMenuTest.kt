@@ -5,6 +5,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -46,6 +47,25 @@ class HomeSortMenuTest {
                 )
             }
         }
+    }
+
+    /**
+     * Review r1, P2 #14: "Everything" (filled) and "This level" (outlined) read as two separate buttons. They are
+     * one segmented control now: two RADIO options of one choice, on the same row and the same height, the way
+     * Settings' theme switch is drawn.
+     *
+     * MUTATION: put the old `Button` / `OutlinedButton` pair back -> neither node has the RadioButton role.
+     */
+    @Test
+    fun the_scope_is_one_segmented_choice_of_two() {
+        row()
+        for (tag in listOf(Tags.HOME_SCOPE_ALL, Tags.HOME_SCOPE_LEVEL)) {
+            compose.onNodeWithTag(tag).assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+        }
+        val all = compose.onNodeWithTag(Tags.HOME_SCOPE_ALL).fetchSemanticsNode().boundsInRoot
+        val level = compose.onNodeWithTag(Tags.HOME_SCOPE_LEVEL).fetchSemanticsNode().boundsInRoot
+        assertEquals("one row", all.top, level.top, 1f)
+        assertEquals("equal segments", all.width, level.width, 1f)
     }
 
     /**

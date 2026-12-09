@@ -13,6 +13,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -230,9 +234,56 @@ private fun LocateText(locate: LocateLine) {
                         .semantics { contentDescription = "Finding where this is" },
             )
         LocateLine.TopLevel -> LocateGlyphLine(text = "Top level", color = dim, ellipsiseFromStart = false)
-        is LocateLine.Chain -> LocateGlyphLine(text = locate.text, color = dim, ellipsiseFromStart = true)
+        is LocateLine.Chain -> ChainLine(chain = locate.text, color = dim)
     }
 }
+
+/**
+ * A chain that does not fit loses its MIDDLE, a whole name at a time: "Basement › … › Christmas decorations",
+ * not "…ent › Shelf 1 › Christmas decorations" (review r1, P2 #13: the old start ellipsis cut the root in half
+ * and kept the shelf nobody needed). The root says which part of the house; the nearest box says where to put
+ * your hand; what is between them is what goes first. The text is measured, not guessed from a character count.
+ */
+@Composable
+private fun ChainLine(
+    chain: String,
+    color: Color,
+) {
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.bodyMedium
+    BoxWithConstraints {
+        // The glyph and its gap come off the width the words get.
+        val room = constraints.maxWidth - with(LocalDensity.current) { (14 + 4).dp.roundToPx() }
+        val shown =
+            remember(chain, room, style) {
+                elideMiddle(chain.split(PATH_SEPARATOR)) { candidate ->
+                    measurer.measure(candidate, style, maxLines = 1, softWrap = false).size.width <= room
+                }
+            }
+        LocateGlyphLine(text = shown, color = color, ellipsiseFromStart = true)
+    }
+}
+
+/**
+ * The longest form of [segments] that [fits]: whole; then the root, "…" and as many of the NEAREST names as fit;
+ * then "…" and the nearest name alone. What still does not fit is left to the start ellipsis, which then cuts
+ * into the one name that is left -- the nearest box, which is what the line is for.
+ */
+fun elideMiddle(
+    segments: List<String>,
+    fits: (String) -> Boolean,
+): String {
+    val whole = segments.joinToString(PATH_SEPARATOR)
+    if (segments.size <= 1 || fits(whole)) return whole
+    for (from in 2 until segments.size) {
+        val candidate = (listOf(segments.first(), ELLIPSIS) + segments.drop(from)).joinToString(PATH_SEPARATOR)
+        if (fits(candidate)) return candidate
+    }
+    if (segments.size == 2) return whole
+    return listOf(ELLIPSIS, segments.last()).joinToString(PATH_SEPARATOR)
+}
+
+private const val ELLIPSIS = "…"
 
 @Composable
 private fun LocateGlyphLine(
