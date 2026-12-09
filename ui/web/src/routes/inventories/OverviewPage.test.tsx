@@ -74,13 +74,11 @@ describe('OverviewPage', () => {
 
   it('links an owner to every screen inside the inventory', async () => {
     await mountAs('owner')
-    // `?parent=root` rather than a bare `/items`: this link means "the top of this inventory",
-    // not the API's flat listing of every live item, which is what the header's Items link says
-    // too. The two have to agree or the same word takes a reader to two different screens.
-    expect(listLink('Everything in here')).toHaveAttribute(
-      'href',
-      `/inv/${inventory.id}/items?parent=root`,
-    )
+    // A bare `/items`, which is Everything -- the default every platform opens the list on, and
+    // what the nav's Items link opens too (review r1, P2 #15). The two have to agree or the same
+    // word takes a reader to two different screens.
+    // Mutation: put `search={{ parent: 'root' }}` back -> the href ends in `?parent=root`.
+    expect(listLink('Everything in here')).toHaveAttribute('href', `/inv/${inventory.id}/items`)
     expect(listLink('Trash')).toHaveAttribute('href', `/inv/${inventory.id}/trash`)
     expect(listLink('Inventory settings')).toHaveAttribute('href', `/inv/${inventory.id}/settings`)
     expect(listLink('Printers')).toHaveAttribute('href', `/inv/${inventory.id}/printers`)

@@ -84,15 +84,30 @@ class MeaningSectionTest {
     }
 
     /**
-     * An empty WORD list with a full meaning list is the most valuable search there is, and it must not be an
-     * empty state over a section full of answers.
-     * Mutation: restore `if (state.rows.isEmpty())` as the only guard -> `home.empty` is drawn.
+     * An empty WORD list with a full meaning list is not an empty screen -- the section is drawn -- but it is
+     * led by "No items match …" (review r1, P1 #3): the section holds the server's nearest guesses, and without
+     * the line a gibberish term read as though it had matched them.
+     * Mutation: drop the `if (state.rows.isEmpty()) item(NO_MATCH_KEY)` line -> `home.noMatch` is missing.
      */
     @Test
-    fun an_empty_word_list_with_meaning_hits_is_not_an_empty_screen() {
+    fun an_empty_word_list_with_meaning_hits_says_no_items_match_over_them() {
         show(searchingState(words = emptyList(), meaning = listOf(item("i-9", "Cordless drill"))))
         compose.onNodeWithTag(Tags.HOME_EMPTY).assertDoesNotExist()
+        compose.onNodeWithTag(Tags.HOME_NO_MATCH).assertIsDisplayed()
+        compose.onNodeWithText("No items match “drill”").assertIsDisplayed()
         compose.onNodeWithTag(Tags.meaningMark("i-9")).assertIsDisplayed()
+    }
+
+    /** With word matches above it, the section needs no such line: the term did match something. */
+    @Test
+    fun word_matches_above_the_section_need_no_no_match_line() {
+        show(
+            searchingState(
+                words = listOf(item("i-1", "Drill bits")),
+                meaning = listOf(item("i-9", "Cordless drill")),
+            ),
+        )
+        compose.onNodeWithTag(Tags.HOME_NO_MATCH).assertDoesNotExist()
     }
 
     /**

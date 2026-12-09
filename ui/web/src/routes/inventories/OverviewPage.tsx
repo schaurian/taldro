@@ -50,7 +50,7 @@ export function OverviewPage() {
           <AnchorLink
             to="/inv/$inv/items"
             params={{ inv }}
-            search={{ parent: 'root' }}
+            search={{}}
             fw={600}
             underline="never"
             c="var(--foreground)"

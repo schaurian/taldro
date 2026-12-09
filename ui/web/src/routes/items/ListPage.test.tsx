@@ -281,7 +281,7 @@ describe('ItemsView', () => {
 
   it('shows an empty state for a search that matches nothing', async () => {
     await view({ q: 'zzzz-no-such-thing' })
-    expect(await screen.findByText(/nothing matches/i)).toBeInTheDocument()
+    expect(await screen.findByText(/no items match “zzzz-no-such-thing”/i)).toBeInTheDocument()
   })
 
   it('shows the breadcrumb trail from the level item path', async () => {
@@ -438,6 +438,8 @@ describe('ItemsView', () => {
 
   // --- AI slice 2: search by meaning ---
 
+  const NOTHING_CLOSE = 'Nothing in here is close in meaning either.'
+
   /**
    * **MUST-RUN mutation MW2.** A server that does not compute embeddings gets no "by meaning"
    * section, no mark, and -- the part that matters -- no request. Not "asked and ignored": the
@@ -458,7 +460,7 @@ describe('ItemsView', () => {
     await screen.findByRole('list', { name: 'Items' })
     await new Promise((r) => setTimeout(r, 300))
     expect(calls).toBe(0)
-    expect(screen.queryByText('Also matching by meaning')).not.toBeInTheDocument()
+    expect(screen.queryByText('Close in meaning')).not.toBeInTheDocument()
     expect(screen.queryByText('matched by meaning')).not.toBeInTheDocument()
   })
 
@@ -475,24 +477,22 @@ describe('ItemsView', () => {
       http.get(`${base}/server`, () => HttpResponse.json(serverWithAi({ smart_search: true }))),
     )
     await view({ parent: 'root', q: 'hole maker' })
-    expect(
-      await screen.findByRole('heading', { name: 'Also matching by meaning' }),
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Close in meaning' })).toBeInTheDocument()
     expect(screen.getByText('matched by meaning')).toBeInTheDocument()
     // The word list above still came from `GET /items`, not from the search route.
     expect(screen.getByRole('list', { name: 'Items' })).toBeInTheDocument()
   })
 
   /**
-   * The empty state is the case this feature exists for. "something to make holes in a wall"
-   * has NO word match and a full meaning list, so "Nothing matches" over a section full of
-   * answers would be a screen contradicting itself. And when both are empty, the old sentence --
-   * "Search looks at names and descriptions — not tags, and not property values." -- is false on
-   * a server that also looks at meaning, so it is replaced.
-   * Mutation: keep the empty state unconditional -> the first `queryByText` finds "Nothing
-   * matches" and fails.
+   * Review r1, P1 #3: a gibberish term showed five cards under the meaning heading and no word
+   * that nothing matched, so the screen read as though the term had matched them. "No items
+   * match" now stands whenever the WORD list is empty -- over the meaning section too, as its
+   * title, with no body under it -- and when both are empty its body says nothing is close in
+   * meaning either (the old "not tags, and not property values" is false on such a server).
+   * Mutation: restore `meaning.length > 0 ? null : <EmptyState …>` -> the first `findByRole`
+   * heading "No items match" times out.
    */
-  it('gives way to the meaning section, and changes its sentence when both are empty', async () => {
+  it('says no items match over the meaning section, and says so plainly when both are empty', async () => {
     server.use(
       http.get(`${base}/server`, () => HttpResponse.json(serverWithAi({ smart_search: true }))),
       http.get(`${base}/inventories/:inv/items`, () =>
@@ -500,10 +500,11 @@ describe('ItemsView', () => {
       ),
     )
     const first = await view({ parent: 'root', q: 'hole maker' })
-    await screen.findByRole('heading', { name: 'Also matching by meaning' })
-    // By role: the replacement BODY sentence also begins "Nothing matches", so a bare text
-    // query would match two nodes in the second half of this test.
-    expect(screen.queryByRole('heading', { name: /Nothing matches/ })).not.toBeInTheDocument()
+    await screen.findByRole('heading', { name: 'Close in meaning' })
+    expect(
+      await screen.findByRole('heading', { name: 'No items match “hole maker”' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(NOTHING_CLOSE)).not.toBeInTheDocument()
     first.unmount()
 
     server.use(
@@ -514,12 +515,10 @@ describe('ItemsView', () => {
       http.get(`${base}/inventories/:inv/search`, () => HttpResponse.json({ hits: [] })),
     )
     await view({ parent: 'root', q: 'zzzz' })
-    expect(await screen.findByRole('heading', { name: /Nothing matches/ })).toBeInTheDocument()
     expect(
-      screen.getByText(
-        'Nothing matches those words, and nothing in here is close in meaning either.',
-      ),
+      await screen.findByRole('heading', { name: 'No items match “zzzz”' }),
     ).toBeInTheDocument()
+    expect(screen.getByText(NOTHING_CLOSE)).toBeInTheDocument()
     expect(screen.queryByText(/not tags, and not property values/)).not.toBeInTheDocument()
   })
 })
@@ -628,7 +627,7 @@ describe('parity with the Android Home and Place screens', () => {
   it('quotes the term and names what search reads (row H15)', async () => {
     answers([])
     await view({ q: 'bolt' })
-    expect(await screen.findByText('Nothing matches “bolt”')).toBeInTheDocument()
+    expect(await screen.findByText('No items match “bolt”')).toBeInTheDocument()
     expect(
       screen.getByText(
         'Search looks at names and descriptions — not tags, and not property values.',
@@ -663,7 +662,7 @@ describe('parity with the Android Home and Place screens', () => {
   it('offers nothing for a term that is plainly a name (row H16)', async () => {
     answers([])
     await view({ q: 'red bolt' })
-    await screen.findByText('Nothing matches “red bolt”')
+    await screen.findByText('No items match “red bolt”')
     expect(screen.queryByRole('link', { name: /Look/ })).not.toBeInTheDocument()
   })
 

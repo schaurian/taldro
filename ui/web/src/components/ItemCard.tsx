@@ -15,9 +15,15 @@ export function ItemCard({
   item,
   selected,
   onToggle,
+  caption,
 }: {
   inv: string
   item: ItemDto
+  /**
+   * One dimmed word line pinned to the card's bottom edge ("matched by meaning"). A WORD, never
+   * a tint: status is never carried by colour alone (web design spec, section 11).
+   */
+  caption?: string
   /** Selection mode (spec "Printing"): present only while the list is picking things to print. */
   selected?: boolean
   onToggle?: (id: string) => void
@@ -92,6 +98,13 @@ export function ItemCard({
           </Group>
         )}
       </Stack>
+      {caption === undefined ? null : (
+        // `mt="auto"` in the card's flex column: the grid stretches every card of a row to the
+        // row's height, so every caption of a row lands on the same line.
+        <Text c="dimmed" size="xs" mt="auto" pt="xs">
+          {caption}
+        </Text>
+      )}
     </Card>
   )
 }

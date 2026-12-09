@@ -451,7 +451,7 @@ describe('the naming rule: call AI if it is AI', () => {
    * fails, and the membership assertion below fails with it.
    */
   it('the free search by meaning is not an AI control', () => {
-    expect(MEANING_HEADING).toBe('Also matching by meaning')
+    expect(MEANING_HEADING).toBe('Close in meaning')
     expect(MEANING_MARK).toBe('matched by meaning')
     expect(Object.values(AI_SPENDING_CONTROLS)).not.toContain(MEANING_HEADING)
     expect(Object.values(AI_SPENDING_CONTROLS)).not.toContain(MEANING_MARK)

@@ -302,13 +302,16 @@ object AiCopy {
 
     // --- search by meaning ---
 
-    const val MEANING_HEADING: String = "Also matching by meaning"
+    /** Softer than a heading over matches: the server's nearest guesses above its floor, not matches. */
+    const val MEANING_HEADING: String = "Close in meaning"
 
     /** On every row of that section. A WORD, never a tint: state is never carried by colour alone. */
     const val MEANING_MARK: String = "matched by meaning"
     const val MEANING_FAILED: String = "Could not look by meaning this time"
-    const val NOTHING_BY_MEANING: String =
-        "Nothing matches those words, and nothing in here is close in meaning either."
+    const val NOTHING_BY_MEANING: String = "Nothing in here is close in meaning either."
+
+    /** The search's empty-state title, the web's `noItemsMatch`; it stands even over the meaning section. */
+    fun noItemsMatch(term: String): String = "No items match “$term”"
 
     /**
      * One line for every way an ask can fail. [noticeFor]'s twin, and separate from it for one word: a draft

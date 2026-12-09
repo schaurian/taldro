@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
 import { MeaningResults, meaningHits } from '@/ai/MeaningResults'
@@ -50,7 +50,7 @@ describe('MeaningResults', () => {
   it('marks every row in words', async () => {
     const hits = meaningHits(searchResults(), [])
     await renderWithRouter(<MeaningResults inv={inventory.id} hits={hits} failed={false} />)
-    expect(screen.getByRole('heading', { name: 'Also matching by meaning' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Close in meaning' })).toBeInTheDocument()
     expect(screen.getAllByText('matched by meaning')).toHaveLength(hits.length)
     expect(screen.getByRole('link', { name: 'Masonry bit set' })).toHaveAttribute(
       'href',
@@ -58,12 +58,29 @@ describe('MeaningResults', () => {
     )
   })
 
+  /**
+   * Review r1, P1 #3: the marks sat at different heights, each under its own card in a wrapper
+   * that ended wherever the card did. The mark is now the card's own last line, pinned to the
+   * bottom of a card the grid stretches to the row's height -- so it must be INSIDE the list item,
+   * which is also the only valid child of the grid's `<ul>`.
+   * Mutation: render the mark beside `<ItemCard>` in a wrapper again -> the `within` lookup fails.
+   */
+  it('puts each mark inside its own card, so a row of marks shares one line', async () => {
+    const hits = meaningHits(searchResults(), [])
+    await renderWithRouter(<MeaningResults inv={inventory.id} hits={hits} failed={false} />)
+    const cards = within(screen.getByRole('list', { name: 'Close in meaning' })).getAllByRole(
+      'listitem',
+    )
+    expect(cards).toHaveLength(hits.length)
+    for (const card of cards) {
+      expect(within(card).getByText('matched by meaning')).toBeInTheDocument()
+    }
+  })
+
   /** No hits and no failure is no section at all -- not an empty heading over nothing. */
   it('draws nothing when there is nothing to draw', async () => {
     await renderWithRouter(<MeaningResults inv={inventory.id} hits={[]} failed={false} />)
-    expect(
-      screen.queryByRole('heading', { name: 'Also matching by meaning' }),
-    ).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Close in meaning' })).not.toBeInTheDocument()
   })
 
   /**

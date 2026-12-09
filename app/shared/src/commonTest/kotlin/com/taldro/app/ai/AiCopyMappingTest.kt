@@ -207,20 +207,18 @@ class AiCopyMappingTest {
      */
     @Test
     fun the_free_search_by_meaning_is_not_an_ai_control() {
-        assertEquals("Also matching by meaning", AiCopy.MEANING_HEADING)
+        assertEquals("Close in meaning", AiCopy.MEANING_HEADING)
         assertEquals(false, AiCopy.AI_SPENDING_CONTROLS.containsValue(AiCopy.MEANING_HEADING))
         assertEquals(false, AiCopy.AI_SPENDING_CONTROLS.containsValue(AiCopy.MEANING_MARK))
     }
 
     @Test
     fun every_word_of_searching_by_meaning_is_the_web_s_word() {
-        assertEquals("Also matching by meaning", AiCopy.MEANING_HEADING)
+        assertEquals("Close in meaning", AiCopy.MEANING_HEADING)
         assertEquals("matched by meaning", AiCopy.MEANING_MARK)
         assertEquals("Could not look by meaning this time", AiCopy.MEANING_FAILED)
-        assertEquals(
-            "Nothing matches those words, and nothing in here is close in meaning either.",
-            AiCopy.NOTHING_BY_MEANING,
-        )
+        assertEquals("Nothing in here is close in meaning either.", AiCopy.NOTHING_BY_MEANING)
+        assertEquals("No items match “xyzzyqq”", AiCopy.noItemsMatch("xyzzyqq"))
     }
 
     /**
