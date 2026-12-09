@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -67,6 +68,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -154,6 +156,8 @@ fun HomeScreen(
     /** `GET /server`'s `ai.drafts`: false composes no camera control in the create panel at all. */
     aiDrafts: Boolean,
     onDraftFromPhoto: () -> Unit,
+    /** **Add details** (review r1): the whole New item form, for the create panel's place and typed name. */
+    onAddDetails: (parentId: String?, name: String) -> Unit = { _, _ -> },
     /** `GET /server`'s `ai.find` (#342): false composes no **AI photo** option on the look-up panel. */
     aiFind: Boolean = false,
     onFindByPhoto: () -> Unit = {},
@@ -322,6 +326,7 @@ fun HomeScreen(
                 banner = banner,
                 aiDrafts = aiDrafts,
                 onDraftFromPhoto = onDraftFromPhoto,
+                onAddDetails = { onAddDetails(state.createParentId, state.createName) },
             )
         }
         if (debug) {
@@ -1024,6 +1029,7 @@ private fun HomeBar(
     banner: TapeRow?,
     aiDrafts: Boolean,
     onDraftFromPhoto: () -> Unit,
+    onAddDetails: () -> Unit,
 ) {
     // `state` is a delegated property upstream and never smart-cast, hence `as?` rather than `is`; a Resolved
     // resume draws its own chip on the sheet, and this screen must not draw a second (one node per tag).
@@ -1117,34 +1123,21 @@ private fun HomeBar(
                         hint = state.createNumberHint,
                         onValueChange = vm::setCreateNumber,
                     )
-                    // A photograph is the third way to start an item, beside a name and a number, so it is
-                    // the third control on the same line rather than a fourth stacked one: `ThumbBar` caps at
-                    // 45 % of the screen and this panel already stacks Cancel, this row and the 56 dp primary
-                    // -- a full-width fourth pushed **Add** off the bottom edge the last time one was added
-                    // here. Icon-only, with the fixed copy as its accessible name, so the words and the
-                    // action agree.
-                    if (aiDrafts) {
-                        IconButton(
-                            onClick = onDraftFromPhoto,
-                            modifier =
-                                Modifier
-                                    .size(SECONDARY_TARGET_DP.dp)
-                                    .testTag(Tags.BROWSE_CREATE_PHOTO),
-                        ) { Icon(TaldroIcons.Camera, contentDescription = AiCopy.ACTION) }
-                    }
                 }
                 // Print label (#420): nothing at all while this inventory has no printer.
                 PrintLabelSwitch(state = vm.printState.collectAsState().value, onToggle = vm::setPrintOn)
-                Button(
-                    onClick = vm::create,
-                    enabled = state.canCreate,
-                    shape = MaterialTheme.shapes.medium,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = PRIMARY_TARGET_DP.dp)
-                            .testTag(Tags.BROWSE_CREATE_CONFIRM),
-                ) { Text("Add") }
+                CreateMoreRow(aiDrafts = aiDrafts, onDetails = onAddDetails, onDraftFromPhoto = onDraftFromPhoto) {
+                    Button(
+                        onClick = vm::create,
+                        enabled = state.canCreate,
+                        shape = MaterialTheme.shapes.medium,
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .heightIn(min = PRIMARY_TARGET_DP.dp)
+                                .testTag(Tags.BROWSE_CREATE_CONFIRM),
+                    ) { Text("Add") }
+                }
             } else {
                 Button(
                     onClick = vm::toggleCreate,
@@ -1359,3 +1352,54 @@ fun ScanStateProbe(
         modifier = modifier.testTag(Tags.SCAN_STATE),
     )
 }
+
+/**
+ * The quick create panel's way to the WHOLE form, and its AI draft, in words (review r1: the apps' Add item had
+ * no description field and only an unlabelled camera icon, where the web's form has both) -- on the SAME line
+ * as the panel's primary, which [primary] puts last. Not a line of their own: `ThumbBar` caps at 45 % of the
+ * screen and remembers its scroll from before the panel opened, so one more 48 dp line pushed **Add** off the
+ * bottom edge (seen on the emulator at Pixel 6 height). The draft's visible word is the short [AI_DRAFT]; its
+ * accessible name is the whole [AiCopy.ACTION], which contains it.
+ */
+@Composable
+fun CreateMoreRow(
+    aiDrafts: Boolean,
+    onDetails: () -> Unit,
+    onDraftFromPhoto: () -> Unit,
+    primary: @Composable RowScope.() -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TextButton(
+            onClick = onDetails,
+            shape = MaterialTheme.shapes.medium,
+            contentPadding = SEGMENT_PADDING,
+            modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.BROWSE_CREATE_DETAILS),
+        ) { Text(ADD_DETAILS, maxLines = 1) }
+        if (aiDrafts) {
+            TextButton(
+                onClick = onDraftFromPhoto,
+                shape = MaterialTheme.shapes.medium,
+                contentPadding = SEGMENT_PADDING,
+                modifier =
+                    Modifier
+                        .heightIn(min = SECONDARY_TARGET_DP.dp)
+                        .testTag(Tags.BROWSE_CREATE_PHOTO)
+                        .semantics { contentDescription = AiCopy.ACTION },
+            ) {
+                Icon(TaldroIcons.Camera, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text(AI_DRAFT, maxLines = 1, modifier = Modifier.padding(start = 6.dp))
+            }
+        }
+        primary()
+    }
+}
+
+/** The draft button's visible word in the create panel; [AiCopy.ACTION] is its accessible name. */
+const val AI_DRAFT: String = "AI draft"
+
+/** The create panel's way to the whole form: description, properties, a photo and the AI draft. */
+const val ADD_DETAILS: String = "Add details"

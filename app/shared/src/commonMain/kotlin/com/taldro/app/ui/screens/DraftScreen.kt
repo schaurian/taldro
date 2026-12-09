@@ -121,6 +121,9 @@ fun DraftScreen(
     }
     // Back closes the in-screen picker before it leaves the screen (#374).
     BackHandler(enabled = state.placePicker != null) { vm.closePlacePicker() }
+    // A camera opened from the form's **Add a photo** goes back to the form, with what was typed (review r1).
+    val backToForm = state.stage == DraftStage.Capturing && state.photoFromForm
+    BackHandler(enabled = backToForm) { vm.backToForm() }
     // The permission is asked for on entry and answered by CameraPreview's launcher, exactly as PhotoScreen
     // does it: the request goes into the scanner's BUFFERED channel and waits for that collector.
     LaunchedEffect(codeScanner, cameraState, state.stage) {
@@ -137,7 +140,11 @@ fun DraftScreen(
             .imePadding()
             .testTag(Tags.DRAFT_ROOT),
     ) {
-        ScreenHeader(title = "New item", backTag = Tags.DRAFT_BACK, onBack = onClose)
+        ScreenHeader(
+            title = "New item",
+            backTag = Tags.DRAFT_BACK,
+            onBack = { if (backToForm) vm.backToForm() else onClose() },
+        )
         when (state.stage) {
             DraftStage.Capturing ->
                 CaptureStage(codeScanner, imageSource, vm, scope, Modifier.weight(1f), onReceipt)
@@ -168,6 +175,7 @@ fun DraftScreen(
                             addProperty = vm::addProperty,
                             acceptTag = vm::acceptTag,
                             retake = vm::retake,
+                            takePhoto = vm::takePhoto,
                             draftNow = vm::draftNow,
                             changePlace = vm::openPlacePicker,
                             openDuplicate = onOpenItem,
@@ -294,6 +302,8 @@ class DraftFormActions(
     val addProperty: () -> Unit = {},
     val acceptTag: (String) -> Unit = {},
     val retake: () -> Unit = {},
+    /** **Add a photo** on a form opened without one (review r1): to the camera, keeping what is typed. */
+    val takePhoto: () -> Unit = {},
     val draftNow: () -> Unit = {},
     /** #374: **Change** on the Goes in row opens the in-screen picker. */
     val changePlace: () -> Unit = {},
@@ -349,11 +359,22 @@ fun DraftForm(
                 }
             }
         }
-        TextButton(
-            onClick = actions.retake,
-            shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.DRAFT_RETAKE),
-        ) { Text("Retake") }
+        if (state.photo == null) {
+            // The form opened by **Add details** has no photograph yet (review r1). The web's form offers
+            // **Add a photo** and, once there is one, **AI draft from photo**; so does this one -- the capture
+            // comes back here with everything typed kept, and the AI action below is the camera path's own.
+            OutlinedButton(
+                onClick = actions.takePhoto,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.DRAFT_ADD_PHOTO),
+            ) { Text(if (state.canDraft) ADD_PHOTO_AI else ADD_PHOTO) }
+        } else {
+            TextButton(
+                onClick = actions.retake,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.DRAFT_RETAKE),
+            ) { Text("Retake") }
+        }
         ProgressHairline(visible = state.drafting)
         // Here rather than in the bar, because it is the answer to the line just above it: the switch was
         // off, or an automatic attempt failed and the person may want another. After a success there is
@@ -793,3 +814,9 @@ private fun monoOutlineEdge(enabled: Boolean = true): BorderStroke {
 
 private const val MONO_EDGE_DP = 1.5f
 private const val MONO_EDGE_DISABLED_ALPHA = 0.12f
+
+/** **Add a photo** on a form opened without one. */
+const val ADD_PHOTO: String = "Add a photo"
+
+/** The same control where this server drafts: it says what the photograph is for. */
+const val ADD_PHOTO_AI: String = "Add a photo for an AI draft"

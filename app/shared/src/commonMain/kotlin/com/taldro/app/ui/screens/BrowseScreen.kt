@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -49,7 +48,6 @@ import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
-import com.taldro.app.ai.AiCopy
 import com.taldro.app.images.thumbRef
 import com.taldro.app.print.PrintLabelSwitch
 import com.taldro.app.ui.Tags
@@ -116,6 +114,8 @@ fun BrowseScreen(
     /** `GET /server`'s `ai.drafts`: false composes no camera control in the create panel at all. */
     aiDrafts: Boolean = false,
     onDraftFromPhoto: () -> Unit = {},
+    /** **Add details** (review r1): the whole New item form, here, with the panel's typed name. */
+    onAddDetails: (name: String) -> Unit = {},
     /** #377: **AI add from receipt here**; null hides it (no `ai.receipts` on this server). */
     onReceipt: (() -> Unit)? = null,
 ) {
@@ -151,7 +151,7 @@ fun BrowseScreen(
             // A viewer outside a pick has nothing to put in the bar now that search lives above the list, and an
             // empty 88 dp band is the "void" the content-height bar was built to remove.
             if (state.error != null || state.pickMode != null || state.canShowCreate) {
-                BrowseBar(state, vm, aiDrafts, onDraftFromPhoto, onReceipt)
+                BrowseBar(state, vm, aiDrafts, onDraftFromPhoto, { onAddDetails(state.createName) }, onReceipt)
             }
         }
     }
@@ -630,6 +630,7 @@ private fun BrowseBar(
     vm: BrowseViewModel,
     aiDrafts: Boolean,
     onDraftFromPhoto: () -> Unit,
+    onAddDetails: () -> Unit,
     onReceipt: (() -> Unit)?,
 ) {
     ThumbBar {
@@ -645,7 +646,7 @@ private fun BrowseBar(
         when {
             // The pick arm keeps precedence, so a pick never shows the create control.
             state.pickMode != null -> BrowsePickBar(state, vm::pickHere, vm::cancelPick)
-            state.creating -> CreatePanel(state, vm, aiDrafts, onDraftFromPhoto, onReceipt)
+            state.creating -> CreatePanel(state, vm, aiDrafts, onDraftFromPhoto, onAddDetails, onReceipt)
             state.canShowCreate -> {
                 // The strongest workflow in the app, and before this it was reachable only from a text button
                 // near the bottom of Item's scroll. Only a real box can be stowed into.
@@ -690,6 +691,7 @@ private fun CreatePanel(
     vm: BrowseViewModel,
     aiDrafts: Boolean,
     onDraftFromPhoto: () -> Unit,
+    onAddDetails: () -> Unit,
     onReceipt: (() -> Unit)?,
 ) {
     TextButton(
@@ -716,15 +718,6 @@ private fun CreatePanel(
             hint = state.createNumberHint,
             onValueChange = { vm.setCreateNumber(it) },
         )
-        // The third way to start an item, on the same line as the other two and for the same reason Home
-        // gives: this panel lives in a `ThumbBar` that caps at 45 % of the screen. Icon-only, with the
-        // fixed copy as its accessible name, so the words and the action agree.
-        if (aiDrafts) {
-            IconButton(
-                onClick = onDraftFromPhoto,
-                modifier = Modifier.size(SECONDARY_DP).testTag(Tags.BROWSE_CREATE_PHOTO),
-            ) { Icon(TaldroIcons.Camera, contentDescription = AiCopy.ACTION) }
-        }
     }
     // #377: a receipt's lines become items in THIS box. A full-width secondary under the row: the row already
     // holds the field, the number and the camera, and a fourth icon there would be a guess at its meaning.
@@ -738,12 +731,15 @@ private fun CreatePanel(
     }
     // Print label (#420): nothing at all while this inventory has no printer.
     PrintLabelSwitch(state = vm.printState.collectAsState().value, onToggle = vm::setPrintOn)
-    Button(
-        onClick = { vm.create() },
-        enabled = state.canCreate,
-        shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.fillMaxWidth().heightIn(min = PRIMARY_DP).testTag(Tags.BROWSE_CREATE_CONFIRM),
-    ) { Text("Add") }
+    // The whole form and the AI draft, in words, on the primary's line as Home's panel has them (review r1).
+    CreateMoreRow(aiDrafts = aiDrafts, onDetails = onAddDetails, onDraftFromPhoto = onDraftFromPhoto) {
+        Button(
+            onClick = { vm.create() },
+            enabled = state.canCreate,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.weight(1f).heightIn(min = PRIMARY_DP).testTag(Tags.BROWSE_CREATE_CONFIRM),
+        ) { Text("Add") }
+    }
 }
 
 /**

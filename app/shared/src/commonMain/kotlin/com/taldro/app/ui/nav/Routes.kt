@@ -42,6 +42,14 @@ data class DraftRoute(
      * the person's edits.
      */
     val fromFind: Boolean = false,
+    /**
+     * **Add details** on the quick create panel (review r1: the apps' Add item had no description and no visible
+     * AI draft, where the web's is a whole form). The form opens on its FIELDS, with no camera first and no
+     * photograph required; **Add a photo** is one of its controls, and from there the AI draft is the same one.
+     */
+    val manual: Boolean = false,
+    /** What the quick panel's Name field held, so nothing typed is lost on the way. A seed, read once. */
+    val name: String = "",
 )
 
 @Serializable

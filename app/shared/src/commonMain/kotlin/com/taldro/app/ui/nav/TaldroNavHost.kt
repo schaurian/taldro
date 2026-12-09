@@ -145,6 +145,7 @@ fun MainNavHost(
                     onResendVerification = graph.verification::resend,
                     aiDrafts = ai.drafts,
                     onDraftFromPhoto = { navigator.openDraft(null) },
+                    onAddDetails = navigator::openDraftForm,
                     aiFind = ai.find,
                     find = viewModel { graph.findViewModel() },
                     imageSource = rememberImageSource(),
@@ -166,6 +167,7 @@ fun MainNavHost(
                     onOpenItem = navigator::pushItem,
                     aiDrafts = ai.drafts,
                     onDraftFromPhoto = { navigator.openDraft(route.parentId) },
+                    onAddDetails = { name -> navigator.openDraftForm(route.parentId, name) },
                     onReceipt =
                         receiptEntry(
                             ai.receipts,
@@ -217,8 +219,13 @@ fun MainNavHost(
                 // `fromFind` is in the key: a form seeded by a find and an empty one started from the same
                 // level are two different screens, and typed Navigation matches an entry on every argument.
                 val vm =
-                    viewModel(key = "draft:${route.parentId}:${route.fromFind}") {
-                        graph.draftViewModel(route.parentId, fromFind = route.fromFind)
+                    viewModel(key = "draft:${route.parentId}:${route.fromFind}:${route.manual}") {
+                        graph.draftViewModel(
+                            route.parentId,
+                            fromFind = route.fromFind,
+                            manual = route.manual,
+                            name = route.name,
+                        )
                     }
                 DraftScreen(
                     vm = vm,

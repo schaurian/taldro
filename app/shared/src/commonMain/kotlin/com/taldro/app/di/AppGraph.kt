@@ -437,6 +437,8 @@ class AppGraph(
     fun draftViewModel(
         parentId: String?,
         fromFind: Boolean = false,
+        manual: Boolean = false,
+        name: String = "",
         compress: suspend (ByteArray, Int, Int) -> ByteArray = { bytes, edge, quality ->
             compressForUpload(bytes, edge, quality)
         },
@@ -451,6 +453,8 @@ class AppGraph(
             haptics = haptics,
             findHandoff = findHandoff,
             fromFind = fromFind,
+            manual = manual,
+            initialName = name,
             compress = compress,
             autoPrint = autoPrint,
         )

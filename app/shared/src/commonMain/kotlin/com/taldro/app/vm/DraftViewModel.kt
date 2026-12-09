@@ -105,6 +105,8 @@ data class DraftUiState(
     val dupAdding: String? = null,
     /** #378: the match whose **Add** failed; its row says so and the form is untouched. */
     val dupAddFailed: String? = null,
+    /** The camera was opened from the form's **Add a photo**: Back returns to the form, not out of it. */
+    val photoFromForm: Boolean = false,
 ) {
     /** #378: what the form holds now, as a probe. The draft form has no number field. */
     val dupProbe get() =
@@ -119,7 +121,11 @@ data class DraftUiState(
     /** #378: the rows to draw -- only for an answer to exactly what the form holds now. */
     val duplicateRows: List<DuplicateMatch> get() = visibleMatches(duplicates, dupProbe, dismissed)
 
-    val canSave: Boolean get() = photo != null && name.isNotBlank() && !busy
+    /**
+     * A name is all an item needs, as on the web's form: the photograph is optional since **Add details**
+     * (review r1) opens this form with none. A form opened from the camera still has one before it gets here.
+     */
+    val canSave: Boolean get() = name.isNotBlank() && !busy
 
     /**
      * A draft needs a server that has it, a photograph to send, no call already in flight, and an allowance
@@ -176,6 +182,10 @@ class DraftViewModel(
      */
     private val findHandoff: FindHandoff = FindHandoff(),
     private val fromFind: Boolean = false,
+    /** **Add details** (review r1): open on the form, no camera first, no photograph required. */
+    private val manual: Boolean = false,
+    /** What the quick panel's Name field held; only read when [manual]. */
+    private val initialName: String = "",
     private val compress: suspend (ByteArray, Int, Int) -> ByteArray = { bytes, edge, quality ->
         compressForUpload(bytes, edge, quality)
     },
@@ -221,6 +231,10 @@ class DraftViewModel(
          * this form. `captured` is deliberately NOT used -- it is what starts an automatic draft, and a
          * second provider call here would charge somebody twice for one photograph (MF11).
          */
+        if (manual) {
+            mutable.update { it.copy(stage = DraftStage.Editing, name = initialName) }
+            dupChanged()
+        }
         if (fromFind) {
             findHandoff.take(active.id)?.let { handed ->
                 mutable.update { it.copy(stage = DraftStage.Editing, photo = handed.photo) }
@@ -300,7 +314,7 @@ class DraftViewModel(
                 captureFailed(IllegalArgumentException("the capture could not be decoded"))
                 return@launch
             }
-            mutable.update { it.copy(photo = jpeg, stage = DraftStage.Editing, busy = false) }
+            mutable.update { it.copy(photo = jpeg, stage = DraftStage.Editing, busy = false, photoFromForm = false) }
             if (mutable.value.autoDraft && mutable.value.canDraftNow) draft(auto = true)
         }
     }
@@ -392,10 +406,24 @@ class DraftViewModel(
         mutable.update { st ->
             st.copy(
                 drafting = false,
-                name = draft.name.ifBlank { st.name },
-                nameDrafted = draft.name.isNotBlank(),
-                description = draft.description.ifBlank { st.description },
-                descriptionDrafted = draft.description.isNotBlank(),
+                // What the person TYPED is kept, as the web's `applyDraft` keeps it: only an empty field or
+                // one the model filled before is replaced. Since **Add details** (review r1) a name can be
+                // typed before there is a photograph to draft from.
+                name = if (replaceable(st.name, st.nameDrafted)) draft.name.ifBlank { st.name } else st.name,
+                nameDrafted =
+                    if (replaceable(st.name, st.nameDrafted)) draft.name.isNotBlank() else st.nameDrafted,
+                description =
+                    if (replaceable(st.description, st.descriptionDrafted)) {
+                        draft.description.ifBlank { st.description }
+                    } else {
+                        st.description
+                    },
+                descriptionDrafted =
+                    if (replaceable(st.description, st.descriptionDrafted)) {
+                        draft.description.isNotBlank()
+                    } else {
+                        st.descriptionDrafted
+                    },
                 properties = properties,
                 suggestedTags = suggested.filterNot { it in st.tags },
                 notice = null,
@@ -472,6 +500,20 @@ class DraftViewModel(
 
     fun clearError() = mutable.update { it.copy(error = null) }
 
+    /**
+     * **Add a photo** on a form that has none (review r1): to the camera, KEEPING everything typed. [retake]
+     * starts a new item; this adds a picture to the one on screen. The capture comes back through [captured],
+     * which is also what starts an automatic draft -- the same AI draft from photo the camera-first path has.
+     */
+    fun takePhoto() {
+        mutable.update { it.copy(stage = DraftStage.Capturing, notice = null, noticeCode = null, photoFromForm = true) }
+    }
+
+    /** Back from the camera [takePhoto] opened: the form again, as it was. */
+    fun backToForm() {
+        mutable.update { it.copy(stage = DraftStage.Editing, photoFromForm = false) }
+    }
+
     /** A new photograph is a new item: everything the old one produced goes, the ambient facts stay. */
     fun retake() {
         mutable.update {
@@ -503,7 +545,7 @@ class DraftViewModel(
     @OptIn(ExperimentalEncodingApi::class)
     fun save() {
         val st = mutable.value
-        val photo = st.photo ?: return
+        val photo = st.photo
         if (!st.canSave) return
         mutable.update { it.copy(busy = true, error = null) }
         viewModelScope.launch {
@@ -511,7 +553,7 @@ class DraftViewModel(
                 CreateItem(
                     name = st.name.trim(),
                     description = st.description,
-                    image = ImageWrite(base64 = Base64.Default.encode(photo), mime = JPEG),
+                    image = photo?.let { ImageWrite(base64 = Base64.Default.encode(it), mime = JPEG) },
                     // Absent, never an explicit null: an `auto` inventory then gives the item the next number
                     // from its counter, which is the owner's "every item added gets a number" (API section 9).
                     // A custom number is typed on the item screen afterwards, where that editor already is.
@@ -657,3 +699,9 @@ class DraftViewModel(
         private const val JPEG = "image/jpeg"
     }
 }
+
+/** The web's `replaceable`: a draft may fill a field that is empty or that a draft filled, never a typed one. */
+private fun replaceable(
+    value: String,
+    drafted: Boolean,
+) = value.isBlank() || drafted

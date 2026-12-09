@@ -147,6 +147,14 @@ class Navigator(
         nav.navigate(DraftRoute(parentId))
     }
 
+    /** **Add details** (review r1): the whole form, on its fields, seeded with what the quick panel held. */
+    fun openDraftForm(
+        parentId: String?,
+        name: String,
+    ) {
+        nav.navigate(DraftRoute(parentId, manual = true, name = name))
+    }
+
     /**
      * **Create it from this photo** (#342). The draft and the photograph are already in `FindHandoff`; this
      * carries only the fact that there is something to read. No parent: a find is scoped to the inventory and
