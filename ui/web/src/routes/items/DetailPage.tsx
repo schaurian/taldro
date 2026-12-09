@@ -643,6 +643,7 @@ function ItemActions({
     <Stack role="toolbar" aria-label="Item actions" gap="xs" maw={720}>
       <Button
         type="button"
+        variant="filled"
         leftSection={<PencilIcon />}
         onClick={onEdit}
         w={{ base: '100%', sm: 'auto' }}
