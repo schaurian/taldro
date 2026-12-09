@@ -284,24 +284,9 @@ export function DetailPage({ id }: { id: string }) {
           box rather than looking at the thing. Edit is the one door into changing anything on the
           item itself -- view first, as on the apps, rather than a form that is always open. */}
       <Stack gap={6}>
-        <Group gap="sm" align="flex-start" wrap="nowrap" justify="space-between">
-          <Title order={1} tabIndex={-1} style={{ overflowWrap: 'anywhere' }}>
-            {item.name}
-          </Title>
-          {caps.write && !editing ? (
-            <Button
-              type="button"
-              variant="default"
-              size="compact-md"
-              mt={2}
-              leftSection={<PencilIcon />}
-              onClick={startEditing}
-              style={{ flex: 'none' }}
-            >
-              Edit
-            </Button>
-          ) : null}
-        </Group>
+        <Title order={1} tabIndex={-1} style={{ overflowWrap: 'anywhere' }}>
+          {item.name}
+        </Title>
         {item.number != null || item.quantity !== 1 ? (
           <Group gap="sm" align="center">
             <ItemNumberBadge number={item.number} />
@@ -317,6 +302,7 @@ export function DetailPage({ id }: { id: string }) {
         <ItemActions
           inv={inv}
           id={id}
+          onEdit={startEditing}
           onMove={() => setPicking(true)}
           onTrash={() => setConfirming(true)}
         />
@@ -495,12 +481,10 @@ export function DetailPage({ id }: { id: string }) {
             {insideHeading(item.child_count)}
           </Title>
           {item.child_count === 0 ? (
-            <>
-              <Text c="dimmed">Nothing is in this yet</Text>
-              <AnchorLink to="/inv/$inv/items" params={{ inv }} search={{ parent: id }}>
-                Open inside
-              </AnchorLink>
-            </>
+            // The heading already says "nothing yet", and **Add inside** is in the actions above;
+            // the old "Nothing is in this yet" + "Open inside" (into an empty level) said the same
+            // thing three times (review r1, P3).
+            null
           ) : (
             <>
               {/* Six cards, and a way through only when there is a seventh. The old list was
@@ -633,11 +617,13 @@ export function DetailPage({ id }: { id: string }) {
 }
 
 /**
- * What you DO to the thing, the apps' bottom actions: Move… as the one filled button, then Add
- * inside, Print label and Trash…. Editors only -- a viewer has none of these. The ellipses are the
- * screen's word for "this opens a dialog".
+ * What you DO to the thing, the same on every platform (review r1, P2 #12): **Edit** is the one
+ * filled button, and under it one even row of secondaries -- Move…, Add inside, Print label and
+ * Trash…, the last in the destructive red with its icon. Two columns on a phone and four from
+ * `sm` up, every cell the same width, so they no longer wrap 2 + 2 unevenly at 390px. Editors only
+ * -- a viewer has none of these. The ellipses are the screen's word for "this opens a dialog".
  *
- * A row under the name rather than the apps' sticky bottom bar, on purpose: a bar pinned over a
+ * A block under the name rather than the apps' sticky bottom bar, on purpose: a bar pinned over a
  * scrolling page covers whatever control scrolls under it, and axe's target-size audit failed the
  * Purchase buttons it sat on, at 390px and at 1280px. An app screen is a fixed frame with the bar
  * outside the list; a web page is not.
@@ -645,44 +631,68 @@ export function DetailPage({ id }: { id: string }) {
 function ItemActions({
   inv,
   id,
+  onEdit,
   onMove,
   onTrash,
 }: {
   inv: string
   id: string
+  onEdit: () => void
   onMove: () => void
   onTrash: () => void
 }) {
   return (
-    <Group role="toolbar" aria-label="Item actions" gap="xs" wrap="wrap">
-      <Button type="button" onClick={onMove}>
-        Move…
-      </Button>
-      <ButtonLink
-        to="/inv/$inv/items/new"
-        params={{ inv }}
-        search={{ parent: id }}
-        variant="default"
-      >
-        Add inside
-      </ButtonLink>
-      {/* Spec "Printing": a 25 mm QR label for this one thing. Demo plan Task 13: the demo
-          prints nothing, so the print action is greyed out. */}
-      <DemoLock>
-        <ButtonLink to="/inv/$inv/labels" params={{ inv }} search={{ items: id }} variant="default">
-          Print label
-        </ButtonLink>
-      </DemoLock>
+    <Stack role="toolbar" aria-label="Item actions" gap="xs" maw={720}>
       <Button
         type="button"
-        variant="subtle"
-        color="danger"
-        leftSection={<TrashIcon />}
-        onClick={onTrash}
+        leftSection={<PencilIcon />}
+        onClick={onEdit}
+        w={{ base: '100%', sm: 'auto' }}
+        style={{ alignSelf: 'flex-start' }}
       >
-        Trash…
+        Edit
       </Button>
-    </Group>
+      <SimpleGrid cols={{ base: 2, sm: 4 }} spacing="xs" verticalSpacing="xs">
+        <Button type="button" variant="default" onClick={onMove} fullWidth>
+          Move…
+        </Button>
+        <ButtonLink
+          to="/inv/$inv/items/new"
+          params={{ inv }}
+          search={{ parent: id }}
+          variant="default"
+          fullWidth
+        >
+          Add inside
+        </ButtonLink>
+        {/* Spec "Printing": a 25 mm QR label for this one thing. Demo plan Task 13: the demo
+            prints nothing, so the print action is greyed out. */}
+        <DemoLock>
+          <ButtonLink
+            to="/inv/$inv/labels"
+            params={{ inv }}
+            search={{ items: id }}
+            variant="default"
+            fullWidth
+          >
+            Print label
+          </ButtonLink>
+        </DemoLock>
+        {/* Destructive everywhere: the red edge, the red words and the trash icon, on the web and
+            in both apps alike -- never only a colour. */}
+        <Button
+          type="button"
+          variant="outline"
+          color="danger"
+          leftSection={<TrashIcon />}
+          onClick={onTrash}
+          fullWidth
+          data-destructive="true"
+        >
+          Trash…
+        </Button>
+      </SimpleGrid>
+    </Stack>
   )
 }
 

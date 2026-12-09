@@ -93,26 +93,12 @@ env:
       id: "item.root"
     timeout: 15000
 
-# 2. One item: its own label. Composed beside the tags, because a printed label IS a tag.
-- scrollUntilVisible:
-    element:
+# 2. One item: its own label. **Print label** is in Item's bottom bar since review r1 (P2 #12), beside Move…,
+# so it is on screen without a scroll and clear of the list on both platforms.
+- extendedWaitUntil:
+    visible:
       id: "item.printLabel"
-    direction: DOWN
     timeout: 20000
-# iOS: on to the middle of the screen. The simulator reports this control visible while its bounds still run
-# past the bottom of Item's list, where the bottom bar (**Move…**) is: run ios-b4 tapped it after the list had
-# settled and opened the Move picker. Centred, it is clear of the bar.
-- runFlow:
-    when:
-      platform: iOS
-    commands:
-      - scrollUntilVisible:
-          element:
-            id: "item.printLabel"
-          direction: DOWN
-          centerElement: true
-          timeout: 20000
-      - runFlow: subflows/ios-settle.yaml
 - tapOn:
     id: "item.printLabel"
 - extendedWaitUntil:

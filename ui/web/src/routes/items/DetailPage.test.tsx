@@ -732,11 +732,16 @@ describe('parity with the Android Item screen', () => {
     expect(await screen.findByRole('heading', { name: 'Inside — 1 thing' })).toBeInTheDocument()
   })
 
-  it('offers one door into an empty box (row I10)', async () => {
+  /**
+   * Review r1, P3: "Inside — nothing yet", then "Nothing is in this yet", then "Open inside" into
+   * an empty level said one thing three times. The heading says it; Add inside is in the actions.
+   * Mutation: restore the "Nothing is in this yet" line -> the `queryByText` finds it.
+   */
+  it('says an empty box is empty once (row I10)', async () => {
     await detailed({ child_count: 0 })
     expect(await screen.findByRole('heading', { name: 'Inside — nothing yet' })).toBeInTheDocument()
-    expect(screen.getByText('Nothing is in this yet')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Open inside' })).toBeInTheDocument()
+    expect(screen.queryByText('Nothing is in this yet')).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Open inside' })).toBeNull()
   })
 
   it('offers See all only when the grid is holding something back (row I11)', async () => {
@@ -951,17 +956,38 @@ describe('view first', () => {
   })
 
   /**
-   * Mutation (V4): drop the Add inside link -> its assertion fails. The bar is the apps' sticky
-   * bottom actions: Move… filled, the rest secondary, and nothing for a viewer.
+   * Mutation (V4): drop the Add inside link -> its assertion fails. The bar is the apps' bottom
+   * actions: Edit first and filled, the rest secondary, and nothing for a viewer.
    */
   it('puts the actions in one bar, with Add inside opening a new item in this one', async () => {
     await wrapAs('owner', <DetailPage id={ITEM.id} />)
     const bar = await screen.findByRole('toolbar', { name: 'Item actions' })
+    expect(within(bar).getByRole('button', { name: 'Edit' })).toBeInTheDocument()
     expect(within(bar).getByRole('button', { name: 'Move…' })).toBeInTheDocument()
     expect(within(bar).getByRole('button', { name: 'Trash…' })).toBeInTheDocument()
     expect(within(bar).getByRole('link', { name: 'Print label' })).toBeInTheDocument()
     const add = within(bar).getByRole('link', { name: 'Add inside' })
     expect(add.getAttribute('href')).toContain(`parent=${ITEM.id}`)
+  })
+
+  /**
+   * Review r1, P2 #12: Move… was the filled primary and Edit an outline beside the name; the
+   * decision is Edit as the one primary on every platform, and Trash destructive everywhere.
+   * Mutation: give Move… the filled variant again (drop `variant="default"`) -> two filled
+   * buttons and the `filled` assertion fails. Mutation: Trash `variant="subtle"` -> its variant
+   * assertion fails.
+   */
+  it('makes Edit the one filled action and Trash the destructive one', async () => {
+    await wrapAs('owner', <DetailPage id={ITEM.id} />)
+    const bar = await screen.findByRole('toolbar', { name: 'Item actions' })
+    const filled = within(bar)
+      .getAllByRole('button')
+      .filter((b) => b.getAttribute('data-variant') === 'filled')
+    expect(filled.map((b) => b.textContent)).toEqual(['Edit'])
+    const trash = within(bar).getByRole('button', { name: 'Trash…' })
+    expect(trash).toHaveAttribute('data-variant', 'outline')
+    expect(trash).toHaveAttribute('data-destructive', 'true')
+    expect(trash.querySelector('svg')).not.toBeNull()
   })
 
   /**

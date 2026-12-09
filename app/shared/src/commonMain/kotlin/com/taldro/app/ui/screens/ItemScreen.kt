@@ -18,10 +18,14 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -186,6 +190,7 @@ fun ItemScreen(
     // 4.5: the QR fill of the tag field. Task 11 composed item.tagCamera with an inert onClick.
     var tagCameraOpen by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
     val opener = rememberDocumentOpener()
 
     RefreshOnResume(vm)
@@ -216,6 +221,7 @@ fun ItemScreen(
         ) {
             ProgressHairline(visible = state.loading || state.resolving || state.busy)
             LazyColumn(
+                state = listState,
                 modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = GUTTER_DP.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -260,12 +266,21 @@ fun ItemScreen(
                         state = state,
                         vm = vm,
                         onOpenCamera = { tagCameraOpen = true },
-                        onPrintLabel = { navigator.openLabels(listOf(vm.itemId)) },
                     )
                 }
                 item { FooterBlock(state) }
             }
-            ItemThumbBar(state, vm, navigator)
+            ItemThumbBar(
+                state = state,
+                vm = vm,
+                navigator = navigator,
+                onEdit = {
+                    // The name is the second block; bring it up before its editor opens, so **Edit** pressed from
+                    // the bottom of a long item does not open a field the reader cannot see.
+                    scope.launch { listState.animateScrollToItem(NAME_BLOCK_INDEX) }
+                    vm.startEdit(ItemField.Name)
+                },
+            )
         }
         state.receiptView?.let { view -> ReceiptViewer(view, opener, onClose = vm::closeReceipt) }
         if (tagCameraOpen && codeScanner != null) {
@@ -758,16 +773,9 @@ private fun InsideBlock(
             modifier = Modifier.testTag(Tags.ITEM_INSIDE).semantics { heading() },
         )
         if (total == 0L) {
-            DashedPanel(Modifier.fillMaxWidth()) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = "Nothing is in this yet",
-                        style = MaterialTheme.typography.body,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    BrowseChildren(state, vm, navigator, label = "Open inside")
-                }
-            }
+            // The heading already says "nothing yet"; the old "Nothing is in this yet" under it said it twice
+            // (review r1, P3). The way in stays: it is where **New item here** is for this box.
+            BrowseChildren(state, vm, navigator, label = "Open inside")
             return@Column
         }
         children.take(CHILDREN_SHOWN).chunked(COLUMNS).forEach { pair ->
@@ -1042,7 +1050,6 @@ private fun TagsBlock(
     state: ItemUiState,
     vm: ItemViewModel,
     onOpenCamera: () -> Unit,
-    onPrintLabel: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         state.tags.forEachIndexed { index, tag ->
@@ -1098,15 +1105,6 @@ private fun TagsBlock(
                     modifier = Modifier.heightIn(min = SECONDARY_DP).testTag(Tags.ITEM_TAG_CAMERA),
                 ) { Text("Scan QR code") }
             }
-        }
-        // Beside the tags, because a printed label IS a tag: the sheet mints one and puts it on the item.
-        // Composed for an editor only — it writes — and never on a trashed item.
-        if (state.editable) {
-            TextButton(
-                onClick = { onPrintLabel() },
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.heightIn(min = SECONDARY_DP).testTag(Tags.ITEM_PRINT_LABEL),
-            ) { Text("Print label") }
         }
         if (state.linking) {
             Surface(
@@ -1168,14 +1166,19 @@ private fun FieldError(
 }
 
 /**
- * The thumb zone (3.3, as amended): on a locator, relocating is the primary verb, so **Move…** is the 56 dp
- * primary and it is LAST, which is what the content-height bar's reach guarantee is built on.
+ * The thumb zone (3.3, as amended). **Edit** is the 56 dp primary on every platform (review r1, P2 #12) and it
+ * is LAST, which is what the content-height bar's reach guarantee is built on. Above it, the same secondaries the
+ * web has, in two even rows: **Move…** and **Print label**, then **Put things in this** and the destructive
+ * **Trash**. Rows and not an overflow menu, because Maestro cannot reach a popup and every one of these is a
+ * flow's step. **Edit** opens the name's editor -- this screen's editor is one field at a time (see [ItemScreen])
+ * and every other field keeps its own pencil.
  */
 @Composable
 private fun ItemThumbBar(
     state: ItemUiState,
     vm: ItemViewModel,
     navigator: Navigator,
+    onEdit: () -> Unit,
 ) {
     ThumbBar {
         state.error?.let { error ->
@@ -1228,25 +1231,80 @@ private fun ItemThumbBar(
                     shape = MaterialTheme.shapes.medium,
                     modifier = Modifier.fillMaxWidth().height(PRIMARY_DP).testTag(Tags.ITEM_RESTORE),
                 ) { Text("Restore") }
-            state.editable -> {
-                ItemActionRow(
+            state.editable ->
+                ItemEditorActions(
                     hasChildren = (state.item?.childCount ?: 0) > 0,
                     busy = state.busy,
+                    onEdit = onEdit,
+                    onMove = { navigator.openBrowse(BrowseRoute(pickMoveOf = vm.itemId)) },
+                    onPrintLabel = { navigator.openLabels(listOf(vm.itemId)) },
                     onStowInto = {
                         navigator.popToScan()
                         vm.stowInto()
                     },
                     onTrash = vm::trash,
                 )
-                Button(
-                    onClick = { navigator.openBrowse(BrowseRoute(pickMoveOf = vm.itemId)) },
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.fillMaxWidth().height(PRIMARY_DP).testTag(Tags.ITEM_MOVE),
-                ) { Text("Move…") }
-            }
             else ->
                 Text("Viewer in ${state.inventoryName.orEmpty()}", style = MaterialTheme.typography.body)
         }
+    }
+}
+
+/**
+ * An editor's whole action block, in the [ThumbBar]: the two secondary rows, then **Edit**, the one primary, LAST.
+ * Public and on plain values so `ItemActionRowTest` composes the real block and measures it.
+ */
+@Composable
+@Suppress("LongParameterList")
+fun ItemEditorActions(
+    hasChildren: Boolean,
+    busy: Boolean,
+    onEdit: () -> Unit,
+    onMove: () -> Unit,
+    onPrintLabel: () -> Unit,
+    onStowInto: () -> Unit,
+    onTrash: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ItemMoveRow(onMove = onMove, onPrintLabel = onPrintLabel)
+        ItemActionRow(hasChildren = hasChildren, busy = busy, onStowInto = onStowInto, onTrash = onTrash)
+        Button(
+            onClick = onEdit,
+            enabled = !busy,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.fillMaxWidth().height(PRIMARY_DP).testTag(Tags.ITEM_EDIT),
+        ) {
+            Icon(TaldroIcons.Pencil, contentDescription = null, modifier = Modifier.size(ICON_DP.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Edit")
+        }
+    }
+}
+
+/**
+ * The first secondary row: **Move…** and **Print label**, equal halves. Both used to live elsewhere -- Move… was
+ * the filled primary and Print label a text button beside the tags -- and the web has had them in one row of
+ * secondaries all along (review r1, P2 #12).
+ */
+@Composable
+fun ItemMoveRow(
+    onMove: () -> Unit,
+    onPrintLabel: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        OutlinedButton(
+            onClick = onMove,
+            shape = MaterialTheme.shapes.medium,
+            border = monoOutlineEdge(),
+            modifier = Modifier.heightIn(min = SECONDARY_DP).weight(1f).testTag(Tags.ITEM_MOVE),
+        ) { Text("Move…", maxLines = 1) }
+        OutlinedButton(
+            onClick = onPrintLabel,
+            shape = MaterialTheme.shapes.medium,
+            border = monoOutlineEdge(),
+            modifier = Modifier.heightIn(min = SECONDARY_DP).weight(1f).testTag(Tags.ITEM_PRINT_LABEL),
+        ) { Text("Print label", maxLines = 1) }
     }
 }
 
@@ -1285,18 +1343,23 @@ fun ItemActionRow(
             // draws no container at all, so a BOX's Trash was a bare word floating beside an outlined **Put
             // things in this** — the same control, in the same row, looking like two different kinds of thing
             // depending on whether the item happened to have children.
+            // Destructive on every platform (review r1, P2 #12): the red edge and the red word, as the web's. No
+            // icon here: `HoldToConfirm` draws none, and a box's Trash and a leaf's must look like one control.
             HoldToConfirm(
                 label = "Trash",
                 onConfirm = onTrash,
                 enabled = !busy,
+                destructive = true,
                 modifier = Modifier.heightIn(min = SECONDARY_DP).weight(TRASH_WEIGHT).testTag(Tags.ITEM_TRASH),
             )
         } else {
+            val red = MaterialTheme.colorScheme.error
             OutlinedButton(
                 onClick = onTrash,
                 enabled = !busy,
                 shape = MaterialTheme.shapes.medium,
-                border = monoOutlineEdge(!busy),
+                border = BorderStroke(MONO_EDGE_DP.dp, if (busy) red.copy(alpha = MONO_EDGE_DISABLED_ALPHA) else red),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = red),
                 modifier = Modifier.heightIn(min = SECONDARY_DP).weight(TRASH_WEIGHT).testTag(Tags.ITEM_TRASH),
             ) { Text("Trash") }
         }
@@ -1308,6 +1371,9 @@ private const val STOW_WEIGHT = 2f
 private const val TRASH_WEIGHT = 1f
 
 private const val ICON_DP = 20
+
+/** The name's place among the list's blocks: after the locate block. What **Edit** scrolls up to. */
+private const val NAME_BLOCK_INDEX = 1
 
 /** **Attach receipt** takes a photo or a PDF (#377); a photo is compressed afterwards, so it may arrive larger. */
 private val RECEIPT_TYPES = listOf("image/jpeg", "image/png", "application/pdf")

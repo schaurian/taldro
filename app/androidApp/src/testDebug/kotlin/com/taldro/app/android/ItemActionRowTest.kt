@@ -11,6 +11,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.screens.ItemActionRow
+import com.taldro.app.ui.screens.ItemEditorActions
 import com.taldro.app.ui.theme.TaldroTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -147,6 +148,63 @@ class ItemActionRowTest {
         compose.onNodeWithTag(Tags.ITEM_STOW_INTO).performClick()
         compose.waitForIdle()
         assertEquals("the stow control took the tap", 1, stows)
+    }
+
+    private fun showBlock(onEdit: () -> Unit = {}) {
+        compose.setContent {
+            TaldroTheme(darkTheme = false) {
+                Box(Modifier.width(ROW_W.dp)) {
+                    ItemEditorActions(
+                        hasChildren = false,
+                        busy = false,
+                        onEdit = onEdit,
+                        onMove = {},
+                        onPrintLabel = {},
+                        onStowInto = {},
+                        onTrash = {},
+                    )
+                }
+            }
+        }
+    }
+
+    private fun boundsOf(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+
+    /**
+     * Review r1, P2 #12: **Edit** is the one primary on every platform, and the primary is the LAST child of the
+     * thumb bar -- the reach guarantee `ThumbBar` is built on. Move… was the primary before.
+     *
+     * MUTATION: put the **Edit** button above the rows (first in `ItemEditorActions`) -> its top is no longer
+     * below every secondary and the ordering assertion fails.
+     */
+    @Test
+    fun editIsThePrimaryAndSitsBelowEverySecondary() {
+        var edits = 0
+        showBlock(onEdit = { edits++ })
+        val edit = boundsOf(Tags.ITEM_EDIT)
+        for (tag in listOf(Tags.ITEM_MOVE, Tags.ITEM_PRINT_LABEL, Tags.ITEM_STOW_INTO, Tags.ITEM_TRASH)) {
+            assertTrue("$tag must sit above Edit", boundsOf(tag).bottom <= edit.top + SLOP_PX)
+        }
+        compose.onNodeWithTag(Tags.ITEM_EDIT).performClick()
+        compose.waitForIdle()
+        assertEquals("Edit took the tap", 1, edits)
+    }
+
+    /**
+     * Move… and Print label share ONE row in equal halves, so the secondaries read as one even set rather than
+     * the uneven 2 + 2 wrap the review saw.
+     *
+     * MUTATION: drop `.weight(1f)` from **Print label** in `ItemMoveRow` -> the two widths differ.
+     */
+    @Test
+    fun moveAndPrintLabelShareOneRowInEqualHalves() {
+        showBlock()
+        val move = boundsOf(Tags.ITEM_MOVE)
+        val print = boundsOf(Tags.ITEM_PRINT_LABEL)
+        assertEquals("one row", move.top, print.top, SLOP_PX)
+        assertEquals("equal halves", move.width, print.width, SLOP_PX)
+        compose.onNodeWithText("Move…").assertIsDisplayed()
+        compose.onNodeWithText("Print label").assertIsDisplayed()
     }
 
     private companion object {
