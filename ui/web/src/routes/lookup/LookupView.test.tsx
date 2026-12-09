@@ -134,7 +134,7 @@ describe('LookupView', () => {
     // "something went wrong" over a request that went exactly right.
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     // And the way on: the same tag, carried through to the cross-inventory search.
-    expect(tagOf(screen.getByRole('link', { name: 'search everywhere' }))).toBe(
+    expect(tagOf(screen.getByRole('link', { name: 'search all inventories' }))).toBe(
       'nothing-holds-this',
     )
   })
@@ -321,7 +321,7 @@ describe('LookupView', () => {
     expect(searchOf(create)).toEqual({ tag: 'nothing-holds-this' })
     // And the older way on is still there: a blank label and a label whose item lives in
     // another inventory look identical from here, so neither answer may swallow the other.
-    expect(tagOf(screen.getByRole('link', { name: 'search everywhere' }))).toBe(
+    expect(tagOf(screen.getByRole('link', { name: 'search all inventories' }))).toBe(
       'nothing-holds-this',
     )
   })
@@ -332,7 +332,20 @@ describe('LookupView', () => {
     expect(await screen.findByRole('heading', { name: 'New tag' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'New item on this tag' })).not.toBeInTheDocument()
     // Hidden, not disabled -- and the read-only way on is untouched by the gate.
-    expect(screen.getByRole('link', { name: 'search everywhere' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'search all inventories' })).toBeInTheDocument()
+  })
+
+  /**
+   * Review r1 #8: the way on is Look up's own "All inventories", not the retired /scan page.
+   * Mutation: point the link back at `/scan` -> the path assertion fails.
+   */
+  it('sends a miss on to Look up across all inventories', async () => {
+    await renderWithRouter(<Lookup inv={inventory.id} tag="nothing-holds-this" canWrite={false} />)
+    const link = await screen.findByRole('link', { name: 'search all inventories' })
+    const url = new URL(link.getAttribute('href') ?? '', 'http://localhost')
+    expect(url.pathname).toBe(`/inv/${inventory.id}/lookup`)
+    expect(url.searchParams.get('all')).toBe('true')
+    expect(url.searchParams.get('tag')).toBe('nothing-holds-this')
   })
 
   it('renders an empty cross-inventory matches array as "No match"', async () => {
@@ -545,7 +558,7 @@ describe('LookupView', () => {
     // The other miss sends the reader to the other inventories, which is wrong here: the
     // cross-inventory lookup does not list a retired number either, so that link is a dead end.
     expect(screen.queryByText(/This tag is not used yet/i)).not.toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: /search everywhere/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /search all inventories/i })).not.toBeInTheDocument()
     // Still a 404 the API meant, not a failure: no banner.
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
@@ -799,7 +812,7 @@ describe('parity with the ResolveSheet (rows R1-R18)', () => {
     scopedHit({ deleted_at: null })
     await renderWithRouter(<Lookup inv={inventory.id} tag={LOOKUP_TAG} />)
     await screen.findByText('In this inventory')
-    expect(tagOf(screen.getByRole('link', { name: 'search everywhere' }))).toBe(LOOKUP_TAG)
+    expect(tagOf(screen.getByRole('link', { name: 'search all inventories' }))).toBe(LOOKUP_TAG)
   })
 
   it('names the field and the camera button the way the panel does (R18)', async () => {

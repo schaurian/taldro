@@ -90,7 +90,10 @@ export const signInRoute = createRoute({
    * A signed-in reader has nothing to do on the sign-in form (review r1, P3): they go where
    * `?next=` pointed, through the same guard the form uses, or home.
    */
-  beforeLoad: async ({ context, search }) => {
+  beforeLoad: async ({ context, search, location }) => {
+    // Only the sign-in page itself: `/signin/extra` matches this route as a parent and must still
+    // reach the not-found page rather than bounce a signed-in reader home.
+    if (location.pathname.replace(/\/$/, '') !== '/signin') return
     if (!(await signedIn(context.queryClient))) return
     const { next } = validateNext(search)
     // eslint-disable-next-line @typescript-eslint/only-throw-error
