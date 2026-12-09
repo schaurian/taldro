@@ -480,11 +480,10 @@ export function DetailPage({ id }: { id: string }) {
           <Title order={2} fz="lg">
             {insideHeading(item.child_count)}
           </Title>
-          {item.child_count ===
-          0 ? // The heading already says "nothing yet", and **Add inside** is in the actions above;
-          // the old "Nothing is in this yet" + "Open inside" (into an empty level) said the same
-          // thing three times (review r1, P3).
-          null : (
+          {/* Nothing under an empty heading: it already says "nothing yet", and **Add inside**
+              is in the actions above. The old "Nothing is in this yet" + "Open inside" (into an
+              empty level) said the same thing three times (review r1, P3). */}
+          {item.child_count === 0 ? null : (
             <>
               {/* Six cards, and a way through only when there is a seventh. The old list was
                   every loaded child as a bare link plus an unconditional "Browse what is
