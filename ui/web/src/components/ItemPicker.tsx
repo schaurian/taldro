@@ -161,17 +161,17 @@ function ItemPickerBody({
       <ScrollArea.Autosize mah={320} type="auto">
         <Stack component="ul" gap={2} p={0} style={{ listStyle: 'none' }}>
           {withRoot ? (
-          <li>
-            {/* `BrowseScreen.kt:636` — "Top level", and the tick is the selected state rather
+            <li>
+              {/* `BrowseScreen.kt:636` — "Top level", and the tick is the selected state rather
                 than part of the name, so the row reads the same whichever it is in. */}
-            <NavLink
-              component="button"
-              type="button"
-              label="Top level"
-              active={picked !== null && picked.id === null}
-              onClick={() => onSelect({ id: null, name: 'Top level' })}
-            />
-          </li>
+              <NavLink
+                component="button"
+                type="button"
+                label="Top level"
+                active={picked !== null && picked.id === null}
+                onClick={() => onSelect({ id: null, name: 'Top level' })}
+              />
+            </li>
           ) : null}
           {candidates.map((i) => (
             <li key={i.id}>

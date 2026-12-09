@@ -1172,8 +1172,8 @@ private fun FieldError(
  * is LAST, which is what the content-height bar's reach guarantee is built on. Above it, the same secondaries the
  * web has, in two even rows: **Move…**, **Add inside** and **Print label**, then **Put things in this** and the
  * destructive **Trash**. Rows and not an overflow menu, because Maestro cannot reach a popup and every one of
- * these is a flow's step. **Edit** opens the name's editor -- this screen's editor is one field at a time (see [ItemScreen])
- * and every other field keeps its own pencil.
+ * these is a flow's step. **Edit** opens the name's editor -- this screen's editor is one field at a time (see
+ * [ItemScreen]) and every other field keeps its own pencil.
  */
 @Composable
 private fun ItemThumbBar(
