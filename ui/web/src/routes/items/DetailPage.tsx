@@ -43,7 +43,7 @@ import { DemoLock } from '@/demo/DemoLock'
 
 import { AddedLine } from './DuplicateHints'
 import { PurchaseSection } from './PurchaseSection'
-import { useItemQuery, useTrashItem, useUpdateItem } from './useItem'
+import { useItemQuery, usePutInto, useTrashItem, useUpdateItem } from './useItem'
 import { ErrorText, PencilIcon, PinIcon, TrashIcon } from './status'
 
 /**
@@ -89,6 +89,8 @@ export function DetailPage({ id }: { id: string }) {
   /** How many times the form has been seeded. The `ImagePicker`'s key; see below. */
   const [seeds, setSeeds] = useState(0)
   const [picking, setPicking] = useState(false)
+  const [putting, setPutting] = useState(false)
+  const putInto = usePutInto(inv)
   const [confirming, setConfirming] = useState(false)
   const [scanning, setScanning] = useState(false)
   /** View first, as on the apps: the form is behind Edit, not always open. */
@@ -304,6 +306,10 @@ export function DetailPage({ id }: { id: string }) {
           id={id}
           onEdit={startEditing}
           onMove={() => setPicking(true)}
+          onPutThingsIn={() => {
+            putInto.reset()
+            setPutting(true)
+          }}
           onTrash={() => setConfirming(true)}
         />
       ) : null}
@@ -313,6 +319,13 @@ export function DetailPage({ id }: { id: string }) {
       <AddedLine inv={inv} id={id} name={item.name} />
       <ErrorBanner error={banner} />
       {cycle ? <ErrorText role="alert">That item contains this box</ErrorText> : null}
+      {putInto.error === null ? null : (
+        <ErrorText role="alert">
+          {toApiError(putInto.error).code === 'cycle'
+            ? `That holds ${item.name}, so it cannot go inside it.`
+            : 'Could not put that in here. Try again.'}
+        </ErrorText>
+      )}
 
       {editing ? (
         <form
@@ -585,6 +598,25 @@ export function DetailPage({ id }: { id: string }) {
         }}
       />
 
+      <ItemPicker
+        open={putting}
+        inv={inv}
+        excludeId={id}
+        title={`Put things in ${item.name}`}
+        confirmLabel="Put in"
+        searchLabel="Search for the thing to put in"
+        withRoot={false}
+        onCancel={() => setPutting(false)}
+        onPick={(thing, picked) => {
+          setPutting(false)
+          if (thing === null) return
+          putInto.mutate(
+            { id: thing, into: id },
+            { onSuccess: () => toast(`Put ${picked?.name ?? 'it'} in ${item.name}.`) },
+          )
+        }}
+      />
+
       <ConfirmDialog
         open={confirming}
         title={`Move ${item.name} to the trash`}
@@ -616,10 +648,12 @@ export function DetailPage({ id }: { id: string }) {
 
 /**
  * What you DO to the thing, the same on every platform (review r1, P2 #12): **Edit** is the one
- * filled button, and under it one even row of secondaries -- Move…, Add inside, Print label and
- * Trash…, the last in the destructive red with its icon. Two columns on a phone and four from
- * `sm` up, every cell the same width, so they no longer wrap 2 + 2 unevenly at 390px. Editors only
- * -- a viewer has none of these. The ellipses are the screen's word for "this opens a dialog".
+ * filled button, and under it an even grid of secondaries -- Move…, Add inside, Put things in
+ * this…, Print label and Trash…, the last in the destructive red with its icon. **Add inside**
+ * creates a NEW item in this one; **Put things in this…** moves things that already exist into it
+ * (the apps' stow) -- two actions, with the same words on every platform (review r1 parity). Two
+ * columns on a phone and three from `sm` up, every cell the same width. Editors only -- a viewer
+ * has none of these. The ellipses are the screen's word for "this opens a dialog".
  *
  * A block under the name rather than the apps' sticky bottom bar, on purpose: a bar pinned over a
  * scrolling page covers whatever control scrolls under it, and axe's target-size audit failed the
@@ -631,12 +665,14 @@ function ItemActions({
   id,
   onEdit,
   onMove,
+  onPutThingsIn,
   onTrash,
 }: {
   inv: string
   id: string
   onEdit: () => void
   onMove: () => void
+  onPutThingsIn: () => void
   onTrash: () => void
 }) {
   return (
@@ -651,7 +687,7 @@ function ItemActions({
       >
         Edit
       </Button>
-      <SimpleGrid cols={{ base: 2, sm: 4 }} spacing="xs" verticalSpacing="xs">
+      <SimpleGrid cols={{ base: 2, sm: 3 }} spacing="xs" verticalSpacing="xs">
         <Button type="button" variant="default" onClick={onMove} fullWidth>
           Move…
         </Button>
@@ -664,6 +700,9 @@ function ItemActions({
         >
           Add inside
         </ButtonLink>
+        <Button type="button" variant="default" onClick={onPutThingsIn} fullWidth>
+          Put things in this…
+        </Button>
         {/* Spec "Printing": a 25 mm QR label for this one thing. Demo plan Task 13: the demo
             prints nothing, so the print action is greyed out. */}
         <DemoLock>

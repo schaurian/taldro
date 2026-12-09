@@ -64,6 +64,28 @@ export function useUpdateItem(
 }
 
 /**
+ * **Put things in this** (review r1 parity): move ANOTHER, existing item into the one on screen --
+ * the apps' stow, by picking rather than scanning. The id is a mutation variable for the reason
+ * `useAttachTag`'s is: the thing is chosen after the hook is called. A descendant of the target is
+ * refused by the API with a 409 `cycle`, which the caller words.
+ */
+export function usePutInto(
+  inv: string,
+): UseMutationResult<ItemDto, ApiError, { id: string; into: string }> {
+  const qc = useQueryClient()
+  return useMutation<ItemDto, ApiError, { id: string; into: string }>({
+    mutationFn: ({ id, into }) =>
+      unwrap(
+        api.PATCH('/api/v1/inventories/{inv}/items/{id}', {
+          params: { path: { inv, id } },
+          body: { parent_id: into },
+        }),
+      ),
+    onSuccess: async () => invalidateInventory(qc, inv),
+  })
+}
+
+/**
  * Put one more tag on an item that already exists — the web's `ScanInput.Attach`
  * (`ResolveSheet.kt:993`, web parity row R13).
  *

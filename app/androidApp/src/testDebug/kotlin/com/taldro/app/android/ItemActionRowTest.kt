@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.taldro.app.ui.Tags
+import com.taldro.app.ui.screens.ADD_INSIDE
 import com.taldro.app.ui.screens.ItemActionRow
 import com.taldro.app.ui.screens.ItemEditorActions
 import com.taldro.app.ui.theme.TaldroTheme
@@ -150,7 +151,11 @@ class ItemActionRowTest {
         assertEquals("the stow control took the tap", 1, stows)
     }
 
-    private fun showBlock(onEdit: () -> Unit = {}) {
+    private fun showBlock(
+        onEdit: () -> Unit = {},
+        onAddInside: () -> Unit = {},
+        onStowInto: () -> Unit = {},
+    ) {
         compose.setContent {
             TaldroTheme(darkTheme = false) {
                 Box(Modifier.width(ROW_W.dp)) {
@@ -159,8 +164,9 @@ class ItemActionRowTest {
                         busy = false,
                         onEdit = onEdit,
                         onMove = {},
+                        onAddInside = onAddInside,
                         onPrintLabel = {},
-                        onStowInto = {},
+                        onStowInto = onStowInto,
                         onTrash = {},
                     )
                 }
@@ -182,7 +188,9 @@ class ItemActionRowTest {
         var edits = 0
         showBlock(onEdit = { edits++ })
         val edit = boundsOf(Tags.ITEM_EDIT)
-        for (tag in listOf(Tags.ITEM_MOVE, Tags.ITEM_PRINT_LABEL, Tags.ITEM_STOW_INTO, Tags.ITEM_TRASH)) {
+        val secondaries =
+            listOf(Tags.ITEM_MOVE, Tags.ITEM_ADD_INSIDE, Tags.ITEM_PRINT_LABEL, Tags.ITEM_STOW_INTO, Tags.ITEM_TRASH)
+        for (tag in secondaries) {
             assertTrue("$tag must sit above Edit", boundsOf(tag).bottom <= edit.top + SLOP_PX)
         }
         compose.onNodeWithTag(Tags.ITEM_EDIT).performClick()
@@ -191,20 +199,42 @@ class ItemActionRowTest {
     }
 
     /**
-     * Move… and Print label share ONE row in equal halves, so the secondaries read as one even set rather than
-     * the uneven 2 + 2 wrap the review saw.
+     * Move…, Add inside and Print label share ONE row in equal thirds, so the secondaries read as one even set
+     * and the capped thumb bar gains no row for the new action.
      *
-     * MUTATION: drop `.weight(1f)` from **Print label** in `ItemMoveRow` -> the two widths differ.
+     * MUTATION: drop `.weight(1f)` from the buttons in `ItemMoveRow` -> the widths differ.
      */
     @Test
-    fun moveAndPrintLabelShareOneRowInEqualHalves() {
+    fun moveAddInsideAndPrintLabelShareOneRowInEqualThirds() {
         showBlock()
         val move = boundsOf(Tags.ITEM_MOVE)
+        val add = boundsOf(Tags.ITEM_ADD_INSIDE)
         val print = boundsOf(Tags.ITEM_PRINT_LABEL)
         assertEquals("one row", move.top, print.top, SLOP_PX)
-        assertEquals("equal halves", move.width, print.width, SLOP_PX)
+        assertEquals("one row", move.top, add.top, SLOP_PX)
+        assertEquals("equal thirds", move.width, print.width, SLOP_PX)
+        assertEquals("equal thirds", move.width, add.width, SLOP_PX)
         compose.onNodeWithText("Move…").assertIsDisplayed()
         compose.onNodeWithText("Print label").assertIsDisplayed()
+    }
+
+    /**
+     * Review r1 parity: **Add inside** (a NEW item in this one) and **Put things in this** (move existing things
+     * in) are two actions with their own words, both on every platform. Each reaches its own callback.
+     *
+     * MUTATION: wire **Add inside** to `onStowInto` -> `added` stays 0 and `stowed` is 1.
+     */
+    @Test
+    fun addInsideAndPutThingsInThisAreTwoActions() {
+        var added = 0
+        var stowed = 0
+        showBlock(onAddInside = { added++ }, onStowInto = { stowed++ })
+        compose.onNodeWithText(ADD_INSIDE).assertIsDisplayed()
+        compose.onNodeWithText("Put things in this").assertIsDisplayed()
+        compose.onNodeWithTag(Tags.ITEM_ADD_INSIDE).performClick()
+        compose.waitForIdle()
+        assertEquals("Add inside took the tap", 1, added)
+        assertEquals("and only Add inside", 0, stowed)
     }
 
     private companion object {
