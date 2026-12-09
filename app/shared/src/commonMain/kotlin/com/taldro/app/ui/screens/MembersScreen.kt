@@ -99,7 +99,7 @@ fun MembersScreen(
             .imePadding()
             .testTag(Tags.MEMBERS_ROOT),
     ) {
-        ScreenHeader(title = "Who can get in", backTag = Tags.MEMBERS_BACK, onBack = onBack)
+        ScreenHeader(title = "People", backTag = Tags.MEMBERS_BACK, onBack = onBack)
         Text(
             text = countLine(state),
             style = MaterialTheme.typography.bodyMedium,
@@ -275,8 +275,8 @@ private fun InviteSection(
     )
     if (state.invites.isEmpty()) {
         EmptyState(
-            title = "No codes are out",
-            body = "A code lets one person — or a few — into this inventory.",
+            title = "No open invite codes",
+            body = "Create a code to let someone into this inventory.",
             modifier = Modifier.testTag(Tags.MEMBERS_INVITES_EMPTY),
         )
     } else {

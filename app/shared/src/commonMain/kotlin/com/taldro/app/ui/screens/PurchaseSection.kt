@@ -428,7 +428,7 @@ fun WarrantyBlock(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PurchaseCopy.TERMS.forEach { term ->
+            (PurchaseCopy.TERMS + months).distinct().sorted().forEach { term ->
                 FilterChip(
                     shape = MaterialTheme.shapes.small,
                     selected = term == months,

@@ -27,7 +27,7 @@ object PrintCopy {
     const val PRINTERS_TITLE = "Printers"
     const val PRINTERS_EMPTY =
         "No printers yet. taldro-print, a small program on a computer next to the printer, fetches the labels " +
-            "and hands them to CUPS."
+            "and prints them."
     const val ADD_PRINTER = "Add printer"
     const val PAIRING_TITLE = "Pairing code"
     const val PAIRING_HELP =
@@ -46,7 +46,7 @@ object PrintCopy {
     const val MEDIA_QUESTION = "Which labels are loaded?"
     const val MEDIA_OTHER = "Other size"
     const val SOURCE_PRINTER = "read from the printer"
-    const val SOURCE_CUPS = "set in CUPS"
+    const val SOURCE_CUPS = "set on that computer"
     const val SOURCE_MANUAL = "chosen here"
     const val WAITING_JOBS = "Waiting labels"
     const val CANCEL = "Cancel"

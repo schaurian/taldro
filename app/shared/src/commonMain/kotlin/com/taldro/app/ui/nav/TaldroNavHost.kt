@@ -318,6 +318,7 @@ fun MainNavHost(
                     onSwitch = { navigator.openInventories() },
                     onAccount = { navigator.openSettings(Sections.ACCOUNT) },
                     onPrinters = { navigator.openPrinters() },
+                    onLookup = navigator::openLookup,
                 )
             }
             composable<PrintersRoute> {

@@ -32,11 +32,11 @@ class AiCopyMappingTest {
 
     @Test
     fun every_word_of_asking_is_the_web_s_word() {
-        assertEquals("Ask AI", AiCopy.ASK_NAV)
+        assertEquals("Ask taldro", AiCopy.ASK_NAV)
         assertEquals("Ask taldro", AiCopy.ASK_HEADING)
         assertEquals("Your question", AiCopy.ASK_LABEL)
         assertEquals("Where is the cordless drill?", AiCopy.ASK_PLACEHOLDER)
-        assertEquals("Ask AI", AiCopy.ASK_SEND)
+        assertEquals("Ask", AiCopy.ASK_SEND)
         assertEquals("Asking…", AiCopy.ASK_SENDING)
         assertEquals("Looking through this inventory…", AiCopy.ASK_THINKING)
         assertEquals(
@@ -122,8 +122,10 @@ class AiCopyMappingTest {
             mapOf(
                 "draft.action" to "AI draft from photo",
                 "draft.switch" to "AI draft from photos automatically",
-                "ask.entry" to "Ask AI",
-                "ask.send" to "Ask AI",
+                // The owner's 2026-12-09 exception: the feature's own name and a plain "Ask", on a screen
+                // whose subject is the AI. Every other control here still says AI.
+                "ask.entry" to "Ask taldro",
+                "ask.send" to "Ask",
                 // FIVE since the find surface (#342). The option on Look up opens a camera and a provider
                 // call, so it says AI like every other control that spends.
                 "find.option" to "AI photo",
@@ -138,7 +140,7 @@ class AiCopyMappingTest {
             ),
             AiCopy.AI_SPENDING_CONTROLS,
         )
-        // The place keeps its name; only the control that spends says AI.
+        // The screen and its way in share one name since 2026-12-09.
         assertEquals("Ask taldro", AiCopy.ASK_HEADING)
     }
 

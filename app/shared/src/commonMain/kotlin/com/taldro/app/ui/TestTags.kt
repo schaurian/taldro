@@ -944,6 +944,9 @@ object Tags {
     /** Visible to EVERY role: `list_members` takes `Member<Viewer>` (api/src/inventories/members.rs). */
     const val HUB_PEOPLE = "hub.people"
 
+    /** Look up, from the hub: back to Home with the look-up panel open (review r1, #18). */
+    const val HUB_LOOKUP = "hub.lookup"
+
     /** The one owner-only tile, hidden — never disabled — for anyone else (3.5, app spec 3.2). */
     const val HUB_INVITES = "hub.invites"
 
@@ -1472,6 +1475,7 @@ object Tags {
             HUB_EVERYTHING,
             HUB_TRASH,
             HUB_PEOPLE,
+            HUB_LOOKUP,
             HUB_INVITES,
             HUB_SETTINGS,
             HUB_SWITCH,

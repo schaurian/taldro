@@ -5,6 +5,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -163,6 +164,20 @@ class AskSurfacesTest {
         compose.onNodeWithTag(Tags.ASK_EMPTY).assertIsDisplayed()
         compose.onNodeWithText(AiCopy.ASK_EMPTY).assertIsDisplayed()
         compose.onNodeWithTag(Tags.ASK_LOG).assertDoesNotExist()
+    }
+
+    /**
+     * Review r1, P3: the empty state repeated the header's "Ask taldro", and the box read "Your question" until it
+     * was tapped. The empty state has its own heading, and the example question shows in the empty box.
+     * Mutation: put `label = { Text(AiCopy.ASK_LABEL) }` back -> the placeholder is not shown unfocused.
+     * Mutation: title the empty state `ASK_HEADING` -> two nodes read "Ask taldro".
+     */
+    @Test
+    fun an_empty_ask_shows_an_example_and_does_not_repeat_its_name() {
+        show(AskUiState(canAsk = true))
+        compose.onNodeWithText(AiCopy.ASK_EMPTY_TITLE).assertIsDisplayed()
+        compose.onNodeWithText(AiCopy.ASK_PLACEHOLDER).assertIsDisplayed()
+        assertEquals(1, compose.onAllNodesWithText(AiCopy.ASK_HEADING).fetchSemanticsNodes().size)
     }
 
     /**

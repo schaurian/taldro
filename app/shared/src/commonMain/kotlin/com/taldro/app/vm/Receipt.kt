@@ -134,6 +134,8 @@ object PurchaseCopy {
     const val DELETE_CONFIRM: String = "Delete the receipt? The purchase details stay."
     const val DEFAULT_WARRANTY: String = "Default warranty"
     const val MONTHS: String = "{n} months"
+    const val YEAR: String = "1 year"
+    const val YEARS: String = "{n} years"
     const val NONE: String = "None"
     const val DEFAULT_HINT: String = "Used when a receipt states no warranty."
     const val CURRENCY: String = "Currency"
@@ -156,10 +158,22 @@ object PurchaseCopy {
             WarrantySource.MANUAL, null -> null
         }
 
-    /** The terms the settings offer, in months; 0 is **None**. The web's `WARRANTY_TERMS`. */
-    val TERMS: List<Int> = listOf(0, 6, 12, 18, 24, 36, 48, 60, 72, 84, 96, 108, 120)
+    /**
+     * The terms the settings offer, stored in months (the API's unit); 0 is **None**. The web's `WARRANTY_TERMS`:
+     * shown in years from 12 on (review r1, #20). A stored value not on the list is still offered by the block.
+     */
+    val TERMS: List<Int> = listOf(0, 6, 12, 24, 36, 48, 60, 72, 84, 96, 108, 120)
 
-    fun term(months: Int): String = if (months == 0) NONE else months(months)
+    /** The web's `warrantyTerm`: whole years as years, the rest as months, 0 as **None**. */
+    fun term(months: Int): String =
+        when {
+            months == 0 -> NONE
+            months % MONTHS_PER_YEAR != 0 -> months(months)
+            months == MONTHS_PER_YEAR -> YEAR
+            else -> fill(YEARS, "n" to months / MONTHS_PER_YEAR)
+        }
+
+    private const val MONTHS_PER_YEAR = 12
 }
 
 /** The whole table, id to text, in the web's order: what `ReceiptCopyMappingTest` holds equal to `RECEIPT_WORDS`. */
@@ -225,6 +239,8 @@ val RECEIPT_WORDS: Map<String, String> =
         "purchase.deleteConfirm" to PurchaseCopy.DELETE_CONFIRM,
         "purchase.defaultWarranty" to PurchaseCopy.DEFAULT_WARRANTY,
         "purchase.months" to PurchaseCopy.MONTHS,
+        "purchase.year" to PurchaseCopy.YEAR,
+        "purchase.years" to PurchaseCopy.YEARS,
         "purchase.none" to PurchaseCopy.NONE,
         "purchase.defaultHint" to PurchaseCopy.DEFAULT_HINT,
         "receipt.title" to ReceiptCopy.TITLE,

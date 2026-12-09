@@ -59,7 +59,7 @@ class PrintCopyMappingTest {
         assertEquals("Printers", PrintCopy.PRINTERS_TITLE)
         assertEquals(
             "No printers yet. taldro-print, a small program on a computer next to the printer, " +
-                "fetches the labels and hands them to CUPS.",
+                "fetches the labels and prints them.",
             PrintCopy.PRINTERS_EMPTY,
         )
         assertEquals("Add printer", PrintCopy.ADD_PRINTER)
@@ -91,7 +91,7 @@ class PrintCopyMappingTest {
         val die = PrintCopy.STOCKS.first { it.id == "dk-29x90" }.media
         assertEquals("62 mm continuous, read from the printer", PrintCopy.mediaLine(roll, MediaSource.PRINTER))
         assertEquals("29 × 90 mm, chosen here", PrintCopy.mediaLine(die, MediaSource.MANUAL))
-        assertEquals("62 mm continuous, set in CUPS", PrintCopy.mediaLine(roll, MediaSource.CUPS))
+        assertEquals("62 mm continuous, set on that computer", PrintCopy.mediaLine(roll, MediaSource.CUPS))
         assertEquals(
             listOf(
                 "Brother DK 62 mm continuous",
