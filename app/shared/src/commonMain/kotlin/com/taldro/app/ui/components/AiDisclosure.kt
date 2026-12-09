@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
@@ -35,6 +36,8 @@ fun AiDisclosure(
             AiCopy.disclosure(generic),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            // On the link's baseline row rather than at the top of a 48 dp touch target (seen on the emulator).
+            modifier = Modifier.align(Alignment.CenterVertically),
         )
         if (!generic) {
             TaldroTextButton(
