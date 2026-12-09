@@ -125,12 +125,15 @@ export function TrashPage() {
       <Text c="dimmed">{trashCountLine(trash.isSuccess, entries.length)}</Text>
       {/* And the one thing the count cannot say: why five trashed things are two rows. The
           retention period is a server setting the API does not expose, so this says that items
-          are removed eventually without naming a number it cannot know. */}
-      <Text size="sm" c="dimmed" maw={640}>
-        Trashed items are removed automatically after a while. This list shows only the top of each
-        group: when a container went to the trash, everything inside it went too and is listed with
-        it rather than separately.
-      </Text>
+          are removed eventually without naming a number it cannot know. Only over a list: over
+          an empty trash it explains rows that are not there, above the panel that says so. */}
+      {entries.length === 0 ? null : (
+        <Text size="sm" c="dimmed" maw={640}>
+          Trashed items are removed automatically after a while. This list shows only the top of
+          each group: when a container went to the trash, everything inside it went too and is
+          listed with it rather than separately.
+        </Text>
+      )}
 
       <ErrorBanner error={trash.error} onRetry={() => void trash.refetch()} />
       <ErrorBanner error={failed} />
