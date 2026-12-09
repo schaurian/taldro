@@ -3,6 +3,7 @@ package com.taldro.app.ai
 import com.taldro.app.api.generated.models.OpKind
 import com.taldro.app.api.generated.models.PathEntry
 import com.taldro.app.net.TaldroError
+import com.taldro.app.ui.text.TrashCopy
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -108,9 +109,9 @@ class AiCopyMappingTest {
      */
     @Test
     fun the_trash_names_the_servers_days() {
-        assertEquals("Trashed items are removed for good after 45 days.", com.taldro.app.ui.text.TrashCopy.retention(45))
-        assertEquals("Trashed items stay until you empty the trash.", com.taldro.app.ui.text.TrashCopy.retention(0))
-        assertEquals(null, com.taldro.app.ui.text.TrashCopy.retention(null))
+        assertEquals("Trashed items are removed for good after 45 days.", TrashCopy.retention(45))
+        assertEquals("Trashed items stay until you empty the trash.", TrashCopy.retention(0))
+        assertEquals(null, TrashCopy.retention(null))
     }
 
     /**
