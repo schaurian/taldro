@@ -361,7 +361,9 @@ describe('saving only what changed', () => {
 
   it('is called Inventory settings, whatever the inventory is called', async () => {
     await wrapAs('owner', <SettingsPage onDeleted={vi.fn()} />)
-    expect(screen.getByRole('heading', { level: 1, name: 'Inventory settings' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Inventory settings' }),
+    ).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: PRINTERS_TITLE })).toBeNull()
   })
 })
