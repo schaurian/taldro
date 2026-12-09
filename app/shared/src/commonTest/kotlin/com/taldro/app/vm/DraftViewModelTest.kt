@@ -100,8 +100,8 @@ class DraftViewModelTest {
         drafts: Boolean = true,
         generic: Boolean = false,
         remaining: Long? = 3,
-        manual: Boolean = false,
-        name: String = "",
+        /** Non-null opens the form as **Add details** does, seeded with this name. */
+        manualName: String? = null,
     ): DraftViewModel {
         sh.server.setServer(drafts = drafts, generic = generic)
         sh.server.respond("GET", "/me/ai", 200, myAi(remaining))
@@ -112,8 +112,8 @@ class DraftViewModelTest {
         advanceUntilIdle()
         return sh.graph.draftViewModel(
             parentId = null,
-            manual = manual,
-            name = name,
+            manual = manualName != null,
+            name = manualName.orEmpty(),
             compress = { bytes, _, _ -> bytes },
         )
     }
@@ -448,7 +448,7 @@ class DraftViewModelTest {
     fun add_details_opens_the_form_without_a_photo_and_saves_the_description() =
         runTest(dispatcher) {
             val sh = TestGraph(scheduler = testScheduler)
-            val vm = ready(sh, manual = true, name = "Ladder")
+            val vm = ready(sh, manualName = "Ladder")
             advanceUntilIdle()
             val opened = vm.state.value
             assertEquals(DraftStage.Editing, opened.stage, "the fields first, not the camera")
@@ -481,7 +481,7 @@ class DraftViewModelTest {
     fun add_a_photo_keeps_what_was_typed_and_back_returns_to_the_form() =
         runTest(dispatcher) {
             val sh = TestGraph(scheduler = testScheduler)
-            val vm = ready(sh, manual = true, name = "Ladder")
+            val vm = ready(sh, manualName = "Ladder")
             advanceUntilIdle()
             vm.setDescription("Three-step")
             vm.takePhoto()
