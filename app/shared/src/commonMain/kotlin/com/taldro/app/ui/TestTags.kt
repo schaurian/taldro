@@ -534,7 +534,6 @@ object Tags {
     /** The signed-in address, from `GET /me` through `Session.user`; rendered nowhere before step 7 (3.7). */
     const val SETTINGS_EMAIL = "settings.email"
 
-
     /** The "Your account" block, which `SettingsRoute(Sections.ACCOUNT)` opens the screen scrolled to (3.5). */
     const val SETTINGS_ACCOUNT_BLOCK = "settings.accountBlock"
 
