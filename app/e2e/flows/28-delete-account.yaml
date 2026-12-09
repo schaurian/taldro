@@ -64,9 +64,12 @@ appId: ${APP_ID}
     direction: DOWN
     timeout: 60000
 - takeScreenshot: app/e2e/out/${RUN_ID}/settings-2-ai
+# Scrolled to the server address in About, BELOW the password field, never to the field itself: a field that
+# Maestro sees as a sliver on the bottom edge is tapped in the bar's padding (flow 17 explains the band), no
+# keyboard opens, and the hideKeyboard below then presses Back out of Account.
 - scrollUntilVisible:
     element:
-      id: "settings.deleteAccountPassword"
+      id: "settings.baseUrl"
     direction: DOWN
     timeout: 60000
 - takeScreenshot: app/e2e/out/${RUN_ID}/settings-3-danger
