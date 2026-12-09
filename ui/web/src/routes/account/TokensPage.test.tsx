@@ -239,7 +239,9 @@ describe('parity with the Android devices block', () => {
     )
     await mountTokens()
     // Last used FIRST: which device is the stale one is the question this row is read for.
-    expect(await screen.findByText(/^last used 2 minutes ago · signed in 1 Mar, \d\d:\d\d$/)).toBeInTheDocument()
+    expect(
+      await screen.findByText(/^last used 2 minutes ago · signed in 1 Mar, \d\d:\d\d$/),
+    ).toBeInTheDocument()
   })
 
   it('says nothing about a device that has never been used (row A6)', async () => {
