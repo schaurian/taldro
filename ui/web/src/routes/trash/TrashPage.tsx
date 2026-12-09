@@ -150,7 +150,12 @@ export function TrashPage() {
           <Card component="li" key={item.id} withBorder radius="lg" padding="sm" bg="var(--card)">
             <Group gap="md" wrap="wrap" align="center">
               <div style={{ width: 64, flex: '0 0 auto' }}>
-                <Photo image={item.image ?? null} alt={item.name} size="thumb" kind={photoKind(item)} />
+                <Photo
+                  image={item.image ?? null}
+                  alt={item.name}
+                  size="thumb"
+                  kind={photoKind(item)}
+                />
               </div>
               <div style={{ flex: '1 1 12rem', minWidth: 0 }}>
                 {/* Not a link. `get_item` is called with `include_trashed = false`, so the detail

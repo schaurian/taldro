@@ -48,10 +48,14 @@ describe('Photo', () => {
    */
   it('draws a box glyph for a container and a thing glyph otherwise in the empty box', () => {
     const box = render(<Photo image={null} alt="Shelf" size="thumb" kind="container" />)
-    expect(box.container.querySelector('[data-placeholder="container"] svg[data-icon="box"]')).not.toBeNull()
+    expect(
+      box.container.querySelector('[data-placeholder="container"] svg[data-icon="box"]'),
+    ).not.toBeNull()
     box.unmount()
     const thing = render(<Photo image={null} alt="Drill" size="thumb" />)
-    expect(thing.container.querySelector('[data-placeholder="item"] svg[data-icon="item"]')).not.toBeNull()
+    expect(
+      thing.container.querySelector('[data-placeholder="item"] svg[data-icon="item"]'),
+    ).not.toBeNull()
   })
 
   /** Mutation: `photoKind` returns 'item' always -> the first assertion fails. */

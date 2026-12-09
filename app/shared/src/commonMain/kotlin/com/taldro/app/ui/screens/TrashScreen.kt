@@ -39,15 +39,15 @@ import coil3.compose.AsyncImage
 import com.taldro.app.api.generated.models.TrashEntry
 import com.taldro.app.images.thumbRef
 import com.taldro.app.ui.Tags
-import com.taldro.app.ui.components.PhotoPlaceholder
-import com.taldro.app.ui.components.isContainer
 import com.taldro.app.ui.components.COMPACT_TARGET_DP
 import com.taldro.app.ui.components.EmptyState
 import com.taldro.app.ui.components.ErrorLine
 import com.taldro.app.ui.components.HoldToConfirm
 import com.taldro.app.ui.components.PRIMARY_TARGET_DP
+import com.taldro.app.ui.components.PhotoPlaceholder
 import com.taldro.app.ui.components.ScreenHeader
 import com.taldro.app.ui.components.ThumbBar
+import com.taldro.app.ui.components.isContainer
 import com.taldro.app.ui.text.TrashCopy
 import com.taldro.app.ui.text.formatDate
 import com.taldro.app.ui.theme.extended

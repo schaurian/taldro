@@ -64,4 +64,3 @@ private const val TINT_ALPHA = 0.55f
 private const val GLYPH_ALPHA = 0.8f
 private const val GLYPH_FRACTION = 0.34f
 private const val GLYPH_MAX_DP = 56
-

@@ -346,7 +346,10 @@ class ItemCardTest {
         }
         compose.onNodeWithTag(Tags.PHOTO_EMPTY_BOX, useUnmergedTree = true).assertExists()
         compose.onNodeWithTag(Tags.PHOTO_EMPTY_ITEM, useUnmergedTree = true).assertExists()
-        assertEquals(1, compose.onAllNodesWithTag(Tags.PHOTO_EMPTY_BOX, useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertEquals(
+            1,
+            compose.onAllNodesWithTag(Tags.PHOTO_EMPTY_BOX, useUnmergedTree = true).fetchSemanticsNodes().size,
+        )
     }
 
     private companion object {

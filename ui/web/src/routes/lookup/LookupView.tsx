@@ -536,7 +536,12 @@ function Hit({
         <Stack gap="sm">
           <Group gap="md" wrap="nowrap" align="center">
             <Box64>
-              <Photo image={item.image ?? null} alt={item.name} size="thumb" kind={photoKind(item)} />
+              <Photo
+                image={item.image ?? null}
+                alt={item.name}
+                size="thumb"
+                kind={photoKind(item)}
+              />
             </Box64>
             <Stack gap={4} align="flex-start" style={{ flex: '1 1 12rem', minWidth: 0 }}>
               <AnchorLink to="/inv/$inv/items/$id" params={{ inv, id: item.id }} fw={600}>
