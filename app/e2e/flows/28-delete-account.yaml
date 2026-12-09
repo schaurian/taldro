@@ -1,0 +1,92 @@
+appId: ${APP_ID}
+---
+# Store requirements, review #6, on the run's THROWAWAY user a (seed.sh made it for this run alone):
+#   1. the first AI action asks for permission before anything is sent, and "Not now" sends nothing;
+#   2. Settings carries the "Allow AI features" switch with the provider's paragraph;
+#   3. the account can be deleted in the app, and deleting it signs out.
+# The flow is numbered last on purpose: user a does not exist after it, so `seed.sh teardown`'s own login
+# for user a fails and is logged, which is the expected outcome of a run that includes this flow.
+- runFlow: subflows/sign-in.yaml
+
+# 1. Ask, first AI use on this account: the permission dialog, answered "Not now".
+- tapOn:
+    id: "home.ask"
+- extendedWaitUntil:
+    visible:
+      id: "ask.root"
+    timeout: 15000
+- tapOn:
+    id: "ask.field"
+- inputText: "where is the e2e box?"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- tapOn:
+    id: "ask.send"
+# By TEXT: an AlertDialog is a window of its own (see subflows/allow-ai.yaml).
+- extendedWaitUntil:
+    visible: "Allow AI features\\?"
+    timeout: 15000
+- takeScreenshot: app/e2e/out/${RUN_ID}/ai-consent
+- tapOn: "Not now"
+- extendedWaitUntil:
+    notVisible: "Allow AI features\\?"
+    timeout: 10000
+- tapOn:
+    id: "ask.back"
+- extendedWaitUntil:
+    visible:
+      id: "home.hub"
+    timeout: 10000
+
+# 2. Settings, top to bottom.
+- tapOn:
+    id: "home.hub"
+- extendedWaitUntil:
+    visible:
+      id: "hub.root"
+    timeout: 10000
+- tapOn:
+    id: "hub.settings"
+- extendedWaitUntil:
+    visible:
+      id: "settings.root"
+    timeout: 10000
+- takeScreenshot: app/e2e/out/${RUN_ID}/settings-1
+- scrollUntilVisible:
+    element:
+      id: "settings.aiConsent"
+    direction: DOWN
+    timeout: 60000
+- takeScreenshot: app/e2e/out/${RUN_ID}/settings-2-ai
+- scrollUntilVisible:
+    element:
+      id: "settings.deleteAccountPassword"
+    direction: DOWN
+    timeout: 60000
+- takeScreenshot: app/e2e/out/${RUN_ID}/settings-3-danger
+
+# 3. Delete the account: password, then the hold.
+- tapOn:
+    id: "settings.deleteAccountPassword"
+- inputText: ${E2E_PASSWORD}
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "settings.deleteAccount"
+    direction: DOWN
+    timeout: 20000
+- takeScreenshot: app/e2e/out/${RUN_ID}/settings-4-delete
+- longPressOn:
+    id: "settings.deleteAccount"
+- extendedWaitUntil:
+    visible:
+      id: "signin.root"
+    timeout: 30000
+- takeScreenshot: app/e2e/out/${RUN_ID}/account-deleted

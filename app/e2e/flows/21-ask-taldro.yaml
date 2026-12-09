@@ -34,6 +34,10 @@ appId: ${APP_ID}
     timeout: 15000
 - assertVisible:
     id: "ask.empty"
+# Review #5: who answers, under the send button, every time and not only in the one-off consent dialog.
+- assertVisible:
+    id: "ask.disclosure"
+- takeScreenshot: app/e2e/out/${RUN_ID}/ask-disclosure
 
 - tapOn:
     id: "ask.field"
