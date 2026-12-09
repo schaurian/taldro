@@ -198,3 +198,27 @@ async fn a_worthless_code_does_not_tell_a_registered_address_from_a_free_one(poo
         .unwrap();
     assert_eq!(users, 1, "nothing was inserted");
 }
+
+/// `GET /server` names the two retention clocks from the configuration, so the clients can say
+/// "after 30 days" instead of "after a while" -- and a changed setting changes the sentence.
+/// Mutation: hard-code `trash_days: 30` in `server_info` -> the 45 below reads 30 and fails.
+#[sqlx::test]
+async fn server_info_names_the_configured_retention(pool: PgPool) {
+    let app = App::with_config(
+        pool,
+        Config {
+            trash_retention_days: 45,
+            ai_thread_retention_days: 0,
+            ..Config::for_tests()
+        },
+    );
+    let info = app
+        .req("GET", "/api/v1/server", None, None)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    assert_eq!(
+        info["retention"],
+        json!({ "trash_days": 45, "ask_thread_days": 0 })
+    );
+}
