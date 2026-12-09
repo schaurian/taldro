@@ -367,7 +367,14 @@ fun DraftForm(
                 generic = state.generic,
                 drafting = state.drafting,
                 onDraftNow = actions.draftNow,
+                disclosure = false,
             )
+        }
+        // Review #5: who does the AI. Not inside the block above, which is composed only while there is a draft
+        // to offer: with the automatic draft on, the photograph goes to the provider without a press, so the
+        // line stays for as long as this screen can draft at all, before, during and after.
+        if (state.canDraft) {
+            AiDisclosure(generic = state.generic, tag = Tags.DRAFT_DISCLOSURE)
         }
         // Under the action that produced it, which is where a failure belongs -- and composed by the FORM
         // rather than by the block above, because a 403 that spends the last action also empties the counter
@@ -532,6 +539,7 @@ fun DraftAiBlock(
     label: String = AiCopy.ACTION,
     runningLabel: String = AiCopy.PROGRESS,
     tags: AiActionTags = AiActionTags(),
+    disclosure: Boolean = true,
 ) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Button(
@@ -578,8 +586,9 @@ fun DraftAiBlock(
                 }
             }
         }
-        // Review #5: who does the AI, every time and not only in the one-off consent dialog.
-        AiDisclosure(generic = generic, tag = tags.disclosure)
+        // Review #5: who does the AI, every time and not only in the one-off consent dialog. [disclosure] false is
+        // the draft screen, which draws the line itself because it must outlive this block.
+        if (disclosure) AiDisclosure(generic = generic, tag = tags.disclosure)
     }
 }
 

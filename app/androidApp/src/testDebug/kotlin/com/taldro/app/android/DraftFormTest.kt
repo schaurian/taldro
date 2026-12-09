@@ -141,4 +141,16 @@ class DraftFormTest {
         compose.onNodeWithTag(Tags.DRAFT_GENERIC).assertIsDisplayed()
         compose.onNodeWithText("generic model").assertIsDisplayed()
     }
+
+    /**
+     * Review #5: after an automatic draft there is no AI action left to draw, but the photograph DID go to the
+     * provider without a press, so the line saying who does the AI stays on the screen.
+     * Mutation: move the draft screen's `AiDisclosure` back inside the block -> "draft.disclosure" does not exist.
+     */
+    @Test
+    fun afterAnAutomaticDraftTheScreenStillSaysWhoDoesTheAi() {
+        show(drafted().copy(autoDraft = true))
+        compose.onNodeWithTag(Tags.DRAFT_ACTION).assertDoesNotExist()
+        compose.onNodeWithTag(Tags.DRAFT_DISCLOSURE, useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+    }
 }
