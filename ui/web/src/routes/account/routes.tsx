@@ -44,7 +44,8 @@ function Account() {
         // revoke-the-current-token path below, and the sign-out itself may well answer 401 --
         // hence `onSettled`, which navigates either way.
         signOut.mutate(undefined, {
-          onSettled: () => void navigate({ to: '/signin', search: {}, replace: true }),
+          onSettled: () =>
+            void navigate({ to: '/signin', search: { deleted: '1' }, replace: true }),
         })
       }}
     />

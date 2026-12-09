@@ -165,7 +165,11 @@ fun SignInScreen(
             )
         }
         if (notice is SessionNotice.SignedOut) {
-            Text(text = "Signed out — your token was revoked", style = MaterialTheme.typography.bodyMedium)
+            Text(
+                text = AuthCopy.signedOutNotice(notice.reason),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.testTag(Tags.SIGNIN_NOTICE),
+            )
         }
         OutlinedTextField(
             shape = MaterialTheme.shapes.medium,

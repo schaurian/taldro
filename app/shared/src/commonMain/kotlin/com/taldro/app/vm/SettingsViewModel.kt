@@ -726,7 +726,7 @@ class SettingsViewModel(
             when (val result = account.deleteAccount(password)) {
                 is ApiResult.Ok -> {
                     mutable.update { it.copy(deleteAccountBusy = false, deleteAccountPassword = "") }
-                    session.signOut(SignOutReason.UserRequested)
+                    session.signOut(SignOutReason.AccountDeleted)
                 }
                 // `withError` first, then clear the flag: it reads `deleteAccountBusy` to decide which password
                 // field a 401 `invalid_credentials` belongs to.

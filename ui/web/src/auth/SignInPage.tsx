@@ -7,10 +7,17 @@ import { ErrorBanner } from '@/components/ErrorBanner'
 import { fieldError, useFieldErrors } from '@/components/FieldErrors'
 import { AnchorLink } from '@/components/links'
 
-import { FORGOT_LINK } from './copy'
+import { ACCOUNT_DELETED, FORGOT_LINK } from './copy'
 import { defaultTokenName, useSignIn } from './useSession'
 
-export function SignInPage({ onSignedIn }: { onSignedIn: () => void }) {
+export function SignInPage({
+  onSignedIn,
+  deleted = false,
+}: {
+  onSignedIn: () => void
+  /** Arrived from Delete account: say the account is gone. */
+  deleted?: boolean
+}) {
   const signIn = useSignIn()
   const mail = useMailEnabled()
   const [email, setEmail] = useState('')
@@ -31,6 +38,7 @@ export function SignInPage({ onSignedIn }: { onSignedIn: () => void }) {
         noValidate
       >
         <Stack gap="md">
+          {deleted && <Text role="status">{ACCOUNT_DELETED}</Text>}
           <ErrorBanner error={banner} />
 
           <div>

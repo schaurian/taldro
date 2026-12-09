@@ -25,6 +25,8 @@ export const MAIL_OFF = 'This server does not send email.'
 // --- sign in ---
 
 export const FORGOT_LINK = 'Forgot password?'
+/** Sign in's line after Delete account (`/signin?deleted=1`); the app says the same. */
+export const ACCOUNT_DELETED = 'Your account was deleted.'
 export const SIGN_IN = 'Sign in'
 
 // --- register ---

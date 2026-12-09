@@ -60,6 +60,9 @@ describe('account routes', () => {
 
     await vi.waitFor(() => expect(router.state.location.pathname).toBe('/signin'))
     expect(logouts()).toBe(1)
+    // Coordinator 2026-12-09: Sign in says the account is gone, not that a token was revoked.
+    // Mutation: navigate with `search: {}` -> red.
+    expect(await screen.findByText('Your account was deleted.')).toBeInTheDocument()
     // And nothing cached belongs to the account that no longer exists.
     await vi.waitFor(() => expect(queryClient.getQueryData(qk.me())).toBeNull())
   })

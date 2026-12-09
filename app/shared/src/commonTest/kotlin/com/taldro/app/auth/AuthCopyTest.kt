@@ -298,4 +298,15 @@ class AuthCopyTest {
         assertEquals("Revoke", AuthCopy.REVOKE)
         assertEquals("Sign out", AuthCopy.SIGN_OUT)
     }
+
+    /**
+     * Coordinator, 2026-12-09: after deleting the account, Sign in said "your token was revoked". Mutation: map
+     * AccountDeleted to SIGNED_OUT_REVOKED -> red.
+     */
+    @Test
+    fun a_deleted_account_says_so_on_sign_in_and_other_sign_outs_keep_their_line() {
+        assertEquals("Your account was deleted.", AuthCopy.signedOutNotice(SignOutReason.AccountDeleted))
+        assertEquals("Signed out — your token was revoked", AuthCopy.signedOutNotice(SignOutReason.Expired))
+        assertEquals("Signed out — your token was revoked", AuthCopy.signedOutNotice(SignOutReason.UserRequested))
+    }
 }

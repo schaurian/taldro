@@ -1,5 +1,7 @@
 package com.taldro.app.vm
 
+import com.taldro.app.auth.SessionNotice
+import com.taldro.app.auth.SignOutReason
 import com.taldro.app.fake.TestGraph
 import com.taldro.app.fake.bodies
 import com.taldro.app.fake.fieldDetails
@@ -551,6 +553,9 @@ class SettingsViewModelTest {
             val sent = g.server.requests.single { it.method == "DELETE" && it.path == "/me" }
             assertEquals("hunter2", sent.body!!.fieldText("password"))
             assertNull(g.tokenStore.stored, "the token died with the account")
+            // Sign in reads this notice: "Your account was deleted.", not "your token was revoked".
+            // Mutation: sign out with UserRequested -> red.
+            assertEquals(SessionNotice.SignedOut(SignOutReason.AccountDeleted), g.session.notice.value)
             g.close()
         }
 

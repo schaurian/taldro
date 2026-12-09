@@ -26,6 +26,7 @@ object Tags {
 
     const val SIGNIN_ROOT = "signin.root"
     const val SIGNIN_BASE_URL = "signin.baseUrl"
+    const val SIGNIN_NOTICE = "signin.notice"
     const val SIGNIN_EMAIL = "signin.email"
     const val SIGNIN_PASSWORD = "signin.password"
     const val SIGNIN_SUBMIT = "signin.submit"
@@ -1105,6 +1106,7 @@ object Tags {
             SCAN_STATE,
             SIGNIN_ROOT,
             SIGNIN_BASE_URL,
+            SIGNIN_NOTICE,
             SIGNIN_EMAIL,
             SIGNIN_PASSWORD,
             SIGNIN_SUBMIT,

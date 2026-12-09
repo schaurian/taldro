@@ -309,7 +309,10 @@ class Session(
         }
     }
 
-    /** Idempotent (11.4). UserRequested logs out best effort first, off the mutex; Expired sends nothing. */
+    /**
+     * Idempotent (11.4). UserRequested logs out best effort first, off the mutex; Expired and AccountDeleted send
+     * nothing (the token is already dead).
+     */
     suspend fun signOut(reason: SignOutReason) {
         if (_current.value == null) return
         if (reason == SignOutReason.UserRequested) {
