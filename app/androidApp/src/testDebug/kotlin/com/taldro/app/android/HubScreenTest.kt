@@ -146,7 +146,13 @@ class HubScreenTest {
                 Tags.HUB_SWITCH,
                 Tags.HUB_ACCOUNT,
             )
-        val tops = order.map { compose.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot.top }
+        val tops =
+            order.map {
+                compose
+                    .onNodeWithTag(it)
+                    .fetchSemanticsNode()
+                    .boundsInRoot.top
+            }
         assertEquals("tiles top to bottom", tops.sorted(), tops)
         compose.onNodeWithText("Rename it, export it, delete it.").performScrollTo().assertIsDisplayed()
     }
