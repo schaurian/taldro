@@ -212,6 +212,20 @@ jobs:
       # onto this job just to lint two YAML files.
       - run: mise run --skip-tools workflows:lint
 
+  site:
+    # taldro.com's static pages (site/): links resolve, hashed names match their content, and the display
+    # face is the app's own font file (scripts/site-check.py). Seconds, no filter: python3 is on the image.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: main-ha-taldro # ARC scale set on main-ha (schaurian/k8s clusters/main-ha/apps/ci-runners)
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - run: python3 scripts/site-check.py
+
   api:
     needs: changes
     if: needs.changes.outputs.api == 'true'
