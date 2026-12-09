@@ -98,7 +98,7 @@ class CreateMoreRowTest {
         val centres = ((details.top + details.bottom) / 2 - (primary.top + primary.bottom) / 2).value
         assertTrue("one line: centres $centres dp apart", kotlin.math.abs(centres) < 1f)
         assertTrue("primary last", primary.left >= draft.right && draft.left >= details.right)
-        assertTrue("Add keeps room for its word", primary.width >= 96.dp)
+        assertTrue("Add keeps room for its word", primary.right - primary.left >= 96.dp)
     }
 
     private companion object {
