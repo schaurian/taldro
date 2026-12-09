@@ -186,6 +186,6 @@ env:
     direction: UP
     timeout: 20000
 - assertVisible:
-    text: "API token"
+    text: "Script key"
 - assertVisible:
     text: "Read-only"
