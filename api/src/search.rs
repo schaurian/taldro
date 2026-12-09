@@ -33,6 +33,9 @@ pub const LIMIT_MAX: i64 = 50;
 /// a model reading forty lines is not a person reading a list.
 pub const MEANING_MAX: usize = 5;
 
+/// PROVISIONAL, replaced by the calibrated value.
+pub const MEANING_FLOOR: f32 = 0.8;
+
 /// How this item was found. `word` when the term occurs in its name, description or a tag;
 /// `meaning` when only the embedding brought it. An item found both ways is `word`, because that
 /// is the stronger statement to the person reading the list.
@@ -111,14 +114,17 @@ pub async fn search(
         return Err(AppError::field("limit", "must be between 1 and 50"));
     }
 
-    // One retrieval, two doors: this is the same call the prompt behind `ask` makes, so a hit a
-    // person sees and a hit the model is told about can never disagree.
-    let hits = retrieve::hits(
+    // One retrieval, two doors: this is the same machinery the prompt behind `ask` uses, so a hit a
+    // person sees is always one the model could have been told about. The one difference is the
+    // floor: a person reads the meaning list, and a guess below it is noise to them (review r1,
+    // P1 #3: "xyzzyqq" listed five items "by meaning").
+    let hits = retrieve::hits_above(
         &state.pool,
         state.embeddings.as_deref(),
         m.inventory_id,
         term,
         limit as usize,
+        Some(MEANING_FLOOR),
     )
     .await?;
     let candidates = retrieve::hydrate(&state.pool, m.inventory_id, &hits).await?;

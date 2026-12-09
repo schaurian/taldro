@@ -377,29 +377,34 @@ async fn each_scope_of_the_meaning_query_holds_on_its_own(pool: PgPool) {
 
 /// At most five hits found by MEANING alone, after however many word matches there are.
 ///
-/// A nearest-neighbour query returns its k nearest whatever the distance -- `order by <=> limit k`
-/// has no notion of "too far" -- so without a cut a search in a small inventory lists the WHOLE
-/// inventory under "Also matching by meaning", which reads as nonsense to the person who typed one
-/// word. A distance threshold would be the honest fix and cannot be calibrated for this model
-/// (`api/tests/embed_model.rs` measures unrelated same-language items at 0.71-0.78 and a relevant
-/// cross-lingual pair at 0.75), so the list is cut by rank instead.
+/// The floor (`search::MEANING_FLOOR`) takes the far guesses out; this cap is what is left for the
+/// near ones. Nine items that all mean "drill" clear the floor, so without the cap all eight
+/// non-word ones would be listed "by meaning" -- a section nobody reads to the end.
 /// **MUST-RUN mutation:** raise `search::MEANING_MAX` to 50 -> the "at most five" assertion fails.
 #[sqlx::test]
 async fn at_most_five_hits_are_by_meaning_alone(pool: PgPool) {
-    let (app, _e) = App::with_ai_and_embeddings(pool);
+    let near = [
+        "Bohrmaschine",
+        "Akkuschrauber",
+        "Schlagbohrer",
+        "Bohrhammer",
+        "Tischbohrer",
+        "Bohrfutter",
+        "Bohrer",
+        "Bohrständer",
+    ];
+    // The fake embedder lower-cases a word before it looks a synonym up.
+    let lower: Vec<String> = near.iter().map(|n| n.to_lowercase()).collect();
+    let pairs: Vec<(&str, &str)> = lower.iter().map(|n| (n.as_str(), "drill")).collect();
+    let (app, _e) = App::with_ai_and_embeddings_config(
+        pool,
+        Config::for_tests_with_ai(),
+        FakeEmbedder::with_synonyms(&pairs),
+    );
     let s = bootstrap(&app).await;
     let inv = s.inventory_id;
     let drill = named(&app, &s, inv, "Cordless drill").await;
-    for other in [
-        "Kochtopf",
-        "Stapler",
-        "Garden hose",
-        "Bicycle pump",
-        "Reading lamp",
-        "Winter tyres",
-        "Sewing kit",
-        "Picture frame",
-    ] {
+    for other in near {
         named(&app, &s, inv, other).await;
     }
     app.settle_embeddings().await;
@@ -415,8 +420,55 @@ async fn at_most_five_hits_are_by_meaning_alone(pool: PgPool) {
     let by_meaning = hits.iter().filter(|h| h["matched"] == "meaning").count();
     assert_eq!(
         by_meaning, 5,
-        "the nine-item inventory must not all be 'also matching by meaning': {hits:?}"
+        "eight near items must not all be 'close in meaning': {hits:?}"
     );
     // And the word half is not cut by it: the cap counts only what the embedding alone found.
     assert_eq!(hits.len(), 6, "{hits:?}");
+}
+
+/// **MUST-RUN mutation M-FLOOR.** A term that means nothing finds nothing by meaning (review r1,
+/// P1 #3: "xyzzyqq" listed five items "by meaning" and no word that nothing matched). The nearest
+/// neighbours of a keyboard mash are still neighbours -- `order by <=> limit k` returns k of them
+/// whatever the distance -- so the search door cuts them at `search::MEANING_FLOOR`. A synonym is
+/// near (the fake embedder puts it AT the word it stands for) and survives the same cut.
+/// Mutation: pass `None` instead of `Some(MEANING_FLOOR)` in `search::search` -> the gibberish
+/// search lists all three items by meaning and the first assertion fails.
+#[sqlx::test]
+async fn gibberish_finds_nothing_by_meaning_and_a_synonym_still_does(pool: PgPool) {
+    let (app, _e) = App::with_ai_and_embeddings_config(
+        pool,
+        Config::for_tests_with_ai(),
+        FakeEmbedder::with_synonyms(&[("akkuschrauber", "drill")]),
+    );
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    named(&app, &s, inv, "Cordless drill").await;
+    let akku = named(&app, &s, inv, "Akkuschrauber").await;
+    let pot = named(&app, &s, inv, "Kochtopf").await;
+    app.settle_embeddings().await;
+
+    let body = app
+        .get(&format!("/inventories/{inv}/search?q=xyzzyqq"), &s.token)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    assert!(
+        body["hits"].as_array().unwrap().is_empty(),
+        "a keyboard mash matches nothing, by word or by meaning: {body}"
+    );
+
+    let body = app
+        .get(&format!("/inventories/{inv}/search?q=drill"), &s.token)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    let by_meaning: Vec<&str> = body["hits"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|h| h["matched"] == "meaning")
+        .map(|h| h["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(by_meaning, vec![akku.as_str()], "only the synonym is near: {body}");
+    assert!(!by_meaning.contains(&pot.as_str()));
 }

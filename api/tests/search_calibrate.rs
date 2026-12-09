@@ -72,6 +72,10 @@ pub const TERMS: &[(&str, &str, &str, &str)] = &[
     ("de", "synonym", "Weihnachten", "Weihnachtsdeko"),
     ("de", "synonym", "Löffel und Gabeln", "Silberbesteck"),
     ("de", "synonym", "Nadel und Faden", "Nähkörbchen"),
+    // Phrases: what a person types when they do not know the item's name.
+    ("en", "synonym", "something to make holes in a wall", "Cordless drill"),
+    ("en", "synonym", "light for my head", "Head torch"),
+    ("de", "synonym", "etwas zum Bohren", "Akkuschrauber"),
     ("de", "absent", "Klavier", ""),
     ("de", "absent", "Reisepass", ""),
 ];
@@ -151,7 +155,7 @@ fn measure_the_search_calibration() {
                 "term": term,
                 "want": want,
                 "want_score": target.map(|s| (s * 10000.0).round() / 10000.0),
-                "top": scored.iter().take(3).map(|(n, s)| json!({
+                "top": scored.iter().take(5).map(|(n, s)| json!({
                     "name": n, "score": (s * 10000.0).round() / 10000.0
                 })).collect::<Vec<_>>(),
             }));
