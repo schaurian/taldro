@@ -45,5 +45,7 @@ class SettingsPartsTest {
     fun the_screens_are_named_like_the_tiles_that_open_them() {
         assertEquals("Inventory settings", INVENTORY_SETTINGS_TITLE)
         assertEquals("Account", ACCOUNT_TITLE)
+        // Not the chosen theme's name, which the segment under it already shows (review r1, labels).
+        assertEquals("Theme", THEME_LABEL)
     }
 }

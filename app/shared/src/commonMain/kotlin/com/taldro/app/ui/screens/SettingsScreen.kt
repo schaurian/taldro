@@ -192,6 +192,9 @@ fun SettingsScreen(
 const val INVENTORY_SETTINGS_TITLE = "Inventory settings"
 const val ACCOUNT_TITLE = "Account"
 
+/** The label over System / Light / Dark. */
+const val THEME_LABEL = "Theme"
+
 /** The groups the two screens are made of. */
 enum class SettingsPart { ACCOUNT, PLAN, DEVICES, AI, APPEARANCE, DELETE_ACCOUNT, ABOUT, INVENTORY, INVENTORY_DANGER }
 
@@ -784,12 +787,8 @@ private fun ThemeRow(
     state: SettingsUiState,
     vm: SettingsViewModel,
 ) {
-    Text(
-        state.theme.label,
-        Modifier.testTag(Tags.SETTINGS_THEME),
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+    // The control's name, not its value again: the segment below already shows which one is on.
+    Box(Modifier.testTag(Tags.SETTINGS_THEME)) { FieldLabel(THEME_LABEL) }
     AccountSegments(
         options = ThemeChoice.entries,
         selected = state.theme,
