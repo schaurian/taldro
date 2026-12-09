@@ -83,6 +83,18 @@ export function formatDate(iso: string | null | undefined, now: Date = new Date(
   return d.getFullYear() === now.getFullYear() ? dayMonth : `${dayMonth} ${d.getFullYear()}`
 }
 
+/**
+ * "1 Mar, 09:41": `formatDate` with the 24-hour local time, the app's `formatDateTime` word for
+ * word. For rows that differ only by the minute -- two sign-ins from one browser on one day.
+ */
+export function formatDayTime(iso: string, now: Date = new Date()): string {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return 'never'
+  const hh = String(d.getHours()).padStart(2, '0')
+  const mm = String(d.getMinutes()).padStart(2, '0')
+  return `${formatDate(iso, now)}, ${hh}:${mm}`
+}
+
 /** Whole days between two instants by calendar date in the reader's zone, never by 86 400 000. */
 function calendarDays(a: Date, b: Date, past: boolean): number {
   const day = (d: Date) =>

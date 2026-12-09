@@ -168,8 +168,7 @@ export function LookupView({
               </Button>
             </Group>
             <Text size="sm" c="dimmed">
-              Type or paste a tag, or scan a QR code. Tags are case-sensitive and stored exactly as
-              they were written.
+              Type or paste a tag or number, or scan a QR code. Capital letters count.
             </Text>
           </Stack>
         </form>

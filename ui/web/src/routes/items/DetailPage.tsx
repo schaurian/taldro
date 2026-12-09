@@ -131,7 +131,7 @@ export function DetailPage({ id }: { id: string }) {
     return (
       <EmptyState
         title="That item is not here"
-        body="It is in the trash, or it was purged, or it belongs to an inventory you are no longer in."
+        body="It is in the trash, it was deleted for good, or it belongs to an inventory you are no longer in."
         action={
           // The second link is the point of this state: a trashed item 404s on this route, so
           // the screen has to say where it went. It could only be written once task 8 had

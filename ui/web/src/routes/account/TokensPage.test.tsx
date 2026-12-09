@@ -39,13 +39,13 @@ describe('TokensPage', () => {
     expect(within(rows[0]!).getByText('This device')).toBeInTheDocument()
     // One line now, in the app's order: last used first, because which device is the stale
     // one is the question this row is read for (row A6).
-    expect(within(rows[0]!).getByText(/^last used .* · added /i)).toBeInTheDocument()
+    expect(within(rows[0]!).getByText(/^last used .* · signed in /i)).toBeInTheDocument()
 
     expect(within(rows[1]!).getByText(OTHER)).toBeInTheDocument()
     expect(within(rows[1]!).queryByText('This device')).not.toBeInTheDocument()
     // A token that has never been used says nothing about it -- `tokenSubtitle` drops the
     // clause rather than printing "last used never", which is what `SettingsScreen.kt` does.
-    expect(within(rows[1]!).getByText(/^added /i)).toBeInTheDocument()
+    expect(within(rows[1]!).getByText(/^signed in /i)).toBeInTheDocument()
     expect(within(rows[1]!).queryByText(/last used/i)).not.toBeInTheDocument()
   })
 
@@ -239,7 +239,9 @@ describe('parity with the Android devices block', () => {
     )
     await mountTokens()
     // Last used FIRST: which device is the stale one is the question this row is read for.
-    expect(await screen.findByText('last used 2 minutes ago · added 1 Mar')).toBeInTheDocument()
+    expect(
+      await screen.findByText(/^last used 2 minutes ago · signed in 1 Mar, \d\d:\d\d$/),
+    ).toBeInTheDocument()
   })
 
   it('says nothing about a device that has never been used (row A6)', async () => {
@@ -251,7 +253,7 @@ describe('parity with the Android devices block', () => {
       ),
     )
     await mountTokens()
-    expect(await screen.findByText('added 1 Mar')).toBeInTheDocument()
+    expect(await screen.findByText(/^signed in 1 Mar, \d\d:\d\d$/)).toBeInTheDocument()
     expect(screen.queryByText(/last used/)).not.toBeInTheDocument()
   })
 
@@ -290,13 +292,13 @@ describe('parity with the Android devices block', () => {
     const rows = await screen.findAllByRole('listitem')
     const api = rows.find((r) => within(r).queryByText('Backup script') !== null)
     expect(api).toBeDefined()
-    expect(within(api!).getByText('API token')).toBeInTheDocument()
+    expect(within(api!).getByText('Script key')).toBeInTheDocument()
     expect(within(api!).getByText('Read-only')).toBeInTheDocument()
     expect(within(api!).getByText(/^added .* · expires /)).toBeInTheDocument()
 
     // And none of the three appears on a login, which has no expiry to speak of.
     const session = rows.find((r) => within(r).queryByText('Firefox on Linux') !== null)
-    expect(within(session!).queryByText('API token')).not.toBeInTheDocument()
+    expect(within(session!).queryByText('Script key')).not.toBeInTheDocument()
     expect(within(session!).queryByText('Read-only')).not.toBeInTheDocument()
     expect(within(session!).queryByText(/never expires/)).not.toBeInTheDocument()
   })
@@ -318,15 +320,13 @@ describe('parity with the Android devices block', () => {
     await screen.findAllByRole('listitem')
     expect(document.querySelector('[role="dialog"]')).toBeNull()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Create token' }))
-    expect(await screen.findByRole('dialog', { name: 'Create an API token' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Create script key' }))
+    expect(await screen.findByRole('dialog', { name: 'Create a script key' })).toBeInTheDocument()
     expect(created).toBe(0)
   })
 
-  it('is called Devices and tokens now that it lists both', async () => {
+  it('is called Devices, the name the nav gives it', async () => {
     await mountTokens()
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'Devices and tokens' }),
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Devices' })).toBeInTheDocument()
   })
 })

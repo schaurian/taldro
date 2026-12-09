@@ -171,9 +171,7 @@ describe('RegisterPage', () => {
     await renderWithRouter(<RegisterPage onRegistered={vi.fn()} />)
 
     expect(
-      await screen.findByText(
-        'This taldro is invite-only: you need a code from a member, unless you are the very first person here.',
-      ),
+      await screen.findByText('You need an invite code from someone who already uses this taldro.'),
     ).toBeInTheDocument()
     expect(screen.getByLabelText(/invite code/i)).toBeRequired()
   })
@@ -189,7 +187,7 @@ describe('RegisterPage', () => {
     ).toBeInTheDocument()
     expect(screen.getByLabelText(/invite code/i)).not.toBeRequired()
     // Mutation: render `INVITE_REQUIRED` whatever the mode -> this finds it.
-    expect(screen.queryByText(/invite-only/i)).toBeNull()
+    expect(screen.queryByText(/You need an invite code/)).toBeNull()
     expect(screen.queryByText(/A code is required here/)).toBeNull()
   })
 

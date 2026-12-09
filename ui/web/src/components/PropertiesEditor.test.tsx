@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 
-import { PropertiesEditor } from '@/components/PropertiesEditor'
+import { MAX_PROPERTIES, PROPERTIES_FULL, PropertiesEditor } from '@/components/PropertiesEditor'
 
 import { render } from '../../test/render'
 
@@ -178,5 +178,28 @@ describe('PropertiesEditor', () => {
     )
     expect(screen.getByLabelText('Value of brand')).toHaveAccessibleDescription('drafted')
     expect(screen.getByLabelText('Value of colour')).toHaveAccessibleDescription('')
+  })
+})
+
+/**
+ * Review r1, #9: "At most 100. Names are 1 to 64 characters; values may be empty and up to 4096."
+ * stood under every form. The limit is said when it is reached, and the add is refused then.
+ * Mutation: drop `full ||` from the Add detail button -> it is enabled at 100.
+ */
+describe('the property limit', () => {
+  it('says nothing below 100, and refuses the 101st with the reason', async () => {
+    const few = { colour: 'red' }
+    const { unmount } = render(<Host initial={few} onChange={vi.fn()} />)
+    expect(screen.queryByText(PROPERTIES_FULL)).toBeNull()
+    expect(screen.queryByText(/1 to 64 characters/)).toBeNull()
+    unmount()
+
+    const hundred = Object.fromEntries(
+      Array.from({ length: MAX_PROPERTIES }, (_, i) => [`k${i}`, 'v']),
+    )
+    render(<Host initial={hundred} onChange={vi.fn()} />)
+    expect(screen.getByRole('alert')).toHaveTextContent(PROPERTIES_FULL)
+    await userEvent.type(screen.getByLabelText('New property name'), 'one more')
+    expect(screen.getByRole('button', { name: 'Add detail' })).toBeDisabled()
   })
 })

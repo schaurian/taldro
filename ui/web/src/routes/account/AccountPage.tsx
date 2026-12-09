@@ -294,9 +294,9 @@ export function AccountPage({ onDeleted }: { onDeleted: () => void }) {
                 the device you are worried about until you say which device. */}
             <Text size="sm" c="dimmed">
               Changing it signs every other device out and keeps this one. To sign out one device in
-              particular, revoke its token on{' '}
+              particular, revoke it on{' '}
               <AnchorLink to="/account/tokens" size="sm">
-                Devices and tokens
+                Devices
               </AnchorLink>
               .
             </Text>

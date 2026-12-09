@@ -19,6 +19,10 @@ import { FieldError, fieldError, fieldId } from './FieldErrors'
 /** Hoisted so an editor with no marks does not allocate a Set on every render. */
 const EMPTY_MARKS: ReadonlySet<string> = new Set<string>()
 
+/** The API's cap on properties per item. */
+export const MAX_PROPERTIES = 100
+export const PROPERTIES_FULL = 'An item can have at most 100 details.'
+
 export function PropertiesEditor({
   properties,
   onChange,
@@ -52,6 +56,7 @@ export function PropertiesEditor({
   // editors apart -- which is why the add-a-property ids below carry it too.
   const uid = useId()
   const entries = Object.entries(properties)
+  const full = entries.length >= MAX_PROPERTIES
 
   const rename = (from: string, to: string) => {
     // Rebuilt in order so renaming a key does not move the row to the end under the reader's
@@ -139,7 +144,7 @@ export function PropertiesEditor({
         <Button
           type="button"
           variant="default"
-          disabled={newKey.trim() === '' || Object.hasOwn(properties, newKey.trim())}
+          disabled={full || newKey.trim() === '' || Object.hasOwn(properties, newKey.trim())}
           onClick={() => {
             onChange({ ...properties, [newKey.trim()]: newValue })
             setNewKey('')
@@ -152,9 +157,12 @@ export function PropertiesEditor({
         </Button>
       </Group>
       <FieldError errors={errors} field="properties" />
-      <Text size="sm" c="dimmed" mt="xs">
-        At most 100. Names are 1 to 64 characters; values may be empty and up to 4096.
-      </Text>
+      {/* Said when it is reached, not before; the inputs' `maxLength` already holds the lengths. */}
+      {full ? (
+        <Text size="sm" c="danger" role="alert" mt="xs">
+          {PROPERTIES_FULL}
+        </Text>
+      ) : null}
     </>
   )
 

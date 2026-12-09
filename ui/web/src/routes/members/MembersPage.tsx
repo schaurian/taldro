@@ -105,7 +105,7 @@ export function MembersPage({ onLeft }: { onLeft: () => void }) {
   return (
     <Stack gap="md">
       <Title order={1} tabIndex={-1}>
-        Who can get in
+        People
       </Title>
       <Text c="dimmed">{memberCountLine((list.data ?? []).length, caps.admin)}</Text>
       <ErrorBanner error={list.error} onRetry={() => void list.refetch()} />

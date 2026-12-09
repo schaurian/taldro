@@ -94,6 +94,20 @@ describe('InvitesPage', () => {
     expect(bodies[1]).toEqual({ role: 'viewer' })
   })
 
+  /**
+   * Review r1, P3: the options read "in 7 days", "never", "unlimited" beside the role's "Can
+   * edit". Every option starts with a capital, like every other choice in the app.
+   * Mutation: put back `label: 'never'` -> the expiry assertion fails.
+   */
+  it('writes its options in sentence case', async () => {
+    wrapAs('owner')
+    const optionsOf = (label: RegExp) =>
+      Array.from(screen.getByLabelText(label).querySelectorAll('option')).map((o) => o.textContent)
+    await screen.findByLabelText(/expires/i)
+    expect(optionsOf(/expires/i)).toEqual(['In 24 hours', 'In 7 days', 'In 30 days', 'Never'])
+    expect(optionsOf(/uses/i)).toEqual(['1 use', '5 uses', '25 uses', 'Unlimited'])
+  })
+
   it('renders the invite link against the public origin and offers a copy button', async () => {
     wrapAs('owner')
     const rows = await screen.findAllByRole('listitem')
@@ -178,9 +192,9 @@ describe('parity with the Android invite block', () => {
   it('says what a code is for when there are none (row V2)', async () => {
     server.use(http.get(`${base}/inventories/:inv/invites`, () => HttpResponse.json([])))
     wrapAs('owner')
-    expect(await screen.findByText('No codes are out')).toBeInTheDocument()
+    expect(await screen.findByText('No open invite codes')).toBeInTheDocument()
     expect(
-      screen.getByText('A code lets one person — or a few — into this inventory.'),
+      screen.getByText('Create a code to let someone into this inventory.'),
     ).toBeInTheDocument()
   })
 
