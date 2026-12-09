@@ -89,11 +89,12 @@ describe('the items route', () => {
     await mountAt(`/inv/${inventory.id}/items?parent=root`)
     expect(await screen.findByText('Item 0')).toBeInTheDocument()
     // A screen nothing navigates to is a screen nobody reaches. The header's Items link is the
-    // one path into this route that does not involve typing a URL.
+    // one path into this route that does not involve typing a URL. It opens Everything, not the
+    // top level (review r1, P2 #15).
     const nav = screen.getByRole('navigation', { name: 'Inventory' })
     expect(within(nav).getByRole('link', { name: 'Items' })).toHaveAttribute(
       'href',
-      `/inv/${inventory.id}/items?parent=root`,
+      `/inv/${inventory.id}/items`,
     )
   })
 
