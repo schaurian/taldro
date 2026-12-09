@@ -244,12 +244,14 @@ object AiCopy {
     const val ASK_HEADING: String = "Ask taldro"
     const val ASK_LABEL: String = "Your question"
     const val ASK_PLACEHOLDER: String = "Where is the cordless drill?"
+
     /** The send button, inside the screen called "Ask taldro" (owner decision 2026-12-09). */
     const val ASK_SEND: String = "Ask"
     const val ASK_SENDING: String = "Asking…"
 
     /** The pending turn, INSIDE the conversation, replaced in place by the answer it becomes. */
     const val ASK_THINKING: String = "Looking through this inventory…"
+
     /** The empty conversation's heading: not [ASK_HEADING] again, which the header above it already says. */
     const val ASK_EMPTY_TITLE: String = "What are you looking for?"
     const val ASK_EMPTY: String =
