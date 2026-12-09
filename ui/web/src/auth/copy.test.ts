@@ -21,6 +21,7 @@ import {
   tooManyAttempts,
   verifyBanner,
 } from '@/auth/copy'
+import { formatDateTime } from '@/lib/format'
 
 import { token } from '../../test/fixtures'
 
@@ -157,14 +158,26 @@ describe('tokenSubtitle', () => {
    * session row grows " · never expires".
    */
   it('adds the expiry to an API token and to nothing else', () => {
-    expect(tokenSubtitle(token(1))).toMatch(/^last used .* · added /)
+    expect(tokenSubtitle(token(1))).toMatch(/^last used .* · signed in /)
     expect(tokenSubtitle(token(1))).not.toContain(NEVER_EXPIRES)
-    expect(tokenSubtitle(token(2, { last_used_at: null }))).toMatch(/^added /)
+    expect(tokenSubtitle(token(2, { last_used_at: null }))).toMatch(/^signed in /)
 
     const api = token(3, { kind: 'api', expires_at: null, last_used_at: null })
     expect(tokenSubtitle(api)).toBe(`added 1 Jan · ${NEVER_EXPIRES}`)
 
     const dated = token(4, { kind: 'api', expires_at: '2099-01-01T00:00:00Z', last_used_at: null })
     expect(tokenSubtitle(dated)).toMatch(/^added 1 Jan · expires /)
+  })
+
+  /**
+   * Two sign-ins from the same browser on the same day must not read alike: the session row
+   * carries the time it was made, which `formatDate` alone ("1 Jan") drops.
+   * Mutation: use `formatDate` for the session clause -> the two subtitles are equal.
+   */
+  it('tells two same-day sign-ins apart by the time they were made', () => {
+    const morning = token(5, { last_used_at: null, created_at: '2026-01-01T08:00:00Z' })
+    const evening = token(6, { last_used_at: null, created_at: '2026-01-01T19:30:00Z' })
+    expect(tokenSubtitle(morning)).not.toBe(tokenSubtitle(evening))
+    expect(tokenSubtitle(morning)).toBe(`signed in ${formatDateTime(morning.created_at)}`)
   })
 })

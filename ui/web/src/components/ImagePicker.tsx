@@ -10,7 +10,7 @@ import { StatusIcon } from './StatusIcon'
 
 /** What the create form says about the photo it is about to save. */
 const DEFAULT_NOTE =
-  'Photos are resized in your browser to 2048 px and saved as JPEG. Nothing is uploaded until you press Save.'
+  'Nothing is uploaded until you press Save.'
 
 export function ImagePicker({
   current,

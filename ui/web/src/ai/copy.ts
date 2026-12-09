@@ -229,10 +229,11 @@ export function draftedClear(field: string): string {
 // --- AI slice 2: ask taldro ---
 
 /**
- * The way in to the chat, from the nav column and from Home. It SPENDS, so it says AI.
- * The screen it opens is still called `ASK_HEADING` -- see below.
+ * The way in to the chat, from the nav column and from Home: the feature's one name, the same as
+ * the screen's (owner decision 2026-12-09, "one name per concept"; it used to be "Ask AI" here
+ * and "Ask taldro" on the screen it opened). See `ASK_CONTROLS` for how the naming rule reads it.
  */
-export const ASK_NAV = 'Ask AI'
+export const ASK_NAV = 'Ask taldro'
 /**
  * The chat screen's own name, and only that.
  *
@@ -247,8 +248,8 @@ export const ASK_HEADING = 'Ask taldro'
 export const ASK_LABEL = 'Your question'
 /** Its placeholder: an example, so the first thing a person sees is the shape of a question. */
 export const ASK_PLACEHOLDER = 'Where is the cordless drill?'
-/** The send button. The control that spends, so it says AI. */
-export const ASK_SEND = 'Ask AI'
+/** The send button, inside the screen called "Ask taldro" (owner decision 2026-12-09). */
+export const ASK_SEND = 'Ask'
 /** The send button while a question is in flight. */
 export const ASK_SENDING = 'Asking…'
 /** The pending turn, INSIDE the conversation log -- not a second live region. */
@@ -459,6 +460,14 @@ export const AI_SPENDING_CONTROLS: Readonly<Record<string, string>> = Object.fre
  * for it is a control nobody has checked for the word "AI". The GETs and DELETEs under `ai/`
  * (the conversations) spend nothing and are deliberately not here.
  */
+/**
+ * The two Ask controls, which the owner named "Ask taldro" and "Ask" on 2026-12-09: they live on,
+ * and lead to, a screen whose whole subject is the AI and which carries the AI disclosure itself,
+ * so the word on the button is not the only warning there. Every OTHER spending control still
+ * says AI, and `copy.test.ts` still holds them to it.
+ */
+export const ASK_CONTROLS: readonly string[] = Object.freeze(['ask.entry', 'ask.send'])
+
 export const AI_SPENDING_ENDPOINTS: Readonly<Record<string, string>> = Object.freeze({
   'draft.action': 'ai/draft',
   'draft.switch': 'ai/draft',

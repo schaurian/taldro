@@ -290,13 +290,13 @@ describe('parity with the Android devices block', () => {
     const rows = await screen.findAllByRole('listitem')
     const api = rows.find((r) => within(r).queryByText('Backup script') !== null)
     expect(api).toBeDefined()
-    expect(within(api!).getByText('API token')).toBeInTheDocument()
+    expect(within(api!).getByText('Script key')).toBeInTheDocument()
     expect(within(api!).getByText('Read-only')).toBeInTheDocument()
     expect(within(api!).getByText(/^added .* · expires /)).toBeInTheDocument()
 
     // And none of the three appears on a login, which has no expiry to speak of.
     const session = rows.find((r) => within(r).queryByText('Firefox on Linux') !== null)
-    expect(within(session!).queryByText('API token')).not.toBeInTheDocument()
+    expect(within(session!).queryByText('Script key')).not.toBeInTheDocument()
     expect(within(session!).queryByText('Read-only')).not.toBeInTheDocument()
     expect(within(session!).queryByText(/never expires/)).not.toBeInTheDocument()
   })
@@ -318,15 +318,15 @@ describe('parity with the Android devices block', () => {
     await screen.findAllByRole('listitem')
     expect(document.querySelector('[role="dialog"]')).toBeNull()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Create token' }))
-    expect(await screen.findByRole('dialog', { name: 'Create an API token' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Create script key' }))
+    expect(await screen.findByRole('dialog', { name: 'Create a script key' })).toBeInTheDocument()
     expect(created).toBe(0)
   })
 
-  it('is called Devices and tokens now that it lists both', async () => {
+  it('is called Devices, the name the nav gives it', async () => {
     await mountTokens()
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'Devices and tokens' }),
+      await screen.findByRole('heading', { level: 1, name: 'Devices' }),
     ).toBeInTheDocument()
   })
 })

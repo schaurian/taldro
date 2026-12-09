@@ -8,6 +8,7 @@ import {
   ASK_ACTION_COPY,
   ASK_FAILED,
   ASK_HEADING,
+  ASK_CONTROLS,
   ASK_NAV,
   ASK_SEND,
   AUTO_DRAFT_LABEL,
@@ -404,7 +405,10 @@ describe('the naming rule: call AI if it is AI', () => {
     // Twelve: the four of the naming rule, the find surface's option (#342) and the seven
     // receipt controls (#377).
     expect(entries.length).toBe(12)
+    // The owner's 2026-12-09 exception is these two and no third.
+    expect([...ASK_CONTROLS]).toEqual(['ask.entry', 'ask.send'])
     for (const [id, label] of entries) {
+      if (ASK_CONTROLS.includes(id)) continue
       expect(label, `${id} spends an AI action and must say so`).toMatch(/\bAI\b/)
     }
   })
@@ -416,8 +420,8 @@ describe('the naming rule: call AI if it is AI', () => {
   it('spells each renamed control exactly', () => {
     expect(AI_SPENDING_CONTROLS['draft.action']).toBe('AI draft from photo')
     expect(AI_SPENDING_CONTROLS['draft.switch']).toBe('AI draft from photos automatically')
-    expect(AI_SPENDING_CONTROLS['ask.entry']).toBe('Ask AI')
-    expect(AI_SPENDING_CONTROLS['ask.send']).toBe('Ask AI')
+    expect(AI_SPENDING_CONTROLS['ask.entry']).toBe('Ask taldro')
+    expect(AI_SPENDING_CONTROLS['ask.send']).toBe('Ask')
     expect(AI_SPENDING_CONTROLS['find.option']).toBe('AI photo')
     expect(AI_SPENDING_CONTROLS['receipt.entry']).toBe('AI read a receipt')
     expect(AI_SPENDING_CONTROLS['receipt.entryItem']).toBe('AI add receipt')

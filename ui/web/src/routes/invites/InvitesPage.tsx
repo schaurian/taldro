@@ -160,8 +160,8 @@ function OwnerInvites({ inventory }: { inventory: InventorySummary }) {
 
       {list.isSuccess && list.data.length === 0 ? (
         <EmptyState
-          title="No codes are out"
-          body="A code lets one person — or a few — into this inventory."
+          title="No open invite codes"
+          body="Create a code to let someone into this inventory."
         />
       ) : null}
 

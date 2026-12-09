@@ -178,9 +178,9 @@ describe('parity with the Android invite block', () => {
   it('says what a code is for when there are none (row V2)', async () => {
     server.use(http.get(`${base}/inventories/:inv/invites`, () => HttpResponse.json([])))
     wrapAs('owner')
-    expect(await screen.findByText('No codes are out')).toBeInTheDocument()
+    expect(await screen.findByText('No open invite codes')).toBeInTheDocument()
     expect(
-      screen.getByText('A code lets one person — or a few — into this inventory.'),
+      screen.getByText('Create a code to let someone into this inventory.'),
     ).toBeInTheDocument()
   })
 

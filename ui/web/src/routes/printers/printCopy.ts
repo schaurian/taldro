@@ -21,7 +21,7 @@ export const PRINTERS_HUB_SENTENCE = 'Label printers, their settings and the lab
 /** The empty state's heading and its line: the apps' `EmptyState` splits `PRINTERS_EMPTY` the same way. */
 export const PRINTERS_EMPTY_TITLE = 'No printers yet'
 export const PRINTERS_EMPTY_BODY =
-  'taldro-print, a small program on a computer next to the printer, fetches the labels and hands them to CUPS.'
+  'taldro-print, a small program on a computer next to the printer, fetches the labels and prints them.'
 export const PRINTERS_EMPTY = `${PRINTERS_EMPTY_TITLE}. ${PRINTERS_EMPTY_BODY}`
 export const ADD_PRINTER = 'Add printer'
 export const PAIRING_TITLE = 'Pairing code'
@@ -48,7 +48,7 @@ export const MEDIA_LABEL = 'Loaded labels'
 export const MEDIA_QUESTION = 'Which labels are loaded?'
 export const MEDIA_OTHER = 'Other size'
 export const SOURCE_PRINTER = 'read from the printer'
-export const SOURCE_CUPS = 'set in CUPS'
+export const SOURCE_CUPS = 'set on that computer'
 export const SOURCE_MANUAL = 'chosen here'
 export const TOO_SMALL =
   'These labels are too small for a readable QR code. Choose Number only, or load larger labels.'

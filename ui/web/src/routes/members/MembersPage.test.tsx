@@ -276,7 +276,7 @@ describe('MembersPage', () => {
 describe('parity with the Android Members screen', () => {
   it('says what the screen is (row P1)', async () => {
     wrapAs('owner')
-    expect(await screen.findByRole('heading', { name: 'Who can get in' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'People' })).toBeInTheDocument()
   })
 
   it('counts the people and says who you are (row P2)', async () => {

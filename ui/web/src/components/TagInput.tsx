@@ -6,6 +6,10 @@ import { AnchorLink } from '@/components/links'
 import { FieldError, fieldError } from './FieldErrors'
 import { StatusIcon } from './StatusIcon'
 
+/** The API's cap on tags per item (API spec, `tags`). */
+export const MAX_TAGS = 100
+export const TAGS_FULL = 'An item can have at most 100 tags.'
+
 export function TagInput({
   tags,
   onChange,
@@ -44,7 +48,9 @@ export function TagInput({
   // an id, and a duplicate id breaks both `getByLabelText` and the accessible name.
   const uid = useId()
 
+  const full = tags.length >= MAX_TAGS
   const add = () => {
+    if (full) return
     const t = draft.trim()
     // The API trims and stores case-preserved; a duplicate within one item would be a 422, so
     // the editor refuses it locally rather than making the server say so.
@@ -101,7 +107,7 @@ export function TagInput({
           style={{ flex: '1 1 14rem', minWidth: 0 }}
           {...fieldError(errors, 'tags')}
         />
-        <Button type="button" variant="default" onClick={add} disabled={draft.trim() === ''}>
+        <Button type="button" variant="default" onClick={add} disabled={full || draft.trim() === ''}>
           Add
         </Button>
         {onScan === undefined ? null : (
@@ -155,9 +161,13 @@ export function TagInput({
           . A tag can only be on one item per inventory.
         </Text>
       )}
-      <Text size="sm" c="dimmed" mt="xs">
-        Up to 100 tags, each 1 to 128 characters.
-      </Text>
+      {/* The limit is said when it is reached, not before: a reader with three tags has no use
+          for the number, and the input's own `maxLength` already stops a tag at 128. */}
+      {full ? (
+        <Text size="sm" c="danger" role="alert" mt="xs">
+          {TAGS_FULL}
+        </Text>
+      ) : null}
     </>
   )
 

@@ -1,6 +1,6 @@
 import type { ApiError } from '@/api/errors'
 import type { TokenDto } from '@/api/types'
-import { formatDate, formatRelative } from '@/lib/format'
+import { formatDate, formatDateTime, formatRelative } from '@/lib/format'
 
 /**
  * Every user-visible string of password reset, email verification, email change, registration
@@ -30,7 +30,7 @@ export const SIGN_IN = 'Sign in'
 // --- register ---
 
 export const INVITE_REQUIRED =
-  'This taldro is invite-only: you need a code from a member, unless you are the very first person here.'
+  'You need an invite code from someone who already uses this taldro.'
 export const INVITE_OPTIONAL = 'Leave this empty unless somebody sent you a code.'
 export const REGISTRATION_CLOSED =
   'A code is required here. Ask somebody already on this taldro for one.'
@@ -117,18 +117,18 @@ export function changeEmailSent(to: string): string {
 
 // --- devices and tokens ---
 
-export const TOKENS_TITLE = 'Devices and tokens'
+export const TOKENS_TITLE = 'Devices'
 export const TOKENS_BODY =
-  'Every sign-in creates a token for that device. An API token is one you create yourself, for a script. Revoking either takes effect immediately.'
+  'Everywhere you are signed in, and the keys you made for scripts. Revoking one signs it out at once.'
 export const BADGE_THIS_DEVICE = 'This device'
-export const BADGE_API_TOKEN = 'API token'
+export const BADGE_API_TOKEN = 'Script key'
 export const BADGE_READ_ONLY = 'Read-only'
 export const NEVER_EXPIRES = 'never expires'
-export const CREATE_TOKEN = 'Create token'
-export const CREATE_TOKEN_TITLE = 'Create an API token'
+export const CREATE_TOKEN = 'Create script key'
+export const CREATE_TOKEN_TITLE = 'Create a script key'
 export const CREATE_TOKEN_BUSY = 'Creating…'
 export const TOKEN_NAME_LABEL = 'Name'
-export const TOKEN_NAME_HELP = 'What it is for. 1 to 64 characters, and not a name you already use.'
+export const TOKEN_NAME_HELP = 'What it is for, like “Backup script”.'
 export const TOKEN_EXPIRY_LABEL = 'Expires'
 export const TOKEN_EXPIRY_NEVER = 'never'
 export const TOKEN_EXPIRY_30 = 'in 30 days'
@@ -136,17 +136,17 @@ export const TOKEN_EXPIRY_90 = 'in 90 days'
 export const TOKEN_EXPIRY_365 = 'in a year'
 export const TOKEN_READ_ONLY_LABEL = 'Read-only'
 export const TOKEN_READ_ONLY_HELP =
-  'A read-only token can read everything you can read, and change nothing.'
-export const TOKEN_SECRET_LABEL = 'Your new token'
+  'A read-only key can read everything you can read, and change nothing.'
+export const TOKEN_SECRET_LABEL = 'Your new key'
 export const TOKEN_SECRET_ONCE = 'Copy it now. This is the only time it is shown.'
 export const COPY = 'Copy'
-export const COPIED = 'Token copied.'
-export const COPY_FAILED = 'Could not copy. Select the token and copy it by hand.'
+export const COPIED = 'Key copied.'
+export const COPY_FAILED = 'Could not copy. Select the key and copy it by hand.'
 export const TOKEN_DONE = 'Done'
-export const TOKEN_NAME_TAKEN = 'You already have a token with that name.'
-export const TOKEN_READ_ONLY_REFUSED = 'This token is read-only. It can read, and nothing else.'
+export const TOKEN_NAME_TAKEN = 'You already have a key with that name.'
+export const TOKEN_READ_ONLY_REFUSED = 'This key is read-only. It can read, and nothing else.'
 export const SESSION_REQUIRED =
-  'Only a signed-in browser can create a token. An API token cannot create another one.'
+  'Only a signed-in browser can create a key. A script key cannot create another one.'
 
 // --- reading a refusal ---
 
@@ -238,5 +238,10 @@ export function tokenSubtitle(t: TokenDto): string {
       : t.expires_at == null
         ? NEVER_EXPIRES
         : `expires ${formatRelative(t.expires_at)}`
-  return [used, `added ${formatDate(t.created_at)}`, expiry].filter((p) => p !== null).join(' · ')
+  // A sign-in says WHEN, to the minute: two "Chrome on Linux" rows from the same day were
+  // otherwise identical, and the time is what tells the reader which one is the laptop they used
+  // this morning. A script key keeps the date alone; nobody tells two of those apart by the hour.
+  const made =
+    t.kind === 'api' ? `added ${formatDate(t.created_at)}` : `signed in ${formatDateTime(t.created_at)}`
+  return [used, made, expiry].filter((p) => p !== null).join(' · ')
 }

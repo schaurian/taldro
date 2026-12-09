@@ -60,7 +60,7 @@ function secretsInCache(qc: QueryClient): (string | undefined)[] {
 
 async function create(name = 'Backup script') {
   await userEvent.type(await screen.findByLabelText(/^name$/i), name)
-  await userEvent.click(screen.getByRole('button', { name: 'Create token' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Create script key' }))
 }
 
 describe('CreateTokenDialog', () => {
