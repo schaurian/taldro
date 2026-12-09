@@ -24,14 +24,31 @@ pub const LIMIT_MAX: i64 = 50;
 ///
 /// A nearest-neighbour query returns its k nearest whatever the distance -- `order by <=> limit k`
 /// has no notion of "too far" -- so in an inventory of eight items a search for "drill" lists all
-/// eight under "Also matching by meaning", which reads as nonsense. A distance threshold would be
-/// the honest fix and cannot be calibrated for this model: `api/tests/embed_model.rs` measures
-/// unrelated same-language items at 0.71-0.78 and a RELEVANT cross-lingual pair at 0.75, so no
-/// cut-off separates them. What is reliable is the ORDER, so the list is cut instead: five is a
-/// section a person reads, and the sixth-best guess at what they meant was never worth the line.
+/// eight under "Also matching by meaning", which reads as nonsense. [`MEANING_FLOOR`] now takes the
+/// far guesses out; this cap is for the near ones -- five is a section a person reads, and the
+/// sixth-best guess at what they meant was never worth the line.
 /// The prompt behind `ask` is NOT cut here -- it works from `retrieve::TOP_K` candidates, because
 /// a model reading forty lines is not a person reading a list.
 pub const MEANING_MAX: usize = 5;
+
+/// The least cosine a hit found by MEANING alone needs before a person sees it (review r1, P1 #3:
+/// "xyzzyqq" listed five items "by meaning" under no word that said nothing matched).
+///
+/// Measured, not guessed: `api/tests/search_calibrate.rs` ran the bundled model over both demo
+/// inventories (38 items each) and recorded the fixture `search_floor.rs` reads. For THIS model the
+/// scores are compressed into 0.77-0.89 and the two populations overlap: the best item for a
+/// keyboard mash reaches 0.850 ("qqqqqqqqqqqq"), while a real synonym can sit at 0.777 ("plasters"
+/// for the first aid kit -- and there the right item was not even the nearest; a stand of advent
+/// wreaths was). No cut-off keeps every synonym and drops every mash, and neither did any relative
+/// rule tried on the same matrix without dropping as many synonyms. So the floor is precision-first:
+/// 0.86, a clear 0.01 above the loudest mash, keeps the near ones ("xmas" -> Christmas
+/// decorations, "gas cooker" -> Camping stove, "Laptop" -> Alter Laptop) and drops the guesses,
+/// which below about 0.85 were mostly the wrong items anyway. The fixture lists what it keeps and
+/// what it no longer finds; a model change re-runs the calibration and moves this number with it.
+///
+/// Applied at the search door only. `ask` reads `retrieve::TOP_K` candidates with no floor: a model
+/// reading a far guess is not a person misled by one.
+pub const MEANING_FLOOR: f32 = 0.86;
 
 /// How this item was found. `word` when the term occurs in its name, description or a tag;
 /// `meaning` when only the embedding brought it. An item found both ways is `word`, because that
@@ -111,14 +128,17 @@ pub async fn search(
         return Err(AppError::field("limit", "must be between 1 and 50"));
     }
 
-    // One retrieval, two doors: this is the same call the prompt behind `ask` makes, so a hit a
-    // person sees and a hit the model is told about can never disagree.
-    let hits = retrieve::hits(
+    // One retrieval, two doors: this is the same machinery the prompt behind `ask` uses, so a hit a
+    // person sees is always one the model could have been told about. The one difference is the
+    // floor: a person reads the meaning list, and a guess below it is noise to them (review r1,
+    // P1 #3: "xyzzyqq" listed five items "by meaning").
+    let hits = retrieve::hits_above(
         &state.pool,
         state.embeddings.as_deref(),
         m.inventory_id,
         term,
         limit as usize,
+        Some(MEANING_FLOOR),
     )
     .await?;
     let candidates = retrieve::hydrate(&state.pool, m.inventory_id, &hits).await?;

@@ -107,6 +107,8 @@ mod receipts_pdf;
 mod recovery_grief;
 mod registration_mode;
 mod reset;
+mod search_calibrate;
+mod search_floor;
 mod selfhost_config;
 mod set_password_cli;
 mod tags_generate;

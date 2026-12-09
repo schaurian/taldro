@@ -483,12 +483,29 @@ pub async fn meaning_scored_many(
 
 /// Both lists, merged. `embeddings` is `None` when `TALDRO_EMBEDDINGS=off`, and then this is the
 /// word list and nothing else -- a narrower answer, never an error and never an empty one.
+///
+/// No floor: every nearest neighbour is fused. The prompt behind `ask` wants its candidates whatever
+/// their distance; the search a PERSON reads cuts them with [`hits_above`].
 pub async fn hits(
     pool: &PgPool,
     embeddings: Option<&crate::ai::embed::store::Embeddings>,
     inventory_id: Uuid,
     query: &str,
     limit: usize,
+) -> AppResult<Vec<Hit>> {
+    hits_above(pool, embeddings, inventory_id, query, limit, None).await
+}
+
+/// [`hits`], with the meaning list cut at a cosine `floor` BEFORE it is fused: a neighbour below it
+/// is not a meaning hit at all, so it neither appears on its own nor adds to a word hit's rank.
+/// `None` is no cut. `search::MEANING_FLOOR` is the one caller with a number.
+pub async fn hits_above(
+    pool: &PgPool,
+    embeddings: Option<&crate::ai::embed::store::Embeddings>,
+    inventory_id: Uuid,
+    query: &str,
+    limit: usize,
+    floor: Option<f32>,
 ) -> AppResult<Vec<Hit>> {
     let words = word(pool, inventory_id, query, limit as i64).await?;
     let meanings = match embeddings {
@@ -499,9 +516,21 @@ pub async fn hits(
                 .await
                 .map_err(|e| AppError::Internal(e.into()))?;
             match vector {
-                Ok(v) => {
-                    meaning(pool, inventory_id, &v, e.embedder().model(), limit as i64).await?
-                }
+                Ok(v) => match floor {
+                    None => {
+                        meaning(pool, inventory_id, &v, e.embedder().model(), limit as i64).await?
+                    }
+                    // The scored twin of the same query, same scopes, same order; the floor is the
+                    // only difference, so a cut list is always a prefix of the uncut one.
+                    Some(floor) => {
+                        meaning_scored(pool, inventory_id, &v, e.embedder().model(), limit as i64)
+                            .await?
+                            .into_iter()
+                            .filter(|(_, score)| *score >= floor)
+                            .map(|(id, _)| id)
+                            .collect()
+                    }
+                },
                 // A model that failed on one query is a narrower search, not a failed request:
                 // the word half already has an answer and the person is waiting for it.
                 Err(err) => {
