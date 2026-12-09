@@ -768,8 +768,6 @@ private fun CreatePanel(
             onValueChange = { vm.setCreateNumber(it) },
         )
     }
-    // The whole form and the AI draft, in words, as Home's panel has them (review r1).
-    CreateMoreRow(aiDrafts = aiDrafts, onDetails = onAddDetails, onDraftFromPhoto = onDraftFromPhoto)
     // #377: a receipt's lines become items in THIS box. A full-width secondary under the row: the row already
     // holds the field, the number and the camera, and a fourth icon there would be a guess at its meaning.
     if (onReceipt != null) {
@@ -782,12 +780,15 @@ private fun CreatePanel(
     }
     // Print label (#420): nothing at all while this inventory has no printer.
     PrintLabelSwitch(state = vm.printState.collectAsState().value, onToggle = vm::setPrintOn)
-    Button(
-        onClick = { vm.create() },
-        enabled = state.canCreate,
-        shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.fillMaxWidth().heightIn(min = PRIMARY_DP).testTag(Tags.BROWSE_CREATE_CONFIRM),
-    ) { Text("Add") }
+    // The whole form and the AI draft, in words, on the primary's line as Home's panel has them (review r1).
+    CreateMoreRow(aiDrafts = aiDrafts, onDetails = onAddDetails, onDraftFromPhoto = onDraftFromPhoto) {
+        Button(
+            onClick = { vm.create() },
+            enabled = state.canCreate,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.weight(1f).heightIn(min = PRIMARY_DP).testTag(Tags.BROWSE_CREATE_CONFIRM),
+        ) { Text("Add") }
+    }
 }
 
 /**
