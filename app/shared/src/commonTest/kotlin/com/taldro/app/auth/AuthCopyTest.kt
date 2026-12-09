@@ -241,15 +241,15 @@ class AuthCopyTest {
     @Test
     fun creating_a_token_has_its_own_refusals() {
         assertEquals(
-            "You already have a token with that name.",
+            "You already have a key with that name.",
             AuthCopy.createTokenFailure(TaldroError.TokenNameTaken(409, "taken", null)),
         )
         assertEquals(
-            "Only a signed-in device can create a token. An API token cannot create another one.",
+            "Only a signed-in device can create a key. A script key cannot create another one.",
             AuthCopy.createTokenFailure(TaldroError.Forbidden(403, "no", null, reason = "session_required")),
         )
         assertEquals(
-            "This token is read-only. It can read, and nothing else.",
+            "This key is read-only. It can read, and nothing else.",
             AuthCopy.createTokenFailure(TaldroError.Forbidden(403, "no", null, reason = "token_read_only")),
         )
         assertEquals(
@@ -263,20 +263,19 @@ class AuthCopyTest {
 
     @Test
     fun the_token_strings_say_that_the_secret_is_shown_once() {
-        assertEquals("Devices and tokens", AuthCopy.TOKENS_HEADING)
+        assertEquals("Devices", AuthCopy.TOKENS_HEADING)
         assertEquals(
-            "Every sign-in creates a token for that device. An API token is one you create yourself, for a " +
-                "script. Revoking either takes effect immediately.",
+            "Everywhere you are signed in, and the keys you made for scripts. Revoking one signs it out at once.",
             AuthCopy.TOKENS_INTRO,
         )
         assertEquals("This device", AuthCopy.BADGE_THIS_DEVICE)
-        assertEquals("API token", AuthCopy.BADGE_API_TOKEN)
+        assertEquals("Script key", AuthCopy.BADGE_API_TOKEN)
         assertEquals("Read-only", AuthCopy.BADGE_READ_ONLY)
         assertEquals("never expires", AuthCopy.EXPIRES_NEVER)
-        assertEquals("Create token", AuthCopy.CREATE_TOKEN)
-        assertEquals("Create an API token", AuthCopy.CREATE_TOKEN_TITLE)
+        assertEquals("Create script key", AuthCopy.CREATE_TOKEN)
+        assertEquals("Create a script key", AuthCopy.CREATE_TOKEN_TITLE)
         assertEquals("Name", AuthCopy.TOKEN_NAME_LABEL)
-        assertEquals("What it is for. 1 to 64 characters, and not a name you already use.", AuthCopy.TOKEN_NAME_HELP)
+        assertEquals("What it is for, like “Backup script”.", AuthCopy.TOKEN_NAME_HELP)
         assertEquals("Expires", AuthCopy.TOKEN_EXPIRY_LABEL)
         assertEquals("never", AuthCopy.EXPIRY_NEVER)
         assertEquals("in 30 days", AuthCopy.EXPIRY_30)
@@ -284,18 +283,18 @@ class AuthCopyTest {
         assertEquals("in a year", AuthCopy.EXPIRY_365)
         assertEquals("Read-only", AuthCopy.READ_ONLY_LABEL)
         assertEquals(
-            "A read-only token can read everything you can read, and change nothing.",
+            "A read-only key can read everything you can read, and change nothing.",
             AuthCopy.READ_ONLY_HELP,
         )
-        assertEquals("Your new token", AuthCopy.TOKEN_SECRET_LABEL)
+        assertEquals("Your new key", AuthCopy.TOKEN_SECRET_LABEL)
         assertEquals("Copy it now. This is the only time it is shown.", AuthCopy.TOKEN_CREATED)
         assertEquals("Copy", AuthCopy.COPY)
-        assertEquals("Token copied.", AuthCopy.COPIED)
-        assertEquals("Could not copy. Select the token and copy it by hand.", AuthCopy.COPY_FAILED)
+        assertEquals("Key copied.", AuthCopy.COPIED)
+        assertEquals("Could not copy. Select the key and copy it by hand.", AuthCopy.COPY_FAILED)
         assertEquals("Done", AuthCopy.TOKEN_DONE)
-        assertEquals("Give the token a name.", AuthCopy.TOKEN_NAME_REQUIRED)
-        assertEquals("You already have a token with that name.", AuthCopy.TOKEN_NAME_TAKEN)
-        assertEquals("This token is read-only. It can read, and nothing else.", AuthCopy.TOKEN_READ_ONLY_REFUSED)
+        assertEquals("Give the key a name.", AuthCopy.TOKEN_NAME_REQUIRED)
+        assertEquals("You already have a key with that name.", AuthCopy.TOKEN_NAME_TAKEN)
+        assertEquals("This key is read-only. It can read, and nothing else.", AuthCopy.TOKEN_READ_ONLY_REFUSED)
         assertEquals("Revoke", AuthCopy.REVOKE)
         assertEquals("Sign out", AuthCopy.SIGN_OUT)
     }

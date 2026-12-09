@@ -81,6 +81,8 @@ class ReceiptCopyMappingTest {
                 "purchase.deleteConfirm" to "Delete the receipt? The purchase details stay.",
                 "purchase.defaultWarranty" to "Default warranty",
                 "purchase.months" to "{n} months",
+                "purchase.year" to "1 year",
+                "purchase.years" to "{n} years",
                 "purchase.none" to "None",
                 "purchase.defaultHint" to "Used when a receipt states no warranty.",
                 "receipt.title" to "Receipt",
@@ -133,9 +135,14 @@ class ReceiptCopyMappingTest {
         assertEquals("Add Bohrmaschine", ReceiptCopy.add("Bohrmaschine"))
         assertEquals("2 receipts could not be attached.", ReceiptCopy.importMissed(2))
         assertEquals("Warranty until 3 Oct 2028", PurchaseCopy.warranty("3 Oct 2028"))
-        assertEquals("24 months", PurchaseCopy.term(24))
+        // Review r1, #20: whole years read as years. Mutation: `term` = `months(months)` -> "2 years" fails.
+        assertEquals("2 years", PurchaseCopy.term(24))
+        assertEquals("1 year", PurchaseCopy.term(12))
+        assertEquals("10 years", PurchaseCopy.term(120))
+        assertEquals("6 months", PurchaseCopy.term(6))
+        assertEquals("18 months", PurchaseCopy.term(18))
         assertEquals("None", PurchaseCopy.term(0))
-        assertEquals(listOf(0, 6, 12, 18, 24, 36, 48, 60, 72, 84, 96, 108, 120), PurchaseCopy.TERMS)
+        assertEquals(listOf(0, 6, 12, 24, 36, 48, 60, 72, 84, 96, 108, 120), PurchaseCopy.TERMS)
     }
 
     /**
@@ -226,6 +233,8 @@ class ReceiptCopyMappingTest {
                 "purchase.deleteConfirm",
                 "purchase.defaultWarranty",
                 "purchase.months",
+                "purchase.year",
+                "purchase.years",
                 "purchase.none",
                 "purchase.defaultHint",
                 "receipt.title",

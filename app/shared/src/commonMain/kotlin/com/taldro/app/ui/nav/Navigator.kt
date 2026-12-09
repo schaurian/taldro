@@ -206,6 +206,24 @@ class Navigator(
         nav.navigate(HubRoute)
     }
 
+    private val _lookupRequested = MutableStateFlow(false)
+
+    /**
+     * True from the hub's **Look up** until Home has opened its look-up panel and called [lookupOpened]. A flow and
+     * not an argument on [ScanRoute]: Home is the never-popped base, so it is popped TO, not navigated to again.
+     */
+    val lookupRequested: StateFlow<Boolean> = _lookupRequested.asStateFlow()
+
+    /** The hub's **Look up** (review r1, #18): back to Home, which opens its look-up panel. */
+    fun openLookup() {
+        _lookupRequested.value = true
+        popToScan()
+    }
+
+    fun lookupOpened() {
+        _lookupRequested.value = false
+    }
+
     fun openTrash() {
         nav.navigate(TrashRoute)
     }

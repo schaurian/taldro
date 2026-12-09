@@ -279,7 +279,7 @@ fun Conversation(
     if (empty) {
         Box(modifier.padding(GUTTER_DP.dp), contentAlignment = Alignment.TopCenter) {
             EmptyState(
-                title = AiCopy.ASK_HEADING,
+                title = AiCopy.ASK_EMPTY_TITLE,
                 body = AiCopy.ASK_EMPTY,
                 modifier = Modifier.testTag(Tags.ASK_EMPTY),
             )
@@ -447,7 +447,9 @@ private fun QuestionBar(
         OutlinedTextField(
             value = state.typed,
             onValueChange = actions.onTyped,
-            label = { Text(AiCopy.ASK_LABEL) },
+            // The example question as the box's visible text, as on the web (review r1, P3): with a floating label
+            // Material shows the placeholder only once the box has focus, so an empty Ask read "Your question". The
+            // label stays the field's accessible name.
             placeholder = { Text(AiCopy.ASK_PLACEHOLDER) },
             // No microphone at all where the phone cannot recognise speech on the device -- not a disabled
             // one, not one with a warning. See `SpeechRecogniser`'s KDoc for what decides that.
@@ -467,7 +469,11 @@ private fun QuestionBar(
                 },
             textStyle = MaterialTheme.typography.body,
             shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.fillMaxWidth().testTag(Tags.ASK_FIELD),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .semantics { contentDescription = AiCopy.ASK_LABEL }
+                    .testTag(Tags.ASK_FIELD),
         )
         Button(
             onClick = actions.onSend,

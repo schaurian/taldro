@@ -64,6 +64,7 @@ fun HubScreen(
     onAccount: () -> Unit,
     onPrinters: () -> Unit,
     modifier: Modifier = Modifier,
+    onLookup: () -> Unit = {},
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     RecountWhenReturnedTo(vm)
@@ -78,6 +79,7 @@ fun HubScreen(
         onSwitch = onSwitch,
         onAccount = onAccount,
         onPrinters = onPrinters,
+        onLookup = onLookup,
         modifier = modifier,
     )
 }
@@ -117,6 +119,7 @@ fun HubScreen(
     onAccount: () -> Unit,
     modifier: Modifier = Modifier,
     onPrinters: () -> Unit = {},
+    onLookup: () -> Unit = {},
 ) {
     Column(
         modifier
@@ -140,12 +143,21 @@ fun HubScreen(
         )
         HubError(state)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            // The one order every platform uses (review r1, #18): the things, finding one, the trash, the people
+            // and their codes, the printers, the settings -- then this app's own two, switching and the account.
             HubTile(
                 icon = TaldroIcons.Place,
                 title = "Everything in here",
                 sentence = "Every item, at every level, or one box at a time.",
                 tag = Tags.HUB_EVERYTHING,
                 onClick = onEverything,
+            )
+            HubTile(
+                icon = TaldroIcons.Search,
+                title = "Look up",
+                sentence = "Find the item carrying a tag, by typing it or scanning it.",
+                tag = Tags.HUB_LOOKUP,
+                onClick = onLookup,
             )
             HubTile(
                 icon = TaldroIcons.Trash,
@@ -155,7 +167,7 @@ fun HubScreen(
                 onClick = onTrash,
             )
             HubTile(
-                icon = TaldroIcons.Person,
+                icon = TaldroIcons.People,
                 title = counted("People", state.memberCount),
                 sentence = "Who can see and change this inventory.",
                 tag = Tags.HUB_PEOPLE,
@@ -163,20 +175,13 @@ fun HubScreen(
             )
             if (state.isOwner) {
                 HubTile(
-                    icon = TaldroIcons.Tag,
+                    icon = TaldroIcons.PersonAdd,
                     title = counted("Invite codes", state.inviteCount),
                     sentence = "Let someone else in.",
                     tag = Tags.HUB_INVITES,
                     onClick = onInvites,
                 )
             }
-            HubTile(
-                icon = TaldroIcons.Pencil,
-                title = "Inventory settings",
-                sentence = "Rename it, leave it, delete it.",
-                tag = Tags.HUB_SETTINGS,
-                onClick = onSettings,
-            )
             // Every role: `list_printers` is a Viewer operation (decided question 26); the screen hides the writes.
             HubTile(
                 icon = TaldroIcons.Printer,
@@ -184,6 +189,13 @@ fun HubScreen(
                 sentence = PrintersCopy.HUB_SENTENCE,
                 tag = PrintersTags.HUB_TILE,
                 onClick = onPrinters,
+            )
+            HubTile(
+                icon = TaldroIcons.Pencil,
+                title = "Inventory settings",
+                sentence = "Rename it, export it, delete it.",
+                tag = Tags.HUB_SETTINGS,
+                onClick = onSettings,
             )
             HubTile(
                 icon = TaldroIcons.Box,

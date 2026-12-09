@@ -186,6 +186,13 @@ fun HomeScreen(
     if (sessionCount == 0 && stripOverlapPx != 0) stripOverlapPx = 0
 
     RefreshOnResume(vm)
+    val lookupRequested by navigator.lookupRequested.collectAsStateWithLifecycle()
+    LaunchedEffect(lookupRequested) {
+        if (lookupRequested) {
+            lookup = ""
+            navigator.lookupOpened()
+        }
+    }
     LaunchedEffect(vm, navigator) {
         vm.events.collect { event ->
             when (event) {

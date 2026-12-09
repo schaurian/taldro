@@ -555,7 +555,7 @@ private fun NumberingBlock(
         onChange = vm::setNumbersStayTaken,
     )
     Text(
-        "Off, a number goes back into use when the item holding it is purged.",
+        "Off, a number can be used again once its item is gone from the trash.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )

@@ -6,6 +6,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.taldro.app.auth.Role
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.screens.HubScreen
@@ -50,6 +51,7 @@ class HubScreenTest {
     private fun show(
         role: Role,
         onTrash: () -> Unit = {},
+        onLookup: () -> Unit = {},
     ) {
         compose.setContent {
             TaldroTheme(darkTheme = false) {
@@ -63,6 +65,7 @@ class HubScreenTest {
                     onSettings = {},
                     onSwitch = {},
                     onAccount = {},
+                    onLookup = onLookup,
                 )
             }
         }
@@ -121,5 +124,46 @@ class HubScreenTest {
         compose.waitForIdle()
         assertEquals(1, opened)
         compose.onNodeWithText("You can edit · 247 items · last changed 2 days ago").assertIsDisplayed()
+    }
+
+    /**
+     * Review r1, #18: the tiles came in a different order on each platform and the apps had no Look up. One order,
+     * the web overview's, then this app's own Switch and Account.
+     * MUTATION that fails this test: move the People tile after Printers -> the order differs.
+     */
+    @Test
+    fun the_tiles_come_in_the_order_every_platform_uses() {
+        show(Role.OWNER)
+        val order =
+            listOf(
+                Tags.HUB_EVERYTHING,
+                Tags.HUB_LOOKUP,
+                Tags.HUB_TRASH,
+                Tags.HUB_PEOPLE,
+                Tags.HUB_INVITES,
+                com.taldro.app.ui.screens.PrintersTags.HUB_TILE,
+                Tags.HUB_SETTINGS,
+                Tags.HUB_SWITCH,
+                Tags.HUB_ACCOUNT,
+            )
+        val tops =
+            order.map {
+                compose
+                    .onNodeWithTag(it)
+                    .fetchSemanticsNode()
+                    .boundsInRoot.top
+            }
+        assertEquals("tiles top to bottom", tops.sorted(), tops)
+        compose.onNodeWithText("Rename it, export it, delete it.").performScrollTo().assertIsDisplayed()
+    }
+
+    /** MUTATION that fails this test: leave `onLookup` unwired in the stateless `HubScreen` -> nothing is opened. */
+    @Test
+    fun look_up_opens_from_the_hub() {
+        var opened = 0
+        show(Role.VIEWER, onLookup = { opened++ })
+        compose.onNodeWithTag(Tags.HUB_LOOKUP).performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(1, opened)
     }
 }
