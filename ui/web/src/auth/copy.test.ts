@@ -9,6 +9,10 @@ import {
   MAIL_OFF,
   NEVER_EXPIRES,
   SESSION_REQUIRED,
+  TOKEN_EXPIRY_30,
+  TOKEN_EXPIRY_365,
+  TOKEN_EXPIRY_90,
+  TOKEN_EXPIRY_NEVER,
   TOKEN_NAME_TAKEN,
   TOKEN_READ_ONLY_REFUSED,
   VERIFY_EMAIL_TAKEN,
@@ -179,5 +183,21 @@ describe('tokenSubtitle', () => {
     const evening = token(6, { last_used_at: null, created_at: '2026-01-01T19:30:00Z' })
     expect(tokenSubtitle(morning)).not.toBe(tokenSubtitle(evening))
     expect(tokenSubtitle(morning)).toBe(`signed in ${formatDayTime(morning.created_at)}`)
+  })
+})
+
+describe('the key expiry options', () => {
+  /**
+   * Review r1, P3: choices start with a capital, like "Can edit" beside them; the token row's
+   * mid-sentence "never expires" stays lower-case.
+   * Mutation: put back `TOKEN_EXPIRY_NEVER = 'never'` -> red.
+   */
+  it('are written in sentence case', () => {
+    expect([TOKEN_EXPIRY_NEVER, TOKEN_EXPIRY_30, TOKEN_EXPIRY_90, TOKEN_EXPIRY_365]).toEqual([
+      'Never',
+      'In 30 days',
+      'In 90 days',
+      'In a year',
+    ])
   })
 })
