@@ -437,7 +437,11 @@ function FreshTag({ inv, tag, canWrite }: { inv: string; tag: string; canWrite: 
         body={
           <>
             It may be in another inventory —{' '}
-            <AnchorLink to="/inv/$inv/lookup" params={{ inv: inv ?? '' }} search={{ tag, all: true }}>
+            <AnchorLink
+              to="/inv/$inv/lookup"
+              params={{ inv: inv ?? '' }}
+              search={{ tag, all: true }}
+            >
               search all inventories
             </AnchorLink>
             .
@@ -602,7 +606,12 @@ function Hit({
           {trashed ? null : (
             <Text size="sm" c="dimmed">
               It may also be in another inventory —{' '}
-              <AnchorLink to="/inv/$inv/lookup" params={{ inv: inv ?? '' }} search={{ tag, all: true }} size="sm">
+              <AnchorLink
+                to="/inv/$inv/lookup"
+                params={{ inv: inv ?? '' }}
+                search={{ tag, all: true }}
+                size="sm"
+              >
                 search all inventories
               </AnchorLink>
               .

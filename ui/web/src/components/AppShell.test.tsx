@@ -113,7 +113,7 @@ describe('AppShell', () => {
    * reader had to pick their inventory again to get anywhere. They keep the last one's nav.
    * Mutation: drop the `fallback` from `inv` in `AppShell` -> no Inventory nav on /account.
    */
-  it('keeps the last inventory\'s navigation beside the account screens', async () => {
+  it("keeps the last inventory's navigation beside the account screens", async () => {
     window.localStorage.setItem('taldro.lastInventory', inventory.id)
     try {
       await mountAt('/account')

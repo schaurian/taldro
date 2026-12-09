@@ -44,7 +44,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const fallback =
     remembered === null ? undefined : inventories.data?.find((i) => i.id === remembered)
   const inv = scoped?.inventory.id ?? fallback?.id
-  const admin = scoped !== null ? scoped.caps.admin : fallback !== undefined && caps(fallback.role).admin
+  const admin =
+    scoped !== null ? scoped.caps.admin : fallback !== undefined && caps(fallback.role).admin
   const main = useRef<HTMLElement>(null)
   const navigated = useRef(false)
   const [opened, { toggle, close }] = useDisclosure(false)

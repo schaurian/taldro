@@ -72,7 +72,10 @@ export function validateSignIn(search: Record<string, unknown>): { next?: string
  */
 async function signedIn(qc: QueryClient): Promise<boolean> {
   try {
-    const me = await qc.ensureQueryData<UserDto | null>({ queryKey: qk.me(), queryFn: fetchSession })
+    const me = await qc.ensureQueryData<UserDto | null>({
+      queryKey: qk.me(),
+      queryFn: fetchSession,
+    })
     return me !== null
   } catch {
     return false
