@@ -957,7 +957,8 @@ fun SignOutButton(
     ) { Text("Sign out") }
 }
 
-/** One of the groups [settingsGroups] names, drawn. */
+/** One of the groups [settingsGroups] names, drawn: one branch per group, which is all its complexity is. */
+@Suppress("CyclomaticComplexMethod")
 @Composable
 private fun SettingsPartBlock(
     group: SettingsPart,
