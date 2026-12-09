@@ -217,12 +217,13 @@ function InventoryNav({
         active={pathname === base}
         onClick={onNavigate}
       />
-      {/* `parent: 'root'` rather than no search at all: the nav's Items link means "the top of
-          this inventory", not the API's flat listing of every live item. */}
+      {/* No `parent`: the nav's Items link opens EVERYTHING, the default the apps open on too
+          (review r1, P2 #15: the link said "This level" and "5 things" while a bare /items and both
+          apps said "Everything" and "38 items" -- one word, two screens). */}
       <NavLinkLink
         to="/inv/$inv/items"
         params={{ inv }}
-        search={{ parent: 'root' }}
+        search={{}}
         label="Items"
         active={isSection('/items')}
         onClick={onNavigate}

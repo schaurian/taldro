@@ -67,6 +67,19 @@ describe('AppShell', () => {
     }
   })
 
+  /**
+   * Review r1, P2 #15: the nav's Items link opened "This level" while a bare /items and both apps
+   * opened "Everything". It opens Everything now, like every other way into the list.
+   * Mutation: put `search={{ parent: 'root' }}` back on the link -> the href ends in `?parent=root`.
+   */
+  it('opens the item list on Everything, the default every platform shares', async () => {
+    await mountShell('owner')
+    expect(within(inventoryNav()).getByRole('link', { name: 'Items' })).toHaveAttribute(
+      'href',
+      `/inv/${inventory.id}/items`,
+    )
+  })
+
   it('hides the admin-only links from a viewer and keeps the ones a viewer can use', async () => {
     await mountShell('viewer')
     const nav = inventoryNav()
