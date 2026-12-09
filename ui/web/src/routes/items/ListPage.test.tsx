@@ -477,9 +477,7 @@ describe('ItemsView', () => {
       http.get(`${base}/server`, () => HttpResponse.json(serverWithAi({ smart_search: true }))),
     )
     await view({ parent: 'root', q: 'hole maker' })
-    expect(
-      await screen.findByRole('heading', { name: 'Close in meaning' }),
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Close in meaning' })).toBeInTheDocument()
     expect(screen.getByText('matched by meaning')).toBeInTheDocument()
     // The word list above still came from `GET /items`, not from the search route.
     expect(screen.getByRole('list', { name: 'Items' })).toBeInTheDocument()

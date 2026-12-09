@@ -80,9 +80,7 @@ describe('MeaningResults', () => {
   /** No hits and no failure is no section at all -- not an empty heading over nothing. */
   it('draws nothing when there is nothing to draw', async () => {
     await renderWithRouter(<MeaningResults inv={inventory.id} hits={[]} failed={false} />)
-    expect(
-      screen.queryByRole('heading', { name: 'Close in meaning' }),
-    ).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Close in meaning' })).not.toBeInTheDocument()
   })
 
   /**
