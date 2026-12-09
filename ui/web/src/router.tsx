@@ -7,6 +7,7 @@ import { askRoutes } from '@/routes/ask/routes'
 import {
   forgotRoute,
   inviteRoute,
+  loginRoute,
   registerRoute,
   resetRoute,
   signInRoute,
@@ -60,6 +61,7 @@ export { validateGone } from '@/routes/inventories/routes'
 export const routeTree = rootRoute.addChildren([
   indexRoute,
   signInRoute,
+  loginRoute,
   registerRoute,
   inviteRoute,
   // The three pages a mail opens. `/reset` and `/verify` carry a single-use token in their

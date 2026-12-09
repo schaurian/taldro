@@ -1,6 +1,6 @@
 import { screen } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { ENDED_TITLE, LANDING_TITLE } from '@/demo/demoCopy'
 
@@ -59,5 +59,33 @@ describe('validateSignIn', () => {
     expect(validateSignIn({ ended: 1 })).toEqual({ ended: '1' })
     expect(validateSignIn({ ended: 'yes' })).toEqual({})
     expect(validateSignIn({ next: '/inv/x', ended: '1' })).toEqual({ next: '/inv/x', ended: '1' })
+  })
+})
+
+/**
+ * Review r1, P3: `/login` was "Page not found", and `/signin` showed a signed-in reader the form.
+ * Mutations: delete `loginRoute` from `router.tsx` -> the first stays on a not-found page;
+ * delete `signInRoute`'s `beforeLoad` -> the second stays on `/signin`.
+ */
+describe('signing in while signed in', () => {
+  it('/login is the sign-in page', async () => {
+    signedOut()
+    const { router } = await mountAt('/login')
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe('/signin'))
+    expect(await screen.findByRole('button', { name: /sign in/i })).toBeInTheDocument()
+  })
+
+  it('/login and /signin send a signed-in reader into the app', async () => {
+    const { router } = await mountAt('/login')
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe('/inventories'))
+    expect(screen.queryByRole('button', { name: /sign in/i })).toBeNull()
+  })
+
+  it('/signin keeps a safe ?next= for a signed-in reader and refuses a hostile one', async () => {
+    const safe = await mountAt(`/signin?next=${encodeURIComponent('/account')}`)
+    await vi.waitFor(() => expect(safe.router.state.location.pathname).toBe('/account'))
+    safe.unmount()
+    const hostile = await mountAt(`/signin?next=${encodeURIComponent('//evil.example')}`)
+    await vi.waitFor(() => expect(hostile.router.state.location.pathname).toBe('/inventories'))
   })
 })

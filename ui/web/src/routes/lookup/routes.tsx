@@ -1,6 +1,10 @@
 import type { AnyRoute } from '@tanstack/react-router'
-import { createRoute, useNavigate, useParams } from '@tanstack/react-router'
+import { createRoute, redirect, useNavigate, useParams } from '@tanstack/react-router'
 
+import { api, unwrap } from '@/api/client'
+import { qk } from '@/api/queryKeys'
+import { lastInventory } from '@/lib/lastInventory'
+import type { RouterContext } from '@/routes/registry'
 import { ScanPage } from '@/routes/lookup/ScanPage'
 import { TagRoute } from '@/routes/lookup/TagRoute'
 import { ScopedLookupPage } from '@/routes/lookup/ScopedLookupPage'
@@ -20,6 +24,19 @@ export function validateTagSearch(search: Record<string, unknown>): { tag?: stri
 }
 
 /**
+ * Look up's search: the tag, and `?all=1` for "All inventories" (design review r1, #8: Look up and
+ * the old Scan page were one job on two screens, and Scan sat among the account links). `all` is
+ * `true` or absent; the router JSON-parses `all=1` into the number 1, and a link writes `true`.
+ */
+export function validateLookupSearch(search: Record<string, unknown>): {
+  tag?: string
+  all?: true
+} {
+  const all = search.all === true || search.all === 1 || search.all === '1'
+  return { ...validateTagSearch(search), ...(all ? { all: true as const } : {}) }
+}
+
+/**
  * The scoped lookup, hung off whatever route the composition in `router.tsx` hands us. See
  * `routes/registry.ts` for why the parent arrives as an argument rather than as an import.
  *
@@ -32,18 +49,24 @@ export function lookupRoutes<TParent extends AnyRoute>(parent: TParent) {
   const lookupRoute = createRoute({
     getParentRoute: () => parent,
     path: '/lookup',
-    validateSearch: validateTagSearch,
+    validateSearch: validateLookupSearch,
     component: function Lookup() {
       const navigate = useNavigate()
-      const { tag } = validateTagSearch(lookupRoute.useSearch())
+      const { tag, all } = validateLookupSearch(lookupRoute.useSearch())
+      const go = (t: string, everywhere: boolean) =>
+        // `replace`: a lookup is a correction of the current screen, not a place to come
+        // back to, and Back from the third tag somebody tried should leave the screen.
+        void navigate({
+          to: '.',
+          search: { ...(t === '' ? {} : { tag: t }), ...(everywhere ? { all: true } : {}) },
+          replace: true,
+        })
       return (
         <ScopedLookupPage
           tag={tag ?? ''}
-          onTagChange={(t) => {
-            // `replace`: a lookup is a correction of the current screen, not a place to come
-            // back to, and Back from the third tag somebody tried should leave the screen.
-            void navigate({ to: '.', search: t === '' ? {} : { tag: t }, replace: true })
-          }}
+          all={all === true}
+          onTagChange={(t) => go(t, all === true)}
+          onAllChange={(everywhere) => go(tag ?? '', everywhere)}
         />
       )
     },
@@ -52,15 +75,36 @@ export function lookupRoutes<TParent extends AnyRoute>(parent: TParent) {
 }
 
 /**
- * `/scan`, the cross-inventory search. It hangs off the app layout rather than off `/inv/$inv`,
- * beside the account screens, because it belongs to the account: a scanned label answers "where
- * is this", and the answer is not confined to whichever inventory was last on screen.
+ * `/scan`, the old address of the cross-inventory search. It is Look up's "All inventories" now
+ * (design review r1, #8), so a bookmark or an old link lands there, in the inventory the reader
+ * was last in, with its tag. Only a reader with no inventory to land in -- none remembered, or
+ * the remembered one gone -- still gets the search on its own here, which is the one case it has
+ * no inventory navigation to sit beside.
  */
 export function scanRoutes<TParent extends AnyRoute>(parent: TParent) {
   const scanRoute = createRoute({
     getParentRoute: () => parent,
     path: '/scan',
     validateSearch: validateTagSearch,
+    beforeLoad: async ({ context, search }) => {
+      const last = lastInventory()
+      if (last === null) return
+      // `parent` is generic here, so the context arrives untyped; it is the root's.
+      const { queryClient } = context as RouterContext
+      const list = await queryClient.ensureQueryData({
+        queryKey: qk.inventories(),
+        queryFn: () => unwrap(api.GET('/api/v1/inventories')),
+      })
+      if (!list.some((i) => i.id === last)) return
+      const { tag } = validateTagSearch(search)
+      // eslint-disable-next-line @typescript-eslint/only-throw-error -- TanStack's redirect contract
+      throw redirect({
+        to: '/inv/$inv/lookup',
+        params: { inv: last },
+        search: { ...(tag === undefined ? {} : { tag }), all: true },
+        replace: true,
+      })
+    },
     component: function Scan() {
       const navigate = useNavigate()
       const { tag } = validateTagSearch(scanRoute.useSearch())

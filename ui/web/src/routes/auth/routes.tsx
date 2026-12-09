@@ -1,4 +1,5 @@
-import { createRoute, useNavigate } from '@tanstack/react-router'
+import type { QueryClient } from '@tanstack/react-query'
+import { createRoute, redirect, useNavigate } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 
 import { ForgotPage } from '@/auth/ForgotPage'
@@ -11,6 +12,9 @@ import { SignInPage } from '@/auth/SignInPage'
 import { DemoEnded } from '@/demo/DemoEnded'
 import { DemoLanding } from '@/demo/DemoLanding'
 import { useDemo } from '@/demo/useDemo'
+import { qk } from '@/api/queryKeys'
+import type { UserDto } from '@/api/types'
+import { fetchSession } from '@/auth/useSession'
 import { rootRoute } from '@/routes/registry'
 
 /**
@@ -62,10 +66,39 @@ export function validateSignIn(search: Record<string, unknown>): { next?: string
   return { ...validateNext(search), ...(ended ? { ended: '1' as const } : {}) }
 }
 
+/**
+ * Is somebody signed in? Through the query the shell reads, so it costs no extra request. A
+ * failure that is not a 401 counts as "no": the sign-in form is the safe page to show then.
+ */
+async function signedIn(qc: QueryClient): Promise<boolean> {
+  try {
+    const me = await qc.ensureQueryData<UserDto | null>({
+      queryKey: qk.me(),
+      queryFn: fetchSession,
+    })
+    return me !== null
+  } catch {
+    return false
+  }
+}
+
 export const signInRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/signin',
   validateSearch: validateSignIn,
+  /**
+   * A signed-in reader has nothing to do on the sign-in form (review r1, P3): they go where
+   * `?next=` pointed, through the same guard the form uses, or home.
+   */
+  beforeLoad: async ({ context, search, location }) => {
+    // Only the sign-in page itself: `/signin/extra` matches this route as a parent and must still
+    // reach the not-found page rather than bounce a signed-in reader home.
+    if (location.pathname.replace(/\/$/, '') !== '/signin') return
+    if (!(await signedIn(context.queryClient))) return
+    const { next } = validateNext(search)
+    // eslint-disable-next-line @typescript-eslint/only-throw-error
+    throw redirect({ href: next ?? '/', replace: true })
+  },
   component: function SignIn(): ReactNode {
     const navigate = useNavigate()
     const demo = useDemo()
@@ -90,6 +123,19 @@ export const signInRoute = createRoute({
         }}
       />
     )
+  },
+})
+
+/**
+ * `/login`, the address people type from habit: it was "Page not found". It is the sign-in page,
+ * with whatever search it carried, and that page sends a signed-in reader on into the app.
+ */
+export const loginRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/login',
+  beforeLoad: ({ search }) => {
+    // eslint-disable-next-line @typescript-eslint/only-throw-error
+    throw redirect({ to: '/signin', search: validateSignIn(search), replace: true })
   },
 })
 
