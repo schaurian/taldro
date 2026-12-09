@@ -534,8 +534,6 @@ object Tags {
     /** The signed-in address, from `GET /me` through `Session.user`; rendered nowhere before step 7 (3.7). */
     const val SETTINGS_EMAIL = "settings.email"
 
-    /** Settings › the inventory hub (`HubRoute`). */
-    const val SETTINGS_HUB = "settings.hub"
 
     /** The "Your account" block, which `SettingsRoute(Sections.ACCOUNT)` opens the screen scrolled to (3.5). */
     const val SETTINGS_ACCOUNT_BLOCK = "settings.accountBlock"
@@ -1275,7 +1273,6 @@ object Tags {
             SETTINGS_ROOT,
             SETTINGS_BACK,
             SETTINGS_EMAIL,
-            SETTINGS_HUB,
             SETTINGS_ACCOUNT_BLOCK,
             SETTINGS_EMAIL_STATE,
             SETTINGS_EMAIL_RESEND,

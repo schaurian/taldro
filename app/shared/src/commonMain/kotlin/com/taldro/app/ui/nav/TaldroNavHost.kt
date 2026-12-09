@@ -261,7 +261,6 @@ fun MainNavHost(
                     onPlan = { navigator.openPlan() },
                     section = entry.toRoute<SettingsRoute>().section,
                     onBack = { navigator.back() },
-                    onHub = { navigator.openHub() },
                     onMembers = { navigator.openMembers() },
                     onSwitch = { navigator.openInventories() },
                     onPrinters = { navigator.openPrinters() },

@@ -88,10 +88,8 @@ class BackTargetsTest {
         compose.onNodeWithTag(Tags.MEMBERS_BACK).assertIsDisplayed().performClick()
         await(Tags.SETTINGS_ROOT)
 
-        // The hub link RETURNS to the hub this Settings was opened from, so the Settings entry goes with it and
-        // the stack under Trash is Scan › Hub — which is why the last Back here lands on Scan and not on the
-        // Settings that opened the hub. Both back targets still pop exactly one entry, which is the claim.
-        compose.onNodeWithTag(Tags.SETTINGS_HUB).performClick()
+        // Inventory settings has no hub link since review r1 (#7): Back is the way to the hub it was opened from.
+        compose.onNodeWithTag(Tags.SETTINGS_BACK).assertIsDisplayed().performClick()
         await(Tags.HUB_ROOT)
         compose.onNodeWithTag(Tags.HUB_TRASH).assertIsDisplayed().performClick()
         await(Tags.TRASH_ROOT)

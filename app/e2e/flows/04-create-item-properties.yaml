@@ -115,7 +115,7 @@ env:
             id: "hub.root"
           timeout: 10000
       - tapOn:
-          id: "hub.settings"
+          id: "hub.account"
       - extendedWaitUntil:
           visible:
             id: "settings.root"
