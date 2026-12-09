@@ -171,9 +171,7 @@ describe('RegisterPage', () => {
     await renderWithRouter(<RegisterPage onRegistered={vi.fn()} />)
 
     expect(
-      await screen.findByText(
-        'You need an invite code from someone who already uses this taldro.',
-      ),
+      await screen.findByText('You need an invite code from someone who already uses this taldro.'),
     ).toBeInTheDocument()
     expect(screen.getByLabelText(/invite code/i)).toBeRequired()
   })

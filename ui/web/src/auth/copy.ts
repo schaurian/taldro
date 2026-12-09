@@ -29,8 +29,7 @@ export const SIGN_IN = 'Sign in'
 
 // --- register ---
 
-export const INVITE_REQUIRED =
-  'You need an invite code from someone who already uses this taldro.'
+export const INVITE_REQUIRED = 'You need an invite code from someone who already uses this taldro.'
 export const INVITE_OPTIONAL = 'Leave this empty unless somebody sent you a code.'
 export const REGISTRATION_CLOSED =
   'A code is required here. Ask somebody already on this taldro for one.'
@@ -242,6 +241,8 @@ export function tokenSubtitle(t: TokenDto): string {
   // otherwise identical, and the time is what tells the reader which one is the laptop they used
   // this morning. A script key keeps the date alone; nobody tells two of those apart by the hour.
   const made =
-    t.kind === 'api' ? `added ${formatDate(t.created_at)}` : `signed in ${formatDateTime(t.created_at)}`
+    t.kind === 'api'
+      ? `added ${formatDate(t.created_at)}`
+      : `signed in ${formatDateTime(t.created_at)}`
   return [used, made, expiry].filter((p) => p !== null).join(' · ')
 }

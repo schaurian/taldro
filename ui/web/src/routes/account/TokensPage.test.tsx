@@ -325,8 +325,6 @@ describe('parity with the Android devices block', () => {
 
   it('is called Devices, the name the nav gives it', async () => {
     await mountTokens()
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'Devices' }),
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Devices' })).toBeInTheDocument()
   })
 })

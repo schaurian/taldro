@@ -107,7 +107,12 @@ export function TagInput({
           style={{ flex: '1 1 14rem', minWidth: 0 }}
           {...fieldError(errors, 'tags')}
         />
-        <Button type="button" variant="default" onClick={add} disabled={full || draft.trim() === ''}>
+        <Button
+          type="button"
+          variant="default"
+          onClick={add}
+          disabled={full || draft.trim() === ''}
+        >
           Add
         </Button>
         {onScan === undefined ? null : (
