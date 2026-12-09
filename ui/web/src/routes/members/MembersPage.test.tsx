@@ -39,7 +39,11 @@ function wrapAs(role: Role, onLeft = vi.fn(), queryClient = makeQueryClient()) {
 function meIsTheViewer(): void {
   server.use(
     http.get(`${base}/inventories/:inv/members`, () =>
-      HttpResponse.json([member(1, 'owner'), member(2, 'editor'), { ...member(3, 'viewer'), user_id: user.id }]),
+      HttpResponse.json([
+        member(1, 'owner'),
+        member(2, 'editor'),
+        { ...member(3, 'viewer'), user_id: user.id },
+      ]),
     ),
   )
 }
