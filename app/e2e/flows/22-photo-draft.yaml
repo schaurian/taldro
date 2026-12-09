@@ -116,6 +116,14 @@ env:
       id: "draft.place"
     direction: DOWN
     timeout: 20000
+# And on to the name itself: since the AI disclosure line (review #5) sits above the form, "Goes in" can be
+# the last thing on screen when the scroll above stops, with the row under it still past the fold (run
+# 20261209T063150Z). Still by id alone, for the reason given above.
+- scrollUntilVisible:
+    element:
+      id: "draft.placeName"
+    direction: DOWN
+    timeout: 20000
 - extendedWaitUntil:
     visible:
       id: "draft.placeName"
