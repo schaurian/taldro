@@ -14,11 +14,13 @@ import { useContext, useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 
 import { ASK_NAV } from '@/ai/copy'
-import { InventoryContext } from '@/api/roles'
+import { InventoryContext, caps } from '@/api/roles'
 import { useAi } from '@/api/useServerInfo'
 import { useSession, useSignOut } from '@/auth/useSession'
 import { AnchorLink, NavLinkLink } from '@/components/links'
 import { DemoBanner } from '@/demo/DemoBanner'
+import { lastInventory } from '@/lib/lastInventory'
+import { useInventories } from '@/routes/inventories/useInventories'
 import { PRINTERS_TITLE } from '@/routes/printers/printCopy'
 
 import { InventorySwitcher } from './InventorySwitcher'
@@ -30,8 +32,19 @@ export function AppShell({ children }: { children: ReactNode }) {
   const navigate = useNavigate()
   const scoped = useContext(InventoryContext)
   const ai = useAi()
-  const inv = scoped?.inventory.id
   const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const inventories = useInventories()
+  /**
+   * The inventory whose navigation the shell shows. Inside `/inv/$inv` that is the one on screen;
+   * on the account screens (`/account`, Devices) it is the one the reader was last in, so those
+   * pages keep the sidebar and the switcher keeps its name instead of turning into a dead end
+   * (design review r1, #21). A remembered id that is no longer in the list is not used.
+   */
+  const remembered = scoped === null && pathname.startsWith('/account') ? lastInventory() : null
+  const fallback =
+    remembered === null ? undefined : inventories.data?.find((i) => i.id === remembered)
+  const inv = scoped?.inventory.id ?? fallback?.id
+  const admin = scoped !== null ? scoped.caps.admin : fallback !== undefined && caps(fallback.role).admin
   const main = useRef<HTMLElement>(null)
   const navigated = useRef(false)
   const [opened, { toggle, close }] = useDisclosure(false)
@@ -151,7 +164,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               base={base}
               pathname={pathname}
               ask={ai.ask}
-              admin={scoped?.caps.admin === true}
+              admin={admin}
               onNavigate={close}
             />
           )}
@@ -316,12 +329,8 @@ function AccountNav({
         <Text size="sm" c="dimmed" visibleFrom="md" lineClamp={1} maw={160}>
           {name}
         </Text>
-        {/* The router calls a link current when the location is UNDER it, with the same search:
-            so Account read as current on Devices too, and Scan not at all once a tag was in the
-            search. Exact for Account, any search for Scan. */}
-        <AnchorLink to="/scan" search={{}} size="sm" activeOptions={{ includeSearch: false }}>
-          Scan
-        </AnchorLink>
+        {/* The router calls a link current when the location is UNDER it, so Account read as
+            current on Devices too: exact for Account. */}
         <AnchorLink to="/account" size="sm" activeOptions={{ exact: true }}>
           Account
         </AnchorLink>
@@ -342,13 +351,6 @@ function AccountNav({
           {name}
         </Text>
       )}
-      <NavLinkLink
-        to="/scan"
-        search={{}}
-        label="Scan"
-        active={pathname === '/scan'}
-        onClick={onNavigate}
-      />
       <NavLinkLink
         to="/account"
         label="Account"

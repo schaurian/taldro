@@ -41,7 +41,7 @@ describe('the lookup routes', () => {
   it('renders the scoped lookup at /inv/$inv/lookup, and the shell links to it', async () => {
     await mountAt(`/inv/${inventory.id}/lookup`)
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Find a tag' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Look up' })).toBeInTheDocument()
     // A screen nothing navigates to is a screen nobody reaches.
     const nav = screen.getByRole('navigation', { name: 'Inventory' })
     expect(within(nav).getByRole('link', { name: 'Look up' })).toHaveAttribute(
@@ -148,7 +148,7 @@ describe('the lookup routes', () => {
       router.history.back()
       await Promise.resolve()
     })
-    expect(await screen.findByRole('heading', { level: 1, name: 'Find a tag' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Look up' })).toBeInTheDocument()
     expect(router.state.location.search).toEqual({ tag: LOOKUP_TAG })
     expect(screen.queryByText(/^In the trash since /)).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Restore' })).not.toBeInTheDocument()
@@ -184,12 +184,10 @@ describe('the lookup routes', () => {
     ).not.toBeInTheDocument()
   })
 
-  it('renders the cross-inventory search at /scan, outside any inventory', async () => {
+  it('renders the cross-inventory search at /scan for a reader with no inventory to land in', async () => {
     await mountAt(`/scan?tag=${LOOKUP_TAG}`)
 
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'Find a tag anywhere' }),
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Look up' })).toBeInTheDocument()
     // Outside an inventory: no inventory nav at all, and the screen still works, because a
     // scanned label is not scoped to whichever inventory happened to be on screen.
     expect(screen.queryByRole('navigation', { name: 'Inventory' })).not.toBeInTheDocument()
@@ -197,11 +195,39 @@ describe('the lookup routes', () => {
     expect(within(matches).getByText(`in ${inventory.name}`)).toBeInTheDocument()
   })
 
-  it('offers /scan from every signed-in screen', async () => {
-    await mountAt(`/inv/${inventory.id}/lookup`)
+  /**
+   * Review r1, #8: Look up and Scan were one job on two screens. Look up has the switch, and
+   * "All inventories" is the cross-inventory search, still beside this inventory's navigation.
+   * Mutation: render `ScopedLookupPage`'s scoped view whatever `all` says -> no "Matches" list.
+   */
+  it('searches every inventory from Look up when All inventories is chosen', async () => {
+    const { router } = await mountAt(`/inv/${inventory.id}/lookup?tag=${LOOKUP_TAG}`)
 
-    const nav = screen.getByRole('navigation', { name: 'Account' })
-    expect(within(nav).getByRole('link', { name: 'Scan' })).toHaveAttribute('href', '/scan')
+    await userEvent.click(await screen.findByRole('radio', { name: 'All inventories' }))
+
+    await vi.waitFor(() =>
+      expect(router.state.location.search).toEqual({ tag: LOOKUP_TAG, all: true }),
+    )
+    const matches = await screen.findByRole('list', { name: 'Matches' })
+    expect(within(matches).getByText(`in ${inventory.name}`)).toBeInTheDocument()
+    expect(screen.getByRole('navigation', { name: 'Inventory' })).toBeInTheDocument()
+  })
+
+  /**
+   * An old `/scan` link lands in Look up's "All inventories" of the last inventory, with its tag.
+   * Mutation: delete `scanRoute`'s `beforeLoad` -> the location stays `/scan`.
+   */
+  it('sends /scan to Look up, all inventories, in the last inventory', async () => {
+    window.localStorage.setItem('taldro.lastInventory', inventory.id)
+    try {
+      const { router } = await mountAt(`/scan?tag=${LOOKUP_TAG}`)
+      await vi.waitFor(() =>
+        expect(router.state.location.pathname).toBe(`/inv/${inventory.id}/lookup`),
+      )
+      expect(router.state.location.search).toEqual({ tag: LOOKUP_TAG, all: true })
+    } finally {
+      window.localStorage.removeItem('taldro.lastInventory')
+    }
   })
 })
 

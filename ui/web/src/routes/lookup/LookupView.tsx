@@ -1,4 +1,15 @@
-import { Button, Card, Group, Menu, Paper, Stack, Text, TextInput, Title } from '@mantine/core'
+import {
+  Button,
+  Card,
+  Group,
+  Menu,
+  Paper,
+  SegmentedControl,
+  Stack,
+  Text,
+  TextInput,
+  Title,
+} from '@mantine/core'
 import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 
@@ -29,6 +40,12 @@ import { lookupStateIcon, lookupStateLabel, notRecordedCopy, stripHeading } from
 import type { LookupState } from './state'
 import { useGlobalLookup, useScopedLookup } from './useLookup'
 
+/** One name for the screen, on every platform (design review r1, #7). */
+export const LOOKUP_TITLE = 'Look up'
+export const LOOKUP_SCOPE_LABEL = 'Where to look'
+export const LOOKUP_SCOPE_HERE = 'This inventory'
+export const LOOKUP_SCOPE_ALL = 'All inventories'
+
 /**
  * One component for both lookups. `inv === null` is the cross-inventory search.
  *
@@ -46,6 +63,7 @@ export function LookupView({
   onTagChange,
   canWrite = false,
   reuseNumbers = false,
+  scope,
 }: {
   inv: string | null
   /** The inventory's name, for the root crumb of a hit's trail (row B1). */
@@ -66,6 +84,11 @@ export function LookupView({
    * can be put on a new item, or whether offering that would be a button that 409s.
    */
   reuseNumbers?: boolean
+  /**
+   * The "This inventory / All inventories" switch, inside an inventory (design review r1, #8).
+   * Absent only on the bare `/scan` fallback, which has no inventory to switch back to.
+   */
+  scope?: { inv: string; all: boolean; onChange: (all: boolean) => void }
 }) {
   const [typed, setTyped] = useState(tag)
   const [scanning, setScanning] = useState(false)
@@ -135,8 +158,21 @@ export function LookupView({
     // inventory screen otherwise.
     <Stack gap="md" maw={720} w="100%" {...(inv === null ? { mx: 'auto' } : {})}>
       <Title order={1} tabIndex={-1}>
-        {inv === null ? 'Find a tag anywhere' : 'Find a tag'}
+        {LOOKUP_TITLE}
       </Title>
+
+      {scope === undefined ? null : (
+        <SegmentedControl
+          aria-label={LOOKUP_SCOPE_LABEL}
+          value={scope.all ? 'all' : 'here'}
+          onChange={(v) => scope.onChange(v === 'all')}
+          data={[
+            { value: 'here', label: LOOKUP_SCOPE_HERE },
+            { value: 'all', label: LOOKUP_SCOPE_ALL },
+          ]}
+          style={{ alignSelf: 'flex-start' }}
+        />
+      )}
 
       <Paper withBorder radius="lg" p="md" bg="var(--card)">
         <form
@@ -401,8 +437,8 @@ function FreshTag({ inv, tag, canWrite }: { inv: string; tag: string; canWrite: 
         body={
           <>
             It may be in another inventory —{' '}
-            <AnchorLink to="/scan" search={{ tag }}>
-              search everywhere
+            <AnchorLink to="/inv/$inv/lookup" params={{ inv: inv ?? '' }} search={{ tag, all: true }}>
+              search all inventories
             </AnchorLink>
             .
           </>
@@ -566,8 +602,8 @@ function Hit({
           {trashed ? null : (
             <Text size="sm" c="dimmed">
               It may also be in another inventory —{' '}
-              <AnchorLink to="/scan" search={{ tag }} size="sm">
-                search everywhere
+              <AnchorLink to="/inv/$inv/lookup" params={{ inv: inv ?? '' }} search={{ tag, all: true }} size="sm">
+                search all inventories
               </AnchorLink>
               .
             </Text>

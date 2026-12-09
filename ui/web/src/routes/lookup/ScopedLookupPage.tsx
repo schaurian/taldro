@@ -11,12 +11,27 @@ import { LookupView } from '@/routes/lookup/LookupView'
  */
 export function ScopedLookupPage({
   tag,
+  all = false,
   onTagChange,
+  onAllChange,
 }: {
   tag: string
+  /** "All inventories": the cross-inventory search, still inside this inventory's navigation. */
+  all?: boolean
   onTagChange: (t: string) => void
+  onAllChange?: (all: boolean) => void
 }) {
   const { inventory, caps } = useInventory()
+  if (all) {
+    return (
+      <LookupView
+        inv={null}
+        tag={tag}
+        onTagChange={onTagChange}
+        scope={{ inv: inventory.id, all: true, onChange: (a) => onAllChange?.(a) }}
+      />
+    )
+  }
   return (
     <LookupView
       inv={inventory.id}
@@ -31,6 +46,7 @@ export function ScopedLookupPage({
       // section 9): a purged item's number is retired and stays taken. Reading `undefined` as
       // "reuse" would offer a create the API then refuses with a 409.
       reuseNumbers={inventory.reuse_numbers ?? false}
+      scope={{ inv: inventory.id, all: false, onChange: (a) => onAllChange?.(a) }}
     />
   )
 }

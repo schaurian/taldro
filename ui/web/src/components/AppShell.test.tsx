@@ -96,9 +96,9 @@ describe('AppShell', () => {
         'href',
         '/account/tokens',
       )
-      // `/scan` searches every inventory the account is in, so it is offered outside one too --
-      // that is the case it exists for.
-      expect(within(nav).getByRole('link', { name: 'Scan' })).toHaveAttribute('href', '/scan')
+      // Scan is Look up's "All inventories" now, and no longer an account link (review r1, #8).
+      // Mutation: put the Scan link back in `AccountNav` -> this finds it.
+      expect(within(nav).queryByRole('link', { name: 'Scan' })).toBeNull()
       unmount()
     }
   })
@@ -106,6 +106,37 @@ describe('AppShell', () => {
   it('renders no inventory nav outside an inventory', async () => {
     await mountShell(null)
     expect(screen.queryByRole('navigation', { name: 'Inventory' })).not.toBeInTheDocument()
+  })
+
+  /**
+   * Review r1, #21: Account and Devices dropped the sidebar and blanked the switcher, so the
+   * reader had to pick their inventory again to get anywhere. They keep the last one's nav.
+   * Mutation: drop the `fallback` from `inv` in `AppShell` -> no Inventory nav on /account.
+   */
+  it('keeps the last inventory\'s navigation beside the account screens', async () => {
+    window.localStorage.setItem('taldro.lastInventory', inventory.id)
+    try {
+      await mountAt('/account')
+      const nav = await screen.findByRole('navigation', { name: 'Inventory' })
+      expect(within(nav).getByRole('link', { name: 'Items' })).toHaveAttribute(
+        'href',
+        expect.stringContaining(`/inv/${inventory.id}/items`),
+      )
+      expect(await screen.findByRole('combobox', { name: 'Inventory' })).toHaveValue(inventory.id)
+    } finally {
+      window.localStorage.removeItem('taldro.lastInventory')
+    }
+  })
+
+  it('does not keep a remembered inventory the reader is no longer in', async () => {
+    window.localStorage.setItem('taldro.lastInventory', 'gone-inventory')
+    try {
+      await mountAt('/account')
+      await screen.findByRole('navigation', { name: 'Account' })
+      expect(screen.queryByRole('navigation', { name: 'Inventory' })).toBeNull()
+    } finally {
+      window.localStorage.removeItem('taldro.lastInventory')
+    }
   })
 
   /**
@@ -215,7 +246,7 @@ describe('AppShell', () => {
       await mountShell('owner')
       const banner = screen.getByRole('banner')
       const nav = within(banner).getByRole('navigation', { name: 'Account' })
-      expect(within(nav).getByRole('link', { name: 'Scan' })).toHaveAttribute('href', '/scan')
+      expect(within(nav).getByRole('link', { name: 'Devices' })).toBeInTheDocument()
       expect(within(nav).getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
       expect(screen.getAllByRole('navigation', { name: 'Account' })).toHaveLength(1)
     })

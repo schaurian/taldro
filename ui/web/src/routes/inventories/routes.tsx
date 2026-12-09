@@ -20,31 +20,13 @@ import { requireSignedIn } from '@/auth/guard'
 import { AppShell } from '@/components/AppShell'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { VerifyBanner } from '@/components/VerifyBanner'
+import { lastInventory, rememberInventory } from '@/lib/lastInventory'
 import { IndexPage } from '@/routes/inventories/IndexPage'
 import { OverviewPage } from '@/routes/inventories/OverviewPage'
 import { SettingsPage } from '@/routes/inventories/SettingsPage'
 import { useInventoryQuery } from '@/routes/inventories/useInventories'
 import { InfoIcon } from '@/routes/inventories/icons'
 import { rootRoute } from '@/routes/registry'
-
-const LAST_INVENTORY = 'taldro.lastInventory'
-
-/** localStorage throws in a private window on some browsers, and is empty in many. */
-function safeLocal(key: string): string | null {
-  try {
-    return window.localStorage.getItem(key)
-  } catch {
-    return null
-  }
-}
-
-function rememberInventory(inv: string): void {
-  try {
-    window.localStorage.setItem(LAST_INVENTORY, inv)
-  } catch {
-    // A browser that refuses to remember is a browser that lands on the list. Nothing else.
-  }
-}
 
 export const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -53,7 +35,7 @@ export const indexRoute = createRoute({
     await requireSignedIn(context.queryClient, location.href)
     // The last inventory is a convenience only, and it is validated against the live list
     // before it is used: a remembered id that was deleted or left must not 404 the home route.
-    const last = safeLocal(LAST_INVENTORY)
+    const last = lastInventory()
     if (last !== null) {
       const list = await context.queryClient.ensureQueryData({
         queryKey: qk.inventories(),
