@@ -49,13 +49,14 @@ jobs:
           echo installed
       - name: screenshots, light and dark
         run: |
+          set +e +o pipefail
           set -a; . ./.env.e2e; set +a
           F=$PWD/.github/tmp-final3/flows
           OUT=$PWD/shots/ios; mkdir -p "$OUT"
           cd "$F"
           for T in light dark; do
             xcrun simctl ui "$UDID" appearance $T
-            for f in ${CAPTURE_FLOWS:-f5-consent f1-signedout f2-home f8-additem f3-hub}; do
+            for f in f5-consent f1-signedout f2-home f8-additem f3-hub; do
               maestro --device "$UDID" test -e APP_ID=com.taldro.app.debug -e BASE_URL="$TALDRO_E2E_BASE_URL" \
                 -e E2E_OWNER_EMAIL="$TALDRO_E2E_OWNER_EMAIL" -e E2E_OWNER_PASSWORD="$TALDRO_E2E_OWNER_PASSWORD" \
                 -e FORCE_NO_INDEX=false -e E2E_INVENTORY_ID=01a136d1-0c3c-7431-8c77-7c0f14a38e84 \
@@ -71,6 +72,7 @@ jobs:
       - name: printers with one (pair a fake agent, capture, unpair)
         if: ${{ !cancelled() }}
         run: |
+          set +e +o pipefail
           set -a; . ./.env.e2e; set +a
           bash .github/tmp-final3/printer.sh pair "$PWD/printer.state"
           OUT=$PWD/shots/ios
@@ -89,6 +91,7 @@ jobs:
       - name: iOS Maestro suite (app/e2e/run.sh --platform ios --skip-build)
         if: ${{ !cancelled() }}
         run: |
+          set +e +o pipefail
           export RUN_ID=final3-ios-$(date -u +%Y%m%dT%H%M%SZ)
           app/e2e/run.sh --platform ios --skip-build > suite.log 2>&1
           rc=$?
@@ -105,6 +108,7 @@ jobs:
           mkdir -p shots/suite
           find app/e2e/out/$RUN_ID -name '*.png' -exec cp {} shots/suite/ \; || true
           ls shots/suite | head -40
+          find shots -type f ! -name '*.png' -delete
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
         if: always()
         with:
