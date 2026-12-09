@@ -132,10 +132,10 @@ function OwnerInvites({ inventory }: { inventory: InventorySummary }) {
                 value={expiry}
                 onChange={(e) => setExpiry(e.target.value as Expiry)}
                 data={[
-                  { value: '24', label: 'in 24 hours' },
-                  { value: '168', label: 'in 7 days' },
-                  { value: '720', label: 'in 30 days' },
-                  { value: 'never', label: 'never' },
+                  { value: '24', label: 'In 24 hours' },
+                  { value: '168', label: 'In 7 days' },
+                  { value: '720', label: 'In 30 days' },
+                  { value: 'never', label: 'Never' },
                 ]}
               />
               <NativeSelect
@@ -147,7 +147,7 @@ function OwnerInvites({ inventory }: { inventory: InventorySummary }) {
                   { value: '1', label: '1 use' },
                   { value: '5', label: '5 uses' },
                   { value: '25', label: '25 uses' },
-                  { value: 'unlimited', label: 'unlimited' },
+                  { value: 'unlimited', label: 'Unlimited' },
                 ]}
               />
               <Button type="submit" disabled={create.isPending} loading={create.isPending}>
