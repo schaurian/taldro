@@ -238,7 +238,7 @@ function Panel({ user }: { user: string }) {
   const continuing = owed !== undefined || phase.kind === 'paused'
 
   return (
-    <Paper withBorder radius="lg" p="md" bg="var(--card)" maw={480}>
+    <Paper withBorder radius="lg" p="md" bg="var(--card)">
       <Stack gap="sm">
         <Title order={2} fz="lg">
           {copy.TITLE}

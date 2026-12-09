@@ -145,7 +145,7 @@ export function AccountPage({ onDeleted }: { onDeleted: () => void }) {
   const confirmEmail = email === undefined ? {} : { confirmWord: email }
 
   return (
-    <Stack gap="lg" maw={520} mx="auto" w="100%">
+    <Stack gap="lg" w="100%">
       <Stack gap={4}>
         <Title order={1} tabIndex={-1}>
           Your account

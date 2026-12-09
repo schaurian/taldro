@@ -66,7 +66,7 @@ export function IndexPage() {
         ))}
       </SimpleGrid>
 
-      <Paper withBorder radius="lg" p="md" bg="var(--card)" maw={480}>
+      <Paper withBorder radius="lg" p="md" bg="var(--card)">
         <form
           noValidate
           onSubmit={(e) => {

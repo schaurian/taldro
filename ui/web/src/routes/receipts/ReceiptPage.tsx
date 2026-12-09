@@ -333,7 +333,7 @@ function ReceiptFlow({
 
   if (phase.kind === 'reading') {
     return (
-      <Stack gap="md" maw={720} w="100%">
+      <Stack gap="md" w="100%">
         {title}
         <Text role="status">{RECEIPT_WAITING}</Text>
         <Group>
@@ -356,7 +356,7 @@ function ReceiptFlow({
     const noText = e.code === 'receipt_no_text'
     const failed = !noText && isFailedRead(e)
     return (
-      <Stack gap="md" maw={720} w="100%">
+      <Stack gap="md" w="100%">
         {title}
         {consent.dialog}
         {noText ? (
@@ -417,7 +417,7 @@ function ReceiptFlow({
     const blocked = saving || unsaved === 0 || (priced && review.header.currency === null)
 
     return (
-      <Stack gap="md" maw={720} w="100%">
+      <Stack gap="md" w="100%">
         {title}
         {nothing ? (
           <>
@@ -518,7 +518,7 @@ function ReceiptFlow({
   // --- choose ---
   const canRead = source !== null
   return (
-    <Stack gap="md" maw={720} w="100%">
+    <Stack gap="md" w="100%">
       {title}
       {consent.dialog}
       {phase.kind === 'choose' && phase.stopped ? (

@@ -131,9 +131,8 @@ export function LookupView({
                   : null
 
   return (
-    // Centred on /scan, which has no inventory nav beside it; left-aligned with every other
-    // inventory screen otherwise.
-    <Stack gap="md" maw={720} w="100%" {...(inv === null ? { mx: 'auto' } : {})}>
+    // The shell's one content column sets the width (`CONTENT_WIDTH`), here as on every screen.
+    <Stack gap="md" w="100%">
       <Title order={1} tabIndex={-1}>
         {inv === null ? 'Find a tag anywhere' : 'Find a tag'}
       </Title>
