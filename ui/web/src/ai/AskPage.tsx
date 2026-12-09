@@ -7,6 +7,7 @@ import { useAi } from '@/api/useServerInfo'
 import { AnchorLink } from '@/components/links'
 import { CircleAlert, inline } from '@/plan/icons'
 
+import { AiDisclosure } from './AiDisclosure'
 import { Conversation } from './Conversation'
 import { ThreadList } from './ThreadList'
 import {
@@ -158,6 +159,7 @@ export function AskPage({ inv, threadId }: { inv: string; threadId: string | nul
           </Text>
         )}
       </Group>
+      <AiDisclosure generic={ai.generic} testId="ask.disclosure" />
 
       <ThreadList inv={inv} openId={threadId} />
     </Stack>

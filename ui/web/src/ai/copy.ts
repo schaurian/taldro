@@ -148,6 +148,26 @@ export function privacyCopy(generic: boolean): string {
   )
 }
 
+// --- Who the AI is (review #5, App Store 5.1.2(i)): one line beside every AI control ---
+
+/**
+ * The line under Ask, the new-item AI draft, the receipt entry and Look up's AI photo. It names the
+ * provider THIS server is configured with -- `AiInfo.generic` is the server's own
+ * `TALDRO_AI_PROVIDER` read back, not a guess -- because the consent dialog only appears once, and
+ * every later press of an AI button should still say where the content goes.
+ *
+ * An operator's own endpoint is never called Anthropic and never linked to Anthropic's section of
+ * taldro.com's privacy policy: that policy speaks for taldro.com's servers, not for theirs.
+ */
+export function aiDisclosure(generic: boolean): string {
+  return generic
+    ? 'AI runs on this server’s own AI endpoint, only when you use it.'
+    : 'AI by Anthropic, only when you use it.'
+}
+/** The link after it on a server that uses Anthropic: the privacy policy's AI section. */
+export const AI_DISCLOSURE_LINK = 'What is sent'
+export const AI_DISCLOSURE_URL = 'https://taldro.com/privacy#en-9'
+
 // --- Permission to send content to the AI provider (App Store 5.1.2(i)) ---
 
 /** What the person was about to do when they were asked: it decides what the dialog says is sent. */

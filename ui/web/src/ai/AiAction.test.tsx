@@ -167,4 +167,14 @@ describe('AiAction', () => {
     expect(screen.queryByTestId('new.aiAction-notes')).not.toBeInTheDocument()
     expect(screen.queryByText(GENERIC_MODEL)).not.toBeInTheDocument()
   })
+
+  /**
+   * Review #5: every AI action says who does the AI, right under it -- the new item's draft and
+   * Look up's AI photo both draw this component, so both carry the line.
+   * Mutation: drop `<AiDisclosure>` from `AiAction` -> the test id is missing and this fails.
+   */
+  it('says who does the AI under the action', () => {
+    render(<AiAction {...props()} />)
+    expect(screen.getByTestId('new.aiAction-disclosure').textContent).toContain('Anthropic')
+  })
 })

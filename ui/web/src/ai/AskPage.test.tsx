@@ -460,4 +460,16 @@ describe('AskPage', () => {
     expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument()
     expect(screen.queryByText(ACTION_HEADER)).not.toBeInTheDocument()
   })
+
+  /**
+   * Review #5: Ask says who answers, beside the send button, every time and not only in the
+   * one-off consent dialog.
+   * Mutation: drop `<AiDisclosure>` from `AskPage` -> the test id is missing and this fails.
+   */
+  it('says who answers, beside the send button', async () => {
+    withAsk()
+    await renderWithRouter(<AskPage inv={inv} threadId={null} />)
+    const line = await screen.findByTestId('ask.disclosure')
+    expect(line.textContent).toContain('Anthropic')
+  })
 })

@@ -305,6 +305,9 @@ describe('the ways in', () => {
     receiptsOn()
     await mountAt(`/inv/${INV}/items/new`)
     expect(await screen.findByRole('link', { name: RECEIPT_ENTRY })).toBeTruthy()
+    // Review #5: the receipt is read by the AI provider, and the entry says which one.
+    // Mutation: drop the receipt entry's `<AiDisclosure>` -> the test id is missing.
+    expect(screen.getByTestId('new.receiptDisclosure').textContent).toContain('Anthropic')
   })
 
   it('the item screen links its own receipt', async () => {

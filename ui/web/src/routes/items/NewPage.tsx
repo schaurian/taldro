@@ -7,6 +7,7 @@ import { toApiError } from '@/api/errors'
 import { buildCreateItem } from '@/api/patch'
 import type { ItemForm } from '@/api/patch'
 import { AiAction } from '@/ai/AiAction'
+import { AiDisclosure } from '@/ai/AiDisclosure'
 import {
   DRAFTING,
   DRAFT_ACTION,
@@ -371,6 +372,7 @@ function NewItemForm({
               {RECEIPT_ENTRY}
             </ButtonLink>
           </DemoLock>
+          <AiDisclosure generic={ai.generic} testId="new.receiptDisclosure" />
         </Group>
       ) : null}
       <form
