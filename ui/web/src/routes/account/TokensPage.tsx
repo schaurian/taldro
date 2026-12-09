@@ -35,8 +35,7 @@ export function TokensPage({ onSignedOut }: { onSignedOut: () => void }) {
   })
 
   return (
-    // Centred like Your account: the account screens have no inventory nav beside them.
-    <Stack gap="md" maw={720} mx="auto" w="100%">
+    <Stack gap="md" w="100%">
       <Group justify="space-between" align="center" wrap="wrap" gap="sm">
         <Title order={1} tabIndex={-1}>
           {TOKENS_TITLE}

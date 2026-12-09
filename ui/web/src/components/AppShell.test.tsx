@@ -243,4 +243,13 @@ describe('AppShell', () => {
     expect(screen.getByText('a screen')).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Demo' })).toBeNull()
   })
+
+  it('caps every screen at the one content width, centred (review #11)', async () => {
+    await mountShell('owner')
+    const column = screen.getByTestId('content-column')
+    expect(column).toContainElement(screen.getByText('a screen'))
+    // 880 px; Mantine writes a numeric `maw` in rem scaled by `--mantine-scale`.
+    expect(column.style.maxWidth).toBe('calc(55rem * var(--mantine-scale))')
+    expect(column.style.marginInline || column.style.marginLeft).toContain('auto')
+  })
 })

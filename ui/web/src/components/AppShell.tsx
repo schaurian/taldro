@@ -17,6 +17,7 @@ import { ASK_NAV } from '@/ai/copy'
 import { InventoryContext } from '@/api/roles'
 import { useAi } from '@/api/useServerInfo'
 import { useSession, useSignOut } from '@/auth/useSession'
+import { CONTENT_WIDTH } from '@/components/layout'
 import { AnchorLink, NavLinkLink } from '@/components/links'
 import { DemoBanner } from '@/demo/DemoBanner'
 import { PRINTERS_TITLE } from '@/routes/printers/printCopy'
@@ -170,7 +171,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </MantineAppShell.Navbar>
 
       <MantineAppShell.Main id="main" tabIndex={-1} ref={main}>
-        <Box maw={1100} mx="auto">
+        <Box maw={CONTENT_WIDTH} mx="auto" data-testid="content-column">
           {/* First on every signed-in screen, above the verification banner the layout puts at
               the top of `children`: on a demo it is the one thing that is always true. Null off
               demo and for anybody who is not a guest. */}

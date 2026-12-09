@@ -50,7 +50,7 @@ import { TrashIcon } from './icons'
 function ExportPanel({ inventoryId }: { inventoryId: string }) {
   const demo = useDemo() !== null
   return (
-    <Paper withBorder radius="lg" p="md" bg="var(--card)" maw={480}>
+    <Paper withBorder radius="lg" p="md" bg="var(--card)">
       <Stack gap="sm">
         <Title order={2} fz="lg">
           Export
@@ -140,7 +140,7 @@ export function SettingsPage({ onDeleted }: { onDeleted: () => void }) {
 
       <ExportPanel inventoryId={inventory.id} />
 
-      <Paper withBorder radius="lg" p="md" bg="var(--card)" maw={480}>
+      <Paper withBorder radius="lg" p="md" bg="var(--card)">
         <form
           noValidate
           onSubmit={(e) => {
@@ -174,7 +174,7 @@ export function SettingsPage({ onDeleted }: { onDeleted: () => void }) {
         </form>
       </Paper>
 
-      <Paper withBorder radius="lg" p="md" bg="var(--card)" maw={480}>
+      <Paper withBorder radius="lg" p="md" bg="var(--card)">
         <form
           noValidate
           onSubmit={(e) => {
@@ -264,7 +264,7 @@ export function SettingsPage({ onDeleted }: { onDeleted: () => void }) {
         </form>
       </Paper>
 
-      <Paper withBorder radius="lg" p="md" bg="var(--card)" maw={480}>
+      <Paper withBorder radius="lg" p="md" bg="var(--card)">
         <form
           noValidate
           onSubmit={(e) => {
@@ -302,7 +302,7 @@ export function SettingsPage({ onDeleted }: { onDeleted: () => void }) {
       </Paper>
 
       {/* Label printers (#420): set up here, for owners (plan decided question 26). */}
-      <Paper withBorder radius="lg" p="md" bg="var(--card)" maw={480}>
+      <Paper withBorder radius="lg" p="md" bg="var(--card)">
         <Group justify="space-between">
           <Title order={2} fz="lg">
             {PRINTERS_TITLE}

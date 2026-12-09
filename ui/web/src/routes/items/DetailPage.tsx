@@ -220,7 +220,7 @@ export function DetailPage({ id }: { id: string }) {
   const hasFacts = item.tags.length > 0 || Object.keys(item.properties).length > 0
 
   return (
-    <Stack gap="md" maw={720} w="100%">
+    <Stack gap="md" w="100%">
       <Breadcrumbs inv={inv} path={item.path} currentName={item.name} rootName={inventory.name} />
 
       {/* The locate chip FIRST, under the trail, as on the apps (`ItemScreen.kt` LocateBlock):

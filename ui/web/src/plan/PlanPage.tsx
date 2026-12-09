@@ -67,7 +67,7 @@ export function PlanPage(): ReactNode {
   const view = plan.data === undefined ? null : planView(plan.data)
 
   return (
-    <Stack gap="lg" maw={640} mx="auto" w="100%">
+    <Stack gap="lg" w="100%">
       <Title order={1} tabIndex={-1}>
         {PLAN_TITLE}
       </Title>

@@ -48,7 +48,7 @@ export function PrintersPage() {
   const agents = view.data?.agents ?? []
 
   return (
-    <Stack gap="md" maw={760} w="100%">
+    <Stack gap="md" w="100%">
       <Title order={1} tabIndex={-1}>
         {copy.PRINTERS_TITLE}
       </Title>
