@@ -73,7 +73,12 @@ pub const TERMS: &[(&str, &str, &str, &str)] = &[
     ("de", "synonym", "Löffel und Gabeln", "Silberbesteck"),
     ("de", "synonym", "Nadel und Faden", "Nähkörbchen"),
     // Phrases: what a person types when they do not know the item's name.
-    ("en", "synonym", "something to make holes in a wall", "Cordless drill"),
+    (
+        "en",
+        "synonym",
+        "something to make holes in a wall",
+        "Cordless drill",
+    ),
     ("en", "synonym", "light for my head", "Head torch"),
     ("de", "synonym", "etwas zum Bohren", "Akkuschrauber"),
     // Held out: chosen after the first runs, so a rule fitted to the terms above is tested on these.

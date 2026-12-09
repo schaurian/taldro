@@ -74,7 +74,10 @@ fn the_near_synonyms_still_reach_their_item() {
             "{term:?} finds {:?} at {want}, under the floor {MEANING_FLOOR}",
             t["want"]
         );
-        assert_eq!(t["top"][0]["name"], t["want"], "{term:?}: the item is the nearest");
+        assert_eq!(
+            t["top"][0]["name"], t["want"],
+            "{term:?}: the item is the nearest"
+        );
     }
 }
 
