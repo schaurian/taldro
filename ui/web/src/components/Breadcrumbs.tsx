@@ -32,11 +32,14 @@ export function Breadcrumbs({
    */
   rootName?: string
 }) {
+  // The separator ENDS a crumb rather than starting the next: a trail that wraps at 390px then
+  // breaks after a "/" instead of starting its second line with one (review r1, P3).
   const sep = (
     <Text span c="dimmed" aria-hidden mx={6}>
       /
     </Text>
   )
+  const last = currentName === undefined ? path.length - 1 : path.length
   return (
     <nav aria-label="Breadcrumb">
       <Group component="ol" gap={0} my="xs" p={0} style={{ listStyle: 'none' }}>
@@ -44,18 +47,18 @@ export function Breadcrumbs({
           <AnchorLink to="/inv/$inv/items" params={{ inv }} search={{ parent: 'root' }}>
             {rootName}
           </AnchorLink>
+          {last >= 0 ? sep : null}
         </Text>
-        {path.map((p) => (
+        {path.map((p, i) => (
           <Text component="li" size="sm" key={p.id}>
-            {sep}
             <AnchorLink to="/inv/$inv/items" params={{ inv }} search={{ parent: p.id }}>
               {p.name}
             </AnchorLink>
+            {i < last ? sep : null}
           </Text>
         ))}
         {currentName === undefined ? null : (
           <Text component="li" size="sm" aria-current="page" c="dimmed">
-            {sep}
             {currentName}
           </Text>
         )}

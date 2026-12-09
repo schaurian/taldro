@@ -6,8 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -57,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -70,7 +69,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -588,7 +586,6 @@ fun SearchField(
  * Takes its three gestures rather than the view model, the way `BrowseScopeSortRow` does: the sort menu is a
  * control with a state of its own now, and a Compose test drives it from a fixed [HomeUiState] with no server.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ScopeSortRow(
     state: HomeUiState,
@@ -600,26 +597,27 @@ fun ScopeSortRow(
     // inventory, it does not survive leaving Home, and nothing else on the screen needs to know.
     var menuOpen by remember { mutableStateOf(false) }
     Column {
-        // Two groups in a FlowRow, spread apart: one line at the default font, exactly as the Row with a
-        // weighted spacer was, and the sort/layout pair drops to a second line at large font scales instead of
-        // being squeezed to nothing -- at 200 % the Row gave "As added" one letter per line and **Cards** 0 dp.
-        FlowRow(
+        // Review r1, P2 #14: the scope was a filled and an outlined button that read as two separate actions, and
+        // the sort and layout were bare words that read as links. The scope is the spec's segmented control now
+        // (the one Settings uses), full width; under it the sort is a bordered chip with a chevron, which says
+        // "this opens choices", and the layout a bordered chip that says which layout the list is in.
+        AccountSegments(
+            options = HomeScope.entries,
+            selected = state.scope,
+            label = { it.label },
+            tag = { if (it == HomeScope.EVERYTHING) Tags.HOME_SCOPE_ALL else Tags.HOME_SCOPE_LEVEL },
+            onSelect = onScope,
             modifier = Modifier.fillMaxWidth().padding(horizontal = GUTTER_DP.dp),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = GUTTER_DP.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
-            itemVerticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                ScopeButton(HomeScope.EVERYTHING, state.scope, Tags.HOME_SCOPE_ALL) {
-                    onScope(HomeScope.EVERYTHING)
-                }
-                ScopeButton(HomeScope.LEVEL, state.scope, Tags.HOME_SCOPE_LEVEL) { onScope(HomeScope.LEVEL) }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                // The chip keeps the CURRENT sort's name, as it did when it cycled: the control says what the
-                // list is in, and the menu is how it is changed.
-                CompactButton(label = state.sort.label, tag = Tags.HOME_SORT) { menuOpen = !menuOpen }
-                CompactButton(label = state.layout.label, tag = Tags.HOME_LAYOUT, onClick = onLayout)
-            }
+            // The chip keeps the CURRENT sort's name, as it did when it cycled: the control says what the list is
+            // in, and the menu is how it is changed.
+            ChipButton(label = state.sort.label, tag = Tags.HOME_SORT, opensMenu = true) { menuOpen = !menuOpen }
+            ChipButton(label = state.layout.label, tag = Tags.HOME_LAYOUT, opensMenu = false, onClick = onLayout)
         }
         if (menuOpen) {
             SortMenu(current = state.sort) { sort ->
@@ -691,54 +689,38 @@ private fun SortMenu(
     }
 }
 
+/**
+ * A bordered chip: the 1.5 dp ink edge of a secondary control at the compact height, so it reads as a control and
+ * not as a link (review r1, P2 #14). [opensMenu] adds a downward chevron, the one sign that it opens choices.
+ */
 @Composable
-private fun ScopeButton(
-    scope: HomeScope,
-    current: HomeScope,
-    tag: String,
-    onClick: () -> Unit,
-) {
-    // `selected`, as Browse's scope buttons have: filled-versus-outlined is otherwise the only sign of which is on.
-    val modifier = Modifier.heightIn(min = COMPACT_TARGET_DP.dp).semantics { selected = scope == current }.testTag(tag)
-    // A filled button for the chosen half and an outlined one for the other: the selection is carried by the
-    // fill AND by which of the two words is filled, never by colour alone (section 10).
-    if (scope == current) {
-        Button(
-            onClick = onClick,
-            shape = MaterialTheme.shapes.medium,
-            contentPadding = SEGMENT_PADDING,
-            modifier = modifier,
-        ) {
-            Text(scope.label, style = MaterialTheme.typography.bodyMedium)
-        }
-    } else {
-        OutlinedButton(
-            border = homeScanOutline(),
-            onClick = onClick,
-            shape = MaterialTheme.shapes.medium,
-            contentPadding = SEGMENT_PADDING,
-            modifier = modifier,
-        ) {
-            Text(scope.label, style = MaterialTheme.typography.bodyMedium)
-        }
-    }
-}
-
-@Composable
-private fun CompactButton(
+private fun ChipButton(
     label: String,
     tag: String,
+    opensMenu: Boolean,
     onClick: () -> Unit,
 ) {
-    TextButton(
+    OutlinedButton(
         onClick = onClick,
+        border = homeScanOutline(),
         shape = MaterialTheme.shapes.medium,
         contentPadding = SEGMENT_PADDING,
         modifier = Modifier.heightIn(min = COMPACT_TARGET_DP.dp).testTag(tag),
     ) {
-        Text(label, style = MaterialTheme.typography.bodyMedium)
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+        if (opensMenu) {
+            Icon(
+                TaldroIcons.Chevron,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(start = 4.dp).size(16.dp).rotate(QUARTER_TURN),
+            )
+        }
     }
 }
+
+/** The right-pointing chevron, turned to point down. */
+private const val QUARTER_TURN = 90f
 
 /**
  * The list. Rows carry the locate line; cards do not, and the toggle between them is the escape hatch of §7's

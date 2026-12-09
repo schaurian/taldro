@@ -357,6 +357,9 @@ object Tags {
     /** Item: prints a label for everything inside this box; composed only when it holds something. */
     const val ITEM_PRINT_CONTENTS = "item.printContents"
     const val ITEM_MOVE = "item.move"
+
+    /** The item screen's primary: opens the name's editor (review r1, P2 #12). */
+    const val ITEM_EDIT = "item.edit"
     const val ITEM_STOW_INTO = "item.stowInto"
     const val ITEM_TRASH = "item.trash"
     const val ITEM_TRASHED_BANNER = "item.trashedBanner"
@@ -1268,6 +1271,7 @@ object Tags {
             ITEM_PRINT_LABEL,
             ITEM_PRINT_CONTENTS,
             ITEM_MOVE,
+            ITEM_EDIT,
             ITEM_STOW_INTO,
             ITEM_TRASH,
             ITEM_TRASHED_BANNER,

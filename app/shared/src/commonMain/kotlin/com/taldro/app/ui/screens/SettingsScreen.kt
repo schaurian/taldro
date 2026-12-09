@@ -327,24 +327,27 @@ fun <T> AccountSegments(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // The inset is drawn INSIDE each segment, not around the row: the touch target is the whole 48 dp track
+    // height, and only the selected pill is the 40 dp inside it. With the inset outside, each segment laid out
+    // at 40 dp, under the 48 dp floor (the accessibility audit caught it once Home and Browse used this control).
     Row(
         modifier
             .clip(MaterialTheme.shapes.medium)
             .background(MaterialTheme.colorScheme.surfaceVariant)
-            .padding(SEGMENT_INSET_DP.dp)
+            .padding(horizontal = (SEGMENT_INSET_DP / 2f).dp)
             .selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(SEGMENT_INSET_DP.dp),
     ) {
         options.forEach { option ->
             val on = option == selected
             Box(
                 Modifier
                     .weight(1f)
-                    .heightIn(min = (SECONDARY_TARGET_DP - 2 * SEGMENT_INSET_DP).dp)
-                    .clip(RoundedCornerShape(SEGMENT_RADIUS_DP.dp))
-                    .background(if (on) MaterialTheme.extended.segmentSelected else Color.Transparent)
+                    .heightIn(min = SECONDARY_TARGET_DP.dp)
                     .selectable(selected = on, role = SemanticsRole.RadioButton, onClick = { onSelect(option) })
-                    .testTag(tag(option)),
+                    .testTag(tag(option))
+                    .padding(vertical = SEGMENT_INSET_DP.dp, horizontal = (SEGMENT_INSET_DP / 2f).dp)
+                    .clip(RoundedCornerShape(SEGMENT_RADIUS_DP.dp))
+                    .background(if (on) MaterialTheme.extended.segmentSelected else Color.Transparent),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(

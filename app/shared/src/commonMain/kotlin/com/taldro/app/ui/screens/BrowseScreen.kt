@@ -4,8 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -41,7 +39,6 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -359,7 +356,6 @@ private fun SearchRow(
  * Public (like `SearchField` on Home) so an instrumented test can lay the row out; it takes the state and three
  * lambdas rather than a view model for the same reason.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BrowseScopeSortRow(
     state: BrowseUiState,
@@ -367,22 +363,22 @@ fun BrowseScopeSortRow(
     onSort: () -> Unit,
     onView: () -> Unit,
 ) {
-    // Two groups in a FlowRow, as Home's row: one line at the default font, two at 200 % instead of the
-    // view chip being squeezed to 0 dp.
-    FlowRow(
-        Modifier.fillMaxWidth().padding(horizontal = GUTTER_DP.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        itemVerticalAlignment = Alignment.CenterVertically,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ScopeButton("Everything", state.scope == BrowseScope.Everywhere, Tags.BROWSE_SCOPE_ALL) {
-                onScope(BrowseScope.Everywhere)
-            }
-            ScopeButton("This level", state.scope == BrowseScope.ThisLevel, Tags.BROWSE_SCOPE_LEVEL) {
-                onScope(BrowseScope.ThisLevel)
-            }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // Review r1, P2 #14, as on Home: the scope is the spec's segmented control, full width, and the two value
+    // chips sit on the line under it.
+    Column(Modifier.fillMaxWidth().padding(horizontal = GUTTER_DP.dp, vertical = 4.dp)) {
+        AccountSegments(
+            options = listOf(BrowseScope.Everywhere, BrowseScope.ThisLevel),
+            selected = state.scope,
+            label = { if (it == BrowseScope.Everywhere) "Everything" else "This level" },
+            tag = { if (it == BrowseScope.Everywhere) Tags.BROWSE_SCOPE_ALL else Tags.BROWSE_SCOPE_LEVEL },
+            onSelect = onScope,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(
+            Modifier.fillMaxWidth().padding(top = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
             ValueChip(
                 value = state.sort.label,
                 affordance = SORT_AFFORDANCE,
@@ -402,8 +398,7 @@ fun BrowseScopeSortRow(
 /**
  * A current value plus the chevron that says it can be changed — the dropdown idiom, spent on a control that
  * cycles rather than opens a menu, because the choice is two or three deep and a menu for that is a second tap
- * for nothing. The BORDER is the load-bearing part: it is what keeps the chip from reading as one more
- * unselected [ScopeButton] beside it.
+ * for nothing. The BORDER is the load-bearing part: it is what keeps the chip from reading as a link.
  *
  * The chevron carries the only content description in the row. That is deliberate and it is what a test reads:
  * a scope button is an option (`selected` semantics, no description), a chip is a value you can change.
@@ -434,50 +429,6 @@ private fun ValueChip(
             // would be a second thing to keep in step.
             modifier = Modifier.size(CHEVRON_DP.dp).rotate(QUARTER_TURN),
         )
-    }
-}
-
-/**
- * Both halves stay **enabled**: disabling the one you are standing on renders the open choice greyed out and
- * the other one live, which is the affordance exactly inverted. The current one is marked instead — a filled
- * [Button] against the other half's [TextButton], plus the `selected` semantics flag a screen reader reads.
- *
- * Both halves also take the SAME content padding. Material gives a filled button 24 dp a side and a text
- * button 12, so the selected half of a two-way choice was 24 dp wider than the unselected one for no reason
- * anyone could read — and those 24 dp are what [ValueChip]'s chevrons are paid for out of, on a row that
- * already fills a 411 dp phone.
- */
-@Composable
-private fun ScopeButton(
-    label: String,
-    selected: Boolean,
-    tag: String,
-    onClick: () -> Unit,
-) {
-    val modifier =
-        Modifier
-            .heightIn(min = COMPACT_DP)
-            .semantics { this.selected = selected }
-            .testTag(tag)
-    val padding = PaddingValues(horizontal = 12.dp)
-    if (selected) {
-        Button(
-            onClick = onClick,
-            shape = MaterialTheme.shapes.medium,
-            contentPadding = padding,
-            modifier = modifier,
-        ) {
-            Text(label, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
-        }
-    } else {
-        TextButton(
-            onClick = onClick,
-            shape = MaterialTheme.shapes.medium,
-            contentPadding = padding,
-            modifier = modifier,
-        ) {
-            Text(label, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
-        }
     }
 }
 
