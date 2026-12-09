@@ -76,6 +76,24 @@ pub const TERMS: &[(&str, &str, &str, &str)] = &[
     ("en", "synonym", "something to make holes in a wall", "Cordless drill"),
     ("en", "synonym", "light for my head", "Head torch"),
     ("de", "synonym", "etwas zum Bohren", "Akkuschrauber"),
+    // Held out: chosen after the first runs, so a rule fitted to the terms above is tested on these.
+    ("en", "noise", "qqqqqqqqqqqq", ""),
+    ("en", "noise", "lkjasdlkfj", ""),
+    ("en", "noise", "zxcvbnm", ""),
+    ("en", "noise", "hjkl hjkl", ""),
+    ("en", "noise", "aaaaaa bbbbbb", ""),
+    ("de", "noise", "yxcvbnm", ""),
+    ("de", "noise", "ööööö", ""),
+    ("de", "noise", "plimbo wuzz", ""),
+    ("en", "absent", "giraffe", ""),
+    ("en", "absent", "lawn mower", ""),
+    ("de", "absent", "Rasenmäher", ""),
+    ("en", "synonym", "headlamp", "Head torch"),
+    ("en", "synonym", "laptop", "Old laptop"),
+    ("en", "synonym", "tent", "Tent pegs"),
+    ("en", "synonym", "screwdrivers", "Screwdriver set"),
+    ("de", "synonym", "Laptop", "Alter Laptop"),
+    ("de", "synonym", "Zelt", "Zeltheringe"),
     ("de", "absent", "Klavier", ""),
     ("de", "absent", "Reisepass", ""),
 ];
@@ -155,6 +173,9 @@ fn measure_the_search_calibration() {
                 "term": term,
                 "want": want,
                 "want_score": target.map(|s| (s * 10000.0).round() / 10000.0),
+                "all": scored.iter().map(|(n, s)| json!({
+                    "name": n, "score": (s * 10000.0).round() / 10000.0
+                })).collect::<Vec<_>>(),
                 "top": scored.iter().take(5).map(|(n, s)| json!({
                     "name": n, "score": (s * 10000.0).round() / 10000.0
                 })).collect::<Vec<_>>(),
