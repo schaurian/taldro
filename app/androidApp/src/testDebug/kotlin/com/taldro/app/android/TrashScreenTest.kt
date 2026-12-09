@@ -308,8 +308,9 @@ class TrashScreenTest {
 
     /**
      * theme.md section 7: a row is a card, `--card` with a 1 dp `--border` edge, so the photo box inside it
-     * (the kraft placeholder since review r1) stays visible. MUTATION (T1): put `extended.trashedContainer` back as the row's colour -> the
-     * fill is the photo box's own #E0E0E0 and the box vanishes into it. MUTATION (T2): drop the row's `border`.
+     * (the kraft placeholder since review r1) stays visible. MUTATION (T1): put `extended.trashedContainer` back
+     * as the row's colour -> the fill no longer matches. MUTATION (T2): drop the row's `border`. MUTATION (T3):
+     * give the box the old `surfaceVariant` grey -> "photo box" fails.
      */
     @Test
     fun a_row_is_a_card_with_an_edge_and_its_photo_box_stands_out() {
