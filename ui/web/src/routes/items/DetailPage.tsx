@@ -640,7 +640,7 @@ function ItemActions({
   onTrash: () => void
 }) {
   return (
-    <Stack role="toolbar" aria-label="Item actions" gap="xs" maw={720}>
+    <Stack role="toolbar" aria-label="Item actions" gap="xs">
       <Button
         type="button"
         variant="filled"
@@ -677,11 +677,11 @@ function ItemActions({
             Print label
           </ButtonLink>
         </DemoLock>
-        {/* Destructive everywhere: the red edge, the red words and the trash icon, on the web and
-            in both apps alike -- never only a colour. */}
+        {/* Destructive everywhere, and never only a colour: theme.md section 3's inline destructive,
+            a ghost with red words AND the trash icon. */}
         <Button
           type="button"
-          variant="outline"
+          variant="subtle"
           color="danger"
           leftSection={<TrashIcon />}
           onClick={onTrash}

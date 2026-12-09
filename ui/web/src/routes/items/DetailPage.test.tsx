@@ -974,8 +974,8 @@ describe('view first', () => {
    * Review r1, P2 #12: Move… was the filled primary and Edit an outline beside the name; the
    * decision is Edit as the one primary on every platform, and Trash destructive everywhere.
    * Mutation: give Move… the filled variant again (drop `variant="default"`) -> two filled
-   * buttons and the `filled` assertion fails. Mutation: Trash `variant="subtle"` -> its variant
-   * assertion fails.
+   * buttons and the `filled` assertion fails. Mutation: Trash `variant="outline"` -> its variant
+   * assertion fails (theme.md section 3: an inline destructive is a ghost in red with the icon).
    */
   it('makes Edit the one filled action and Trash the destructive one', async () => {
     await wrapAs('owner', <DetailPage id={ITEM.id} />)
@@ -985,7 +985,7 @@ describe('view first', () => {
       .filter((b) => b.getAttribute('data-variant') === 'filled')
     expect(filled.map((b) => b.textContent)).toEqual(['Edit'])
     const trash = within(bar).getByRole('button', { name: 'Trash…' })
-    expect(trash).toHaveAttribute('data-variant', 'outline')
+    expect(trash).toHaveAttribute('data-variant', 'subtle')
     expect(trash).toHaveAttribute('data-destructive', 'true')
     expect(trash.querySelector('svg')).not.toBeNull()
   })
