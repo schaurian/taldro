@@ -4,6 +4,7 @@ import { createRoute, redirect, useNavigate, useParams } from '@tanstack/react-r
 import { api, unwrap } from '@/api/client'
 import { qk } from '@/api/queryKeys'
 import { lastInventory } from '@/lib/lastInventory'
+import type { RouterContext } from '@/routes/registry'
 import { ScanPage } from '@/routes/lookup/ScanPage'
 import { TagRoute } from '@/routes/lookup/TagRoute'
 import { ScopedLookupPage } from '@/routes/lookup/ScopedLookupPage'
@@ -88,7 +89,9 @@ export function scanRoutes<TParent extends AnyRoute>(parent: TParent) {
     beforeLoad: async ({ context, search }) => {
       const last = lastInventory()
       if (last === null) return
-      const list = await context.queryClient.ensureQueryData({
+      // `parent` is generic here, so the context arrives untyped; it is the root's.
+      const { queryClient } = context as RouterContext
+      const list = await queryClient.ensureQueryData({
         queryKey: qk.inventories(),
         queryFn: () => unwrap(api.GET('/api/v1/inventories')),
       })
