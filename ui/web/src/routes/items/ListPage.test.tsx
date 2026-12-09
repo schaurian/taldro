@@ -281,7 +281,7 @@ describe('ItemsView', () => {
 
   it('shows an empty state for a search that matches nothing', async () => {
     await view({ q: 'zzzz-no-such-thing' })
-    expect(await screen.findByText(/nothing matches/i)).toBeInTheDocument()
+    expect(await screen.findByText(/no items match “zzzz-no-such-thing”/i)).toBeInTheDocument()
   })
 
   it('shows the breadcrumb trail from the level item path', async () => {
