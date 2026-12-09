@@ -62,25 +62,29 @@ fun EmailBlock(
             ) { Text(AuthCopy.RESEND) }
         }
     }
+    FieldLabel(AuthCopy.NEW_EMAIL_LABEL)
     OutlinedTextField(
         value = state.newEmail,
         onValueChange = onNewEmail,
-        label = { Text(AuthCopy.NEW_EMAIL_LABEL) },
         singleLine = true,
         shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.fillMaxWidth().testTag(Tags.SETTINGS_NEW_EMAIL),
+        modifier = Modifier.fillMaxWidth().labelled(AuthCopy.NEW_EMAIL_LABEL).testTag(Tags.SETTINGS_NEW_EMAIL),
     )
     EmailFieldError(state, "new_email")
+    FieldLabel(AuthCopy.EMAIL_PASSWORD_LABEL)
     OutlinedTextField(
         value = state.emailPassword,
         onValueChange = onPassword,
         // Not "Current password": the password block above already carries that label, and two fields with
         // one accessible name on one screen is ambiguous for a reader and for `onNodeWithText`.
-        label = { Text(AuthCopy.EMAIL_PASSWORD_LABEL) },
         singleLine = true,
         shape = MaterialTheme.shapes.medium,
         visualTransformation = PasswordVisualTransformation(),
-        modifier = Modifier.fillMaxWidth().testTag(Tags.SETTINGS_EMAIL_PASSWORD),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .labelled(AuthCopy.EMAIL_PASSWORD_LABEL)
+                .testTag(Tags.SETTINGS_EMAIL_PASSWORD),
     )
     Text(
         text = AuthCopy.CHANGE_EMAIL_WHY,

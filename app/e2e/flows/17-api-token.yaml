@@ -24,7 +24,7 @@ env:
       id: "hub.root"
     timeout: 10000
 - tapOn:
-    id: "hub.settings"
+    id: "hub.account"
 - extendedWaitUntil:
     visible:
       id: "settings.root"
@@ -186,6 +186,6 @@ env:
     direction: UP
     timeout: 20000
 - assertVisible:
-    text: "API token"
+    text: "Script key"
 - assertVisible:
     text: "Read-only"

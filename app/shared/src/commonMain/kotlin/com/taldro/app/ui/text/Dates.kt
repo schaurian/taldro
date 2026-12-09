@@ -71,6 +71,21 @@ fun formatDate(
     return if (date.year == thisYear) dayMonth else "$dayMonth ${date.year}"
 }
 
+/**
+ * "4 Mar, 09:41": [formatDate] with the 24-hour time. For rows that are otherwise identical -- two sign-ins
+ * from the same browser on the same day (review r1, P3) -- where the minute is what tells them apart.
+ */
+fun formatDateTime(
+    instant: Instant,
+    now: Instant = Clock.System.now(),
+    zone: TimeZone = TimeZone.currentSystemDefault(),
+): String {
+    val t = instant.toLocalDateTime(zone)
+    val hh = t.hour.toString().padStart(2, '0')
+    val mm = t.minute.toString().padStart(2, '0')
+    return "${formatDate(instant, now, zone)}, $hh:$mm"
+}
+
 private fun calendarDaysBetween(
     instant: Instant,
     now: Instant,

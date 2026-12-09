@@ -61,7 +61,6 @@ class TagsTest {
         assertEquals("trash.root", Tags.TRASH_ROOT)
         assertEquals("trash.back", Tags.TRASH_BACK)
         assertEquals("settings.back", Tags.SETTINGS_BACK)
-        assertEquals("settings.hub", Tags.SETTINGS_HUB)
         assertEquals("members.back", Tags.MEMBERS_BACK)
         assertEquals("inventories.back", Tags.INVENTORIES_BACK)
         assertTrue(
@@ -73,7 +72,6 @@ class TagsTest {
                     Tags.TRASH_ROOT,
                     Tags.TRASH_BACK,
                     Tags.SETTINGS_BACK,
-                    Tags.SETTINGS_HUB,
                     Tags.MEMBERS_BACK,
                     Tags.INVENTORIES_BACK,
                 ),

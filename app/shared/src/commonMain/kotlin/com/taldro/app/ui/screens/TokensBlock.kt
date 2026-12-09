@@ -167,13 +167,13 @@ private fun CreatePanel(
     actions: TokensActions,
 ) {
     Text(AuthCopy.CREATE_TOKEN_TITLE, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+    FieldLabel(AuthCopy.TOKEN_NAME_LABEL)
     OutlinedTextField(
         value = state.name,
         onValueChange = actions.setName,
-        label = { Text(AuthCopy.TOKEN_NAME_LABEL) },
         singleLine = true,
         shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.fillMaxWidth().testTag(Tags.SETTINGS_TOKEN_NAME),
+        modifier = Modifier.fillMaxWidth().labelled(AuthCopy.TOKEN_NAME_LABEL).testTag(Tags.SETTINGS_TOKEN_NAME),
     )
     Text(
         state.nameError ?: AuthCopy.TOKEN_NAME_HELP,

@@ -3,6 +3,7 @@ package com.taldro.app.ui.text
 import com.taldro.app.api.generated.models.TokenDto
 import com.taldro.app.api.generated.models.TokenKind
 import com.taldro.app.auth.AuthCopy
+import kotlinx.datetime.TimeZone
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.days
@@ -55,17 +56,34 @@ class TokenLineTest {
     @Test
     fun the_subtitle_dates_the_row_and_names_its_expiry() {
         assertEquals(
-            "last used 2 days ago · added 19 Aug · never expires",
-            tokenSubtitle(token(lastUsedAt = now - 2.days), now),
+            "last used 2 days ago · signed in 19 Aug, 12:00 · never expires",
+            tokenSubtitle(token(lastUsedAt = now - 2.days), now, TimeZone.UTC),
         )
         assertEquals(
-            "added 19 Aug · expires in 6 days",
-            tokenSubtitle(token(expiresAt = now + 6.days), now),
+            "signed in 19 Aug, 12:00 · expires in 6 days",
+            tokenSubtitle(token(expiresAt = now + 6.days), now, TimeZone.UTC),
         )
         // A token past its expiry is not listed by the API, but a clock that is behind can show one.
         assertEquals(
-            "added 19 Aug · expires yesterday",
-            tokenSubtitle(token(expiresAt = now - 1.days), now),
+            "signed in 19 Aug, 12:00 · expires yesterday",
+            tokenSubtitle(token(expiresAt = now - 1.days), now, TimeZone.UTC),
+        )
+    }
+
+    /**
+     * Review r1, P3: two sign-ins from the same browser on one day were the same row. A sign-in is dated to
+     * the minute; a script key keeps "added" and its day.
+     * Mutation: use `formatDate` for sessions -> the first assertion loses ", 12:00".
+     */
+    @Test
+    fun a_sign_in_is_dated_to_the_minute_and_a_key_to_the_day() {
+        assertEquals(
+            "signed in 19 Aug, 12:00 · never expires",
+            tokenSubtitle(token(), now, TimeZone.UTC),
+        )
+        assertEquals(
+            "added 19 Aug · never expires",
+            tokenSubtitle(token(kind = TokenKind.API), now, TimeZone.UTC),
         )
     }
 }

@@ -3,6 +3,7 @@ package com.taldro.app.ui.text
 import com.taldro.app.api.generated.models.TokenDto
 import com.taldro.app.api.generated.models.TokenKind
 import com.taldro.app.auth.AuthCopy
+import kotlinx.datetime.TimeZone
 import kotlin.time.Clock
 import kotlin.time.Instant
 
@@ -31,9 +32,16 @@ fun tokenBadges(token: TokenDto): List<String> =
 fun tokenSubtitle(
     token: TokenDto,
     now: Instant = Clock.System.now(),
+    zone: TimeZone = TimeZone.currentSystemDefault(),
 ): String =
     listOfNotNull(
         token.lastUsedAt?.let { "last used ${formatRelative(it, now)}" },
-        "added ${formatDate(token.createdAt, now)}",
+        // A sign-in is dated to the minute: two from the same browser on one day were identical rows (review r1,
+        // P3; the web's `tokenSubtitle`). A script key keeps its day.
+        if (token.kind == TokenKind.API) {
+            "added ${formatDate(token.createdAt, now, zone)}"
+        } else {
+            "signed in ${formatDateTime(token.createdAt, now, zone)}"
+        },
         token.expiresAt?.let { "expires ${formatRelative(it, now)}" } ?: AuthCopy.EXPIRES_NEVER,
     ).joinToString(" · ")

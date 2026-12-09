@@ -36,19 +36,15 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -59,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.taldro.app.ai.AiCopy
 import com.taldro.app.ai.VoiceCopy
+import com.taldro.app.api.generated.models.PlanDto
 import com.taldro.app.auth.AuthCopy
 import com.taldro.app.auth.Role
 import com.taldro.app.plan.PlanCopy
@@ -115,7 +112,6 @@ fun SettingsScreen(
     plan: PlanViewModel,
     onBack: () -> Unit,
     onPlan: () -> Unit,
-    onHub: () -> Unit,
     onMembers: () -> Unit,
     onSwitch: () -> Unit,
     onLeft: () -> Unit,
@@ -152,14 +148,10 @@ fun SettingsScreen(
             }
         }
     }
-    val scroll = rememberScrollState()
-    // Where "Your account" starts inside the scrolling content, measured rather than guessed: the blocks above
-    // it change height with the role, the device list and the text size, so a constant would be wrong on most
-    // screens. 0 means "not laid out yet", which is also the value that makes the effect below wait.
-    var accountTop by remember { mutableIntStateOf(0) }
-    LaunchedEffect(section, accountTop) {
-        if (section == Sections.ACCOUNT && accountTop > 0) scroll.animateScrollTo(accountTop)
-    }
+    // Two screens off one view model (review r1, #19): the hub's **Inventory settings** opens this inventory's,
+    // and **Your account** opens the account's, with Sign out at its foot. They used to be one long page that
+    // mixed both and ended at a Sign out pinned under every inventory setting.
+    val account = section == Sections.ACCOUNT
     Column(
         modifier
             .fillMaxSize()
@@ -168,44 +160,65 @@ fun SettingsScreen(
             .imePadding()
             .testTag(Tags.SETTINGS_ROOT),
     ) {
-        ScreenHeader(title = "Settings", backTag = Tags.SETTINGS_BACK, onBack = onBack)
+        ScreenHeader(
+            title = if (account) ACCOUNT_TITLE else INVENTORY_SETTINGS_TITLE,
+            backTag = Tags.SETTINGS_BACK,
+            onBack = onBack,
+        )
         Column(
-            Modifier.weight(1f).verticalScroll(scroll).padding(GUTTER_DP.dp),
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(GUTTER_DP.dp),
             verticalArrangement = Arrangement.spacedBy(GROUP_GAP_DP.dp),
         ) {
-            SettingsGroup("This inventory") { InventoryBlock(state, vm, onHub, onMembers, onSwitch, onPrinters) }
-            SettingsGroup(
-                "Your account",
-                modifier =
-                    Modifier
-                        .onGloballyPositioned { accountTop = it.positionInParent().y.toInt() }
-                        .testTag(Tags.SETTINGS_ACCOUNT_BLOCK),
-            ) { AccountBlock(state, vm) }
-            // Only once `GET /me/plan` has answered: while loading, in the contract's 501 window and after a
-            // failure there is no About line to show, and a heading over nothing is a promise.
-            planState.plan?.let { current ->
-                SettingsGroup(PlanCopy.PLAN_CARD_TITLE, modifier = Modifier.testTag(Tags.SETTINGS_PLAN_BLOCK)) {
-                    SettingsPlanBlock(current, onOpen = onPlan)
-                }
+            settingsGroups(section).forEach { group ->
+                SettingsPartBlock(
+                    group = group,
+                    state = state,
+                    vm = vm,
+                    plan = planState.plan,
+                    onPlan = onPlan,
+                    tokens = { TokensBlock(tokenState, tokenActions, clipboard) },
+                    onMembers = onMembers,
+                    onSwitch = onSwitch,
+                    onPrinters = onPrinters,
+                )
             }
-            SettingsGroup(AuthCopy.TOKENS_HEADING) { TokensBlock(tokenState, tokenActions, clipboard) }
-            // EITHER capability composes the block: a server with ask and no drafts still has AI settings,
-            // and a server with neither has no heading at all.
-            if (state.aiDrafts || state.aiAsk) {
-                SettingsGroup(AiCopy.AI_CARD_TITLE, modifier = Modifier.testTag(Tags.SETTINGS_AI_BLOCK)) {
-                    SettingsAiBlock(state, vm::setAutoDraft, vm::setSpeakAnswers, vm::setAiConsent)
-                }
-            }
-            SettingsGroup("Appearance") { AppearanceBlock(state, vm) }
-            SettingsGroup("These cannot be undone", headingColor = MaterialTheme.colorScheme.error) {
-                DangerBlock(state, vm)
-            }
-            SettingsGroup("About") { AboutBlock(state, planState.plan?.let { PlanCopy.planView(it).about }) }
         }
         SettingsBanner(state)
-        ThumbBar { SignOutButton(busy = state.signOutBusy, onClick = vm::signOut) }
+        if (signsOutHere(section)) ThumbBar { SignOutButton(busy = state.signOutBusy, onClick = vm::signOut) }
     }
 }
+
+/** The two screens' names, the same words as the hub tiles that open them and as the web (review r1, #7). */
+const val INVENTORY_SETTINGS_TITLE = "Inventory settings"
+const val ACCOUNT_TITLE = "Account"
+
+/** The label over System / Light / Dark. */
+const val THEME_LABEL = "Theme"
+
+/** The groups the two screens are made of. */
+enum class SettingsPart { ACCOUNT, PLAN, DEVICES, AI, APPEARANCE, DELETE_ACCOUNT, ABOUT, INVENTORY, INVENTORY_DANGER }
+
+/**
+ * Which groups a `SettingsRoute.section` shows, top to bottom: the account's on Account, the inventory's on
+ * Inventory settings, and never one screen's group on the other (review r1, #19).
+ */
+fun settingsGroups(section: String?): List<SettingsPart> =
+    if (section == Sections.ACCOUNT) {
+        listOf(
+            SettingsPart.ACCOUNT,
+            SettingsPart.PLAN,
+            SettingsPart.DEVICES,
+            SettingsPart.AI,
+            SettingsPart.APPEARANCE,
+            SettingsPart.DELETE_ACCOUNT,
+            SettingsPart.ABOUT,
+        )
+    } else {
+        listOf(SettingsPart.INVENTORY, SettingsPart.INVENTORY_DANGER)
+    }
+
+/** Sign out is the account's, at the foot of Account, and not under an inventory's settings. */
+fun signsOutHere(section: String?): Boolean = section == Sections.ACCOUNT
 
 /**
  * One block: a 13/600 section label in `--muted-foreground`, then an [AccountCard]. The heading is outside the
@@ -356,7 +369,6 @@ internal fun BlockDivider() {
 private fun InventoryBlock(
     state: SettingsUiState,
     vm: SettingsViewModel,
-    onHub: () -> Unit,
     onMembers: () -> Unit,
     onSwitch: () -> Unit,
     onPrinters: () -> Unit,
@@ -377,13 +389,13 @@ private fun InventoryBlock(
     // so the field seeds itself from the active inventory the first time it is touched, like the display name.
     if (state.isOwner) {
         BlockDivider()
+        FieldLabel("Inventory name")
         OutlinedTextField(
             value = state.inventoryNameDraft.ifEmpty { state.inventoryName.orEmpty() },
             onValueChange = vm::setInventoryName,
-            label = { Text("Inventory name") },
             singleLine = true,
             shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.fillMaxWidth().testTag(Tags.SETTINGS_INVENTORY_NAME_FIELD),
+            modifier = Modifier.fillMaxWidth().labelled("Inventory name").testTag(Tags.SETTINGS_INVENTORY_NAME_FIELD),
         )
         FieldError(state, "name")
         OutlinedButton(
@@ -397,13 +409,9 @@ private fun InventoryBlock(
         NumberingBlock(state, vm)
     }
     BlockDivider()
-    // Three worded links wrap rather than overflow: a `Row` would push the third one off a 400 dp screen.
+    // Two worded links wrap rather than overflow. No "Inventory hub" link: Back is the way to the hub, and the
+    // name was used nowhere else (review r1, #7).
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        TextButton(
-            onClick = onHub,
-            shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.SETTINGS_HUB),
-        ) { Text("Inventory hub") }
         TextButton(
             onClick = onMembers,
             shape = MaterialTheme.shapes.medium,
@@ -536,16 +544,16 @@ private fun NumberingBlock(
     FieldError(state, NUMBERING_FIELD)
     // A plain box over the counter's integer, with the number it renders shown under it: the setting is
     // `next_number`, and `000-042` is what the owner will actually read off the next label.
+    FieldLabel("Next number")
     OutlinedTextField(
         value = state.nextNumberDraft,
         onValueChange = vm::setNextNumber,
-        label = { Text("Next number") },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         shape = MaterialTheme.shapes.medium,
         supportingText = { Text(nextNumberSupport(state)) },
         isError = state.nextNumber == null,
-        modifier = Modifier.fillMaxWidth().testTag(Tags.SETTINGS_NEXT_NUMBER),
+        modifier = Modifier.fillMaxWidth().labelled("Next number").testTag(Tags.SETTINGS_NEXT_NUMBER),
     )
     FieldError(state, NEXT_NUMBER_FIELD)
     SwitchRow(
@@ -618,13 +626,13 @@ private fun AccountBlock(
         onResend = vm::resendVerification,
     )
     BlockDivider()
+    FieldLabel("Display name")
     OutlinedTextField(
         value = state.displayName,
         onValueChange = vm::setDisplayName,
-        label = { Text("Display name") },
         singleLine = true,
         shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.fillMaxWidth().testTag(Tags.SETTINGS_DISPLAY_NAME_FIELD),
+        modifier = Modifier.fillMaxWidth().labelled("Display name").testTag(Tags.SETTINGS_DISPLAY_NAME_FIELD),
     )
     FieldError(state, "display_name")
     OutlinedButton(
@@ -635,24 +643,28 @@ private fun AccountBlock(
         modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.SETTINGS_DISPLAY_NAME_SAVE),
     ) { Text("Save name") }
     BlockDivider()
+    FieldLabel(AuthCopy.CURRENT_PASSWORD_LABEL)
     OutlinedTextField(
         value = state.currentPassword,
         onValueChange = vm::setCurrentPassword,
-        label = { Text(AuthCopy.CURRENT_PASSWORD_LABEL) },
         singleLine = true,
         shape = MaterialTheme.shapes.medium,
         visualTransformation = PasswordVisualTransformation(),
-        modifier = Modifier.fillMaxWidth().testTag(Tags.SETTINGS_PASSWORD_CURRENT),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .labelled(AuthCopy.CURRENT_PASSWORD_LABEL)
+                .testTag(Tags.SETTINGS_PASSWORD_CURRENT),
     )
     FieldError(state, "current_password")
+    FieldLabel("New password")
     OutlinedTextField(
         value = state.newPassword,
         onValueChange = vm::setNewPassword,
-        label = { Text("New password") },
         singleLine = true,
         shape = MaterialTheme.shapes.medium,
         visualTransformation = PasswordVisualTransformation(),
-        modifier = Modifier.fillMaxWidth().testTag(Tags.SETTINGS_PASSWORD_NEW),
+        modifier = Modifier.fillMaxWidth().labelled("New password").testTag(Tags.SETTINGS_PASSWORD_NEW),
     )
     FieldError(state, "new_password")
     if (state.passwordChanged) {
@@ -775,12 +787,8 @@ private fun ThemeRow(
     state: SettingsUiState,
     vm: SettingsViewModel,
 ) {
-    Text(
-        state.theme.label,
-        Modifier.testTag(Tags.SETTINGS_THEME),
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+    // The control's name, not its value again: the segment below already shows which one is on.
+    Box(Modifier.testTag(Tags.SETTINGS_THEME)) { FieldLabel(THEME_LABEL) }
     AccountSegments(
         options = ThemeChoice.entries,
         selected = state.theme,
@@ -798,7 +806,7 @@ private fun ThemeRow(
  * itself is composed only once a password is typed, so the row cannot be held by accident.
  */
 @Composable
-private fun DangerBlock(
+private fun InventoryDangerBlock(
     state: SettingsUiState,
     vm: SettingsViewModel,
 ) {
@@ -819,15 +827,26 @@ private fun DangerBlock(
             modifier = Modifier.fillMaxWidth().testTag(Tags.SETTINGS_DELETE_INVENTORY),
         )
     }
-    BlockDivider()
+}
+
+/** The account's half of the old danger block, on the Account screen. */
+@Composable
+private fun AccountDangerBlock(
+    state: SettingsUiState,
+    vm: SettingsViewModel,
+) {
+    FieldLabel("Password, to delete this account")
     OutlinedTextField(
         value = state.deleteAccountPassword,
         onValueChange = vm::setDeleteAccountPassword,
-        label = { Text("Password, to delete this account") },
         singleLine = true,
         shape = MaterialTheme.shapes.medium,
         visualTransformation = PasswordVisualTransformation(),
-        modifier = Modifier.fillMaxWidth().testTag(Tags.SETTINGS_DELETE_ACCOUNT_PASSWORD),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .labelled("Password, to delete this account")
+                .testTag(Tags.SETTINGS_DELETE_ACCOUNT_PASSWORD),
     )
     FieldError(state, "password")
     if (state.deleteAccountPassword.isNotEmpty()) {
@@ -936,3 +955,74 @@ fun SignOutButton(
         modifier = Modifier.fillMaxWidth().heightIn(min = PRIMARY_TARGET_DP.dp).testTag(Tags.SETTINGS_SIGN_OUT),
     ) { Text("Sign out") }
 }
+
+/** One of the groups [settingsGroups] names, drawn: one branch per group, which is all its complexity is. */
+@Suppress("CyclomaticComplexMethod")
+@Composable
+private fun SettingsPartBlock(
+    group: SettingsPart,
+    state: SettingsUiState,
+    vm: SettingsViewModel,
+    plan: PlanDto?,
+    onPlan: () -> Unit,
+    tokens: @Composable () -> Unit,
+    onMembers: () -> Unit,
+    onSwitch: () -> Unit,
+    onPrinters: () -> Unit,
+) {
+    when (group) {
+        SettingsPart.ACCOUNT ->
+            SettingsGroup("Your account", modifier = Modifier.testTag(Tags.SETTINGS_ACCOUNT_BLOCK)) {
+                AccountBlock(state, vm)
+            }
+        // Only once `GET /me/plan` has answered: while loading, in the contract's 501 window and after
+        // a failure there is no About line to show, and a heading over nothing is a promise.
+        SettingsPart.PLAN ->
+            plan?.let { current ->
+                SettingsGroup(
+                    PlanCopy.PLAN_CARD_TITLE,
+                    modifier = Modifier.testTag(Tags.SETTINGS_PLAN_BLOCK),
+                ) { SettingsPlanBlock(current, onOpen = onPlan) }
+            }
+        SettingsPart.DEVICES ->
+            SettingsGroup(AuthCopy.TOKENS_HEADING) { tokens() }
+        // EITHER capability composes the block: a server with ask and no drafts still has AI
+        // settings, and a server with neither has no heading at all.
+        SettingsPart.AI ->
+            if (state.aiDrafts || state.aiAsk) {
+                SettingsGroup(AiCopy.AI_CARD_TITLE, modifier = Modifier.testTag(Tags.SETTINGS_AI_BLOCK)) {
+                    SettingsAiBlock(state, vm::setAutoDraft, vm::setSpeakAnswers, vm::setAiConsent)
+                }
+            }
+        SettingsPart.APPEARANCE -> SettingsGroup("Appearance") { AppearanceBlock(state, vm) }
+        SettingsPart.DELETE_ACCOUNT ->
+            SettingsGroup("Delete account", headingColor = MaterialTheme.colorScheme.error) {
+                AccountDangerBlock(state, vm)
+            }
+        SettingsPart.ABOUT ->
+            SettingsGroup("About") { AboutBlock(state, plan?.let { PlanCopy.planView(it).about }) }
+        SettingsPart.INVENTORY ->
+            SettingsGroup("This inventory") { InventoryBlock(state, vm, onMembers, onSwitch, onPrinters) }
+        SettingsPart.INVENTORY_DANGER ->
+            SettingsGroup(
+                if (state.isOwner) "Leave or delete" else "Leave",
+                headingColor = MaterialTheme.colorScheme.error,
+            ) { InventoryDangerBlock(state, vm) }
+    }
+}
+
+/**
+ * A field's label, ABOVE the field (review r1, #19): Material's floating label sits inside an empty box and reads
+ * as a placeholder -- the password boxes on Settings looked pre-filled with their own names. [labelled] gives the
+ * field the same words as its accessible name, so a screen reader still hears what the box is for.
+ */
+@Composable
+internal fun FieldLabel(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+internal fun Modifier.labelled(text: String): Modifier = semantics { contentDescription = text }

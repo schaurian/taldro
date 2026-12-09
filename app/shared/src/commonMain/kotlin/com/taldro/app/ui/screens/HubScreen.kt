@@ -206,7 +206,7 @@ fun HubScreen(
             )
             HubTile(
                 icon = TaldroIcons.Person,
-                title = "Your account",
+                title = ACCOUNT_TITLE,
                 sentence = "Name, password, devices, appearance.",
                 tag = Tags.HUB_ACCOUNT,
                 onClick = onAccount,

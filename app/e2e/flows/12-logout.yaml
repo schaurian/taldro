@@ -3,8 +3,7 @@ env:
   FORCE_NO_INDEX: "false"
 ---
 - runFlow: subflows/sign-in.yaml
-# Redesign step 4: `scan.settings` retires with the old idle screen. Settings is one tap further away now,
-# through the Hub (`home.hub` -> `hub.settings`), which is the door redesign 7 puts in its place.
+# Sign out is on Account since review r1 (#19): through the Hub (`home.hub` -> `hub.account`).
 - tapOn:
     id: "home.hub"
 - extendedWaitUntil:
@@ -12,13 +11,13 @@ env:
       id: "hub.root"
     timeout: 10000
 - tapOn:
-    id: "hub.settings"
+    id: "hub.account"
 - extendedWaitUntil:
     visible:
       id: "settings.root"
     timeout: 10000
 - assertVisible:
-    id: "settings.inventoryName"
+    id: "settings.email"
 # About carries the privacy policy (Play Store: reachable in-app). At the bottom of the
 # scroll, so scroll to it; tapping would leave the app for the browser, so the unit test owns the URLs.
 # 60 s, as flow 24 gives the same walk: on the simulator each swipe waits out its glide, and the default 20 s ran
