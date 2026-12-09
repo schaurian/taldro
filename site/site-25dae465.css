@@ -166,7 +166,7 @@ a:hover { text-decoration-thickness: 2px; }
   isolation: isolate;
 }
 .stage .web {
-  position: absolute; left: 8%; top: 10%; width: 118%;
+  position: absolute; left: 5%; top: 8%; width: 90%;
   border-radius: 12px; overflow: hidden; border: 1px solid var(--border);
   box-shadow: var(--shadow); background: var(--bg);
 }
