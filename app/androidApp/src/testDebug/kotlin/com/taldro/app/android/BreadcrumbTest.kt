@@ -4,10 +4,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import com.taldro.app.api.generated.models.PathEntry
@@ -117,6 +119,32 @@ class BreadcrumbTest {
 
         compose.onNodeWithTag(ROOT_TAG).assertIsDisplayed()
         compose.onNodeWithTag(crumbTag("a")).assertIsDisplayed()
+    }
+
+    /**
+     * Item's trail has no root, so its first crumb is the first thing in the row: separators sit between crumbs,
+     * never in front of the first one. MUTATION: draw the "›" for every crumb again (drop `index > 0 || root !=
+     * null`) and there are two separators for two crumbs.
+     */
+    @Test
+    fun aTrailWithoutARootDoesNotStartWithASeparator() {
+        compose.setContent {
+            TaldroTheme(darkTheme = false) {
+                Breadcrumb(
+                    root = null,
+                    rootTag = null,
+                    crumbs = listOf(PathEntry(id = "a", name = "Basement"), PathEntry(id = "b", name = "Shelf 1")),
+                    tagFor = ::crumbTag,
+                    onRoot = { },
+                    onCrumb = { },
+                )
+            }
+        }
+        compose.waitForIdle()
+
+        compose.onAllNodesWithText("›").assertCountEquals(1)
+        compose.onNodeWithTag(crumbTag("a")).assertIsDisplayed()
+        compose.onNodeWithTag(crumbTag("b")).assertIsDisplayed()
     }
 
     private companion object {
