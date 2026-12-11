@@ -112,6 +112,12 @@ class TaldroClient(
             install(HttpTimeout) {
                 requestTimeoutMillis = REQUEST_TIMEOUT_MS
                 connectTimeoutMillis = CONNECT_TIMEOUT_MS
+                // The longest wait for the server's next byte, set as long as the deadline itself. Left unset,
+                // Android's OkHttp engine keeps its own 10 s read timeout, so any answer slower than that failed
+                // there whatever the deadline said: `POST /auth/register` waits up to 10 s for the verify mail,
+                // answered 201 at 10.07 s, and the app had already shown "The server took too long" for an
+                // account that now existed (final verification, 2026-12-11).
+                socketTimeoutMillis = REQUEST_TIMEOUT_MS
             }
             install(AiDeadline)
             // GET only, one retry, no back-off: every write goes through the serial pipeline and must not double.
@@ -277,7 +283,12 @@ class TaldroClient(
             val response =
                 http.post(path) {
                     contentType(type)
-                    timeout { requestTimeoutMillis = UPLOAD_TIMEOUT_MS }
+                    timeout {
+                        requestTimeoutMillis = UPLOAD_TIMEOUT_MS
+                        // The server answers only once the whole archive is imported: no byte comes back for
+                        // minutes, so the gap allowed between two is the call's deadline (see `install(HttpTimeout)`).
+                        socketTimeoutMillis = UPLOAD_TIMEOUT_MS
+                    }
                     setBody(
                         object : OutgoingContent.WriteChannelContent() {
                             override val contentType: ContentType = type
@@ -342,7 +353,11 @@ class TaldroClient(
             createClientPlugin("AiDeadline") {
                 onRequest { request, _ ->
                     if (request.method == HttpMethod.Post && AI_PATH.containsMatchIn(request.url.encodedPath)) {
-                        request.timeout { requestTimeoutMillis = AI_TIMEOUT_MS }
+                        request.timeout {
+                            requestTimeoutMillis = AI_TIMEOUT_MS
+                            // A model writes the whole answer before the first byte goes out.
+                            socketTimeoutMillis = AI_TIMEOUT_MS
+                        }
                     }
                 }
             }
