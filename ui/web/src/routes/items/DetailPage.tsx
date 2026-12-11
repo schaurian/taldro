@@ -659,7 +659,18 @@ export function DetailPage({ id }: { id: string }) {
  * scrolling page covers whatever control scrolls under it, and axe's target-size audit failed the
  * Purchase buttons it sat on, at 390px and at 1280px. An app screen is a fixed frame with the bar
  * outside the list; a web page is not.
+ *
+ * Every secondary may wrap its label onto a second line and grow to hold it: a Mantine label never
+ * wraps and clips what overflows, so at 390 px "Put things in this…" read "Put things in t"
+ * (final verification 2026-12-11). All five take the same props, so a row stays even.
  */
+const WRAPS = {
+  h: 'auto',
+  mih: 'var(--button-height)',
+  py: 6,
+  styles: { label: { whiteSpace: 'normal', textAlign: 'center' } },
+} as const
+
 function ItemActions({
   inv,
   id,
@@ -688,7 +699,7 @@ function ItemActions({
         Edit
       </Button>
       <SimpleGrid cols={{ base: 2, sm: 3 }} spacing="xs" verticalSpacing="xs">
-        <Button type="button" variant="default" onClick={onMove} fullWidth>
+        <Button type="button" variant="default" onClick={onMove} fullWidth {...WRAPS}>
           Move…
         </Button>
         <ButtonLink
@@ -697,10 +708,11 @@ function ItemActions({
           search={{ parent: id }}
           variant="default"
           fullWidth
+          {...WRAPS}
         >
           Add inside
         </ButtonLink>
-        <Button type="button" variant="default" onClick={onPutThingsIn} fullWidth>
+        <Button type="button" variant="default" onClick={onPutThingsIn} fullWidth {...WRAPS}>
           Put things in this…
         </Button>
         {/* Spec "Printing": a 25 mm QR label for this one thing. Demo plan Task 13: the demo
@@ -712,6 +724,7 @@ function ItemActions({
             search={{ items: id }}
             variant="default"
             fullWidth
+            {...WRAPS}
           >
             Print label
           </ButtonLink>
@@ -726,6 +739,7 @@ function ItemActions({
           onClick={onTrash}
           fullWidth
           data-destructive="true"
+          {...WRAPS}
         >
           Trash…
         </Button>
