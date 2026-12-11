@@ -270,16 +270,18 @@ jobs:
           done
           # How many mutants the diff held at all, from cargo-mutants' own record: zero is a diff with
           # nothing mutable in it (comments, a test module), which is a result; mutants that exist and
-          # none tested is not. -1 when that record is missing or unreadable: unknown fails below.
+          # none tried is not. An unviable mutant was tried -- it was built and did not compile -- so a
+          # small diff whose every mutant is unviable is a result too (run 48835979353: 4 of 4). -1 when that record is missing or unreadable: unknown fails below.
           total=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["total_mutants"])' "$out/outcomes.json") \
             || total=-1
           tested=$(( count[caught] + count[missed] + count[timeout] ))
+          tried=$(( tested + count[unviable] ))
           if [ "$tested" -gt 0 ]; then
-            score=$(( 100 * (count[caught] + count[timeout]) / tested ))
-            line="mutants ${total}, caught ${count[caught]}, missed ${count[missed]}, timeout ${count[timeout]}, unviable ${count[unviable]}, score ${score}%"
+            score="$(( 100 * (count[caught] + count[timeout]) / tested ))%"
           else
-            line="mutants ${total}, none tested"
+            score="n/a"
           fi
+          line="mutants ${total}, caught ${count[caught]}, missed ${count[missed]}, timeout ${count[timeout]}, unviable ${count[unviable]}, score ${score}"
           echo "::notice::cargo-mutants: ${line}"
           {
             echo "### cargo-mutants"
@@ -303,8 +305,8 @@ jobs:
           # all", which makes every result here meaningless.
           case "$code" in
             0 | 2)
-              if [ "$tested" -eq 0 ] && [ "$total" -ne 0 ]; then
-                echo "::error::cargo-mutants found ${total} mutants and tested none"
+              if [ "$tried" -eq 0 ] && [ "$total" -ne 0 ]; then
+                echo "::error::cargo-mutants found ${total} mutants and tried none"
                 exit 1
               fi
               exit 0 ;;
