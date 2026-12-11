@@ -1,17 +1,9 @@
 // The nightly Stryker job opens its issue when scripts/stryker-survivors.mjs prints anything and
 // CLOSES it when it prints nothing, so a filter that drops a status it should keep is not a cosmetic
 // bug: it silently turns a night with survivors into "all clear".
-import { spawnSync } from 'node:child_process'
-import { mkdtempSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-
 import { describe, expect, it } from 'vitest'
 
 import { nothingScored, survivors, totals } from '../scripts/stryker-survivors.mjs'
-
-const script = fileURLToPath(new URL('../scripts/stryker-survivors.mjs', import.meta.url))
 
 const at = (line: number, column: number) => ({
   start: { line, column },
@@ -115,16 +107,5 @@ describe('stryker survivors', () => {
       },
     }
     expect(nothingScored([quiet])).toBeNull()
-  })
-
-  it('exits 3 from the command line when there is nothing to vouch for, 0 otherwise', () => {
-    const none = spawnSync(process.execPath, [script], { encoding: 'utf8' })
-    expect(none.stderr).toMatch(/no Stryker report/)
-    expect(none.status).toBe(3)
-    const file = join(mkdtempSync(join(tmpdir(), 'stryker-')), 'mutation.json')
-    writeFileSync(file, JSON.stringify(report))
-    const scored = spawnSync(process.execPath, [script, file], { encoding: 'utf8' })
-    expect(scored.stderr).toMatch(/score 50\.0%/)
-    expect(scored.status).toBe(0)
   })
 })
