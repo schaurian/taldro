@@ -59,8 +59,10 @@ fun Breadcrumb(
                 Text(text = root, style = MaterialTheme.typography.body, maxLines = 1)
             }
         }
-        crumbs.forEach { entry ->
-            Text(text = "›", style = MaterialTheme.typography.body)
+        crumbs.forEachIndexed { index, entry ->
+            // A separator goes BETWEEN two crumbs. Item passes no root, and its trail opened with a bare "›"
+            // before the first ancestor (final verification 2026-12-11) -- a pointer at nothing.
+            if (index > 0 || root != null) Text(text = "›", style = MaterialTheme.typography.body)
             TaldroTextButton(
                 onClick = { onCrumb(entry.id) },
                 modifier = Modifier.heightIn(min = 48.dp).testTag(tagFor(entry.id)),
