@@ -13,13 +13,14 @@
  * request nothing here answers is a FAILURE -- a screen that asks for something new has to be
  * audited with a real answer, not with an error state.
  *
- * Besides axe, three checks are scripted because axe does not make them:
+ * Besides axe, four checks are scripted because axe does not make them:
  *   - keyboard: Tab through each key screen (sign in, New item, find, Printers, Labels, Ask's proposal card) and fail
  *     on a stop with no visible focus indicator, a stop that is not visible at all, or a trap
  *     (focus that stops moving before it has left the page).
  *   - reduced motion: under `prefers-reduced-motion: reduce`, no element on a screen may still
  *     carry a transition or an animation longer than 10 ms.
  *   - photos: every `<img>` that shows an item photo is named (axe only checks that `alt` exists).
+ *   - cut-off labels: no visible button label is wider than its button (Mantine clips it silently).
  */
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
@@ -782,6 +783,16 @@ await Promise.all(
           imgs.filter((i) => (i.getAttribute('alt') ?? '').trim() === '').map((i) => i.src),
         )
         if (unnamed.length > 0) failures.push(`${where}: item photo without a name`)
+        // Button labels: a Mantine label never wraps and hides what overflows, so a label too long
+        // for its button is cut mid-word with no ellipsis ("Put things in t" on the item page at
+        // 390 px, final verification 2026-12-11). axe sees the full text and passes it.
+        const clipped = await page.$$eval('.mantine-Button-label', (labels) =>
+          labels
+            .filter((l) => l.offsetParent !== null && l.scrollWidth > l.clientWidth + 1)
+            .map((l) => (l.textContent ?? '').trim()),
+        )
+        if (clipped.length > 0)
+          failures.push(`${where}: button label cut off: ${clipped.join(' | ')}`)
       } catch (err) {
         failures.push(`${where}: ${String(err).split('\n')[0]}`)
       } finally {
