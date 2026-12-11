@@ -4,7 +4,8 @@ name: Mutants
 #
 # Every rule in this repository is supposed to ship with a test that fails when the rule is removed,
 # and a pull request proves a handful of those by hand. This job is the net under the rest: it takes
-# the API source that landed on main in the last 24 hours, plants every mutation cargo-mutants can
+# the API source that landed on main since its last successful scheduled run (scripts/nightly-base.py
+# says why not "the last 24 hours"), plants every mutation cargo-mutants can
 # think of in exactly those lines, and reports the ones the test suite did not notice. A survivor is
 # a line nothing tests.
 #
@@ -27,9 +28,9 @@ on:
   workflow_dispatch:
     inputs:
       since:
-        description: "How far back to look for API changes; any git --since expression"
+        description: "How far back to look for API changes (git --since); empty = since the last successful scheduled run"
         type: string
-        default: 24 hours ago
+        default: ""
       base:
         description: "Diff from this ref instead of --since (a sha, tag or branch)"
         type: string
@@ -62,6 +63,7 @@ jobs:
     # overrun still reports what it found instead of being killed with its findings in it.
     timeout-minutes: 180
     permissions:
+      actions: read # scripts/nightly-base.py: the last successful run
       contents: read
       issues: write
     # The API's tests need a database and a mail server, exactly as the `api` job in ci.yml does,
@@ -125,10 +127,11 @@ jobs:
           persist-credentials: false
       # FIRST, and everything below is conditional on it: on a night when no API source landed this
       # job is meant to cost seconds, not a toolchain install.
-      - name: What changed on main since yesterday
+      - name: What changed on main since the last good night
         id: diff
         env:
-          SINCE: ${{ inputs.since || '24 hours ago' }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SINCE: ${{ inputs.since }}
           BASE: ${{ inputs.base }}
           PATHS: ${{ inputs.paths || 'api/src' }}
         run: |
@@ -136,6 +139,11 @@ jobs:
           if [ -n "${BASE}" ]; then
             base=$(git rev-parse --verify "${BASE}^{commit}")
             echo "diffing from the given base ${base}"
+          elif [ -z "${SINCE}" ]; then
+            # A failed lookup ends the job here (set -e): it must never read as "nothing changed".
+            last=$(scripts/nightly-base.py mutants-nightly.yml)
+            base=$(git rev-parse --verify "${last}^{commit}")
+            echo "diffing from the last successful scheduled run's commit ${base}"
           else
             # The OLDEST commit inside the window, then its parent: `--since` gives a set of
             # commits, and what has to be mutated is everything they introduced together.
@@ -144,6 +152,7 @@ jobs:
             if [ -z "${oldest}" ]; then
               echo "changed=no" >> "$GITHUB_OUTPUT"
               echo "::notice::no API source under ${PATHS} changed since ${SINCE}; nothing to mutate"
+              echo "No API source under \`${PATHS}\` changed since ${SINCE}; nothing to mutate." >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
             # A root commit has no parent; the empty tree stands in for one.
@@ -157,6 +166,7 @@ jobs:
           if [ ! -s "$DIFF" ]; then
             echo "changed=no" >> "$GITHUB_OUTPUT"
             echo "::notice::no API source under ${PATHS} changed between ${base} and HEAD; nothing to mutate"
+            echo "No API source under \`${PATHS}\` changed between \`${base}\` and \`$(git rev-parse HEAD)\`; nothing to mutate." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           echo "changed=yes" >> "$GITHUB_OUTPUT"
@@ -253,9 +263,34 @@ jobs:
           echo "cargo mutants exited ${code}"
           echo "code=${code}" >> "$GITHUB_OUTPUT"
           out="$OUT/mutants.out"
+          declare -A count
           for name in missed timeout unviable caught; do
-            printf '%s: %s\n' "$name" "$( [ -f "$out/$name.txt" ] && wc -l < "$out/$name.txt" || echo 0 )"
+            count[$name]=$( [ -f "$out/$name.txt" ] && wc -l < "$out/$name.txt" || echo 0 )
+            printf '%s: %s\n' "$name" "${count[$name]}"
           done
+          # How many mutants the diff held at all, from cargo-mutants' own record: zero is a diff with
+          # nothing mutable in it (comments, a test module), which is a result; mutants that exist and
+          # none tried is not. An unviable mutant was tried -- it was built and did not compile -- so a
+          # small diff whose every mutant is unviable is a result too (run 48835979353: 4 of 4). -1 when that record is missing or unreadable: unknown fails below.
+          total=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["total_mutants"])' "$out/outcomes.json") \
+            || total=-1
+          tested=$(( count[caught] + count[missed] + count[timeout] ))
+          tried=$(( tested + count[unviable] ))
+          if [ "$tested" -gt 0 ]; then
+            score="$(( 100 * (count[caught] + count[timeout]) / tested ))%"
+          else
+            score="n/a"
+          fi
+          line="mutants ${total}, caught ${count[caught]}, missed ${count[missed]}, timeout ${count[timeout]}, unviable ${count[unviable]}, score ${score}"
+          echo "::notice::cargo-mutants: ${line}"
+          {
+            echo "### cargo-mutants"
+            echo
+            echo "${line} (exit ${code})"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ -d "$out" ]; then
+            echo "reported=yes" >> "$GITHUB_OUTPUT"
+          fi
           if [ -s "$out/missed.txt" ]; then
             echo "survivors=yes" >> "$GITHUB_OUTPUT"
             cat "$out/missed.txt"
@@ -264,31 +299,46 @@ jobs:
           fi
           # 0: every mutant was caught. 2: cargo-mutants found problems -- missed, timed out or
           # unviable mutants -- which is a finding and not a broken job. 124: `timeout` cut the run
-          # short, reported as a warning with whatever was found by then. Anything else is the tool
-          # or the box failing and must fail the job: 3 in particular is "the tests fail without any
-          # mutation at all", which makes every result here meaningless.
+          # short: reported with whatever was found by then, and red, so that scripts/nightly-base.py
+          # does not move past mutants that were never tried. Anything else is the tool or the box
+          # failing and must fail the job: 3 in particular is "the tests fail without any mutation at
+          # all", which makes every result here meaningless.
           case "$code" in
-            0 | 2) exit 0 ;;
-            124) echo "::warning::cargo-mutants ran out of its 160 minute budget; the list below is partial" ; exit 0 ;;
+            0 | 2)
+              if [ "$tried" -eq 0 ] && [ "$total" -ne 0 ]; then
+                echo "::error::cargo-mutants found ${total} mutants and tried none"
+                exit 1
+              fi
+              exit 0 ;;
+            124) echo "::error::cargo-mutants ran out of its 160 minute budget; the list below is partial" ; exit 1 ;;
             *) echo "cargo-mutants failed with ${code}" >&2 ; exit "$code" ;;
           esac
       - name: Open or close the survivors issue
-        if: ${{ !cancelled() && steps.diff.outputs.changed == 'yes' && steps.mutants.outcome == 'success' }}
+        # Whenever cargo-mutants wrote its output, even on a red (partial) night: what it found is
+        # real. Only on main: a dispatch on a branch is a test of this workflow and must not rewrite
+        # or close main's issue.
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.mutants.outputs.reported == 'yes' }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           SHA: ${{ github.sha }}
           SURVIVORS: ${{ steps.mutants.outputs.survivors }}
+          OUTCOME: ${{ steps.mutants.outcome }}
           TITLE: "Nightly mutants: survivors"
         run: |
           set -euo pipefail
           if [ "$SURVIVORS" != "yes" ]; then
+            # A partial or failed night proves nothing about the mutants it never tried.
+            if [ "$OUTCOME" != "success" ]; then
+              echo "::notice::no survivors among the mutants tried, but the run was red; issue left as it is"
+              exit 0
+            fi
             scripts/nightly-issue.py green --title "$TITLE" \
               --comment "No survivors on \`${SHA}\`: every mutation in the last day's API changes was caught. ${RUN_URL}"
             exit 0
           fi
           {
-            echo "Mutations planted in the API source that changed on main in the last day, which"
+            echo "Mutations planted in the API source that changed on main since the last good night, which"
             echo "**no test noticed**. Each line is a rule with nothing standing behind it: either"
             echo "write the test that fails when the mutation is applied, or delete the line."
             echo

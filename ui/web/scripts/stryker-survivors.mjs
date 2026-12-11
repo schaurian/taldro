@@ -7,6 +7,12 @@
 // workflow decides between opening the issue and closing it. "Survived" and "NoCoverage" both count:
 // a mutant no test even runs is a line nothing tests, the same finding as one the tests run and miss.
 // Timeouts count as caught, as Stryker's own score does.
+//
+// Exits 3 when the reports prove nothing: no report at all (no file finished), or mutants that
+// were all left unscored for a reason other than being ignored (every one a compile or runtime
+// error). The workflow fails on it instead of reading an empty survivors list as "all clear".
+// A file with nothing mutable, or only static mutants (ignoreStatic in stryker.config.js), is not
+// that: it is reported as `score n/a` and exits 0.
 
 import { readFileSync } from 'node:fs'
 import { isAbsolute, relative } from 'node:path'
@@ -51,6 +57,20 @@ export function totals(reports) {
   return count
 }
 
+/** Why these reports cannot be trusted as a result, or null when they can. */
+export function nothingScored(reports) {
+  if (reports.length === 0) return 'no Stryker report: not one file finished'
+  const t = totals(reports)
+  if (t.score !== null) return null
+  const statuses = new Set()
+  for (const report of reports)
+    for (const file of Object.values(report.files ?? {}))
+      for (const mutant of file.mutants ?? []) statuses.add(mutant.status)
+  statuses.delete('Ignored')
+  if (statuses.size === 0) return null
+  return `no mutant was scored: all ${t.other} were ${[...statuses].sort().join(', ')}`
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const reports = process.argv.slice(2).map((p) => JSON.parse(readFileSync(p, 'utf8')))
   for (const line of reports.flatMap((r) => survivors(r))) console.log(line)
@@ -60,4 +80,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     `files ${t.files}, mutants ${t.mutants}, caught ${t.caught}, surviving ${t.surviving}, ` +
       `not scored ${t.other}, score ${score}`,
   )
+  const reason = nothingScored(reports)
+  if (reason !== null) {
+    console.error(reason)
+    process.exitCode = 3
+  }
 }

@@ -3,7 +3,8 @@ name: Stryker
 # Mutation testing for the web, nightly and over the last day's changes only: the web's half of
 # mutants-nightly.yml, and built the same way, so read that file first.
 #
-# It takes the ui/web/src files that changed on main in the last 24 hours, plants every mutation
+# It takes the ui/web/src files that changed on main since the last scheduled run that succeeded
+# (scripts/nightly-base.py says why not "the last 24 hours"), plants every mutation
 # StrykerJS can think of in them, runs the vitest tests related to each file against every mutant,
 # and reports the mutants no test noticed. A survivor is a line nothing tests.
 #
@@ -23,9 +24,9 @@ on:
   workflow_dispatch:
     inputs:
       since:
-        description: "How far back to look for web changes; any git --since expression"
+        description: "How far back to look for web changes (git --since); empty = since the last successful scheduled run"
         type: string
-        default: 24 hours ago
+        default: ""
       base:
         description: "Diff from this ref instead of --since (a sha, tag or branch)"
         type: string
@@ -49,15 +50,18 @@ defaults:
 jobs:
   stryker:
     runs-on: main-ha-taldro # ARC scale set on main-ha (schaurian/k8s clusters/main-ha/apps/ci-runners)
-    # Four hours, and the step below gives Stryker 220 minutes of it on purpose, so that an overrun
-    # still reports the files it finished instead of being killed with its findings in it. Two hours
-    # (100 minutes for Stryker) was not enough: run 47738730470 spent 36 minutes on its first files
-    # and then 64 on one with 419 mutants, which was 41% through with ~90 minutes to go.
-    timeout-minutes: 240
+    # BUDGET_MIN for Stryker and fifteen minutes on top for the install and the report, so that an
+    # overrun still reports the files it finished instead of being killed with its findings in it.
+    # It was four hours (220 minutes for Stryker) and still ran out: run 48520193024 spent 105 of
+    # them on src/ai/copy.ts alone, 96% of that on static mutants -- each one reloads the whole
+    # environment and runs every related test -- which stryker.config.js now ignores.
+    timeout-minutes: 135
     permissions:
+      actions: read # scripts/nightly-base.py: the last successful run
       contents: read
       issues: write
     env:
+      BUDGET_MIN: "120"
       FILES: ${{ github.workspace }}/stryker-files.txt
       OUT: ${{ github.workspace }}/stryker-out
     steps:
@@ -69,10 +73,11 @@ jobs:
           persist-credentials: false
       # FIRST, and everything below is conditional on it: on a night when no web source landed this
       # job is meant to cost seconds, not an npm install.
-      - name: What changed on main since yesterday
+      - name: What changed on main since the last good night
         id: diff
         env:
-          SINCE: ${{ inputs.since || '24 hours ago' }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SINCE: ${{ inputs.since }}
           BASE: ${{ inputs.base }}
           PATHS: ${{ inputs.paths || 'ui/web/src' }}
         run: |
@@ -81,6 +86,11 @@ jobs:
           if [ -n "${BASE}" ]; then
             base=$(git rev-parse --verify "${BASE}^{commit}")
             echo "diffing from the given base ${base}"
+          elif [ -z "${SINCE}" ]; then
+            # A failed lookup ends the job here (set -e): it must never read as "nothing changed".
+            last=$(scripts/nightly-base.py stryker-nightly.yml)
+            base=$(git rev-parse --verify "${last}^{commit}")
+            echo "diffing from the last successful scheduled run's commit ${base}"
           else
             # The OLDEST commit inside the window, then its parent: `--since` gives a set of
             # commits, and what has to be mutated is everything they introduced together.
@@ -88,6 +98,7 @@ jobs:
             if [ -z "${oldest}" ]; then
               echo "changed=no" >> "$GITHUB_OUTPUT"
               echo "::notice::no web source under ${PATHS} changed since ${SINCE}; nothing to mutate"
+              echo "No web source under \`${PATHS}\` changed since ${SINCE}; nothing to mutate." >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
             # A root commit has no parent; the empty tree stands in for one.
@@ -105,6 +116,7 @@ jobs:
           if [ ! -s "$FILES" ]; then
             echo "changed=no" >> "$GITHUB_OUTPUT"
             echo "::notice::no mutable web source under ${PATHS} changed between ${base} and HEAD; nothing to mutate"
+            echo "No mutable web source under \`${PATHS}\` changed between \`${base}\` and \`$(git rev-parse HEAD)\`; nothing to mutate." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           echo "changed=yes" >> "$GITHUB_OUTPUT"
@@ -127,14 +139,14 @@ jobs:
         run: |
           set -uo pipefail
           mkdir -p "$OUT"
-          # 220 minutes of the job's 240, shared by every file in turn.
-          deadline=$(( $(date +%s) + 220 * 60 ))
+          # BUDGET_MIN of the job's timeout, shared by every file in turn.
+          deadline=$(( $(date +%s) + BUDGET_MIN * 60 ))
           n=0 failed=0 partial=0
           while IFS= read -r file; do
             left=$(( deadline - $(date +%s) ))
             if [ "$left" -le 60 ]; then
               partial=1
-              echo "::warning::Stryker ran out of its 220 minute budget before ${file}; the list is partial"
+              echo "::error::Stryker ran out of its ${BUDGET_MIN} minute budget before ${file}; the list is partial"
               break
             fi
             n=$(( n + 1 ))
@@ -159,16 +171,31 @@ jobs:
             # result meaningless -- and fails the job once every other file has had its turn.
             case "$code" in
               0) ;;
-              124) partial=1 ; echo "::warning::Stryker ran out of budget inside ${file}; the list is partial" ; break ;;
+              124) partial=1 ; echo "::error::Stryker ran out of budget inside ${file}; the list is partial" ; break ;;
               *) failed=1 ; echo "::error::Stryker failed on ${file} with ${code}" ;;
             esac
           done < "$FILES"
           shopt -s nullglob
           reports=("$OUT"/*.json)
-          if [ "${#reports[@]}" -gt 0 ]; then
-            node scripts/stryker-survivors.mjs "${reports[@]}" > "$OUT/survivors.txt"
+          # Exit 3: no report, or no mutant scored for a reason other than ignoreStatic -- a night
+          # that proves nothing, which must not pass for "no survivors" (see the script).
+          scored=0
+          node scripts/stryker-survivors.mjs "${reports[@]}" > "$OUT/survivors.txt" 2> "$OUT/totals.txt" \
+            || scored=$?
+          cat "$OUT/totals.txt"
+          if [ "$scored" -ne 0 ]; then
+            failed=1
+            echo "::error::Stryker scored nothing: $(tail -1 "$OUT/totals.txt")"
           else
-            : > "$OUT/survivors.txt"
+            echo "::notice::Stryker: $(head -1 "$OUT/totals.txt")"
+          fi
+          {
+            echo "### Stryker"
+            echo
+            echo "${n} of $(wc -l < "$FILES") files mutated$( [ "$partial" = 1 ] && echo ' (partial: out of budget)' ). $(head -1 "$OUT/totals.txt")"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "${#reports[@]}" -gt 0 ]; then
+            echo "reported=yes" >> "$GITHUB_OUTPUT"
           fi
           if [ -s "$OUT/survivors.txt" ]; then
             echo "survivors=yes" >> "$GITHUB_OUTPUT"
@@ -177,21 +204,32 @@ jobs:
             echo "survivors=no" >> "$GITHUB_OUTPUT"
           fi
           echo "partial=${partial}" >> "$GITHUB_OUTPUT"
+          # A partial night goes red too, after its findings are reported: only a successful run
+          # moves scripts/nightly-base.py's starting point, so the files it never reached are
+          # mutated the next night instead of being skipped for good.
+          if [ "$partial" = 1 ]; then
+            failed=1
+          fi
           exit "$failed"
       - name: Open or close the survivors issue
-        if: ${{ !cancelled() && steps.diff.outputs.changed == 'yes' && steps.stryker.outcome == 'success' }}
+        # Whenever some file finished, even on a red night (a file whose dry run failed, a budget
+        # overrun): the other files' findings are real. Only on main: a dispatch on a branch is a
+        # test of this workflow and must not rewrite or close main's issue.
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.stryker.outputs.reported == 'yes' }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           SHA: ${{ github.sha }}
           SURVIVORS: ${{ steps.stryker.outputs.survivors }}
           PARTIAL: ${{ steps.stryker.outputs.partial }}
+          OUTCOME: ${{ steps.stryker.outcome }}
           TITLE: "Nightly Stryker: survivors"
         run: |
           set -euo pipefail
           if [ "$SURVIVORS" != "yes" ]; then
-            # A partial night proves nothing about the files it never reached; leave the issue be.
-            if [ "$PARTIAL" = "1" ]; then
+            # A partial night proves nothing about the files it never reached, and a night where a
+            # file failed proves nothing about that file; leave the issue be.
+            if [ "$PARTIAL" = "1" ] || [ "$OUTCOME" != "success" ]; then
               echo "::notice::no survivors in the files Stryker finished, but the run was partial; issue left as it is"
               exit 0
             fi
@@ -200,7 +238,7 @@ jobs:
             exit 0
           fi
           {
-            echo "Mutations planted in the web source files that changed on main in the last day,"
+            echo "Mutations planted in the web source files that changed on main since the last good night,"
             echo "which **no test noticed**. Each line is a rule with nothing standing behind it:"
             echo "either write the test that fails when the mutation is applied, or delete the line."
             echo

@@ -3,7 +3,7 @@
 // bug: it silently turns a night with survivors into "all clear".
 import { describe, expect, it } from 'vitest'
 
-import { survivors, totals } from '../scripts/stryker-survivors.mjs'
+import { nothingScored, survivors, totals } from '../scripts/stryker-survivors.mjs'
 
 const at = (line: number, column: number) => ({
   start: { line, column },
@@ -74,5 +74,38 @@ describe('stryker survivors', () => {
   it('has nothing to say about an empty report', () => {
     expect(survivors({ files: {} })).toEqual([])
     expect(totals([])).toMatchObject({ mutants: 0, score: null })
+  })
+
+  // Run 48520193024: a file whose dry run timed out left no report, and a night where nothing
+  // finished must go red rather than print no survivors and close the issue.
+  it('cannot vouch for a night with no report at all', () => {
+    expect(nothingScored([])).toMatch(/no Stryker report/)
+  })
+
+  it('cannot vouch for mutants that all failed to compile or run', () => {
+    const broken = {
+      files: {
+        'src/a.ts': {
+          mutants: [
+            { mutatorName: 'X', replacement: 'y', status: 'CompileError', location: at(1, 1) },
+            { mutatorName: 'X', replacement: 'y', status: 'Ignored', location: at(2, 1) },
+          ],
+        },
+      },
+    }
+    expect(nothingScored([broken])).toBe('no mutant was scored: all 2 were CompileError')
+  })
+
+  it('vouches for a scored night, and for a file with only ignored or no mutants', () => {
+    expect(nothingScored([report])).toBeNull()
+    const quiet = {
+      files: {
+        'src/copy.ts': {
+          mutants: [{ mutatorName: 'X', replacement: 'y', status: 'Ignored', location: at(1, 1) }],
+        },
+        'src/types.ts': { mutants: [] },
+      },
+    }
+    expect(nothingScored([quiet])).toBeNull()
   })
 })
