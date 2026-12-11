@@ -1,9 +1,17 @@
 // The nightly Stryker job opens its issue when scripts/stryker-survivors.mjs prints anything and
 // CLOSES it when it prints nothing, so a filter that drops a status it should keep is not a cosmetic
 // bug: it silently turns a night with survivors into "all clear".
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
 import { describe, expect, it } from 'vitest'
 
-import { survivors, totals } from '../scripts/stryker-survivors.mjs'
+import { nothingScored, survivors, totals } from '../scripts/stryker-survivors.mjs'
+
+const script = fileURLToPath(new URL('../scripts/stryker-survivors.mjs', import.meta.url))
 
 const at = (line: number, column: number) => ({
   start: { line, column },
@@ -74,5 +82,49 @@ describe('stryker survivors', () => {
   it('has nothing to say about an empty report', () => {
     expect(survivors({ files: {} })).toEqual([])
     expect(totals([])).toMatchObject({ mutants: 0, score: null })
+  })
+
+  // Run 48520193024: a file whose dry run timed out left no report, and a night where nothing
+  // finished must go red rather than print no survivors and close the issue.
+  it('cannot vouch for a night with no report at all', () => {
+    expect(nothingScored([])).toMatch(/no Stryker report/)
+  })
+
+  it('cannot vouch for mutants that all failed to compile or run', () => {
+    const broken = {
+      files: {
+        'src/a.ts': {
+          mutants: [
+            { mutatorName: 'X', replacement: 'y', status: 'CompileError', location: at(1, 1) },
+            { mutatorName: 'X', replacement: 'y', status: 'Ignored', location: at(2, 1) },
+          ],
+        },
+      },
+    }
+    expect(nothingScored([broken])).toBe('no mutant was scored: all 2 were CompileError')
+  })
+
+  it('vouches for a scored night, and for a file with only ignored or no mutants', () => {
+    expect(nothingScored([report])).toBeNull()
+    const quiet = {
+      files: {
+        'src/copy.ts': {
+          mutants: [{ mutatorName: 'X', replacement: 'y', status: 'Ignored', location: at(1, 1) }],
+        },
+        'src/types.ts': { mutants: [] },
+      },
+    }
+    expect(nothingScored([quiet])).toBeNull()
+  })
+
+  it('exits 3 from the command line when there is nothing to vouch for, 0 otherwise', () => {
+    const none = spawnSync(process.execPath, [script], { encoding: 'utf8' })
+    expect(none.stderr).toMatch(/no Stryker report/)
+    expect(none.status).toBe(3)
+    const file = join(mkdtempSync(join(tmpdir(), 'stryker-')), 'mutation.json')
+    writeFileSync(file, JSON.stringify(report))
+    const scored = spawnSync(process.execPath, [script, file], { encoding: 'utf8' })
+    expect(scored.stderr).toMatch(/score 50\.0%/)
+    expect(scored.status).toBe(0)
   })
 })
