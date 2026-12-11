@@ -32,6 +32,7 @@ describe('VerifyPage', () => {
     await renderWithRouter(<VerifyPage token={TOKEN} />)
 
     expect(await screen.findByText('Your email address is confirmed.')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Email confirmed' })).toBeInTheDocument()
     expect(bodies).toEqual([{ token: TOKEN }])
     expect(window.location.search).toBe('')
     expect(window.location.href).not.toContain(TOKEN)
@@ -100,6 +101,10 @@ describe('VerifyPage', () => {
     await renderWithRouter(<VerifyPage token={TOKEN} />)
 
     expect(await screen.findByText('That link has expired.')).toBeInTheDocument()
+    // Final verification 2026-12-11: every state was titled "Email confirmed", this one too.
+    // Mutation: title the failure with VERIFY_DONE_TITLE again -> this heading is not found.
+    expect(screen.getByRole('heading', { name: 'Confirm your email' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Email confirmed' })).not.toBeInTheDocument()
     expect(screen.getByText('Sign in and ask for a new one from your account.')).toBeInTheDocument()
   })
 
@@ -143,6 +148,8 @@ describe('VerifyPage', () => {
         'This page opens from a link in an email. Open the link we sent you.',
       ),
     ).toBeInTheDocument()
+    // Mutation: title the missing-link state with VERIFY_DONE_TITLE again -> this heading is not found.
+    expect(screen.getByRole('heading', { name: 'Confirm your email' })).toBeInTheDocument()
     expect(posts).toBe(0)
   })
 })

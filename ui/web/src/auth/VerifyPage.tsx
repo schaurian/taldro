@@ -13,6 +13,7 @@ import {
   LINK_MISSING,
   VERIFY_DONE,
   VERIFY_DONE_TITLE,
+  VERIFY_TITLE,
   VERIFY_WORKING,
   linkFailure,
 } from './copy'
@@ -49,7 +50,7 @@ export function VerifyPage({ token: raw }: { token: string | undefined }): React
 
   if (token === undefined) {
     return (
-      <AuthPanel title={VERIFY_DONE_TITLE}>
+      <AuthPanel title={VERIFY_TITLE}>
         <Stack gap="md">
           <Text>{LINK_MISSING}</Text>
           <Text size="sm">
@@ -65,7 +66,7 @@ export function VerifyPage({ token: raw }: { token: string | undefined }): React
   if (verify.isError) {
     const e = toApiError(verify.error)
     return (
-      <AuthPanel title={VERIFY_DONE_TITLE}>
+      <AuthPanel title={VERIFY_TITLE}>
         <Stack gap="md">
           <Text c="danger" role="alert">
             <CircleAlert style={inline} />
@@ -100,7 +101,7 @@ export function VerifyPage({ token: raw }: { token: string | undefined }): React
   }
 
   return (
-    <AuthPanel title={VERIFY_DONE_TITLE}>
+    <AuthPanel title={VERIFY_TITLE}>
       <Text role="status">{VERIFY_WORKING}</Text>
     </AuthPanel>
   )
