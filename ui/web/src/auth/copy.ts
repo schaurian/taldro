@@ -67,6 +67,8 @@ export const PASSWORD_MISMATCH = 'The two new passwords do not match.'
 // --- /verify ---
 
 export const VERIFY_WORKING = 'Confirming your email address…'
+/** Every state but success: a missing, expired or used link has confirmed nothing. */
+export const VERIFY_TITLE = 'Confirm your email'
 export const VERIFY_DONE_TITLE = 'Email confirmed'
 export const VERIFY_DONE = 'Your email address is confirmed.'
 export const VERIFY_EMAIL_TAKEN =
