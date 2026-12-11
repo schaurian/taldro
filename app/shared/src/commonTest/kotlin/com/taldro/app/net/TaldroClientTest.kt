@@ -69,6 +69,38 @@ class TaldroClientTest {
         }
 
     /**
+     * The gap allowed between two bytes is as long as the deadline, on every request. Android's OkHttp engine
+     * otherwise keeps a 10 s read timeout of its own, and a register that waited 10 s for the verify mail failed
+     * in the app while the server created the account (final verification 2026-12-11). Mutation: drop
+     * `socketTimeoutMillis` from `install(HttpTimeout)` -> the plain rows read null. Mutation: drop it from
+     * `AiDeadline` -> the AI rows read 30 000.
+     */
+    @Test
+    fun every_request_waits_for_the_next_byte_as_long_as_its_deadline() =
+        runTest {
+            val seen = mutableMapOf<String, Long?>()
+            val engine =
+                MockEngine { request ->
+                    seen["${request.method.value} ${request.url.encodedPath}"] =
+                        request.getCapabilityOrNull(HttpTimeoutCapability)?.socketTimeoutMillis
+                    respond(
+                        content = "{}",
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+                    )
+                }
+            val subject =
+                TaldroClient(MutableStateFlow("https://api.example.test"), { "tal_test" }, engine, debug = false)
+            val inv = "inventories/0194e7c2-0000-7000-8000-000000000000"
+            subject.raw({ post("auth/register") }, JsonObject.serializer())
+            subject.raw({ get("me") }, JsonObject.serializer())
+            subject.raw({ post("$inv/ai/draft") }, JsonObject.serializer())
+            assertEquals(30_000L, seen["POST /api/v1/auth/register"])
+            assertEquals(30_000L, seen["GET /api/v1/me"])
+            assertEquals(TaldroClient.AI_TIMEOUT_MS, seen["POST /api/v1/$inv/ai/draft"])
+        }
+
+    /**
      * The three AI routes wait as long as a slow self-hosted model may take (#379); every other request keeps the
      * plain 30 s. Mutation: drop `install(AiDeadline)` -> the draft's timeout reads 30 000 and the first assertion
      * fails. Mutation: match GET as well -> the GET row fails.

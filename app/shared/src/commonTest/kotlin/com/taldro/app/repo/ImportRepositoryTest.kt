@@ -53,6 +53,8 @@ class ImportRepositoryTest {
             assertTrue(TaldroClient.UPLOAD_TIMEOUT_MS > 600_000L)
             val sent = g.server.lastRequest("POST", "/inventories/import")
             assertEquals(TaldroClient.UPLOAD_TIMEOUT_MS, sent.requestTimeoutMillis)
+            // No byte comes back until the import is done: the read gap is the deadline, not OkHttp's 10 s.
+            assertEquals(TaldroClient.UPLOAD_TIMEOUT_MS, sent.socketTimeoutMillis)
             val listed = g.server.lastRequest("GET", "/inventories")
             assertNotEquals(TaldroClient.UPLOAD_TIMEOUT_MS, listed.requestTimeoutMillis)
             g.close()
