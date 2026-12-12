@@ -24,6 +24,7 @@ import com.taldro.app.ui.screens.ResolveSheet
 import com.taldro.app.ui.theme.TaldroTheme
 import com.taldro.app.vm.SheetModel
 import com.taldro.app.vm.SheetPath
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -228,6 +229,15 @@ class SheetShortScreenTest {
         assertTrue("the name rendered at zero height", heightOf(Tags.RESOLVE_NAME) > 0)
         assertTrue("the number rendered at zero height", heightOf(Tags.RESOLVE_NUMBER) > 0)
         val number = boundsOf(Tags.RESOLVE_NUMBER)
+        // `boundsInRoot` is CLIPPED to the scrolling viewport, and a line scrolled wholly out of it reports an empty
+        // rect at the origin -- whose bottom, 0, sits comfortably above the band, so the slack below read as a pass
+        // for a number nobody could see. Whole means the drawn height is the laid-out height.
+        assertEquals(
+            "the number is clipped by the sheet's viewport",
+            heightOf(Tags.RESOLVE_NUMBER).toFloat(),
+            number.height,
+            1f,
+        )
         val band = boundsOf(Tags.RESOLVE_PRIMARY)
         val slack = band.top - number.bottom
         val needed = with(compose.density) { CLEARANCE_DP.dp.toPx() }
