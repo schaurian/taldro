@@ -3,6 +3,8 @@ package com.taldro.app.ai
 import com.taldro.app.net.TaldroError
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /**
  * Every word an AI surface can show, pinned character for character. The spec fixes these verbatim and the
@@ -75,5 +77,18 @@ class AiCopyTest {
                 TaldroError.Forbidden(403, "viewer", null),
             )
         failures.forEach { assertEquals(AiCopy.FAILED, AiCopy.noticeFor(it), it.code) }
+    }
+
+    /**
+     * Review r2: the consent dialog sends people to the screen that holds the switch, which the app calls
+     * Account (the web's `consentWho` says the same). Mutation: "in Settings" again -> both asserts fail.
+     */
+    @Test
+    fun theConsentDialogNamesTheAccountScreen() {
+        listOf(true, false).forEach { generic ->
+            val text = AiCopy.consentWho(generic)
+            assertTrue(text.endsWith("you can turn it off again under Account."), text)
+            assertFalse("Settings" in text, text)
+        }
     }
 }

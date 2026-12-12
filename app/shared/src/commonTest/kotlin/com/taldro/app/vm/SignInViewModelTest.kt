@@ -393,7 +393,7 @@ class SignInViewModelTest {
             awaitState(vm) { it.inviteMessage != null }
 
             assertEquals(listOf("/server", "/invites/abc"), g.server.requests.map { it.path })
-            assertEquals("Home as editor", vm.state.value.inviteMessage)
+            assertEquals("Home · Can edit", vm.state.value.inviteMessage)
             g.close()
         }
 
@@ -422,7 +422,7 @@ class SignInViewModelTest {
 
             assertEquals(SignInMode.Register, vm.state.value.mode)
             assertEquals("abc", vm.state.value.inviteCode)
-            assertEquals("Home as editor", vm.state.value.inviteMessage)
+            assertEquals("Home · Can edit", vm.state.value.inviteMessage)
             assertNull(invites.pending.value, "taken, so no other screen fills it in again")
             assertEquals(listOf("/invites/abc"), g.server.requests.map { it.path })
             g.close()
