@@ -227,56 +227,56 @@ fun ItemScreen(
         ) {
             ProgressHairline(visible = state.loading || state.resolving || state.busy)
             Box(Modifier.weight(1f).fillMaxWidth()) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize().padding(horizontal = GUTTER_DP.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                item { LocateBlock(state, navigator) }
-                item { NameBlock(state, vm) }
-                item {
-                    PhotoBlock(state, images) {
-                        navigator.openPhoto(vm.itemId, capture = state.item?.image == null)
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize().padding(horizontal = GUTTER_DP.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    item { LocateBlock(state, navigator) }
+                    item { NameBlock(state, vm) }
+                    item {
+                        PhotoBlock(state, images) {
+                            navigator.openPhoto(vm.itemId, capture = state.item?.image == null)
+                        }
                     }
-                }
-                item { DescriptionBlock(state, vm) }
-                item { InsideBlock(state, vm, images, navigator) }
-                item { PropertiesBlock(state, vm) }
-                item {
-                    PurchaseSection(
-                        purchase = state.item?.purchase,
-                        canEdit = state.canEdit,
-                        editable = state.editable,
-                        busy = state.purchaseBusy,
-                        error = state.purchaseError,
-                        defaultWarrantyMonths = vm.defaultWarrantyMonths,
-                        aiReceipts = aiReceipts,
-                        actions =
-                            PurchaseActions(
-                                save = vm::savePurchase,
-                                attach = {
-                                    picker?.let { p ->
-                                        scope.launch {
-                                            val handle = p.open(RECEIPT_TYPES) ?: return@launch
-                                            vm.attachReceipt(handle.readAll(RECEIPT_READ_LIMIT))
+                    item { DescriptionBlock(state, vm) }
+                    item { InsideBlock(state, vm, images, navigator) }
+                    item { PropertiesBlock(state, vm) }
+                    item {
+                        PurchaseSection(
+                            purchase = state.item?.purchase,
+                            canEdit = state.canEdit,
+                            editable = state.editable,
+                            busy = state.purchaseBusy,
+                            error = state.purchaseError,
+                            defaultWarrantyMonths = vm.defaultWarrantyMonths,
+                            aiReceipts = aiReceipts,
+                            actions =
+                                PurchaseActions(
+                                    save = vm::savePurchase,
+                                    attach = {
+                                        picker?.let { p ->
+                                            scope.launch {
+                                                val handle = p.open(RECEIPT_TYPES) ?: return@launch
+                                                vm.attachReceipt(handle.readAll(RECEIPT_READ_LIMIT))
+                                            }
                                         }
-                                    }
-                                },
-                                open = vm::openReceipt,
-                                deleteReceipt = vm::deleteReceipt,
-                                aiReceipt = { navigator.openReceipt(ReceiptRoute(itemId = vm.itemId)) },
-                            ),
-                    )
+                                    },
+                                    open = vm::openReceipt,
+                                    deleteReceipt = vm::deleteReceipt,
+                                    aiReceipt = { navigator.openReceipt(ReceiptRoute(itemId = vm.itemId)) },
+                                ),
+                        )
+                    }
+                    item {
+                        TagsBlock(
+                            state = state,
+                            vm = vm,
+                            onOpenCamera = { tagCameraOpen = true },
+                        )
+                    }
+                    item { FooterBlock(state) }
                 }
-                item {
-                    TagsBlock(
-                        state = state,
-                        vm = vm,
-                        onOpenCamera = { tagCameraOpen = true },
-                    )
-                }
-                item { FooterBlock(state) }
-            }
                 ItemActionsLayer(panel = shownPanel, onDismiss = { panel = ItemActionsPanel.None }) {
                     val item = state.item
                     if (shownPanel == ItemActionsPanel.ConfirmTrash) {
@@ -1285,7 +1285,6 @@ private fun ItemThumbBar(
         }
     }
 }
-
 
 private const val ICON_DP = 20
 

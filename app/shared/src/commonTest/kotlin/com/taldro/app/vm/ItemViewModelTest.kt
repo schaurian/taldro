@@ -21,11 +21,11 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlin.test.AfterTest
@@ -610,7 +610,11 @@ class ItemViewModelTest {
             val sh = shelf()
             val vm = sh.item(sh.s.itemC.id)
             advanceUntilIdle()
-            assertEquals(sh.s.boxA.id, vm.state.value.item?.parentId)
+            assertEquals(
+                sh.s.boxA.id,
+                vm.state.value.item
+                    ?.parentId,
+            )
             sh.g.server.clearRequests()
 
             vm.takeOut()
@@ -622,8 +626,15 @@ class ItemViewModelTest {
                     .single()
             assertEquals(setOf("parent_id"), patch.body!!.jsonObject.keys)
             assertEquals(JsonNull, patch.body.jsonObject["parent_id"])
-            assertNull(sh.g.server.item(sh.inv, sh.s.itemC.id)!!.parentId)
-            assertNull(vm.state.value.item?.parentId)
+            assertNull(
+                sh.g.server
+                    .item(sh.inv, sh.s.itemC.id)!!
+                    .parentId,
+            )
+            assertNull(
+                vm.state.value.item
+                    ?.parentId,
+            )
             assertFalse(vm.state.value.busy)
         }
 
@@ -639,7 +650,11 @@ class ItemViewModelTest {
             vm.takeOut()
             advanceUntilIdle()
 
-            assertTrue(sh.g.server.requests.patches().isEmpty())
+            assertTrue(
+                sh.g.server.requests
+                    .patches()
+                    .isEmpty(),
+            )
         }
 
     @Test
