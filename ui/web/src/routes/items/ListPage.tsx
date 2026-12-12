@@ -439,8 +439,10 @@ export function ItemsView({
           data={SORTS.map((value) => ({ value, label: SORT_LABEL[value] }))}
         />
 
-        {/* `HomeLayout.label`: the word names what the control switches TO, so the word and the
-            action agree -- "Cards" over rows, "Rows" over cards. */}
+        {/* The apps' two words, per screen: Home's button names what it switches TO
+            (`HomeLayout.label`: "Cards" over rows), a level's chip names what it SHOWS
+            (`BrowseScreen.kt`'s view chip: "Cards" over cards). The accessible name says the
+            action either way. */}
         <Button
           type="button"
           variant="default"
@@ -452,7 +454,7 @@ export function ItemsView({
             writeLayout(next)
           }}
         >
-          {layout === 'rows' ? 'Cards' : 'Rows'}
+          {inLevel ? (layout === 'rows' ? 'Rows' : 'Cards') : layout === 'rows' ? 'Cards' : 'Rows'}
         </Button>
       </Group>
 
@@ -577,7 +579,14 @@ export function ItemsView({
         </SimpleGrid>
       )}
 
-      {searching ? <MeaningResults inv={inv} hits={meaning} failed={smart.isError} /> : null}
+      {searching ? (
+        <MeaningResults
+          inv={inv}
+          hits={meaning}
+          failed={smart.isError}
+          rows={layout === 'rows'}
+        />
+      ) : null}
 
       <div ref={sentinel} />
       {/* Three states, never two. An infinite query with no data has `hasNextPage === false`,

@@ -600,12 +600,33 @@ describe('parity with the Android Home and Place screens', () => {
     }
   })
 
-  it("opens a level on cards, as the apps' Place screen does", async () => {
+  /**
+   * A level opens on cards, and its control names what it SHOWS, as the Place screen's view chip
+   * does ("Cards" over cards); Home's names what it switches to.
+   * Mutation: name the target in a level too -> it reads "Rows" over cards.
+   */
+  it("opens a level on cards and names the view it shows, as the apps' Place screen does", async () => {
     window.localStorage.removeItem('taldro.itemsLayout')
     answers([item(0)])
     await view({ parent: 'root' })
     await screen.findAllByRole('listitem')
-    expect(screen.getByTestId('items.layout')).toHaveTextContent('Rows')
+    expect(screen.getByTestId('items.layout')).toHaveTextContent('Cards')
+    expect(screen.getByTestId('items.layout')).toHaveAccessibleName('Show as rows')
+  })
+
+  /**
+   * The "Close in meaning" guesses are drawn the way the word list above them is.
+   * Mutation: drop `rows={layout === 'rows'}` -> the meaning list holds cards under rows.
+   */
+  it('draws the meaning guesses as rows under a list of rows', async () => {
+    window.localStorage.removeItem('taldro.itemsLayout')
+    server.use(
+      http.get(`${base}/server`, () => HttpResponse.json(serverWithAi({ smart_search: true }))),
+    )
+    answers([item(0)])
+    await view({ q: 'hole maker' })
+    const guesses = await screen.findByRole('list', { name: 'Close in meaning' })
+    expect(guesses.querySelector('[data-layout="row"]')).not.toBeNull()
   })
 
   it('names the role and the item count under the inventory name (row H1)', async () => {
