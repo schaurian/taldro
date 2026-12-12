@@ -8,12 +8,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -87,7 +87,12 @@ fun ItemFooterRow(
             onClick = onEdit,
             enabled = !busy,
             shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = PRIMARY_DP).testTag(Tags.ITEM_EDIT),
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .heightIn(min = PRIMARY_DP)
+                    .testTag(Tags.ITEM_EDIT),
         ) {
             Icon(TaldroIcons.Pencil, contentDescription = null, modifier = Modifier.size(ICON_DP.dp))
             Spacer(Modifier.width(8.dp))
