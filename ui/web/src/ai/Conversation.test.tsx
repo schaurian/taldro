@@ -142,6 +142,16 @@ describe('Conversation', () => {
   })
 
   /**
+   * No reserved height: an empty conversation is its one line of help, and the question box sits
+   * right under it. A fixed minimum left a ~100 px empty band above the box on desktop.
+   * Mutation: put `mih={120}` back on the log -> its inline min-height is set and this fails.
+   */
+  it('reserves no empty band above the question box', async () => {
+    await renderWithRouter(<Conversation inv={inv} turns={[]} pending={false} generic={false} />)
+    expect(screen.getByRole('log').style.minHeight).toBe('')
+  })
+
+  /**
    * "generic model" beside the answer, from the SERVER's capability document, on the servers that
    * are not Anthropic. A word, next to the thing it qualifies, exactly as the account card does.
    * Mutation: hard-code `false` -> this fails on the label being absent.

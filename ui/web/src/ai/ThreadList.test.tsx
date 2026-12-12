@@ -106,6 +106,24 @@ describe('ThreadList', () => {
   })
 
   /**
+   * The per-row delete is an icon with an accessible name, not a worded button: the words were cut
+   * off beside a conversation title at 390 px.
+   * Mutation: render the words as the button's text again -> its text content is not empty.
+   */
+  it('deletes a row with an icon that still has a name', async () => {
+    withAsk()
+    server.use(
+      http.get(`${base}/inventories/:inv/ai/threads`, () =>
+        HttpResponse.json({ threads: [threadSummary({ id: 'T1' })] }),
+      ),
+    )
+    await renderWithRouter(<ThreadList inv={inv} openId={null} />)
+    const button = await screen.findByRole('button', { name: 'Delete this conversation' })
+    expect(button).toHaveTextContent(/^$/)
+    expect(button.querySelector('svg')).not.toBeNull()
+  })
+
+  /**
    * All of them IS confirmed, because it is the one action here that cannot be undone and cannot
    * be judged from one row. It uses the app's own `ConfirmDialog`, which is the only modal this
    * app opens.

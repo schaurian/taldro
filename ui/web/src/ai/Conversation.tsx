@@ -62,7 +62,6 @@ export function Conversation({
       aria-label="Conversation"
       gap="md"
       component="div"
-      mih={120}
     >
       {turns.length === 0 && !pending ? <Text c="dimmed">{ASK_EMPTY}</Text> : null}
 
