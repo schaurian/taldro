@@ -486,6 +486,9 @@ object Tags {
     const val PURCHASE_ERROR = "purchase.error"
     const val SETTINGS_WARRANTY = "settings.warranty"
     const val SETTINGS_WARRANTY_SAVE = "settings.warrantySave"
+
+    /** The default-warranty dropdown's field, which opens the list of terms in place. */
+    const val SETTINGS_WARRANTY_FIELD = "settings.warrantyField"
     const val SHARE_PICK = "share.pick"
     const val SHARE_PICK_CONFIRM = "share.pickConfirm"
 
@@ -1130,6 +1133,9 @@ object Tags {
      */
     fun homeSortOption(sort: HomeSort): String = "home.sortOption.${sort.wire}"
 
+    /** One term in the default-warranty dropdown, qualified by its months (a wire value, not the label). */
+    fun settingsWarrantyOption(months: Int): String = "settings.warrantyOption.$months"
+
     /** Every constant above, for `TagsTest`. Builders for qualified tags are not listed. */
     val all: List<String> =
         listOf(
@@ -1653,6 +1659,7 @@ object Tags {
             PURCHASE_ERROR,
             SETTINGS_WARRANTY,
             SETTINGS_WARRANTY_SAVE,
+            SETTINGS_WARRANTY_FIELD,
             SHARE_PICK,
             SHARE_PICK_CONFIRM,
         )
