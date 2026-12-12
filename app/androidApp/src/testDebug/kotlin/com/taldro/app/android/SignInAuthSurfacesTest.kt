@@ -309,7 +309,11 @@ class SignInAuthSurfacesTest {
     fun aPlainHttpAddressOnYourOwnNetworkOffersTheSwitch() {
         show(SignInUiState(baseUrl = "http://192.168.1.50:8081"))
         compose.onNodeWithText(AuthCopy.PLAIN_HTTP_WARNING).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithTag(Tags.SIGNIN_PLAIN_HTTP).performScrollTo().assertIsDisplayed().performClick()
+        compose
+            .onNodeWithTag(Tags.SIGNIN_PLAIN_HTTP)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
         assertEquals(listOf("setPlainHttpAccepted(true)"), taps)
     }
 
