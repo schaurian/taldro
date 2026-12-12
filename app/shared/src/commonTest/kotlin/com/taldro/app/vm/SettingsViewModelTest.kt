@@ -24,7 +24,6 @@ import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -245,65 +244,6 @@ class SettingsViewModelTest {
             assertNull(g.session.current.value)
             assertNull(g.tokenStore.stored)
             assertNull(g.active.current.value)
-            g.close()
-        }
-
-    @Test
-    fun leave_refused_by_last_owner_names_the_inventory_and_changes_nothing() =
-        runTest {
-            val g = TestGraph(scheduler = testScheduler)
-            val owner = g.server.addUser("owner@taldro.test")
-            val home = g.server.addInventory("Home", owner)
-            g.signedIn(owner, home.id)
-            g.server.respond("GET", "/me/tokens", 200, bodies())
-            val vm = settings(g)
-            awaitState(vm.state) { !it.busy }
-
-            g.server.fail(
-                "DELETE",
-                "/inventories/${home.id}/members/${owner.id}",
-                409,
-                "last_owner",
-                details = inventoryIdsDetails(home.id),
-            )
-            vm.leave()
-            awaitState(vm.state) { it.error != null }
-
-            val error = assertIs<TaldroError.LastOwner>(vm.state.value.error)
-            assertEquals(listOf(home.id), error.inventoryIds, "a member route names only its own inventory")
-            assertEquals("last_owner", error.code)
-            assertContains(
-                vm.state.value.errorMessage
-                    .orEmpty(),
-                "Home",
-            )
-            assertEquals(home.id, g.active.id, "a refused leave keeps the active inventory")
-            g.close()
-        }
-
-    @Test
-    fun leaving_hands_the_inventory_to_the_gone_rule() =
-        runTest {
-            val g = TestGraph(scheduler = testScheduler)
-            val owner = g.server.addUser("owner@taldro.test")
-            val home = g.server.addInventory("Home", owner)
-            val garage = g.server.addInventory("Garage", owner)
-            g.signedIn(owner, home.id)
-            g.server.respond("GET", "/me/tokens", 200, bodies())
-            val vm = settings(g)
-            val events = mutableListOf<SettingsEvent>()
-            g.scope.launch { vm.events.collect { events += it } }
-            awaitState(vm.state) { !it.busy }
-
-            g.server.respond("DELETE", "/inventories/${home.id}/members/${owner.id}", 204, null)
-            g.server.respond("GET", "/inventories", 200, summaries(garage))
-            vm.leave()
-            awaitState(g.active.current) { it?.id == garage.id }
-
-            assertEquals(listOf<SettingsEvent>(SettingsEvent.Left), events.toList())
-            assertEquals(garage.id, g.active.id, "one inventory left, so 6.8 phase three selects it")
-            assertIs<com.taldro.app.auth.SessionNotice.AccessLost>(g.session.notice.value)
-            assertNull(vm.state.value.error)
             g.close()
         }
 

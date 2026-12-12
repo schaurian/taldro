@@ -66,7 +66,6 @@ data class SettingsUiState(
     val newPassword: String = "",
     val passwordBusy: Boolean = false,
     val passwordChanged: Boolean = false,
-    val leaveBusy: Boolean = false,
     val signOutBusy: Boolean = false,
     /** 4.8: the inventory name is an inline edit for an owner, with its own Save in the ThumbBar. */
     val inventoryNameDraft: String = "",
@@ -188,13 +187,13 @@ data class SettingsUiState(
 
     val busy: Boolean
         get() =
-            displayNameBusy || passwordBusy || leaveBusy || signOutBusy ||
+            displayNameBusy || passwordBusy || signOutBusy ||
                 inventoryNameBusy || deleteInventoryBusy || deleteAccountBusy || numberingBusy ||
                 exportBusy || emailBusy
 }
 
 sealed interface SettingsEvent {
-    /** The leave call succeeded; the screen pops to Scan and 6.8 takes over from there. */
+    /** The inventory was deleted; the screen pops to Scan and 6.8 takes over from there. */
     data object Left : SettingsEvent
 
     /**
@@ -553,25 +552,6 @@ class SettingsViewModel(
             mutable.update { it.copy(signOutBusy = true) }
             session.signOut(SignOutReason.UserRequested)
             mutable.update { it.copy(signOutBusy = false) }
-        }
-    }
-
-    /** `DELETE /inventories/{inv}/members/{me}`; on Ok the caller runs the inventory-gone rule (6.8). */
-    fun leave() {
-        val inventoryId = active.id ?: return
-        val userId = session.current.value?.userId ?: return
-        if (mutable.value.leaveBusy) return
-        work.launch {
-            mutable.update { it.copy(leaveBusy = true, error = null, errorMessage = null) }
-            when (val result = inventories.leave(userId)) {
-                is ApiResult.Ok -> {
-                    eventChannel.tryEmit(SettingsEvent.Left)
-                    session.onInventoryGone(inventoryId)
-                    mutable.update { it.copy(leaveBusy = false) }
-                }
-
-                is ApiResult.Err -> mutable.update { it.copy(leaveBusy = false).withError(result.error) }
-            }
         }
     }
 

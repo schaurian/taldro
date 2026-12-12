@@ -281,6 +281,7 @@ fun MainNavHost(
                     vm = members,
                     section = entry.toRoute<MembersRoute>().section,
                     onBack = { navigator.back() },
+                    onLeft = { navigator.popToScan() },
                 )
             }
             composable<AskRoute> { entry ->
