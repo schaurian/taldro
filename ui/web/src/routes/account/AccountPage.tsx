@@ -122,6 +122,10 @@ export function AccountPage({ onDeleted }: { onDeleted: () => void }) {
   }
 
   const email = session.data?.email
+  /** The app's `displayNameDirty`: something to save only once the trimmed name differs. */
+  const nameDirty = serverName !== undefined && displayName.trim() !== serverName
+  /** The app's `passwordDirty`: anything typed into the password boxes. */
+  const passwordDirty = current !== '' || next !== '' || confirm !== ''
   const nameErrors = useFieldErrors(updateMe.error)
   const pwErrors = useFieldErrors(changePassword.error)
   const pwErr = changePassword.error === null ? null : toApiError(changePassword.error)
@@ -179,7 +183,14 @@ export function AccountPage({ onDeleted }: { onDeleted: () => void }) {
               />
             </div>
             <Group>
-              <Button type="submit" disabled={updateMe.isPending} loading={updateMe.isPending}>
+              {/* Live only once the name differs from the saved one, as in the app
+                  (`SettingsUiState.displayNameDirty`): a filled button over an unchanged field
+                  offered a save that would change nothing. */}
+              <Button
+                type="submit"
+                disabled={!nameDirty || updateMe.isPending}
+                loading={updateMe.isPending}
+              >
                 {updateMe.isPending ? 'Saving…' : 'Save name'}
               </Button>
             </Group>
@@ -191,8 +202,6 @@ export function AccountPage({ onDeleted }: { onDeleted: () => void }) {
       </Paper>
 
       <EmailCard />
-
-      <AppearanceCard />
 
       <Paper withBorder radius="lg" p="md" bg="var(--card)">
         <form
@@ -282,7 +291,7 @@ export function AccountPage({ onDeleted }: { onDeleted: () => void }) {
               <DemoLock>
                 <Button
                   type="submit"
-                  disabled={changePassword.isPending}
+                  disabled={!passwordDirty || changePassword.isPending}
                   loading={changePassword.isPending}
                 >
                   {changePassword.isPending ? 'Changing…' : 'Change password'}
@@ -307,6 +316,10 @@ export function AccountPage({ onDeleted }: { onDeleted: () => void }) {
       <PlanCard />
 
       <AiSettings />
+
+      {/* After the account's own cards, as on the app's Account screen (review r2): name, email,
+          password, plan, AI, appearance, then the danger zone -- one order on both clients. */}
+      <AppearanceCard />
 
       <DangerZone title="Delete your account">
         {/* What the API actually does, which is not what a "delete everything" reading would

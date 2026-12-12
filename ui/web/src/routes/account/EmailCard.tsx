@@ -204,7 +204,13 @@ export function EmailCard(): ReactNode {
             </div>
 
             <Group>
-              <Button type="submit" disabled={change.isPending} loading={change.isPending}>
+              {/* The app's `emailDirty`: both boxes filled, because the API needs the password
+                  with every change and one without the other sends nothing. */}
+              <Button
+                type="submit"
+                disabled={newEmail.trim() === '' || password === '' || change.isPending}
+                loading={change.isPending}
+              >
                 {change.isPending ? CHANGE_EMAIL_BUSY : CHANGE_EMAIL}
               </Button>
             </Group>

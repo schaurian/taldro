@@ -38,6 +38,41 @@ async function armDelete(password: string): Promise<HTMLElement> {
 }
 
 describe('AccountPage', () => {
+  /**
+   * Review r2: one section order on both clients -- the app's Account screen reads name, email,
+   * password, plan, AI, appearance, then deletion.
+   * Mutation: put `<AppearanceCard />` back between EmailCard and the password form -> the order
+   * assertion fails.
+   */
+  it('orders its sections like the app: name, email, password, appearance, delete', async () => {
+    await mountAccount()
+    await screen.findByDisplayValue(user.display_name)
+    const names = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
+    const wanted = ['Display name', 'Email', 'Password', 'Appearance', 'Delete your account']
+    expect(names.filter((n) => n !== null && wanted.includes(n))).toEqual(wanted)
+  })
+
+  /**
+   * Review r2: Save buttons are live only once something changed, as in the app.
+   * Mutation: `disabled={updateMe.isPending}` (drop `!nameDirty`) -> the first `toBeDisabled`
+   * fails; `disabled={changePassword.isPending}` -> the password one does.
+   */
+  it('keeps Save name and Change password off until something changed', async () => {
+    await mountAccount()
+    const input = await screen.findByDisplayValue(user.display_name)
+    const save = screen.getByRole('button', { name: 'Save name' })
+    expect(save).toBeDisabled()
+    await userEvent.type(input, 'x')
+    expect(save).toBeEnabled()
+    await userEvent.type(input, '{Backspace}')
+    expect(save).toBeDisabled()
+
+    const change = screen.getByRole('button', { name: 'Change password' })
+    expect(change).toBeDisabled()
+    await userEvent.type(screen.getByLabelText(/^current password$/i), 'old-secret')
+    expect(change).toBeEnabled()
+  })
+
   it('prefills the display name from the session and sends only display_name', async () => {
     const bodies: unknown[] = []
     server.use(
@@ -94,6 +129,7 @@ describe('AccountPage', () => {
     await mountAccount()
 
     const input = await screen.findByDisplayValue(user.display_name)
+    await userEvent.clear(input)
     await userEvent.click(screen.getByRole('button', { name: 'Save name' }))
 
     expect(await screen.findByText('must not be blank')).toBeInTheDocument()
