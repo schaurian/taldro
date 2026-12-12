@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -18,10 +19,11 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -48,6 +50,7 @@ import com.taldro.app.ui.components.PhotoPlaceholder
 import com.taldro.app.ui.components.ScreenHeader
 import com.taldro.app.ui.components.ThumbBar
 import com.taldro.app.ui.components.isContainer
+import com.taldro.app.ui.icons.TaldroIcons
 import com.taldro.app.ui.text.TrashCopy
 import com.taldro.app.ui.text.formatDate
 import com.taldro.app.ui.theme.extended
@@ -142,19 +145,19 @@ fun TrashScreen(
 }
 
 /**
- * "12 things · the server lists at most 1000" (3.6). The cap is named on the line and not in a footer nobody
- * scrolls to, because a trash that is 1000 long is exactly when the user is about to conclude the rest is gone.
+ * "12 things" (3.6). It used to add "· the server lists at most 1000", which is developer wording for a cap no
+ * home inventory comes near (design review r2); a listing that does reach the cap says "1000+ things" instead,
+ * which is the one fact the reader needs from it.
  */
 private fun countLine(state: TrashUiState): String {
     // Before the first listing answers there is no count to give, and "0 things" would be a claim.
     if (!state.loaded) return "Looking in the trash…"
     val n = state.entries.size
-    val things = if (n == 1) "1 thing" else "$n things"
-    // The cap is a warning about a list long enough to be truncated, so it belongs on a list. Printing
-    // "0 things · the server lists at most 1000" over an EmptyState that already says the trash is empty is
-    // a limit nobody is near, next to a panel saying there is nothing here at all.
-    if (n == 0) return things
-    return "$things · the server lists at most ${TrashViewModel.TRASH_CAP}"
+    return when {
+        n >= TrashViewModel.TRASH_CAP -> "${TrashViewModel.TRASH_CAP}+ things"
+        n == 1 -> "1 thing"
+        else -> "$n things"
+    }
 }
 
 @Composable
@@ -203,20 +206,23 @@ private fun TrashRow(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 PhotoBox(entry)
-                Column(Modifier.weight(1f)) {
+                // The actions sit UNDER the name (design review r2): beside it they took a third of the row and
+                // cut "Broken umbrella" to "Broken umb…" while the line below had room to spare.
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         entry.item.name,
                         style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag(Tags.trashName(entry.item.id)),
                     )
                     Text(
                         subtitle(entry),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    if (state.canEdit) TrashActions(entry.item.id, state, onRestore, onPurge)
                 }
-                if (state.canEdit) TrashActions(entry.item.id, state, onRestore, onPurge)
             }
         }
     }
@@ -296,12 +302,13 @@ private fun TrashAnswer(
 }
 
 /**
- * The two per-row actions, stacked: each is the token file's 34 dp compact control, and two of them side by side
- * would leave the name nothing to be drawn in on a 400 dp screen — which is exactly the defect flow 11a
- * screenshotted on Browse, two rows reading "Restore  Purge" and naming nothing.
+ * The two per-row actions, in a row under the name: **Restore**, the outlined button, because it is what most
+ * visits to the trash are for, and **Hold to delete forever**, a red word with the trash icon, because it is the
+ * one to think twice about (design review r2: the outlined "Delete forever" outweighed a text-link "Restore",
+ * which was backwards). The web draws the same pair: a default button and a red subtle one.
  *
- * `width(IntrinsicSize.Max)` is load-bearing for the same reason it was there: `HoldToConfirm`'s body is
- * `fillMaxWidth()`, so as an unweighted child it measures against every remaining pixel and takes them all.
+ * Still a hold, never a tap (spec 3.3) -- `purge_item` cannot be undone -- and the label says so, because a hold
+ * drawn as a word gives no other sign of it before it is pressed.
  */
 @Composable
 private fun TrashActions(
@@ -310,30 +317,43 @@ private fun TrashActions(
     onRestore: (String) -> Unit,
     onPurge: (String) -> Unit,
 ) {
-    Column(
-        modifier = Modifier.width(IntrinsicSize.Max),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-        horizontalAlignment = Alignment.End,
+    Row(
+        modifier = Modifier.padding(top = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        TextButton(
+        OutlinedButton(
             onClick = { onRestore(itemId) },
             enabled = !state.busy,
             shape = MaterialTheme.shapes.medium,
+            border =
+                BorderStroke(
+                    OUTLINE_DP.dp,
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = if (state.busy) DISABLED_ALPHA else 1f),
+                ),
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
             modifier = Modifier.heightIn(min = COMPACT_TARGET_DP.dp).testTag(Tags.browseRestore(itemId)),
         ) {
+            Icon(TaldroIcons.Restore, contentDescription = null, modifier = Modifier.size(ICON_DP.dp))
+            Spacer(Modifier.width(6.dp))
             Text("Restore", style = MaterialTheme.typography.labelMedium)
         }
+        val red = if (state.busy) MaterialTheme.extended.disabledForeground else MaterialTheme.colorScheme.error
         HoldToConfirm(
-            label = "Delete forever",
-            onConfirm = { onPurge(itemId) },
+            onConfirmed = { onPurge(itemId) },
             enabled = !state.busy,
-            destructive = true,
-            dense = true,
-            modifier = Modifier.testTag(Tags.browsePurge(itemId)),
-        )
+            minHeight = COMPACT_TARGET_DP.dp,
+            modifier = Modifier.width(IntrinsicSize.Max).testTag(Tags.browsePurge(itemId)),
+        ) {
+            Icon(TaldroIcons.Trash, contentDescription = null, tint = red, modifier = Modifier.size(ICON_DP.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(PURGE_LABEL, color = red, style = MaterialTheme.typography.labelMedium)
+        }
     }
 }
+
+/** The per-row purge, a hold: the label names the gesture because the red word has no outline to hint at it. */
+const val PURGE_LABEL: String = "Hold to delete forever"
 
 @Composable
 private fun TrashError(state: TrashUiState) {
@@ -366,5 +386,8 @@ private fun TrashBar(
 }
 
 private const val ROW_DP = 72
+private const val ICON_DP = 18
+private const val OUTLINE_DP = 1.5f
+private const val DISABLED_ALPHA = 0.12f
 private const val PHOTO_DP = 56
 private const val GUTTER_DP = 16

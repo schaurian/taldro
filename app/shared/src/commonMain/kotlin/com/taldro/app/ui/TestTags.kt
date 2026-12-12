@@ -990,7 +990,7 @@ object Tags {
     const val TRASH_ROOT = "trash.root"
     const val TRASH_BACK = "trash.back"
 
-    /** "12 things · the server lists at most 1000" (3.6). */
+    /** "12 things", or "1000+ things" at the listing's cap (3.6; design review r2). */
     const val TRASH_COUNT = "trash.count"
     const val TRASH_RETENTION = "trash.retention"
 
@@ -1005,6 +1005,9 @@ object Tags {
      * or a test reads the answer of the row it pressed and not of whichever row happens to be first.
      */
     fun trashAnswer(itemId: String): String = "trash.answer.$itemId"
+
+    /** A trash row's name, two lines before it ellipsises, with the actions under it (design review r2). */
+    fun trashName(itemId: String): String = "trash.name.$itemId"
 
     // --- Home (redesign spec 3.1, step 4). The route is still `ScanRoute`, so the scan band keeps its
     // `scan.*` names and only the controls that are new to the inventory body are `home.*`.
