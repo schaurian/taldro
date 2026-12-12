@@ -695,51 +695,51 @@ function ItemActions({
   const fit = wide ? {} : { fullWidth: true, ...WRAPS }
   const secondaries = (
     <>
-        <Button type="button" variant="default" onClick={onMove} {...fit}>
-          Move…
-        </Button>
+      <Button type="button" variant="default" onClick={onMove} {...fit}>
+        Move…
+      </Button>
+      <ButtonLink
+        to="/inv/$inv/items/new"
+        params={{ inv }}
+        search={{ parent: id }}
+        variant="default"
+        {...fit}
+      >
+        Add inside
+      </ButtonLink>
+      <Button type="button" variant="default" onClick={onPutThingsIn} {...fit}>
+        Put things in this…
+      </Button>
+      {/* Spec "Printing": a 25 mm QR label for this one thing. Demo plan Task 13: the demo
+            prints nothing, so the print action is greyed out. */}
+      <DemoLock>
         <ButtonLink
-          to="/inv/$inv/items/new"
+          to="/inv/$inv/labels"
           params={{ inv }}
-          search={{ parent: id }}
+          search={{ items: id }}
           variant="default"
           {...fit}
         >
-          Add inside
+          Print label
         </ButtonLink>
-        <Button type="button" variant="default" onClick={onPutThingsIn} {...fit}>
-          Put things in this…
-        </Button>
-        {/* Spec "Printing": a 25 mm QR label for this one thing. Demo plan Task 13: the demo
-            prints nothing, so the print action is greyed out. */}
-        <DemoLock>
-          <ButtonLink
-            to="/inv/$inv/labels"
-            params={{ inv }}
-            search={{ items: id }}
-            variant="default"
-            {...fit}
-          >
-            Print label
-          </ButtonLink>
-        </DemoLock>
+      </DemoLock>
     </>
   )
   // Destructive everywhere, and never only a colour: theme.md section 3's inline destructive, a
   // ghost with red words AND the trash icon.
   const trash = (
-        <Button
-          type="button"
-          variant="subtle"
-          color="danger"
-          leftSection={<TrashIcon />}
-          onClick={onTrash}
-          data-destructive="true"
-          {...fit}
-          {...(wide ? { ml: 'auto' } : {})}
-        >
-          Trash…
-        </Button>
+    <Button
+      type="button"
+      variant="subtle"
+      color="danger"
+      leftSection={<TrashIcon />}
+      onClick={onTrash}
+      data-destructive="true"
+      {...fit}
+      {...(wide ? { ml: 'auto' } : {})}
+    >
+      Trash…
+    </Button>
   )
   if (wide) {
     return (
