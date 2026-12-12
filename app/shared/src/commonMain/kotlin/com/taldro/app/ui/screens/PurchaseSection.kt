@@ -4,8 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,7 +15,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -406,48 +403,6 @@ fun ReceiptViewer(
                         ).testTag(Tags.PURCHASE_VIEWER_CLOSE),
             ) { Text(ReceiptCopy.BACK) }
         }
-    }
-}
-
-/**
- * Settings › **Default warranty** (#377, owners): the term a receipt's item gets when the receipt states none,
- * one of the web's `WARRANTY_TERMS`, and **Save default warranty**.
- */
-@Composable
-@OptIn(ExperimentalLayoutApi::class)
-fun WarrantyBlock(
-    months: Int,
-    canSave: Boolean,
-    onPick: (Int) -> Unit,
-    onSave: () -> Unit,
-) {
-    Column(Modifier.fillMaxWidth().testTag(Tags.SETTINGS_WARRANTY), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            PurchaseCopy.DEFAULT_WARRANTY,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            (PurchaseCopy.TERMS + months).distinct().sorted().forEach { term ->
-                FilterChip(
-                    shape = MaterialTheme.shapes.small,
-                    selected = term == months,
-                    onClick = { onPick(term) },
-                    label = { Text(PurchaseCopy.term(term)) },
-                )
-            }
-        }
-        Text(
-            PurchaseCopy.DEFAULT_HINT,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Button(
-            onClick = onSave,
-            enabled = canSave,
-            shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.SETTINGS_WARRANTY_SAVE),
-        ) { Text(PurchaseCopy.SAVE_DEFAULT) }
     }
 }
 
