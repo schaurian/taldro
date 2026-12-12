@@ -224,7 +224,7 @@ object AiCopy {
                     "train on it."
             }
         return "$who The same applies to every AI feature: drafts from photos, finding by photo, Ask taldro and " +
-            "reading receipts. Nothing is sent until you allow it, and you can turn it off again in Settings."
+            "reading receipts. Nothing is sent until you allow it, and you can turn it off again under Account."
     }
 
     /**

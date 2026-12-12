@@ -6,6 +6,7 @@ import com.taldro.app.api.generated.models.InvitePreview
 import com.taldro.app.api.generated.models.UserDto
 import com.taldro.app.auth.AuthCapability
 import com.taldro.app.auth.AuthCopy
+import com.taldro.app.auth.Role
 import com.taldro.app.auth.Session
 import com.taldro.app.auth.SessionNotice
 import com.taldro.app.auth.SignInLanding
@@ -18,6 +19,7 @@ import com.taldro.app.plan.PlanContext
 import com.taldro.app.plan.PlanCopy
 import com.taldro.app.repo.AccountRepository
 import com.taldro.app.scan.LaunchInviteGate
+import com.taldro.app.ui.screens.roleWord
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -379,7 +381,11 @@ class SignInViewModel(
         _state.update { if (it.inviteCode.trim() == code) change(it) else it }
     }
 
-    private fun InvitePreview.line(): String = "$inventoryName as ${role.value}"
+    /**
+     * "Home · Can edit": the role in the words People, the hub and every inventory card use (`roleWord`), never
+     * the wire value -- review r2 found "editor" here and "Can edit" one screen later.
+     */
+    private fun InvitePreview.line(): String = "$inventoryName · ${roleWord(Role.fromWire(role.value))}"
 
     /** The SignIn rows of the error table in 6.7. */
     private fun message(
