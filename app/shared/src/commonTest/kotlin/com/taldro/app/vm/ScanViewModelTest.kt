@@ -5,6 +5,7 @@ import com.taldro.app.fake.Seeded
 import com.taldro.app.fake.TestGraph
 import com.taldro.app.fake.seedInventory
 import com.taldro.app.net.TaldroError
+import com.taldro.app.scan.Resolution
 import com.taldro.app.scan.ScanContext
 import com.taldro.app.scan.ScanHost
 import com.taldro.app.scan.ScanInput
@@ -354,5 +355,28 @@ class ScanViewModelTest {
                     .parentId,
                 "and nothing was re-parented",
             )
+        }
+
+    /**
+     * Look up's **All inventories** reaches the resolver: a typed tag this inventory's index holds, also on an item
+     * in a second inventory, resolves to `Here` WITH that inventory, from `GET /lookup/{tag}`.
+     *
+     * MUTATION: drop `effect.tag.everywhere` from `ScanPipeline.startResolve` -> the scoped path answers, the elsewhere
+     * list is empty and this fails.
+     */
+    @Test
+    fun aLookUpInAllInventoriesListsTheOtherInventoriesOfAHitHere() =
+        runTest {
+            val c = ctx()
+            val tag = c.s.itemA.tags.first()
+            val other = c.g.server.addInventory("Other", c.owner)
+            c.g.server.addItem(other.id, "twin", tags = listOf(tag))
+            c.g.server.clearRequests()
+
+            c.vm.submitEverywhere(tag)
+
+            val resolved = assertIs<ScanState.Resolved>(c.vm.state.first { it is ScanState.Resolved })
+            val here = assertIs<Resolution.Here>(resolved.resolution)
+            assertEquals(listOf(other.id), here.elsewhere.map { it.inventory.id })
         }
 }
