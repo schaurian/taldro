@@ -19,6 +19,10 @@ import com.taldro.app.api.generated.models.ItemDto
 import com.taldro.app.api.generated.models.TrashEntry
 import com.taldro.app.net.TaldroError
 import com.taldro.app.ui.Tags
+import kotlin.math.abs
+import org.junit.Assert.assertTrue
+import com.taldro.app.vm.TrashViewModel
+import com.taldro.app.ui.screens.PURGE_LABEL
 import com.taldro.app.ui.components.placeholderTint
 import com.taldro.app.ui.screens.TrashScreen
 import com.taldro.app.ui.text.TrashCopy
@@ -87,7 +91,7 @@ class TrashScreenTest {
             }
         }
         compose.onNodeWithTag(Tags.TRASH_ROOT).assertIsDisplayed()
-        compose.onNodeWithText("2 things · the server lists at most 1000").assertIsDisplayed()
+        compose.onNodeWithText("2 things").assertIsDisplayed()
         compose.onNodeWithText("e2e box A").assertIsDisplayed()
         val date = formatDate(removed)
         compose.onNodeWithText("4 things inside it went with it · removed $date").assertIsDisplayed()
@@ -125,7 +129,7 @@ class TrashScreenTest {
         assertEquals(
             "every row says what the hold does",
             2,
-            compose.onAllNodesWithText("Delete forever").fetchSemanticsNodes().size,
+            compose.onAllNodesWithText(PURGE_LABEL, useUnmergedTree = true).fetchSemanticsNodes().size,
         )
 
         compose.onNodeWithTag(Tags.browseRestore("itm-1")).performClick()
@@ -156,15 +160,11 @@ class TrashScreenTest {
             0,
             compose.onAllNodesWithTag(Tags.TRASH_EMPTY).fetchSemanticsNodes().size,
         )
-        compose.onNodeWithText("0 things · the server lists at most 1000").assertDoesNotExist()
+        compose.onNodeWithText("0 things").assertDoesNotExist()
         compose.onNodeWithText("Looking in the trash…").assertIsDisplayed()
     }
 
-    /**
-     * MUTATION that fails this test: drop the `if (n == 0) return things` line from `countLine`. An empty trash
-     * goes back to reading "0 things · the server lists at most 1000" — a cap nobody is within 1000 of, printed
-     * directly above a panel whose whole message is that there is nothing here.
-     */
+    /** An answered empty listing says "0 things" over the panel, and nothing about a cap. */
     @Test
     fun an_answered_empty_listing_composes_the_panel() {
         compose.setContent {
@@ -181,7 +181,7 @@ class TrashScreenTest {
         compose.onNodeWithTag(Tags.TRASH_EMPTY).assertIsDisplayed()
         compose.onNodeWithText("The trash is empty").assertIsDisplayed()
         compose.onNodeWithText("0 things").assertIsDisplayed()
-        compose.onNodeWithText("0 things · the server lists at most 1000").assertDoesNotExist()
+        compose.onNodeWithText("lists at most", substring = true).assertDoesNotExist()
     }
 
     /**
@@ -334,5 +334,52 @@ class TrashScreenTest {
     private companion object {
         const val EDGE_TO_PADDING_PX = 10
         const val INSIDE_PHOTO_BOX_PX = 40
+    }
+
+    /**
+     * Design review r2: the count is "N things" and the developer wording "the server lists at most 1000" is
+     * gone; a listing AT the cap says "1000+ things", because that is when what is shown is not all there is.
+     *
+     * MUTATION: drop the `n >= TrashViewModel.TRASH_CAP` branch of `countLine` -> it reads "1000 things".
+     */
+    @Test
+    fun the_count_line_is_plain_and_says_plus_at_the_cap() {
+        val full =
+            TrashUiState(
+                entries = (1..TrashViewModel.TRASH_CAP).map { TrashEntry(contains = 0L, item = item("itm-$it", "thing $it")) },
+                canEdit = true,
+                loaded = true,
+            )
+        compose.setContent {
+            TaldroTheme(darkTheme = false) {
+                TrashScreen(state = full, onBack = {}, onRestore = {}, onPurge = {}, onEmpty = {})
+            }
+        }
+        compose.onNodeWithTag(Tags.TRASH_COUNT).assertTextEquals("${TrashViewModel.TRASH_CAP}+ things")
+    }
+
+    /**
+     * Design review r2: the actions sit UNDER the name, so a long name gets the row's whole width instead of
+     * being cut beside two buttons, and **Restore** is the outlined button with the purge a red word beside it.
+     *
+     * MUTATION: move `TrashActions(...)` back out of the name's column, beside it in the row -> Restore's top is
+     * no longer below the name's bottom.
+     */
+    @Test
+    fun the_actions_sit_under_the_name_which_keeps_the_rows_width() {
+        compose.setContent {
+            TaldroTheme(darkTheme = false) {
+                TrashScreen(state = filled(), onBack = {}, onRestore = {}, onPurge = {}, onEmpty = {})
+            }
+        }
+        val name = compose.onNodeWithTag(Tags.trashName("itm-1")).fetchSemanticsNode().boundsInRoot
+        val restore = compose.onNodeWithTag(Tags.browseRestore("itm-1")).fetchSemanticsNode().boundsInRoot
+        val purge = compose.onNodeWithTag(Tags.browsePurge("itm-1")).fetchSemanticsNode().boundsInRoot
+        val row = compose.onNodeWithTag(Tags.browseRow("itm-1")).fetchSemanticsNode().boundsInRoot
+        assertTrue("Restore sits under the name", restore.top >= name.bottom)
+        assertTrue("the purge shares Restore's line", abs(purge.center.y - restore.center.y) < 4f)
+        assertTrue("the purge sits after Restore", purge.left >= restore.right)
+        compose.onNodeWithTag(Tags.trashName("itm-1")).assertIsDisplayed()
+        assertTrue("both actions fit inside the card", purge.right <= row.right)
     }
 }
