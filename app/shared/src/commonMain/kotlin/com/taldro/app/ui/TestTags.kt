@@ -931,6 +931,9 @@ object Tags {
 
     fun membersRole(userId: String): String = "members.role.$userId"
 
+    /** A member row's "joined 4 Mar" line, which is never cut (RowWordsTest). */
+    fun membersJoined(userId: String): String = "members.joined.$userId"
+
     fun membersRemove(userId: String): String = "members.remove.$userId"
 
     fun membersInvite(inviteId: String): String = "members.invite.$inviteId"

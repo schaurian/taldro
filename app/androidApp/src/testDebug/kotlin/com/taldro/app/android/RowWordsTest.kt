@@ -349,6 +349,49 @@ class RowWordsTest {
         )
     }
 
+    /**
+     * The join date is never the part an ellipsis eats. Address and date were one Text of two lines, and when the
+     * width ran out the cut fell at the end -- on the date: the iOS row read "final5-robin@tal dro.test · joine…".
+     * A long address at a large font, owner controls beside it: the line that says "joined" is laid out whole.
+     *
+     * MUTATION: put the address and the date back into one Text (`memberLine(member.email, …)`, `maxLines = 2`,
+     * `overflow = TextOverflow.Ellipsis`) -- the "joined" line is ellipsized and this fails.
+     */
+    @Test
+    fun aMemberRowShowsTheWholeJoinDateBesideALongAddress() {
+        show(fontScale = LARGE_FONT) {
+            MemberRow(
+                member =
+                    MemberDto(
+                        displayName = "Robin Weber",
+                        email = "robin.weber-household@example-family.com",
+                        joinedAt = Instant.parse("2026-03-04T12:00:00Z"),
+                        role = Role.EDITOR,
+                        userId = "u-robin",
+                    ),
+                state = MembersUiState(isOwner = true, meUserId = "u-owner"),
+                onCycleRole = { },
+                onRemove = { },
+            )
+        }
+        val joined =
+            compose
+                .onNode(
+                    hasText(
+                        "joined 4 Mar",
+                        substring = true,
+                    ) and hasAnyAncestor(hasTestTag(Tags.membersRow("u-robin"))),
+                    useUnmergedTree = true,
+                ).fetchSemanticsNode()
+        val layout = layoutOf(joined)
+        val last = layout.lineCount - 1
+        assertTrue(
+            "the join date is cut: '${layout.layoutInput.text}' ends its last line ellipsized",
+            !layout.isLineEllipsized(last),
+        )
+        assertTrue("the date is drawn past its own width", layout.getLineRight(last) <= layout.size.width + HALF_PX)
+    }
+
     private companion object {
         const val PHONE_DP = 360
         const val GUTTER_DP = 16
