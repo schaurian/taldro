@@ -39,7 +39,13 @@ class ResolveSheetBoxTest {
     private val tag = ScannedTag("04a1b2c3", ScanSource.NFC, Instant.parse("2026-09-15T09:00:00Z"))
 
     private fun show(childCount: Long) {
-        val hit = Resolution.Here(tag.value, item(name = "Christmas box", childCount = childCount), inventory("Home"), emptyList())
+        val hit =
+            Resolution.Here(
+                tag.value,
+                item(name = "Christmas box", childCount = childCount),
+                inventory("Home"),
+                emptyList(),
+            )
         val model =
             SheetModel(
                 state = ScanState.Resolved(tag, hit),

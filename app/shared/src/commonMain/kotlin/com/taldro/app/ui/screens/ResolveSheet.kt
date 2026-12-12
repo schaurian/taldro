@@ -61,8 +61,8 @@ import com.taldro.app.scan.offersCreate
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.ErrorBanner
 import com.taldro.app.ui.components.ItemNumberLine
-import com.taldro.app.ui.components.ProgressHairline
 import com.taldro.app.ui.components.PhotoPlaceholder
+import com.taldro.app.ui.components.ProgressHairline
 import com.taldro.app.ui.components.QuantityStepper
 import com.taldro.app.ui.components.QueuedChip
 import com.taldro.app.ui.components.TagBadges
