@@ -218,6 +218,38 @@ pub struct InviteDto {
     pub uses: i32,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
+    /// `<TALDRO_PUBLIC_UI_URL>/invite/<code>`, the link to hand a person, or null when the server
+    /// has no public UI URL. The web builds the same link from its own origin; the app knows only
+    /// the API's origin, so it shows this one (and its QR) and falls back to the bare code.
+    pub url: Option<String>,
+}
+
+/// The columns of an invite row; [`InviteDto`] is this plus the link, which is configuration and
+/// not a column.
+struct InviteRow {
+    id: Uuid,
+    code: String,
+    role: Role,
+    expires_at: Option<OffsetDateTime>,
+    max_uses: Option<i32>,
+    uses: i32,
+    created_at: OffsetDateTime,
+}
+
+impl InviteRow {
+    fn into_dto(self, config: &Config) -> InviteDto {
+        let url = config.invite_link(&self.code);
+        InviteDto {
+            id: self.id,
+            code: self.code,
+            role: self.role,
+            expires_at: self.expires_at,
+            max_uses: self.max_uses,
+            uses: self.uses,
+            created_at: self.created_at,
+            url,
+        }
+    }
 }
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
@@ -250,14 +282,18 @@ pub async fn list_invites(
     m: Member<Owner>,
 ) -> AppResult<Json<Vec<InviteDto>>> {
     let rows = sqlx::query_as!(
-        InviteDto,
+        InviteRow,
         r#"select id, code, role as "role: Role", expires_at, max_uses, uses, created_at
            from invites where inventory_id = $1 order by created_at"#,
         m.inventory_id
     )
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(rows))
+    Ok(Json(
+        rows.into_iter()
+            .map(|r| r.into_dto(&state.config))
+            .collect(),
+    ))
 }
 
 /// Create an invite.
@@ -291,7 +327,7 @@ pub async fn create_invite(
     let id = Uuid::now_v7();
     let code = generate_code();
     let row = sqlx::query_as!(
-        InviteDto,
+        InviteRow,
         r#"insert into invites (id, inventory_id, code, role, created_by, expires_at, max_uses)
            values ($1, $2, $3, $4, $5, $6, $7)
            returning id, code, role as "role: Role", expires_at, max_uses, uses, created_at"#,
@@ -305,7 +341,7 @@ pub async fn create_invite(
     )
     .fetch_one(&state.pool)
     .await?;
-    Ok((StatusCode::CREATED, Json(row)))
+    Ok((StatusCode::CREATED, Json(row.into_dto(&state.config))))
 }
 
 /// Revoke an invite.

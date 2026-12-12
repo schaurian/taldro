@@ -31,6 +31,7 @@ import kotlinx.serialization.encoding.*
  * @param uses 
  * @param expiresAt 
  * @param maxUses 
+ * @param url `<TALDRO_PUBLIC_UI_URL>/invite/<code>`, the link to hand a person, or null when the server has no public UI URL. The web builds the same link from its own origin; the app knows only the API's origin, so it shows this one (and its QR) and falls back to the bare code.
  */
 @Serializable
 
@@ -48,7 +49,10 @@ data class InviteDto (
 
     @SerialName(value = "expires_at") val expiresAt: kotlinx.datetime.Instant? = null,
 
-    @SerialName(value = "max_uses") val maxUses: kotlin.Int? = null
+    @SerialName(value = "max_uses") val maxUses: kotlin.Int? = null,
+
+    /* `<TALDRO_PUBLIC_UI_URL>/invite/<code>`, the link to hand a person, or null when the server has no public UI URL. The web builds the same link from its own origin; the app knows only the API's origin, so it shows this one (and its QR) and falls back to the bare code. */
+    @SerialName(value = "url") val url: kotlin.String? = null
 
 ) {
 

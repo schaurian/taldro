@@ -1819,6 +1819,10 @@ export interface components {
             /** Format: int32 */
             max_uses?: number | null;
             role: components["schemas"]["Role"];
+            /** @description `<TALDRO_PUBLIC_UI_URL>/invite/<code>`, the link to hand a person, or null when the server
+             *     has no public UI URL. The web builds the same link from its own origin; the app knows only
+             *     the API's origin, so it shows this one (and its QR) and falls back to the bare code. */
+            url?: string | null;
             /** Format: int32 */
             uses: number;
         };

@@ -1250,6 +1250,16 @@ impl Config {
             .map(|base| format!("{base}/t/{tag}"))
     }
 
+    /// The link an invite is handed out as: `<TALDRO_PUBLIC_UI_URL>/invite/<code>`, the same
+    /// string the web's `inviteUrl` builds from its own origin. A code is drawn from
+    /// [`crate::inventories::invites`]'s unambiguous upper-case alphabet, so there is nothing here
+    /// to percent-encode.
+    pub fn invite_link(&self, code: &str) -> Option<String> {
+        self.public_ui_url
+            .as_ref()
+            .map(|base| format!("{base}/invite/{code}"))
+    }
+
     /// JSON body limit for the two routes that carry an image: the largest image as base64 plus
     /// room for the rest of the document. Every other route gets [`SMALL_BODY_LIMIT`].
     pub fn body_limit(&self) -> usize {
