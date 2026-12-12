@@ -389,13 +389,13 @@ object Tags {
      */
     const val ITEM_LOCATE = "item.locate"
 
-    /** The dashed "Add a description" row of an item with none (the pencil beside a description is gone, r2 P1-4). */
+    /** The dashed "Add a description" row of an item with none (the description pencil is gone, r2 P1-4). */
     const val ITEM_DESCRIPTION_EDIT = "item.descriptionEdit"
 
     /** The footer's **More**: opens [ITEM_MENU] (design review r2, P1-4). */
     const val ITEM_MORE = "item.more"
 
-    /** The overflow menu over the list: Move…, Add inside, Put things in this…, Print label, Take out of box, Trash…. */
+    /** The overflow menu over the list: Move…, Add inside, Put things in this…, Print label, Take out, Trash…. */
     const val ITEM_MENU = "item.menu"
 
     /** The menu's **Take out of box**, composed only while the item is in one (design review r2, P1-5). */
