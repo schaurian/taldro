@@ -112,11 +112,14 @@ function PrinterCard({
             <Title order={2} fz="lg">
               {p.name}
             </Title>
-            {p.is_default ? <Badge variant="light">{copy.DEFAULT_BADGE}</Badge> : null}
+            {p.is_default ? <Badge variant="light" tt="none">
+                {copy.DEFAULT_BADGE}
+              </Badge> : null}
             <Badge
               variant="light"
               color={p.online ? 'ok' : 'gray'}
               leftSection={<PresenceDot online={p.online} />}
+              tt="none"
             >
               {p.online ? copy.ONLINE : copy.OFFLINE}
             </Badge>
@@ -271,6 +274,7 @@ function AgentCard({ agent, inv, owner }: { agent: PrinterAgent; inv: string; ow
             variant="light"
             color={agent.online ? 'ok' : 'gray'}
             leftSection={<PresenceDot online={agent.online} />}
+            tt="none"
           >
             {agent.online ? copy.ONLINE : copy.OFFLINE}
           </Badge>

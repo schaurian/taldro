@@ -73,6 +73,28 @@ describe('PrintersPage', () => {
     expect(screen.getByText(copy.PAIRING_HELP)).toBeInTheDocument()
   })
 
+  /**
+   * Review r2, P3: the web's badges read DEFAULT and ONLINE in capitals (Mantine's `Badge`
+   * uppercases by default) where the apps say "Default" and "Online".
+   * Mutation: drop `tt="none"` from a badge -> its inline text-transform is not `none`.
+   */
+  it('writes its badges in title case, as the apps do', async () => {
+    server.use(
+      http.get(`${base}/inventories/:inv/printers`, () =>
+        HttpResponse.json(printersView([printer({ is_default: true, online: true })], [agent])),
+      ),
+    )
+    await mount(<PrintersPage />)
+    const badges = [
+      await screen.findByText(copy.DEFAULT_BADGE),
+      ...(await screen.findAllByText(copy.ONLINE)),
+    ]
+    expect(badges).toHaveLength(3)
+    for (const b of badges) {
+      expect(b.closest('.mantine-Badge-root')).toHaveStyle({ textTransform: 'none' })
+    }
+  })
+
   it('offers a reported queue and uses it', async () => {
     const bodies: unknown[] = []
     server.use(
