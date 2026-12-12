@@ -185,14 +185,29 @@ describe('the lookup routes', () => {
   })
 
   it('renders the cross-inventory search at /scan for a reader with no inventory to land in', async () => {
+    server.use(http.get(`${base}/inventories`, () => HttpResponse.json([])))
     await mountAt(`/scan?tag=${LOOKUP_TAG}`)
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Look up' })).toBeInTheDocument()
-    // Outside an inventory: no inventory nav at all, and the screen still works, because a
-    // scanned label is not scoped to whichever inventory happened to be on screen.
+    // Outside an inventory: no inventory nav at all, and the screen still works.
     expect(screen.queryByRole('navigation', { name: 'Inventory' })).not.toBeInTheDocument()
-    const matches = await screen.findByRole('list', { name: 'Matches' })
-    expect(within(matches).getByText(`in ${inventory.name}`)).toBeInTheDocument()
+    expect(await screen.findByRole('list', { name: 'Matches' })).toBeInTheDocument()
+  })
+
+  /**
+   * Review r2: with nothing remembered, /scan was a second Look up page without the scope switch
+   * and the AI photo. It now lands in the reader's first inventory's Look up, the one page.
+   * Mutation: restore `if (last === null) return` before the list is read -> the location stays
+   * `/scan`.
+   */
+  it('sends /scan to the first inventory when none is remembered', async () => {
+    window.localStorage.removeItem('taldro.lastInventory')
+    const { router } = await mountAt(`/scan?tag=${LOOKUP_TAG}`)
+    await vi.waitFor(() =>
+      expect(router.state.location.pathname).toBe(`/inv/${inventory.id}/lookup`),
+    )
+    expect(router.state.location.search).toEqual({ tag: LOOKUP_TAG, all: true })
+    expect(await screen.findByRole('radio', { name: 'All inventories' })).toBeChecked()
   })
 
   /**

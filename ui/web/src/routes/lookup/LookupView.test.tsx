@@ -854,6 +854,25 @@ describe('LookupView and AI photo (#342)', () => {
   })
 
   /**
+   * Review r2: Look up is one page whichever way the scope switch is set, so "All inventories"
+   * keeps the AI photo, matched against the inventory whose Look up this is.
+   * Mutation: gate the panel on `inv !== null` again -> no AI photo under All inventories.
+   */
+  it('keeps AI photo under All inventories, for the inventory it was opened in', async () => {
+    withServer(serverWithAi())
+    await renderWithRouter(
+      <LookupView
+        inv={null}
+        tag=""
+        onTagChange={() => {}}
+        canWrite
+        scope={{ inv: inventory.id, all: true, onChange: () => {} }}
+      />,
+    )
+    expect(await screen.findByRole('button', { name: FIND_OPTION })).toBeVisible()
+  })
+
+  /**
    * `/scan` is outside every inventory, and a find is scoped to one: there is nothing for the
    * provider to match the photograph against, so the option is not there to press.
    */
