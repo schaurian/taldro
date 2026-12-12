@@ -147,7 +147,7 @@ fun LookupPanel(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Text(
-                        text = "Hold a tag to the back of the phone, or —",
+                        text = NfcCopy.lookupLead(NfcCopy.topEdge),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

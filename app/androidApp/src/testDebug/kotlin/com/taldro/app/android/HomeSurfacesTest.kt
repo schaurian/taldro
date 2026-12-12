@@ -292,7 +292,7 @@ class HomeSurfacesTest {
         val dimmed = scrim.compositeOver(page)
         val corner = compose.onNodeWithTag(Tags.SCAN_LOOKUP_SCRIM).captureByPixelCopy().toPixelMap()[2, 2]
         assertTrue("the scrim paints $corner, not the spec's $dimmed", near(dimmed, corner))
-        val ground = dominantColour(compose.onNodeWithText("Hold a tag to the back of the phone, or —"))
+        val ground = dominantColour(compose.onNodeWithText("Hold a tag to the back of the phone, or type its tag or number here."))
         assertEquals("the panel is not on the popover ground", popover.value, ground.value)
     }
 
