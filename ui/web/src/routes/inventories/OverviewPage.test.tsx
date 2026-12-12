@@ -1,11 +1,14 @@
 import { screen, within } from '@testing-library/react'
+import { HttpResponse, http } from 'msw'
 import { describe, expect, it } from 'vitest'
 
 import { InventoryContext, caps } from '@/api/roles'
 import type { Role } from '@/api/types'
 import { OverviewPage } from '@/routes/inventories/OverviewPage'
 
-import { inventory } from '../../../test/fixtures'
+import { inventory, invite, member, trashEntry } from '../../../test/fixtures'
+import { base } from '../../../test/handlers'
+import { server } from '../../../test/server'
 import { renderWithRouter } from '../../../test/renderWithRouter'
 
 /**
@@ -24,7 +27,18 @@ async function mountAs(role: Role) {
 
 /** The one `<ul>` on this screen. Scoped, so the assertions cannot drift onto the shell's nav. */
 function listLink(name: string): HTMLElement {
-  return within(screen.getByRole('list')).getByRole('link', { name })
+  // A counted tile reads "Trash (2)" once its listing lands, and the bare word until then.
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return within(screen.getByRole('list')).getByRole('link', {
+    name: new RegExp(`^${escaped}( \\(\\d+\\))?$`),
+  })
+}
+
+/** The tiles' names without their counts, which land asynchronously. */
+function tileNames(): string[] {
+  return within(screen.getByRole('list'))
+    .getAllByRole('link')
+    .map((a) => (a.textContent ?? '').replace(/ \(\d+\)$/, ''))
 }
 
 describe('OverviewPage', () => {
@@ -51,9 +65,7 @@ describe('OverviewPage', () => {
    */
   it('lists the tiles in the shared order, the odd last one across the row', async () => {
     await mountAs('owner')
-    const names = within(screen.getByRole('list'))
-      .getAllByRole('link')
-      .map((a) => a.textContent)
+    const names = tileNames()
     expect(names).toEqual([
       'Everything in here',
       'Look up',
@@ -91,7 +103,7 @@ describe('OverviewPage', () => {
     const list = screen.getByRole('list')
     // The role gate hides rather than disables, so the link either exists or it does not, and
     // only asserting both sides of it can tell an inverted gate from a correct one.
-    expect(within(list).queryByRole('link', { name: 'Invite codes' })).not.toBeInTheDocument()
+    expect(within(list).queryByRole('link', { name: /^Invite codes/ })).not.toBeInTheDocument()
     // Trash is not admin-only: every member may read it, and it is the only screen that answers
     // "where did that item go" once somebody else has trashed it.
     expect(listLink('Trash')).toBeInTheDocument()
@@ -101,6 +113,32 @@ describe('OverviewPage', () => {
     expect(listLink('Inventory settings')).toBeInTheDocument()
     // Printers too, as on the apps' hub: every member may look; the page hides the writes.
     expect(listLink('Printers')).toBeInTheDocument()
+  })
+
+  /**
+   * Review r2: the tiles carry the apps' hub counts and icons -- "Trash (2)", "People (2)",
+   * "Invite codes (1)" -- from each screen's own listing.
+   * Mutation: render the bare word instead of `counted(...)` -> the findByRole times out; drop
+   * the tile's `NavIcon` -> a tile has no icon.
+   */
+  it('counts the trash, the people and the codes, and gives every tile its icon', async () => {
+    server.use(
+      http.get(`${base}/inventories/:inv/trash`, () =>
+        HttpResponse.json([trashEntry(1, 0), trashEntry(2, 0)]),
+      ),
+      http.get(`${base}/inventories/:inv/members`, () =>
+        HttpResponse.json([member(1, 'owner'), member(2, 'editor')]),
+      ),
+      http.get(`${base}/inventories/:inv/invites`, () => HttpResponse.json([invite(1)])),
+    )
+    await mountAs('owner')
+    const list = screen.getByRole('list')
+    expect(await within(list).findByRole('link', { name: 'Trash (2)' })).toBeInTheDocument()
+    expect(await within(list).findByRole('link', { name: 'People (2)' })).toBeInTheDocument()
+    expect(await within(list).findByRole('link', { name: 'Invite codes (1)' })).toBeInTheDocument()
+    for (const li of within(list).getAllByRole('listitem')) {
+      expect(li.querySelector('svg[data-icon]')).not.toBeNull()
+    }
   })
 
   it('says whose inventory this is and what is in it', async () => {
@@ -129,9 +167,7 @@ describe('parity with the Android hub', () => {
 
   it('titles its tiles the way the hub does (row S16)', async () => {
     await mountAs('owner')
-    const names = within(screen.getByRole('list'))
-      .getAllByRole('link')
-      .map((a) => a.textContent ?? '')
+    const names = tileNames()
     expect(names).toEqual([
       'Everything in here',
       'Look up',

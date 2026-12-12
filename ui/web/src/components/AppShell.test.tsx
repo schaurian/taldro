@@ -68,6 +68,28 @@ describe('AppShell', () => {
   })
 
   /**
+   * Review r2: the nav lists the overview's screens in the overview's order, each with the
+   * overview tile's icon.
+   * Mutation: move Inventory settings back above Printers -> the order fails; drop a
+   * `leftSection` -> that row has no icon.
+   */
+  it("lists the overview's screens in the overview's order, each with its icon", async () => {
+    await mountShell('owner')
+    const links = within(inventoryNav()).getAllByRole('link')
+    expect(links.map((a) => a.textContent)).toEqual([
+      'Overview',
+      'Items',
+      'Look up',
+      'Trash',
+      'People',
+      'Invite codes',
+      'Printers',
+      'Inventory settings',
+    ])
+    for (const a of links) expect(a.querySelector('svg[data-icon]')).not.toBeNull()
+  })
+
+  /**
    * Review r1, P2 #15: the nav's Items link opened "This level" while a bare /items and both apps
    * opened "Everything". It opens Everything now, like every other way into the list.
    * Mutation: put `search={{ parent: 'root' }}` back on the link -> the href ends in `?parent=root`.
