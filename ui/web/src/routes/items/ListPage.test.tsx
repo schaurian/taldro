@@ -456,6 +456,7 @@ describe('ItemsView', () => {
         return HttpResponse.json(searchResults())
       }),
     )
+    answers([item(0)])
     await view({ parent: 'root', q: 'drill' })
     await screen.findByRole('list', { name: 'Items' })
     await new Promise((r) => setTimeout(r, 300))
@@ -476,11 +477,34 @@ describe('ItemsView', () => {
     server.use(
       http.get(`${base}/server`, () => HttpResponse.json(serverWithAi({ smart_search: true }))),
     )
+    // One word match, so there IS a word list to leave alone (an empty one is not drawn).
+    answers([item(0)])
     await view({ parent: 'root', q: 'hole maker' })
     expect(await screen.findByRole('heading', { name: 'Close in meaning' })).toBeInTheDocument()
     expect(screen.getByText('matched by meaning')).toBeInTheDocument()
     // The word list above still came from `GET /items`, not from the search route.
     expect(screen.getByRole('list', { name: 'Items' })).toBeInTheDocument()
+  })
+
+  /**
+   * Review r2: over a meaning section the "no items match" is ONE line, not the dashed empty
+   * panel, and no empty word grid sits between it and the guesses.
+   * Mutation: render the `EmptyState` panel there again -> its "Search looks at…"/offer panel
+   * (a Paper with a dashed border) is found, and `queryByRole('list', { name: 'Items' })` too
+   * when the grid is drawn empty.
+   */
+  it('puts one line, not a panel, above the meaning section', async () => {
+    server.use(
+      http.get(`${base}/server`, () => HttpResponse.json(serverWithAi({ smart_search: true }))),
+      http.get(`${base}/inventories/:inv/items`, () =>
+        HttpResponse.json({ items: [], next_cursor: null }),
+      ),
+    )
+    await view({ q: 'hole maker' })
+    await screen.findByRole('heading', { name: 'Close in meaning' })
+    const line = await screen.findByRole('heading', { name: 'No items match “hole maker”' })
+    expect(line).toHaveAttribute('data-testid', 'search.no-word-match')
+    expect(screen.queryByRole('list', { name: 'Items' })).not.toBeInTheDocument()
   })
 
   /**
@@ -600,7 +624,17 @@ describe('parity with the Android Home and Place screens', () => {
     expect(await screen.findByText("2 things. That's all of them.")).toBeInTheDocument()
   })
 
-  it('counts matches while searching (row B10)', async () => {
+  /**
+   * The flat search counts items, as Home does on both apps; only a level counts matches.
+   * Mutation: count matches whenever a term is typed -> "1 match." on the flat search.
+   */
+  it('counts items on the flat search, as Home does (row H13)', async () => {
+    answers([item(0)])
+    await view({ q: 'bolt' })
+    expect(await screen.findByText("1 item. That's all of them.")).toBeInTheDocument()
+  })
+
+  it('counts matches while searching inside a level (row B10)', async () => {
     answers([item(0)])
     await view({ parent: 'root', q: 'bolt' })
     expect(await screen.findByText("1 match. That's all of them.")).toBeInTheDocument()
