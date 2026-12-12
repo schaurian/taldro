@@ -376,8 +376,13 @@ class RowWordsTest {
         }
         val joined =
             compose
-                .onNode(hasText("joined 4 Mar", substring = true) and hasAnyAncestor(hasTestTag(Tags.membersRow("u-robin"))), useUnmergedTree = true)
-                .fetchSemanticsNode()
+                .onNode(
+                    hasText(
+                        "joined 4 Mar",
+                        substring = true,
+                    ) and hasAnyAncestor(hasTestTag(Tags.membersRow("u-robin"))),
+                    useUnmergedTree = true,
+                ).fetchSemanticsNode()
         val layout = layoutOf(joined)
         val last = layout.lineCount - 1
         assertTrue(
