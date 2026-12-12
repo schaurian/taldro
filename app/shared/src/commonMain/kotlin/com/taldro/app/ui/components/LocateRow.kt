@@ -182,7 +182,11 @@ fun LocateRow(
                             .widthIn(min = SECONDARY_TARGET_DP.dp)
                             .testTag(enterTag),
                 ) {
-                    Icon(TaldroIcons.Chevron, contentDescription = enterLabel(item.name), modifier = Modifier.size(24.dp))
+                    Icon(
+                        TaldroIcons.Chevron,
+                        contentDescription = enterLabel(item.name),
+                        modifier = Modifier.size(24.dp),
+                    )
                 }
             }
         }

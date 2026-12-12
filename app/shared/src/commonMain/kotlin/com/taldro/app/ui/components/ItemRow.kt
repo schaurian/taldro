@@ -89,7 +89,11 @@ fun ItemRow(
                     enabled = enabled,
                     modifier = Modifier.heightIn(min = ENTER_DP).widthIn(min = ENTER_DP).testTag(enterTag),
                 ) {
-                    Icon(TaldroIcons.Chevron, contentDescription = enterLabel(item.name), modifier = Modifier.size(24.dp))
+                    Icon(
+                        TaldroIcons.Chevron,
+                        contentDescription = enterLabel(item.name),
+                        modifier = Modifier.size(24.dp),
+                    )
                 }
             }
         }

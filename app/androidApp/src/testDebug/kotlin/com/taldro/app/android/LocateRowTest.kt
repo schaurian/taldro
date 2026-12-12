@@ -6,7 +6,6 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import com.taldro.app.ui.components.enterLabel
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.taldro.app.api.generated.models.ItemDto
@@ -14,6 +13,7 @@ import com.taldro.app.ui.components.LocateLine
 import com.taldro.app.ui.components.LocateRow
 import com.taldro.app.ui.components.NUMBER_MAX_DP
 import com.taldro.app.ui.components.SECONDARY_TARGET_DP
+import com.taldro.app.ui.components.enterLabel
 import com.taldro.app.ui.theme.TaldroTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

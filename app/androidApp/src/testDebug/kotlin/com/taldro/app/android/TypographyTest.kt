@@ -130,7 +130,13 @@ class TypographyTest {
         }
         compose.waitForIdle()
         assertNotEquals("the platform monospace", FontFamily.Monospace, family)
-        assertTrue("the number lays out", compose.onNodeWithTag("bundled").getUnclippedBoundsInRoot().width.value > 0f)
+        assertTrue(
+            "the number lays out",
+            compose
+                .onNodeWithTag("bundled")
+                .getUnclippedBoundsInRoot()
+                .width.value > 0f,
+        )
     }
 
     private companion object {
