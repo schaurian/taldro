@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { cleanup, screen, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { describe, expect, it } from 'vitest'
 
@@ -175,15 +175,25 @@ describe('AppShell', () => {
   })
 
   /**
-   * Release polish: outside an inventory the switcher's empty option is short enough for the
-   * ~170px it gets in a 390px header; "Choose an inventory…" was cut to "Choose an invento".
-   * Mutation (SW1): the old placeholder -> fails.
+   * Review r2: the header switcher read "Inventories…" on Plan, the inventories list and the scan
+   * page. With an inventory to remember it names that one there, as the account screens do; with
+   * none it is not drawn.
+   * Mutation: restrict `remembered` to `/account` again -> no combobox on /inventories; draw
+   * the switcher with no current inventory -> the queryByRole finds it.
    */
-  it('offers a placeholder short enough for a phone header outside an inventory', async () => {
-    await mountShell(null)
-    const select = await screen.findByRole('combobox', { name: 'Inventory' })
-    const empty = select.querySelector('option[value=""]')
-    expect(empty?.textContent).toBe('Inventories…')
+  it('names the last inventory on the inventories list, and draws nothing with none', async () => {
+    window.localStorage.setItem('taldro.lastInventory', inventory.id)
+    try {
+      await mountAt('/inventories')
+      expect(await screen.findByRole('combobox', { name: 'Inventory' })).toHaveValue(inventory.id)
+    } finally {
+      window.localStorage.removeItem('taldro.lastInventory')
+    }
+    cleanup()
+    // Nothing remembered: the list itself is there to pick from, and the header names nothing.
+    await mountAt('/inventories')
+    await screen.findAllByText(inventory.name)
+    expect(screen.queryByRole('combobox', { name: 'Inventory' })).not.toBeInTheDocument()
   })
   /**
    * **MUST-RUN mutation MW1 (the nav half).** The way into the chat exists only where the server
