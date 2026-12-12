@@ -600,10 +600,44 @@ private fun roleSentence(role: Role?): String =
         null -> ""
     }
 
+/** What [AccountBlock] can do, as lambdas, so a screen test can draw it without a view model. */
+@Suppress("LongParameterList") // One lambda per control, as `SignInActions`.
+class AccountBlockActions(
+    val setDisplayName: (String) -> Unit,
+    val saveDisplayName: () -> Unit,
+    val setNewEmail: (String) -> Unit,
+    val setEmailPassword: (String) -> Unit,
+    val changeEmail: () -> Unit,
+    val resendVerification: () -> Unit,
+    val setCurrentPassword: (String) -> Unit,
+    val setNewPassword: (String) -> Unit,
+    val savePassword: () -> Unit,
+) {
+    companion object {
+        fun of(vm: SettingsViewModel): AccountBlockActions =
+            AccountBlockActions(
+                setDisplayName = vm::setDisplayName,
+                saveDisplayName = vm::saveDisplayName,
+                setNewEmail = vm::setNewEmail,
+                setEmailPassword = vm::setEmailPassword,
+                changeEmail = vm::changeEmail,
+                resendVerification = vm::resendVerification,
+                setCurrentPassword = vm::setCurrentPassword,
+                setNewPassword = vm::setNewPassword,
+                savePassword = vm::savePassword,
+            )
+    }
+}
+
+/**
+ * Who you are, then the account's three forms in the web's order (review r2): display name, email, password --
+ * `AccountPage.tsx` reads the same way, so a person who knows one client finds things where they expect them
+ * on the other.
+ */
 @Composable
-private fun AccountBlock(
+fun AccountBlock(
     state: SettingsUiState,
-    vm: SettingsViewModel,
+    actions: AccountBlockActions,
 ) {
     // `GET /me` has been fetched on every restore since task 4 and its address was rendered nowhere (3.7).
     Text(
@@ -620,36 +654,36 @@ private fun AccountBlock(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     BlockDivider()
-    // Who you are, then whether that address works, then how to change it: the block reads top-down.
-    EmailBlock(
-        state = state,
-        onNewEmail = vm::setNewEmail,
-        onPassword = vm::setEmailPassword,
-        onSubmit = vm::changeEmail,
-        onResend = vm::resendVerification,
-    )
-    BlockDivider()
     FieldLabel("Display name")
     OutlinedTextField(
         value = state.displayName,
-        onValueChange = vm::setDisplayName,
+        onValueChange = actions.setDisplayName,
         singleLine = true,
         shape = MaterialTheme.shapes.medium,
         modifier = Modifier.fillMaxWidth().labelled("Display name").testTag(Tags.SETTINGS_DISPLAY_NAME_FIELD),
     )
     FieldError(state, "display_name")
     OutlinedButton(
-        onClick = vm::saveDisplayName,
+        onClick = actions.saveDisplayName,
         enabled = state.displayNameDirty && !state.displayNameBusy,
         shape = MaterialTheme.shapes.medium,
         border = accountOutlineBorder(enabled = state.displayNameDirty && !state.displayNameBusy),
         modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.SETTINGS_DISPLAY_NAME_SAVE),
     ) { Text("Save name") }
     BlockDivider()
+    // Whether that address works, then how to change it: the block reads top-down.
+    EmailBlock(
+        state = state,
+        onNewEmail = actions.setNewEmail,
+        onPassword = actions.setEmailPassword,
+        onSubmit = actions.changeEmail,
+        onResend = actions.resendVerification,
+    )
+    BlockDivider()
     FieldLabel(AuthCopy.CURRENT_PASSWORD_LABEL)
     OutlinedTextField(
         value = state.currentPassword,
-        onValueChange = vm::setCurrentPassword,
+        onValueChange = actions.setCurrentPassword,
         singleLine = true,
         shape = MaterialTheme.shapes.medium,
         visualTransformation = PasswordVisualTransformation(),
@@ -663,7 +697,7 @@ private fun AccountBlock(
     FieldLabel("New password")
     OutlinedTextField(
         value = state.newPassword,
-        onValueChange = vm::setNewPassword,
+        onValueChange = actions.setNewPassword,
         singleLine = true,
         shape = MaterialTheme.shapes.medium,
         visualTransformation = PasswordVisualTransformation(),
@@ -678,7 +712,7 @@ private fun AccountBlock(
         )
     }
     OutlinedButton(
-        onClick = vm::savePassword,
+        onClick = actions.savePassword,
         enabled = state.passwordDirty && !state.passwordBusy,
         shape = MaterialTheme.shapes.medium,
         border = accountOutlineBorder(enabled = state.passwordDirty && !state.passwordBusy),
@@ -995,7 +1029,7 @@ private fun SettingsPartBlock(
     when (group) {
         SettingsPart.ACCOUNT ->
             SettingsGroup("Your account", modifier = Modifier.testTag(Tags.SETTINGS_ACCOUNT_BLOCK)) {
-                AccountBlock(state, vm)
+                AccountBlock(state, AccountBlockActions.of(vm))
             }
         // Only once `GET /me/plan` has answered: while loading, in the contract's 501 window and after
         // a failure there is no About line to show, and a heading over nothing is a promise.
