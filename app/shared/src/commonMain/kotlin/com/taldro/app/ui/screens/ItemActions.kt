@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -36,6 +39,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.PRIMARY_TARGET_DP
@@ -72,8 +76,10 @@ fun ItemFooterRow(
     onMore: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // `IntrinsicSize.Min` plus `fillMaxHeight` on both: one height for the row whatever a large font does to
+    // either label, never a fixed height a wrapped label would be cut off in.
     Row(
-        modifier.fillMaxWidth(),
+        modifier.fillMaxWidth().height(IntrinsicSize.Min),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -81,7 +87,7 @@ fun ItemFooterRow(
             onClick = onEdit,
             enabled = !busy,
             shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.weight(1f).height(PRIMARY_DP).testTag(Tags.ITEM_EDIT),
+            modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = PRIMARY_DP).testTag(Tags.ITEM_EDIT),
         ) {
             Icon(TaldroIcons.Pencil, contentDescription = null, modifier = Modifier.size(ICON_DP.dp))
             Spacer(Modifier.width(8.dp))
@@ -94,7 +100,8 @@ fun ItemFooterRow(
             border = footerEdge(enabled = !busy),
             modifier =
                 Modifier
-                    .height(PRIMARY_DP)
+                    .fillMaxHeight()
+                    .heightIn(min = PRIMARY_DP)
                     .semantics { contentDescription = if (menuOpen) "Close more actions" else "More actions" }
                     .testTag(Tags.ITEM_MORE),
         ) {
@@ -167,12 +174,18 @@ fun ItemTrashConfirm(
                 modifier = Modifier.semantics { heading() },
             )
             Text(trashBody(childCount), style = MaterialTheme.typography.body)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedButton(
                     onClick = onCancel,
                     shape = MaterialTheme.shapes.medium,
                     border = footerEdge(),
-                    modifier = Modifier.weight(1f).height(SECONDARY_DP).testTag(Tags.ITEM_TRASH_CANCEL),
+                    contentPadding = ANSWER_PADDING,
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .heightIn(min = SECONDARY_DP)
+                            .testTag(Tags.ITEM_TRASH_CANCEL),
                 ) { Text("Cancel") }
                 Button(
                     onClick = onConfirm,
@@ -183,8 +196,14 @@ fun ItemTrashConfirm(
                             containerColor = MaterialTheme.colorScheme.error,
                             contentColor = MaterialTheme.colorScheme.onError,
                         ),
-                    modifier = Modifier.weight(1f).height(SECONDARY_DP).testTag(Tags.ITEM_TRASH_CONFIRM),
-                ) { Text("Move to trash") }
+                    contentPadding = ANSWER_PADDING,
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .heightIn(min = SECONDARY_DP)
+                            .testTag(Tags.ITEM_TRASH_CONFIRM),
+                ) { Text("Move to trash", textAlign = TextAlign.Center) }
             }
         }
     }
@@ -275,5 +294,8 @@ private const val ICON_DP = 20
 private const val EDGE_DP = 1.5f
 private const val EDGE_DISABLED_ALPHA = 0.12f
 private const val SCRIM_ALPHA = 0.32f
+
+/** Half a narrow row leaves little room for Material's 24 dp sides; a long label wraps rather than clips. */
+private val ANSWER_PADDING = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
 private const val MENU_MIN_DP = 220
 private const val MENU_MAX_DP = 360
