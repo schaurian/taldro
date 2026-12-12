@@ -87,19 +87,18 @@ class SheetShortScreenTest {
     private fun liveSheetModel(
         number: String? = null,
         path: List<PathEntry> = listOf(PathEntry(id = "box-a", name = "Garage shelf B")),
-    ) =
-        SheetModel(
-            state =
-                ScanState.Resolved(
-                    tag,
-                    Resolution.Here(tag.value, itemOf(number), inventory, elsewhere = emptyList()),
-                ),
-            place = SheetPath.Known(path),
-            strip = null,
-            writesEnabled = true,
-            viewer = false,
-            error = null,
-        )
+    ) = SheetModel(
+        state =
+            ScanState.Resolved(
+                tag,
+                Resolution.Here(tag.value, itemOf(number), inventory, elsewhere = emptyList()),
+            ),
+        place = SheetPath.Known(path),
+        strip = null,
+        writesEnabled = true,
+        viewer = false,
+        error = null,
+    )
 
     private fun heightOf(tag: String): Int =
         compose
