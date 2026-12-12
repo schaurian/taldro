@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { InventoryContext, caps } from '@/api/roles'
 import type { ItemDto } from '@/api/types'
-import { LabelsPage } from '@/routes/labels/LabelsPage'
+import { LabelsPage, makeLabels } from '@/routes/labels/LabelsPage'
 import { MAX_LABELS } from '@/routes/labels/layout'
 
 import { inventory, item } from '../../../test/fixtures'
@@ -54,7 +54,7 @@ describe('LabelsPage', () => {
       http.get(`${base}/inventories/:inv/items/:id`, () => HttpResponse.json(asDetail(only))),
     )
     const { container } = await renderWithRouter(inInventory(<LabelsPage items={[only.id]} />))
-    await userEvent.click(await screen.findByRole('button', { name: 'Create the tag' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Make 1 label' }))
     const toggle = await screen.findByRole('checkbox', { name: 'Show logo' })
     expect(toggle).not.toBeChecked()
     expect(container.querySelector('.taldro-mark-print')).toBeNull()
@@ -140,7 +140,7 @@ describe('LabelsPage', () => {
     const box = await screen.findByTestId(`label-${only.id}`)
     expect(box.style.width).toBe('25mm')
     expect(box.style.height).toBe('25mm')
-    await userEvent.click(screen.getByRole('button', { name: 'Create the tag' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Make 1 label' }))
     expect(box.closest('.taldro-labels')).not.toBeNull()
     // The controls are inside the element `@media print { .taldro-print-hidden { display: none } }` hides.
     const print = screen.getByRole('button', { name: 'Print' })
@@ -164,7 +164,7 @@ describe('LabelsPage', () => {
     expect(asked).toEqual([])
     expect(screen.queryByRole('button', { name: 'Print' })).toBeNull()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Create the tag' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Make 1 label' }))
     await vi.waitFor(() => expect(asked).toEqual([only.id]))
     expect(await screen.findByRole('button', { name: 'Print' })).toBeInTheDocument()
   })
@@ -231,5 +231,17 @@ describe('LabelsPage', () => {
     await new Promise((resolve) => setTimeout(resolve, 200))
     expect(posts).toHaveLength(20)
     expect(gets.length).toBeLessThanOrEqual(21)
+  })
+})
+
+/**
+ * The first press says what the page is about, labels, and not what it prints nothing of yet
+ * (design review r2: "Create the tag" under a "1 label" title). Mutation: return the old
+ * 'Create the tag' / `Create ${n} tags` -> this fails.
+ */
+describe('makeLabels', () => {
+  it('counts labels, one and many', () => {
+    expect(makeLabels(1)).toBe('Make 1 label')
+    expect(makeLabels(3)).toBe('Make 3 labels')
   })
 })

@@ -405,7 +405,7 @@ Added 2026-10-02.
 | LP-2 | The note on the item: sent / waiting / `Label not printed: <reason>` with **Print again** (`ItemPrintNote`) | `PrintNote.tsx` | = | none | — |
 | LP-3 | **Print again** asks the failed job's printer; a refused one replaces the note (`AutoPrintTest.print_again_goes_to_the_failed_jobs_printer`) | The same (`PrintNote.test.tsx`) | = (parity #6, 2026-10-02; the web's refused Print again used to say nothing) | none | — |
 | LP-4 | A refusal reads the shared reason table, `Label not printed: unknown` without a reason, never the server's message (`AutoPrint.refusal`) | `printCopy.refusal` | = (parity #6) | none | — |
-| LP-5 | Labels sheet: opening it mints nothing; **Create the tag** / **Create N tags** first, then **Print** (`LabelsViewModelTest`) | `LabelsPage.tsx` `started` | = (parity #2) | none | — |
+| LP-5 | Labels sheet: opening it mints nothing; **Make 1 label** / **Make N labels** first, then **Print** (`LabelsViewModelTest`) | `LabelsPage.tsx` `started` | = (parity #2) | none | — |
 | LP-6 | **Print labels for contents** for an editor only (`PrintContents`) | `LabelsPage.tsx` answers a viewer "Viewer in this inventory" | = the gate; the app hides the entry where the web explains at the destination | none | `intentional: the app has no route a viewer can reach the sheet by` |
 | LP-7 | **Send to**: a printer chooser when there is more than one, the first refusal stops the run, `label_too_small` says `TOO_SMALL` (`LabelsSendToTest`) | `SendToPanel.tsx` | = (parity #5) | none | — |
 | LP-8 | Settings: `Printers are set up in taldro on the web.` + **Open printer settings**, owners only (`PrintersRow`) | Printers page, owners | = (parity #9) | none | — |
