@@ -4,6 +4,7 @@ use common::*;
 use http::StatusCode;
 use serde_json::json;
 use sqlx::PgPool;
+use taldro::config::Config;
 use time::format_description::well_known::Rfc3339;
 use time::{Duration, OffsetDateTime};
 
@@ -34,6 +35,8 @@ async fn owner_creates_lists_and_revokes_invites(pool: PgPool) {
         "expires_in_hours: 24 gave a lifetime of {lifetime}"
     );
     assert_eq!(created["code"].as_str().unwrap().len(), 10);
+    // `Config::for_tests` has no public UI URL, so there is no link to hand out.
+    assert!(created["url"].is_null(), "no public UI URL, no link: {created}");
 
     let list = app
         .get(&format!("/inventories/{inv}/invites"), &s.token)
@@ -504,4 +507,38 @@ async fn the_preview_refuses_a_removed_member_like_the_accept(pool: PgPool) {
     app.get(&format!("/invites/{new}"), &joiner.token)
         .await
         .expect(StatusCode::OK);
+}
+
+/// An invite carries the link to hand a person, `<TALDRO_PUBLIC_UI_URL>/invite/<code>` -- the
+/// string the web builds from its own origin -- on the create and on the list, so the app (which
+/// knows only the API's origin) can show it and draw its QR. A server without a public UI URL
+/// sends null, and the app falls back to the bare code.
+#[sqlx::test]
+async fn an_invite_carries_its_link_when_the_server_has_a_public_ui_url(pool: PgPool) {
+    let config = Config {
+        public_ui_url: Some("https://ui.example.com".to_owned()),
+        ..Config::for_tests()
+    };
+    let app = App::with_config(pool, config);
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    let created = app
+        .post(
+            &format!("/inventories/{inv}/invites"),
+            &s.token,
+            json!({ "role": "viewer" }),
+        )
+        .await
+        .expect(StatusCode::CREATED)
+        .json();
+    let code = created["code"].as_str().unwrap();
+    let link = format!("https://ui.example.com/invite/{code}");
+    assert_eq!(created["url"], link.as_str());
+    let list = app
+        .get(&format!("/inventories/{inv}/invites"), &s.token)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    assert_eq!(list[0]["url"], link.as_str());
+
 }
