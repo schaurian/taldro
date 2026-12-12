@@ -14,12 +14,12 @@ import kotlin.test.assertTrue
 class SheetHeightTest {
     /**
      * 45 % is the DESIGN's share and it governs once the window is big enough for the sheet's content to fit
-     * inside it — about 1100 dp of offered height, which is a tablet or a phone in a large window. No phone is.
+     * inside it — about 1230 dp of offered height, which is a tablet or a phone in a large window. No phone is.
      */
     @Test
     fun aTallWindowStillGetsTheDesignsFortyFivePerCent() {
-        assertEquals(0.45f, collapsedSheetFraction(1100f), 0.001f)
-        assertEquals(0.45f, collapsedSheetFraction(1200f), 0.001f)
+        assertEquals(0.45f, collapsedSheetFraction(1300f), 0.001f)
+        assertEquals(0.45f, collapsedSheetFraction(1400f), 0.001f)
     }
 
     /**
@@ -42,7 +42,7 @@ class SheetHeightTest {
 
     /**
      * And the cap may not quietly overrule the floor on the screens the app actually runs on. Mutation: put
-     * [SHEET_MAX_COLLAPSED_FRACTION] back to 0.75f — the 591 dp case (a 640 dp phone) clamps to 443 dp, 49 dp
+     * [SHEET_MAX_COLLAPSED_FRACTION] back to 0.85f — the 591 dp case (a 640 dp phone) clamps to 502 dp, 50 dp
      * short of its own content, and clips the number again with nothing anywhere reporting that it did.
      */
     @Test
@@ -57,7 +57,7 @@ class SheetHeightTest {
         }
     }
 
-    /** Below about 579 dp of offered height the cap is the guard it was written as, and it still bites. */
+    /** Below about 581 dp of offered height the cap is the guard it was written as, and it still bites. */
     @Test
     fun theCollapsedSheetIsNeverTheWholeScreen() {
         listOf(100f, 320f, 400f, 480f).forEach { height ->

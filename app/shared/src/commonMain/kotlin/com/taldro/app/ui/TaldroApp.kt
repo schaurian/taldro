@@ -261,27 +261,29 @@ private const val EXPANDED_FRACTION = 1f
  * 380 never engaged at all. The missing content measured ~25 dp (the number's line and gap, plus the few dp of
  * name the viewport cut), so 389 + 25 + a line of slack is 432.
  *
- * 492 since a thing two levels down was measured (2026-12-12): its place block is a crumb line ("Basement",
- * 48 dp, a touch target) above the parent chip, and 432 had paid for the chip alone. On the e2e AVD the row of
- * "Christmas decorations" in "Basement › Shelf 1" was cut through its quantity stepper under Open, and its
- * number was not on screen at all. 432 + the crumb line + its 12 dp gap is 492; `SheetShortScreenTest` runs that
- * case in a window as tall as the phone, where 432 fails.
+ * 552 since a thing two levels down was measured (2026-12-12). Its place block is a crumb line ("Basement",
+ * 48 dp, a touch target) above the parent chip, and 432 had paid for the chip alone: on the e2e AVD the row of
+ * "Christmas decorations" in "Basement › Shelf 1" was cut through its quantity stepper under Open, its number
+ * off screen. On the iPhone it was worse, because iOS sets the band's three secondaries wider and they wrap to
+ * a second 48 dp row: the chip was cut in half and the item row was not on screen at all. 432 + the crumb line
+ * and its 12 dp gap + the band's second row and its 8 dp gap = 552 (measured in `SheetShortScreenTest`, where
+ * 492 still clips the wrapped case).
  *
  * It is a floor and not a nicety: the number is what a person holding a printed label is matching, and a line
  * that is merely scrollable-to is invisible to them.
  */
-internal const val SHEET_MIN_DP = 492f
+internal const val SHEET_MIN_DP = 552f
 
 /**
  * …but "collapsed" has to keep meaning collapsed: past this the sheet is the full-height one with extra steps.
  *
- * 0.85 rather than 0.70 because [SHEET_MIN_DP] is now content and the cap must not quietly overrule it. The
- * shortest phone the design is drawn for offers the slot about 591 dp (640 less a status bar), where 492 dp is
- * 83 %: at 0.75 the cap would have clamped the sheet 49 dp SHORT of its own content and clipped the number
- * again — silently, since nothing downstream reports a cap that bit. Above about 579 dp of offered height the
+ * 0.95 rather than 0.70 because [SHEET_MIN_DP] is content and the cap must not quietly overrule it. The
+ * shortest phone the design is drawn for offers the slot about 591 dp (640 less a status bar), where 552 dp is
+ * 93 %: at 0.85 the cap would have clamped the sheet 50 dp SHORT of its own content and clipped the number
+ * again — silently, since nothing downstream reports a cap that bit. Above about 581 dp of offered height the
  * floor is inside the cap anyway, and the cap is back to being the guard it was written as.
  */
-internal const val SHEET_MAX_COLLAPSED_FRACTION = 0.85f
+internal const val SHEET_MAX_COLLAPSED_FRACTION = 0.95f
 
 /**
  * The share of [windowHeightDp] the collapsed sheet takes: 45 %, but never less than [SHEET_MIN_DP] and never
