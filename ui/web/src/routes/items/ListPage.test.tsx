@@ -566,6 +566,48 @@ function answers(rows: ReturnType<typeof item>[], more = false) {
 }
 
 describe('parity with the Android Home and Place screens', () => {
+  /**
+   * Review r2, P1-5: the apps switch the list between Rows and Cards and the web could not. Home
+   * opens on rows and a level on cards (`HomeLayout`, `BrowseView`), the button names what it
+   * switches TO, and the choice is remembered by this browser.
+   * Mutation: always draw cards -> no `data-layout="row"` item on the flat list; label the
+   * button with the CURRENT layout -> it reads "Rows" over rows; drop `writeLayout` -> the
+   * remounted list is back on rows.
+   */
+  it('switches between rows and cards the way the apps do, and remembers it', async () => {
+    window.localStorage.removeItem('taldro.itemsLayout')
+    try {
+      answers([item(0), item(1)])
+      const first = await view({})
+      const list = await screen.findByRole('list', { name: 'Items' })
+      await within(list).findAllByRole('listitem')
+      expect(list.querySelector('[data-layout="row"]')).not.toBeNull()
+      const toggle = screen.getByTestId('items.layout')
+      expect(toggle).toHaveTextContent('Cards')
+      await userEvent.click(toggle)
+      expect(screen.getByTestId('items.layout')).toHaveTextContent('Rows')
+      expect(
+        screen.getByRole('list', { name: 'Items' }).querySelector('[data-layout="row"]'),
+      ).toBeNull()
+      first.unmount()
+
+      answers([item(0), item(1)])
+      await view({})
+      await screen.findAllByRole('listitem')
+      expect(screen.getByTestId('items.layout')).toHaveTextContent('Rows')
+    } finally {
+      window.localStorage.removeItem('taldro.itemsLayout')
+    }
+  })
+
+  it('opens a level on cards, as the apps\' Place screen does', async () => {
+    window.localStorage.removeItem('taldro.itemsLayout')
+    answers([item(0)])
+    await view({ parent: 'root' })
+    await screen.findAllByRole('listitem')
+    expect(screen.getByTestId('items.layout')).toHaveTextContent('Rows')
+  })
+
   it('names the role and the item count under the inventory name (row H1)', async () => {
     await view({})
     expect(await screen.findByText('Owner · 3 items')).toBeInTheDocument()
