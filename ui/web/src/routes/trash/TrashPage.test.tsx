@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 
 import { InventoryContext, caps } from '@/api/roles'
 import type { Role } from '@/api/types'
-import { TrashPage, trashRetentionLine } from '@/routes/trash/TrashPage'
+import { TrashPage, trashCountLine, trashRetentionLine } from '@/routes/trash/TrashPage'
 
 import { envelope, inventory, item, serverInfo, trashEntry } from '../../../test/fixtures'
 import { base, trashEntries } from '../../../test/handlers'
@@ -402,9 +402,17 @@ describe('TrashPage', () => {
 
 /** Rows T2, T3 and T5 of `docs/superpowers/specs/web-parity-checklist.md`. */
 describe('parity with the Android Trash screen', () => {
-  it('counts what is in the trash and names the server cap (row T2)', async () => {
+  it('counts what is in the trash in plain words (row T2, design review r2)', async () => {
     await wrapAs('owner', <TrashPage />)
-    expect(await screen.findByText('2 things · the server lists at most 1000')).toBeInTheDocument()
+    expect(await screen.findByText('2 things')).toBeInTheDocument()
+    expect(screen.queryByText(/the server lists at most/)).not.toBeInTheDocument()
+  })
+
+  // Mutation: drop the `n >= TRASH_CAP` line of trashCountLine -> "1000 things".
+  it('says "1000+ things" at the listing cap, where the list may be cut', () => {
+    expect(trashCountLine(true, 1000)).toBe('1000+ things')
+    expect(trashCountLine(true, 999)).toBe('999 things')
+    expect(trashCountLine(true, 1)).toBe('1 thing')
   })
 
   it('says nothing it does not know yet (row T2)', async () => {

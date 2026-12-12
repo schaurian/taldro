@@ -27,15 +27,12 @@ import { TrashIcon } from '@/routes/items/status'
 const TRASH_CAP = 1000
 
 /**
- * "12 things · the server lists at most 1000" (`TrashScreen.kt::countLine`).
- *
- * The cap is named on the LINE and not in a footer nobody reads, because a trash that is bigger
- * than the listing is the one case where what is on screen is not what is in the trash.
+ * "12 things" (`TrashScreen.kt::countLine`). It used to add "· the server lists at most 1000",
+ * developer wording for a cap no home inventory comes near (design review r2). A listing that
+ * reaches the cap says "1000+ things", the one case where what is on screen is not all there is.
  *
  * Before the first answer there is no count to give, and "0 things" would be a claim about a
- * listing nobody has seen. And over an empty trash the count is the count and nothing else: the
- * panel directly beneath already says the trash is empty, and "0 things · the server lists at
- * most 1000" over it is that fact said worse.
+ * listing nobody has seen.
  */
 /** How long the trash keeps things, in the server's own days; `0` is never; `null` is unknown. */
 export function trashRetentionLine(days: number | null): string {
@@ -46,8 +43,8 @@ export function trashRetentionLine(days: number | null): string {
 
 export function trashCountLine(loaded: boolean, n: number): string {
   if (!loaded) return 'Looking in the trash…'
-  const things = n === 1 ? '1 thing' : `${n} things`
-  return n === 0 ? things : `${things} · the server lists at most ${TRASH_CAP}`
+  if (n >= TRASH_CAP) return `${TRASH_CAP}+ things`
+  return n === 1 ? '1 thing' : `${n} things`
 }
 
 /**
