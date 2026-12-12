@@ -634,7 +634,7 @@ class AccountBlockActions(
  * on the other.
  */
 @Composable
-internal fun AccountBlock(
+fun AccountBlock(
     state: SettingsUiState,
     actions: AccountBlockActions,
 ) {
