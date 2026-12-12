@@ -73,9 +73,17 @@ env:
     visible:
       id: "receipt.save"
     timeout: 90000
+# `checked` is read on Android only: Maestro's iOS driver does not report a Compose toggle's state (flow 04
+# keeps its `checked` asserts Android-only for the same reason). iOS still asserts the row is there.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible:
+          id: "receipt.rowTick.0"
+          checked: true
 - assertVisible:
     id: "receipt.rowTick.0"
-    checked: true
 - scrollUntilVisible:
     element:
       id: "receipt.rowPrice.0"
@@ -86,9 +94,15 @@ env:
       id: "receipt.rowTick.1"
     direction: DOWN
     timeout: 10000
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible:
+          id: "receipt.rowTick.1"
+          checked: true
 - assertVisible:
     id: "receipt.rowTick.1"
-    checked: true
 - takeScreenshot: app/e2e/out/${RUN_ID}/receipt-review
 - tapOn:
     id: "receipt.save"
@@ -135,6 +149,12 @@ env:
       id: "purchase.price"
     direction: DOWN
     timeout: 15000
-- assertVisible:
-    id: "purchase.receipt"
+# Scrolled to, not only asserted: on iOS a line below the fold is absent from the hierarchy, and the scroll to
+# the price above can stop with the receipt line just under it (run 20261212T022650Z). It fails the same way
+# when the line is missing.
+- scrollUntilVisible:
+    element:
+      id: "purchase.receipt"
+    direction: DOWN
+    timeout: 15000
 - takeScreenshot: app/e2e/out/${RUN_ID}/receipt-item

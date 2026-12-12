@@ -6,8 +6,9 @@ SIM_NAME="${IOS_SIM_NAME:-taldro-e2e}"
 SIM_DEVICE="${IOS_SIM_DEVICE:-iPhone 17}"
 IOS_APP_ID="com.taldro.app.debug"
 # What a simulator cannot do, and nothing else. 05, 09, 22 and 25 need a camera, which no simulator has (22
-# is the photo-draft flow and 25 the find by photo; the whole subject of each is a capture). 26 (receipt)
-# starts on that camera's capture stage, which a simulator cannot open.
+# is the photo-draft flow and 25 the find by photo; the whole subject of each is a capture). 26 (receipt) RUNS
+# here: New item's capture stage does open on a simulator (Gallery / Take photo, with Receipt (AI) above), and
+# the flow pastes the receipt's text rather than photographing it (passed on w7, run 20261212T023043Z).
 #
 # 18 (export) and 23 (import) RUN here since the iOS document picker landed (#9). The picker is a remote,
 # out-of-process view: Maestro's hierarchy does not contain it, so no text or id inside it can be asserted or
@@ -20,7 +21,7 @@ IOS_APP_ID="com.taldro.app.debug"
 # `taldro-debug://scan` injector on both platforms. What the flows do differently on iOS lives in their
 # `when: platform: iOS` blocks and in subflows/ios-back.yaml and subflows/ios-settle.yaml; what the app needed is
 # in #145's PRs (the Keychain read, the ad-hoc signed simulator build, the tag field's Done).
-IOS_SKIP_FLOWS="${IOS_SKIP_FLOWS:-05,09,22,25,26}"
+IOS_SKIP_FLOWS="${IOS_SKIP_FLOWS:-05,09,22,25}"
 
 # The simulator's "On My iPhone" folder on the host, created if the Files provider has not made it yet: what the
 # document picker lists under Browse > On My iPhone and in Recents. Needs MAESTRO_DEVICE (ensure_simulator).
