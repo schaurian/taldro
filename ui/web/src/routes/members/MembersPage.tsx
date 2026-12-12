@@ -64,7 +64,9 @@ export function memberCountLine(n: number, admin: boolean): string {
  */
 export function splitEmail(email: string): { local: string; domain: string } {
   const at = email.lastIndexOf('@')
-  return at <= 0 ? { local: email, domain: '' } : { local: email.slice(0, at), domain: email.slice(at) }
+  return at <= 0
+    ? { local: email, domain: '' }
+    : { local: email.slice(0, at), domain: email.slice(at) }
 }
 
 /**
@@ -74,7 +76,13 @@ export function splitEmail(email: string): { local: string; domain: string } {
 function EmailLine({ email }: { email: string }) {
   const { local, domain } = splitEmail(email)
   return (
-    <Text size="sm" c="dimmed" title={email} data-testid="member-email" style={{ display: 'flex', minWidth: 0 }}>
+    <Text
+      size="sm"
+      c="dimmed"
+      title={email}
+      data-testid="member-email"
+      style={{ display: 'flex', minWidth: 0 }}
+    >
       <span
         data-part="local"
         style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}
