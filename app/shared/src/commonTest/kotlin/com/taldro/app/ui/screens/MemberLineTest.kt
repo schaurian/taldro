@@ -17,4 +17,15 @@ class MemberLineTest {
         assertEquals("ana@example.com · joined 4 Mar 2026", memberLine("ana@example.com", "4 Mar 2026"))
         assertEquals("joined 4 Mar 2026", memberLine(null, "4 Mar 2026"))
     }
+
+    /**
+     * The address splits at its LAST `@` -- the same halves the web draws (`MembersPage.tsx::splitEmail`).
+     * MUTATION: split at the first `@` (`indexOf`) -> the second assertion fails.
+     */
+    @Test
+    fun an_address_splits_into_the_part_that_may_be_cut_and_the_domain() {
+        assertEquals("final5-robin" to "@taldro.test", splitEmail("final5-robin@taldro.test"))
+        assertEquals("odd@name" to "@example.com", splitEmail("odd@name@example.com"))
+        assertEquals("nobody" to "", splitEmail("nobody"))
+    }
 }

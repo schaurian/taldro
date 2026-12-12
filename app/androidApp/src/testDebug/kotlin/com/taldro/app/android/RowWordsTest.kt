@@ -309,14 +309,16 @@ class RowWordsTest {
     }
 
     /**
-     * Members had the same shape as 0.13.0's property row: a weighted name column beside the role chip and an
-     * UNBOUNDED dense Remove, which took every pixel the chip left. The name is one line in a real column now.
+     * The controls have a line of their own under the words (design review r2, People), so the name gets its whole
+     * width, and **Remove** sits beside the role chip at the chip's own height -- no heavier than the control it
+     * stands next to.
      *
-     * MUTATION (must-run): remove `Modifier.widthIn(max = ROW_ACTION_MAX_DP.dp)` from the member row's Remove —
-     * the name column measures zero and "Nadia" gets 0 px of the width it needs.
+     * MUTATION: put the role chip and Remove back into the name's row (the old one-line layout) -- the name's
+     * right edge runs past the chip's left and the "under the words" assertion fails. MUTATION: drop `dense = true`
+     * from the member row's Remove -- it is a 56 dp bar button beside a 34 dp chip and the height assertion fails.
      */
     @Test
-    fun aMemberRowKeepsTheNameBesideTheRoleAndTheRemove() {
+    fun aMemberRowGivesTheNameItsLineAndTheControlsTheirs() {
         show {
             MemberRow(
                 member =
@@ -332,8 +334,6 @@ class RowWordsTest {
                 onRemove = { },
             )
         }
-        // The Text wraps its content, so its node is as wide as "Nadia" and no wider; what the column gave it is
-        // read off the layout instead: one line, not ellipsized, and room for the whole word's natural width.
         val name = compose.onNodeWithText("Nadia").fetchSemanticsNode()
         val layout = layoutOf(name)
         val natural = layout.multiParagraph.intrinsics.maxIntrinsicWidth
@@ -342,11 +342,96 @@ class RowWordsTest {
             natural <= layout.size.width + HALF_PX,
         )
         assertOneLine("Nadia", layout)
+        val role = bounds(Tags.membersRole("u-nadia"))
+        val remove = bounds(Tags.membersRemove("u-nadia"))
+        assertTrue("the controls are not under the words", role.top >= name.boundsInRoot.bottom - HALF_PX)
         assertApart(Tags.membersRole("u-nadia"), Tags.membersRemove("u-nadia"))
         assertTrue(
-            "the name runs under the role chip",
-            name.boundsInRoot.right <= bounds(Tags.membersRole("u-nadia")).left + HALF_PX,
+            "Remove is ${dp(remove.height)} dp tall beside a ${dp(role.height)} dp role chip",
+            remove.height <= role.height + HALF_PX,
         )
+    }
+
+    /**
+     * A long address is cut in the MIDDLE: the domain is laid out whole on the address's own line, and only the
+     * local part gives way ("robin.weber-hou…@example-family.com"). Android wrapped it mid-word ("taldro / .test")
+     * and iOS cut its end ("final5-robin@t…").
+     *
+     * MUTATION: give the domain `Text` `Modifier.weight(1f)` and `overflow = TextOverflow.Ellipsis` (so the cut can
+     * land in it) -- at this width the domain is ellipsized and this fails.
+     */
+    @Test
+    fun aLongAddressIsCutInTheMiddleAndNeverInItsDomain() {
+        show(fontScale = LARGE_FONT) {
+            MemberRow(
+                member =
+                    MemberDto(
+                        displayName = "Robin Weber",
+                        email = "robin.weber-household-inventory@example-family.com",
+                        joinedAt = Instant.parse("2026-03-04T12:00:00Z"),
+                        role = Role.EDITOR,
+                        userId = "u-robin",
+                    ),
+                state = MembersUiState(isOwner = true, meUserId = "u-owner"),
+                onCycleRole = { },
+                onRemove = { },
+            )
+        }
+        val domain = layoutOf(Tags.membersEmailDomain("u-robin"))
+        assertEquals("@example-family.com", domain.layoutInput.text.text)
+        assertOneLine("the domain", domain)
+        assertDrawnInside(Tags.membersEmailDomain("u-robin"))
+        val local =
+            compose
+                .onNode(
+                    hasText("robin.weber-household-inventory") and
+                        hasAnyAncestor(hasTestTag(Tags.membersRow("u-robin"))),
+                    useUnmergedTree = true,
+                ).fetchSemanticsNode()
+        val cut = layoutOf(local)
+        assertEquals("the local part wrapped", 1, cut.lineCount)
+        assertTrue("at this width the local part should be the one that gives way", cut.isLineEllipsized(0))
+    }
+
+    /**
+     * The signed-in user's own row says **you**, as the web's does, and nobody else's does.
+     *
+     * MUTATION: compose `YouBadge` on every row (`if (me)` to `if (true)`) -- Nadia's row has one and this fails;
+     * or on none (`if (false)`) -- the owner's row has none and this fails.
+     */
+    @Test
+    fun onlyTheSignedInUsersOwnRowSaysYou() {
+        val state = MembersUiState(isOwner = true, meUserId = "u-owner")
+        show {
+            MemberRow(
+                member =
+                    MemberDto(
+                        displayName = "Owner",
+                        email = "owner@example.com",
+                        joinedAt = Instant.parse("2026-03-04T12:00:00Z"),
+                        role = Role.OWNER,
+                        userId = "u-owner",
+                    ),
+                state = state,
+                onCycleRole = { },
+                onRemove = { },
+            )
+            MemberRow(
+                member =
+                    MemberDto(
+                        displayName = "Nadia",
+                        email = "nadia@example.com",
+                        joinedAt = Instant.parse("2026-03-04T12:00:00Z"),
+                        role = Role.EDITOR,
+                        userId = "u-nadia",
+                    ),
+                state = state,
+                onCycleRole = { },
+                onRemove = { },
+            )
+        }
+        compose.onNodeWithTag(Tags.membersYou("u-owner"), useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag(Tags.membersYou("u-nadia"), useUnmergedTree = true).assertDoesNotExist()
     }
 
     /**
