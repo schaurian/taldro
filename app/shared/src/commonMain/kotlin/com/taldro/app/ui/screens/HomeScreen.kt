@@ -497,7 +497,7 @@ fun ScanStrip(
         ) {
             Icon(stateIcon(state, scanner), contentDescription = null, modifier = Modifier.size(18.dp))
             Text(
-                text = statusLine(state, scanner, status),
+                text = statusLine(state, scanner, status, topEdge = NfcCopy.topEdge),
                 style = MaterialTheme.typography.bodyMedium,
                 // Two lines and an ellipsis, not one line clipped: at 200 % "Hold a tag to the back of the
                 // phone" was cut to "Hold a tag to the" with nothing to say more had been there.
@@ -985,7 +985,7 @@ fun HomeEmptyState(
         else ->
             EmptyState(
                 title = "Nothing here yet",
-                body = "Add the first thing with New item, or hold a tag to the back of the phone.",
+                body = NfcCopy.emptyBody(NfcCopy.topEdge),
                 modifier = Modifier.testTag(Tags.HOME_EMPTY),
             )
     }
@@ -1187,6 +1187,8 @@ internal fun statusLine(
     state: ScanState,
     scanner: ScannerState,
     status: String?,
+    /** An iPhone: it reads NFC at its top edge, and only inside the session **Scan** opens ([NfcCopy]). */
+    topEdge: Boolean = false,
 ): String =
     when {
         status != null -> status
@@ -1203,7 +1205,7 @@ internal fun statusLine(
         // Review #22: an iPhone reads NFC at its TOP edge, and only inside the session **Scan** opened -- "the
         // back of the phone" is Android's sentence and was what iOS fell through to while the sheet was up.
         scanner == ScannerState.Reading -> IPHONE_READING_LINE
-        else -> "Hold a tag to the back of the phone"
+        else -> NfcCopy.holdTag(topEdge)
     }
 
 /** The band on a session-modal scanner (iOS) with no session open: it names the button under it. */
