@@ -21,6 +21,16 @@ import { useGenerateTag } from './useLabels'
  * millimetres — the browser's own units, which is what lets a stylesheet be measured against a real sheet of
  * blank labels at all.
  */
+/**
+ * The press that mints the tags and draws the sheet, before **Print** (design review r2). It said
+ * "Create the tag" on a page titled "1 label": the reader came to make labels, and the tag is the
+ * label's inside. Not "Print": this press prints nothing yet, and a "Print" that did not would be
+ * followed by a second Print. `LabelsScreen.kt::makeLabels` says the same.
+ */
+export function makeLabels(n: number): string {
+  return n === 1 ? 'Make 1 label' : `Make ${n} labels`
+}
+
 export function LabelsPage({ items }: { items: string[] }) {
   const { inventory, caps } = useInventory()
   const [spec, setSpec] = useState<SheetSpec>(DEFAULT_SHEET)
@@ -122,7 +132,7 @@ export function LabelsPage({ items }: { items: string[] }) {
             </Button>
           ) : (
             <Button type="button" onClick={() => setStarted(true)}>
-              {items.length === 1 ? 'Create the tag' : `Create ${items.length} tags`}
+              {makeLabels(items.length)}
             </Button>
           )}
         </Group>

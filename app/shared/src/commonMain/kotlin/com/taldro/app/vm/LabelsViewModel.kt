@@ -25,7 +25,7 @@ data class LabelsUiState(
     /** How many labels this sheet will hold: the ids it was opened with, before any is minted. */
     val count: Int = 0,
     /**
-     * The person pressed **Create the tag(s)** (parity #2, the web's `started`). Opening the screen mints
+     * The person pressed **Make N labels** (parity #2, the web's `started`). Opening the screen mints
      * nothing: every label is a tag written onto an item, so the press is the confirmation.
      */
     val started: Boolean = false,
@@ -62,7 +62,7 @@ data class SendState(
  * Sequential and not parallel on purpose — `generate` takes the inventory's advisory lock, so a fan-out of
  * twenty would have the app queueing against itself for no gain on a job that prints a page.
  *
- * [load] runs once, and only when the person presses **Create the tag(s)** -- never on opening the screen
+ * [load] runs once, and only when the person presses **Make N labels** -- never on opening the screen
  * (parity #2). Its guard is the difference between that press and printing a second sheet: the endpoint is
  * idempotent, so a repeat would not mint new tags, but it would be a round trip and a lock per item.
  */
