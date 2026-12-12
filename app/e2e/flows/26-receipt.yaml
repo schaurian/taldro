@@ -1,5 +1,5 @@
 appId: ${APP_ID}
-# Read a receipt (#377): New item's capture stage -> **Receipt (AI)** -> paste an order confirmation -> **Read
+# Read a receipt (#377): New item's capture stage -> **AI read a receipt** -> paste an order confirmation -> **Read
 # with AI** -> the review -> **Save n** -> the item carries its purchase.
 #
 # THIS FLOW CALLS A REAL AI PROVIDER, like 21, 22 and 25, as the STAGING OWNER (Enterprise plan key, uncounted

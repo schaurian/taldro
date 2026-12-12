@@ -67,3 +67,15 @@ describe('printCopy', () => {
     ])
   })
 })
+
+/**
+ * "No printers yet." keeps its full stop on every platform (design review r2): the apps split the
+ * one sentence at ". " and keep the stop on the heading, so the web's heading has it too.
+ * Mutation: drop the stop from `PRINTERS_EMPTY_TITLE` -> the first assertion fails.
+ */
+describe('the empty printers heading', () => {
+  it('is a sentence with its full stop, and the line is that heading and its body', () => {
+    expect(copy.PRINTERS_EMPTY_TITLE).toBe('No printers yet.')
+    expect(copy.PRINTERS_EMPTY).toBe(`No printers yet. ${copy.PRINTERS_EMPTY_BODY}`)
+  })
+})
