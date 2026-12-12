@@ -61,10 +61,12 @@ import com.taldro.app.scan.offersCreate
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.ErrorBanner
 import com.taldro.app.ui.components.ItemNumberLine
+import com.taldro.app.ui.components.PhotoPlaceholder
 import com.taldro.app.ui.components.ProgressHairline
 import com.taldro.app.ui.components.QuantityStepper
 import com.taldro.app.ui.components.QueuedChip
 import com.taldro.app.ui.components.TagBadges
+import com.taldro.app.ui.components.isContainer
 import com.taldro.app.ui.icons.TaldroIcons
 import com.taldro.app.ui.text.formatDate
 import com.taldro.app.ui.theme.body
@@ -278,23 +280,38 @@ private fun ResolvedContent(
     when (val r = state.resolution) {
         is Resolution.Here -> {
             PlaceBlock(model, onInput)
-            ThingRow(r.item.name, r.item.thumbRef(), images, number = r.item.number) {
-                QuantityStepper(
-                    value = state.pendingQuantity ?: r.item.quantity,
-                    onDelta = { onInput(ScanInput.Quantity(it)) },
-                    minusTag = Tags.RESOLVE_QTY_MINUS,
-                    plusTag = Tags.RESOLVE_QTY_PLUS,
-                    valueTag = Tags.RESOLVE_QTY_VALUE,
-                    enabled = writes && !model.queued,
-                )
-            }
+            // A box has no quantity (design review r2): "- 1 +" beside a box asked how many boxes there are,
+            // which nobody counts. A single thing keeps its stepper.
+            val box = r.item.isContainer()
+            ThingRow(
+                r.item.name,
+                r.item.thumbRef(),
+                images,
+                number = r.item.number,
+                container = box,
+                trailing =
+                    if (box) {
+                        null
+                    } else {
+                        {
+                            QuantityStepper(
+                                value = state.pendingQuantity ?: r.item.quantity,
+                                onDelta = { onInput(ScanInput.Quantity(it)) },
+                                minusTag = Tags.RESOLVE_QTY_MINUS,
+                                plusTag = Tags.RESOLVE_QTY_PLUS,
+                                valueTag = Tags.RESOLVE_QTY_VALUE,
+                                enabled = writes && !model.queued,
+                            )
+                        }
+                    },
+            )
             TagBadges(r.item.tags)
             PlaceStrip(model.strip, images, enabled = !model.queued, onInput = onInput)
             ElsewhereExpander(r.elsewhere, images)
         }
         is Resolution.TrashedHere -> {
             PlaceBlock(model, onInput)
-            ThingRow(r.item.name, r.item.thumbRef(), images, number = r.item.number)
+            ThingRow(r.item.name, r.item.thumbRef(), images, number = r.item.number, container = r.item.isContainer())
             TagBadges(r.item.tags)
             TrashedLine(r.item)
             // No strip: a trashed box's contents went into the trash with it, and the index holds neither.
@@ -435,7 +452,7 @@ private fun showsOwnError(state: ScanState): Boolean =
     state is ScanState.Failed || (state is ScanState.Resolved && state.resolution is Resolution.Failed)
 
 /**
- * 4.1, item 3 — THE PLACE, AND IT IS THE HEADLINE. A 12/400 "IN", the ancestors as tappable crumbs, and the
+ * 4.1, item 3 — THE PLACE, AND IT IS THE HEADLINE. The ancestors as tappable crumbs, and the
  * IMMEDIATE PARENT last, alone, at 21/650 inside a 48 dp `primaryContainer` chip: the largest and the only
  * coloured thing above the fold. Redesign 4.3's three states are drawn as three different things and never as
  * the blank line this used to compose whenever `path` was null.
@@ -450,11 +467,8 @@ private fun PlaceBlock(
         modifier = Modifier.fillMaxWidth().testTag(Tags.RESOLVE_PATH),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Text(
-            text = "IN",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        // No "IN" label over it (design review r2): it was the one all-caps word in the app, and the pin on the
+        // parent chip already says "where", as it does on the item screen.
         when (val place = model.place) {
             is SheetPath.Known -> KnownPlace(place, enabled, onInput)
             SheetPath.Building -> PathSkeleton()
@@ -576,11 +590,12 @@ private fun ThingRow(
     thumb: Any?,
     images: ImageLoader?,
     number: String? = null,
+    container: Boolean? = null,
     trailing: @Composable (() -> Unit)? = null,
 ) {
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            ReservedPhoto(thumb, images, THUMB_DP, Modifier.testTag(Tags.RESOLVE_THUMB))
+            ReservedPhoto(thumb, images, THUMB_DP, Modifier.testTag(Tags.RESOLVE_THUMB), container = container)
             Text(
                 text = name,
                 style = MaterialTheme.typography.titleMedium,
@@ -662,12 +677,20 @@ private fun ReservedPhoto(
     images: ImageLoader?,
     sizeDp: Int,
     modifier: Modifier = Modifier,
+    container: Boolean? = null,
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant,
         shape = MaterialTheme.shapes.medium,
         modifier = modifier.size(sizeDp.dp),
     ) {
+        // A photoless thing whose kind is known draws the same box or item glyph Browse and the trash draw
+        // (design review r2: a blank grey square on the sheet, the box icon everywhere else). The provisional
+        // guess does not know the kind yet, so it keeps the plain reserved square until the answer lands.
+        if (thumb == null && container != null) {
+            PhotoPlaceholder(container = container)
+            return@Surface
+        }
         AsyncImage(
             model = thumb,
             imageLoader = images ?: SingletonImageLoader.get(LocalPlatformContext.current),
@@ -792,6 +815,7 @@ private fun ForeignMatches(
                 images,
                 THUMB_DP,
                 Modifier.testTag(Tags.resolveMatchThumb(n)),
+                container = match.item.isContainer(),
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -946,7 +970,7 @@ private fun ResolvedActions(
                             onInput(ScanInput.CheckOut)
                         }
                     }
-                    SheetSecondary("Put in box…", Tags.RESOLVE_PUT_IN_BOX, enabled) {
+                    SheetSecondary("Move…", Tags.RESOLVE_PUT_IN_BOX, enabled) {
                         onInput(ScanInput.PutInBox)
                     }
                     SheetSecondary("Put things in this", Tags.RESOLVE_STOW_INTO, enabled) {

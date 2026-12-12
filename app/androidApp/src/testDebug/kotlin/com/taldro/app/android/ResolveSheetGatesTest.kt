@@ -85,7 +85,7 @@ class ResolveSheetGatesTest {
      * chain would have used, and not the trashed one.
      *
      * MUTATION: make `PlaceBlock`'s `SheetPath.NotRecorded` arm compose nothing (the "delete the dead copy"
-     * change) and the second assertion fails — `resolve.path` is an empty column with an "IN" label over it,
+     * change) and the second assertion fails — `resolve.path` is an empty column with nothing in it,
      * which is exactly the blank line 4.3 exists to prevent.
      */
     @Test
