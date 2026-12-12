@@ -167,15 +167,24 @@ fun MemberRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                // The address and the date are two Texts, not one line of both. As one line (even at two lines'
+                // room) the ellipsis fell wherever the width ran out, and on iOS -- whose font sets wider -- a
+                // `final5-robin@taldro.test` row read "dro.test · joine…": the row promised a date it never
+                // showed. Now only the address can be cut; the date is short and always whole.
+                if (!member.email.isNullOrEmpty()) {
+                    Text(
+                        member.email,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 Text(
-                    memberLine(member.email, formatDate(member.joinedAt)),
+                    memberLine(null, formatDate(member.joinedAt)),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    // Two lines, not one: at one line a long address ate the whole width and the ellipsis
-                    // swallowed "joined 4 Mar" entirely — the row promised a date it never showed. The row
-                    // is `heightIn(min = 72)`, so the second line costs nothing when it is not needed.
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag(Tags.membersJoined(member.userId)),
                 )
             }
             if (admin) {
@@ -454,7 +463,8 @@ private const val GUTTER_DP = 16
 
 /**
  * "ana@example.com · joined 4 Mar 2026", or the date alone for a viewer, whom the API does not
- * send other members' addresses (security audit L7; web `MembersPage.tsx::memberLine`).
+ * send other members' addresses (security audit L7; web `MembersPage.tsx::memberLine`). The app's row draws
+ * the address and the date on lines of their own and uses only the date form (`MemberRow`).
  */
 internal fun memberLine(
     email: String?,
