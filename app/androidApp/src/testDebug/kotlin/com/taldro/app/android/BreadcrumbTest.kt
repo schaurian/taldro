@@ -1,15 +1,10 @@
 package com.taldro.app.android
 
-import androidx.compose.ui.test.onNodeWithText
-import org.junit.Assert.assertEquals
-import com.taldro.app.ui.theme.LightColors
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
@@ -17,10 +12,15 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.taldro.app.api.generated.models.PathEntry
 import com.taldro.app.ui.components.Breadcrumb
+import com.taldro.app.ui.theme.LightColors
 import com.taldro.app.ui.theme.TaldroTheme
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
