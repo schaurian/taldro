@@ -36,7 +36,10 @@ async fn owner_creates_lists_and_revokes_invites(pool: PgPool) {
     );
     assert_eq!(created["code"].as_str().unwrap().len(), 10);
     // `Config::for_tests` has no public UI URL, so there is no link to hand out.
-    assert!(created["url"].is_null(), "no public UI URL, no link: {created}");
+    assert!(
+        created["url"].is_null(),
+        "no public UI URL, no link: {created}"
+    );
 
     let list = app
         .get(&format!("/inventories/{inv}/invites"), &s.token)
@@ -540,5 +543,4 @@ async fn an_invite_carries_its_link_when_the_server_has_a_public_ui_url(pool: Pg
         .expect(StatusCode::OK)
         .json();
     assert_eq!(list[0]["url"], link.as_str());
-
 }

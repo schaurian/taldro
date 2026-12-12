@@ -8975,6 +8975,13 @@
           "role": {
             "$ref": "#/components/schemas/Role"
           },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`<TALDRO_PUBLIC_UI_URL>/invite/<code>`, the link to hand a person, or null when the server\nhas no public UI URL. The web builds the same link from its own origin; the app knows only\nthe API's origin, so it shows this one (and its QR) and falls back to the bare code."
+          },
           "uses": {
             "type": "integer",
             "format": "int32"
