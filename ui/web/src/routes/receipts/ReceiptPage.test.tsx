@@ -15,10 +15,12 @@ import {
   RECEIPT_KEEP,
   RECEIPT_KEEP_EDITING,
   RECEIPT_LIMIT,
+  RECEIPT_LONG,
   RECEIPT_NEW_ITEM,
   RECEIPT_NO_TEXT,
   RECEIPT_PASTE,
   RECEIPT_PICK,
+  RECEIPT_PRIVACY,
   RECEIPT_READ,
   RECEIPT_TRY_AGAIN,
   receiptAdd,
@@ -92,6 +94,27 @@ describe('the receipt page', () => {
     await mountAt(AT)
     const input = await screen.findByLabelText(RECEIPT_PICK)
     expect(input.getAttribute('accept')).toBe('application/pdf')
+  })
+
+  /**
+   * Review r2, P3: "Fit the shop, the date…" sat under the paste box and the privacy line came
+   * last. The apps' order (`ReceiptScreen.kt::ChooseStage`): privacy, the picker with its advice
+   * right under it, then the paste box.
+   * Mutation: move the advice back below the paste box -> it follows the paste field in the
+   * document; move the privacy line back below -> it follows the picker.
+   */
+  it("puts the photo advice under the picker, in the apps' order", async () => {
+    receiptsOn()
+    await mountAt(AT)
+    const pick = await screen.findByText(RECEIPT_PICK)
+    const advice = screen.getByText(RECEIPT_LONG)
+    const privacy = screen.getByText(RECEIPT_PRIVACY)
+    const paste = screen.getByLabelText(RECEIPT_PASTE)
+    const before = (a: Node, b: Node) =>
+      (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+    expect(before(privacy, pick)).toBe(true)
+    expect(before(pick, advice)).toBe(true)
+    expect(before(advice, paste)).toBe(true)
   })
 
   it('offers no picker when neither photos nor PDFs are read', async () => {

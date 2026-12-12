@@ -524,6 +524,9 @@ function ReceiptFlow({
       {phase.kind === 'choose' && phase.stopped ? (
         <Text role="status">{RECEIPT_STOPPED}</Text>
       ) : null}
+      {/* The apps' order: what happens to the receipt first, then the picture and its advice,
+          then the paste box. */}
+      <Text size="sm">{RECEIPT_PRIVACY}</Text>
       {accept === '' ? null : (
         <Stack gap={4}>
           {/* `ImportPanel`'s pattern: a real input, clipped, labelled by the visible button. */}
@@ -539,6 +542,12 @@ function ReceiptFlow({
               onChange={(e) => void pick(e.currentTarget.files?.[0])}
             />
           </div>
+          {/* Under the control it is about, as `ReceiptScreen.kt::ChooseStage` has it: "Fit the
+              shop, the date…" is advice on the picture being chosen, and it sat under the paste
+              box (design review r2). */}
+          <Text size="sm" c="dimmed">
+            {RECEIPT_LONG}
+          </Text>
           {fileError === null ? null : <ErrorText role="alert">{fileError}</ErrorText>}
         </Stack>
       )}
@@ -558,10 +567,6 @@ function ReceiptFlow({
           }}
         />
       ) : null}
-      <Text size="sm" c="dimmed">
-        {RECEIPT_LONG}
-      </Text>
-      <Text size="sm">{RECEIPT_PRIVACY}</Text>
       <Group>
         <Button disabled={!canRead} onClick={() => source !== null && void runRead(source)}>
           {RECEIPT_READ}
