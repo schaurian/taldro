@@ -28,6 +28,7 @@ export function ScopedLookupPage({
         inv={null}
         tag={tag}
         onTagChange={onTagChange}
+        canWrite={caps.write}
         scope={{ inv: inventory.id, all: true, onChange: (a) => onAllChange?.(a) }}
       />
     )

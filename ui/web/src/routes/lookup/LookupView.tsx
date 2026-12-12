@@ -101,7 +101,12 @@ export function LookupView({
   const navigate = useNavigate()
   // With the inventory: a find is charged to the plan covering THIS inventory (#186), which may
   // be somebody else's, so that is the plan whose count stands beside the action.
-  const mine = useMyAi(ai.find && inv !== null, inv ?? undefined)
+  //
+  // The inventory a photo is matched against: this one, or -- under "All inventories" -- the one
+  // whose Look up this is, so the AI photo is on the screen whichever way the switch is set
+  // (design review r2: the two Look up pages differed by the scope switch and the AI photo).
+  const findInv = inv ?? scope?.inv ?? null
+  const mine = useMyAi(ai.find && findInv !== null, findInv ?? undefined)
   const counter = aiCounter(mine.data, 'inventory')
   const scoped = useScopedLookup(inv ?? '', inv === null ? '' : tag)
   const global = useGlobalLookup(inv === null ? tag : '')
@@ -215,7 +220,7 @@ export function LookupView({
           cross-inventory `/scan` screen -- never renders it: a find is scoped to one inventory
           and that screen has none. The `ai.find` guard is what makes the option disappear on a
           server with no provider, where its only possible answer would be a 503. */}
-      {inv !== null && ai.find ? (
+      {findInv !== null && ai.find ? (
         <Paper withBorder radius="lg" p="md" bg="var(--card)">
           <Stack gap="sm">
             {/* The opener is replaced by the surface rather than standing beside it: the
@@ -233,7 +238,7 @@ export function LookupView({
             </Text>
             {finding ? (
               <FindByPhoto
-                inv={inv}
+                inv={findInv}
                 canWrite={canWrite}
                 generic={ai.generic}
                 counter={counter}
@@ -242,7 +247,11 @@ export function LookupView({
                   // is prose, and a URL carrying it would be unreadable, would be in the
                   // history and would be in every log the browser keeps (Decided question 4).
                   // The photograph travels in memory; see `ai/photoHandoff.ts`.
-                  void navigate({ to: '/inv/$inv/items/new', params: { inv }, state: { draft } })
+                  void navigate({
+                    to: '/inv/$inv/items/new',
+                    params: { inv: findInv },
+                    state: { draft },
+                  })
                 }}
               />
             ) : null}
