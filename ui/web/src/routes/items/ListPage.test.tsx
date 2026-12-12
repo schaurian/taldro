@@ -456,6 +456,7 @@ describe('ItemsView', () => {
         return HttpResponse.json(searchResults())
       }),
     )
+    answers([item(0)])
     await view({ parent: 'root', q: 'drill' })
     await screen.findByRole('list', { name: 'Items' })
     await new Promise((r) => setTimeout(r, 300))
@@ -476,6 +477,8 @@ describe('ItemsView', () => {
     server.use(
       http.get(`${base}/server`, () => HttpResponse.json(serverWithAi({ smart_search: true }))),
     )
+    // One word match, so there IS a word list to leave alone (an empty one is not drawn).
+    answers([item(0)])
     await view({ parent: 'root', q: 'hole maker' })
     expect(await screen.findByRole('heading', { name: 'Close in meaning' })).toBeInTheDocument()
     expect(screen.getByText('matched by meaning')).toBeInTheDocument()
