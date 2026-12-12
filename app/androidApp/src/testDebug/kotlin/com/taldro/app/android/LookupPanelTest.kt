@@ -50,7 +50,13 @@ class LookupPanelTest {
     /** Presses of **AI photo**, so "the option is there" and "the option does something" are two assertions. */
     private val finds = mutableListOf<Unit>()
 
-    private fun setPanel(aiFind: Boolean = false) {
+    /** Submits that went to **All inventories**. */
+    private val everywhere = mutableListOf<String>()
+
+    private fun setPanel(
+        aiFind: Boolean = false,
+        scoped: Boolean = false,
+    ) {
         compose.setContent {
             TaldroTheme(darkTheme = false) {
                 if (open) {
@@ -67,11 +73,44 @@ class LookupPanelTest {
                         },
                         aiFind = aiFind,
                         onFind = { finds += Unit },
+                        onSubmitEverywhere = if (scoped) ({ everywhere += it }) else null,
                     )
                 }
             }
         }
         compose.waitForIdle()
+    }
+
+    /**
+     * The web's "This inventory / All inventories" switch (design review r2, P1-5). This inventory is the default
+     * and submits as before; All inventories sends the same typed value to the cross-inventory submit.
+     *
+     * MUTATION (must-run): make the submit ignore the switch (`onSubmit(value)` always) -> the second look-up lands
+     * in `submitted`, `everywhere` stays empty and this fails.
+     */
+    @Test
+    fun allInventoriesSendsTheLookUpEverywhereAndThisInventoryDoesNot() {
+        setPanel(scoped = true)
+        compose.onNodeWithTag(Tags.SCAN_LOOKUP_SCOPE_HERE).assertIsDisplayed()
+        compose.onNodeWithTag(Tags.SCAN_MANUAL_ENTRY).performTextInput("e2e-box-a")
+        compose.onNodeWithTag(Tags.SCAN_MANUAL_SUBMIT).performClick()
+        assertEquals(listOf("e2e-box-a"), submitted)
+        assertEquals(emptyList<String>(), everywhere)
+
+        open = true
+        compose.waitForIdle()
+        compose.onNodeWithTag(Tags.SCAN_LOOKUP_SCOPE_ALL).performClick()
+        compose.onNodeWithTag(Tags.SCAN_MANUAL_ENTRY).performTextInput("e2e-box-b")
+        compose.onNodeWithTag(Tags.SCAN_MANUAL_SUBMIT).performClick()
+        assertEquals(listOf("e2e-box-a"), submitted)
+        assertEquals(listOf("e2e-box-b"), everywhere)
+    }
+
+    /** No cross-inventory submit, no switch: the callers that have nothing to switch to are unchanged. */
+    @Test
+    fun withoutAnEverywhereSubmitThereIsNoSwitch() {
+        setPanel()
+        compose.onNodeWithTag(Tags.SCAN_LOOKUP_SCOPE_ALL).assertDoesNotExist()
     }
 
     @Test

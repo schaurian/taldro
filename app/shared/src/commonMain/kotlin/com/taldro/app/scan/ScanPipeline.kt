@@ -526,7 +526,7 @@ class ScanPipeline(
         resolveJob?.cancel()
         resolveJob =
             scope.launch(dispatcher + work) {
-                resolver.resolve(effect.tag.value).collect { step ->
+                resolver.resolve(effect.tag.value, effect.tag.everywhere).collect { step ->
                     if (step is ResolveStep.Confirmed) {
                         reduce(
                             ScanInput.Confirmed(effect.seq, step.resolution, step.corrected, scanContext.value),

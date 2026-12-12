@@ -1059,6 +1059,10 @@ object Tags {
     const val SCAN_LOOKUP = "scan.lookup"
     const val SCAN_LOOKUP_CLOSE = "scan.lookupClose"
 
+    /** Look up's "This inventory / All inventories" switch, one node per choice (the web's `LookupView`). */
+    const val SCAN_LOOKUP_SCOPE_HERE = "scan.lookupScopeHere"
+    const val SCAN_LOOKUP_SCOPE_ALL = "scan.lookupScopeAll"
+
     /** The dim behind the look-up panel: a tap on it closes the panel, so it is an interactive node (9.3). */
     const val SCAN_LOOKUP_SCRIM = "scan.lookupScrim"
 
@@ -1543,6 +1547,8 @@ object Tags {
             HOME_ERROR_RETRY,
             SCAN_LOOKUP,
             SCAN_LOOKUP_CLOSE,
+            SCAN_LOOKUP_SCOPE_HERE,
+            SCAN_LOOKUP_SCOPE_ALL,
             SCAN_LOOKUP_SCRIM,
             LABELS_ROOT,
             LABELS_BACK,

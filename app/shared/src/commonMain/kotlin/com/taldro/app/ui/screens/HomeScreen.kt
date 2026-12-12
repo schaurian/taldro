@@ -366,6 +366,7 @@ fun HomeScreen(
             LookupPanel(
                 initial = initial,
                 onSubmit = scan::submitManual,
+                onSubmitEverywhere = scan::submitEverywhere,
                 onCamera = {
                     lookup = null
                     onCamera()
