@@ -526,23 +526,23 @@ export function ItemsView({
           metadata, and two fit across a 400px phone comfortably. The old `.itemGrid` class that
           overrode `.cardGrid`'s track sizing is this `cols` prop now. */}
       {items.length === 0 ? null : (
-      <SimpleGrid
-        component="ul"
-        aria-label="Items"
-        cols={{ base: 2, xs: 3, sm: 4, lg: 5 }}
-        spacing="sm"
-        p={0}
-        style={{ listStyle: 'none' }}
-      >
-        {items.map((i) => (
-          <ItemCard
-            key={i.id}
-            inv={inv}
-            item={i}
-            {...(picking ? { selected: picked.includes(i.id), onToggle: toggle } : {})}
-          />
-        ))}
-      </SimpleGrid>
+        <SimpleGrid
+          component="ul"
+          aria-label="Items"
+          cols={{ base: 2, xs: 3, sm: 4, lg: 5 }}
+          spacing="sm"
+          p={0}
+          style={{ listStyle: 'none' }}
+        >
+          {items.map((i) => (
+            <ItemCard
+              key={i.id}
+              inv={inv}
+              item={i}
+              {...(picking ? { selected: picked.includes(i.id), onToggle: toggle } : {})}
+            />
+          ))}
+        </SimpleGrid>
       )}
 
       {searching ? <MeaningResults inv={inv} hits={meaning} failed={smart.isError} /> : null}
