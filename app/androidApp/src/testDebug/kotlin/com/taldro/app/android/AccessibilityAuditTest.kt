@@ -62,7 +62,9 @@ import com.taldro.app.ui.screens.HomeEmptyState
 import com.taldro.app.ui.screens.HomeList
 import com.taldro.app.ui.screens.HubScreen
 import com.taldro.app.ui.screens.InventoryPickSheet
-import com.taldro.app.ui.screens.ItemActionRow
+import com.taldro.app.ui.screens.ItemFooterRow
+import com.taldro.app.ui.screens.ItemOverflowMenu
+import com.taldro.app.ui.screens.ItemTrashConfirm
 import com.taldro.app.ui.screens.ItemAddedLine
 import com.taldro.app.ui.screens.LabelsScreen
 import com.taldro.app.ui.screens.LookupPanel
@@ -284,14 +286,25 @@ class AccessibilityAuditTest(
     @Test
     fun item() {
         audit("item") {
-            // 320 dp: a small phone, where both labels wrap at large font scales -- the case a FIXED 48 dp
-            // height cut in half on the emulator at 200 %.
-            Box(
-                Modifier.width(320.dp),
-            ) { ItemActionRow(hasChildren = true, busy = false, onStowInto = {}, onTrash = {}) }
-            Box(
-                Modifier.width(320.dp),
-            ) { ItemActionRow(hasChildren = false, busy = false, onStowInto = {}, onTrash = {}) }
+            // 320 dp: a small phone, where labels wrap at large font scales -- the case a FIXED 48 dp height cut
+            // in half on the emulator at 200 %. The footer row, its menu and the trash question (r2, P1-4).
+            Box(Modifier.width(320.dp)) {
+                ItemFooterRow(busy = false, menuOpen = false, onEdit = {}, onMore = {})
+            }
+            Box(Modifier.width(320.dp)) {
+                ItemOverflowMenu(
+                    canTakeOut = true,
+                    onMove = {},
+                    onAddInside = {},
+                    onStowInto = {},
+                    onPrintLabel = {},
+                    onTakeOut = {},
+                    onTrash = {},
+                )
+            }
+            Box(Modifier.width(320.dp)) {
+                ItemTrashConfirm(name = "cordless drill", childCount = 2, busy = false, onCancel = {}, onConfirm = {})
+            }
             PropertyRow(
                 0,
                 "brand",

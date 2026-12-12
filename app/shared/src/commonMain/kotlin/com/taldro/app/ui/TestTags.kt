@@ -389,11 +389,25 @@ object Tags {
      */
     const val ITEM_LOCATE = "item.locate"
 
-    /** The 34 dp pencil beside the name; every editable field used to be a bare `clickable` with no affordance. */
-    const val ITEM_NAME_EDIT = "item.nameEdit"
-
-    /** The pencil beside the description, or the dashed "Add a description" row when it is empty — one node. */
+    /** The dashed "Add a description" row of an item with none (the pencil beside a description is gone, r2 P1-4). */
     const val ITEM_DESCRIPTION_EDIT = "item.descriptionEdit"
+
+    /** The footer's **More**: opens [ITEM_MENU] (design review r2, P1-4). */
+    const val ITEM_MORE = "item.more"
+
+    /** The overflow menu over the list: Move…, Add inside, Put things in this…, Print label, Take out of box, Trash…. */
+    const val ITEM_MENU = "item.menu"
+
+    /** The menu's **Take out of box**, composed only while the item is in one (design review r2, P1-5). */
+    const val ITEM_TAKE_OUT = "item.takeOut"
+
+    /** The question **Trash…** asks, and its two answers. */
+    const val ITEM_TRASH_PANEL = "item.trashPanel"
+    const val ITEM_TRASH_CONFIRM = "item.trashConfirm"
+    const val ITEM_TRASH_CANCEL = "item.trashCancel"
+
+    /** The scrim under the menu or the trash question; a tap on it closes either. */
+    const val ITEM_ACTIONS_SCRIM = "item.actionsScrim"
 
     /** The "Inside — 7 things" section header, hoisted above the description (3.4). */
     const val ITEM_INSIDE = "item.inside"
@@ -1307,8 +1321,14 @@ object Tags {
             ITEM_FLASH,
             ITEM_BACK,
             ITEM_LOCATE,
-            ITEM_NAME_EDIT,
             ITEM_DESCRIPTION_EDIT,
+            ITEM_MORE,
+            ITEM_MENU,
+            ITEM_TAKE_OUT,
+            ITEM_TRASH_PANEL,
+            ITEM_TRASH_CONFIRM,
+            ITEM_TRASH_CANCEL,
+            ITEM_ACTIONS_SCRIM,
             ITEM_INSIDE,
             ITEM_FOOTER,
             SETTINGS_ROOT,

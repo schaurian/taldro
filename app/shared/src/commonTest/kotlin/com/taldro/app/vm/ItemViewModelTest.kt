@@ -25,6 +25,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlin.test.AfterTest
@@ -594,6 +595,51 @@ class ItemViewModelTest {
 
             assertFalse(vm.state.value.trashed)
             assertTrue(vm.state.value.editable)
+        }
+
+    /**
+     * Design review r2, P1-5: **Take out of box** on the item screen sends ONE PATCH whose body is the explicit
+     * `parent_id: null` and nothing else, and the screen re-reads the item, which is now at the top level.
+     *
+     * MUTATION: send `items.move(itemId, item.parentId)` (the box it is already in) instead of null -> the
+     * body carries C's box id and the server still has C in box A.
+     */
+    @Test
+    fun take_out_of_box_patches_parent_id_null_and_lands_at_the_top_level() =
+        runTest {
+            val sh = shelf()
+            val vm = sh.item(sh.s.itemC.id)
+            advanceUntilIdle()
+            assertEquals(sh.s.boxA.id, vm.state.value.item?.parentId)
+            sh.g.server.clearRequests()
+
+            vm.takeOut()
+            advanceUntilIdle()
+
+            val patch =
+                sh.g.server.requests
+                    .patches()
+                    .single()
+            assertEquals(setOf("parent_id"), patch.body!!.jsonObject.keys)
+            assertEquals(JsonNull, patch.body.jsonObject["parent_id"])
+            assertNull(sh.g.server.item(sh.inv, sh.s.itemC.id)!!.parentId)
+            assertNull(vm.state.value.item?.parentId)
+            assertFalse(vm.state.value.busy)
+        }
+
+    /** At the top level there is no box to leave: no request at all (the menu omits the row there too). */
+    @Test
+    fun take_out_at_the_top_level_sends_nothing() =
+        runTest {
+            val sh = shelf()
+            val vm = sh.item(sh.s.itemA.id)
+            advanceUntilIdle()
+            sh.g.server.clearRequests()
+
+            vm.takeOut()
+            advanceUntilIdle()
+
+            assertTrue(sh.g.server.requests.patches().isEmpty())
         }
 
     @Test

@@ -13,8 +13,14 @@ env:
     id: "resolve.open"
 - assertVisible:
     id: "item.root"
+# Design review r2, P1-4: every action but Edit is in the footer's More menu.
+- tapOn:
+    id: "item.more"
 - tapOn:
     id: "item.trash"
+# Trash… asks first, for a box and a single thing alike.
+- tapOn:
+    id: "item.trashConfirm"
 - extendedWaitUntil:
     visible:
       id: "item.trashedBanner"
