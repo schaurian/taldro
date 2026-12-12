@@ -10,30 +10,11 @@ name: 02 register with an invite
       force_no_index: ${FORCE_NO_INDEX}
 - assertVisible:
     id: "signin.root"
-# NOTHING IS TAPPED UNTIL `GET /server` HAS ANSWERED, and this is why. The screen is drawn before the answer, and
-# the answer changes it: on a server that sends mail it composes "Forgot password?" between Sign in and the
-# register toggle. Nightly 20260922T071633Z located the toggle before the answer, at [63,1129][1017,1255];
-# staging answered at 09:23:43.164; Maestro tapped the toggle's old centre, (540,1192), at 09:23:43.165 --
-# where the link had just arrived -- and the run ended on "Reset your password" with `signin.inviteCode` not
-# found. The app now keeps the link's place from the first frame (`ForgotLinkPlace`, pinned by
-# SignInAuthSurfacesTest), so the toggle no longer moves; this flow still waits for the settled screen rather
-# than trusting one layout detail with its timing.
-#
-# WHY THESE WAITS CANNOT RACE. `signin.forgot` and `signin.inviteNote` are drawn from `state.capability` and
-# from nothing else, and that value is written whole -- `email` and `registration` together, from one
-# `AuthCapability` -- by the one ask this launch makes (`LaunchedEffect(Unit)`); it is asked again only when the
-# Server field is edited, and this flow never touches it. So once either node is on screen the answer has
-# landed and no later write can move anything. On a server without mail the link never comes and nothing in
-# the sign-in mode depends on the answer, so there is nothing to wait for there; the note below covers the
-# register mode on every server.
-- runFlow:
-    when:
-      true: ${E2E_SERVER_EMAIL == "true"}
-    commands:
-      - extendedWaitUntil:
-          visible:
-            id: "signin.forgot"
-          timeout: 15000
+# THE TOGGLE DOES NOT MOVE WHEN `GET /server` ANSWERS. Nightly 20260922T071633Z tapped the toggle's old centre the
+# millisecond the answer composed "Forgot password?" there, and ended on "Reset your password". Since review r2 the
+# link is drawn from the first frame and goes only when the server says it sends no mail, and its place is kept
+# either way (`ForgotLinkPlace`, pinned by SignInAuthSurfacesTest), so nothing above or at the toggle moves. The
+# register mode's own settled node, below, is what this flow waits for before typing.
 - tapOn:
     id: "signin.registerToggle"
 # The register mode's own settled node, and the proof the tap opened THAT mode: the note under the invite field

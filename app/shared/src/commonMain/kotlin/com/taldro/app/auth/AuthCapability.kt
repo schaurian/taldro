@@ -17,12 +17,22 @@ import com.taldro.app.api.generated.models.ServerInfo
 data class AuthCapability(
     val email: Boolean,
     val registration: Registration?,
+    /** False only for [UNKNOWN]: nothing has been heard from `GET /server` yet, or the last ask failed. */
+    val answered: Boolean = true,
 ) {
     /** True only where the server SAID it is invite-only; an unanswered server never makes a field required. */
     val inviteRequired: Boolean get() = registration == Registration.INVITE
 
+    /**
+     * Whether sign-in offers "Forgot password?" -- the ONE place the shy reading is not used (review r2): the
+     * link is shown until the server has said it sends no mail. On a cold start the answer can be slow or fail,
+     * and a sign-in screen with an empty gap where the reset link belongs was the worse of the two errors; a
+     * server without mail answers a reset with a sentence, not a dead end.
+     */
+    val offersReset: Boolean get() = email || !answered
+
     companion object {
-        val UNKNOWN: AuthCapability = AuthCapability(email = false, registration = null)
+        val UNKNOWN: AuthCapability = AuthCapability(email = false, registration = null, answered = false)
     }
 }
 

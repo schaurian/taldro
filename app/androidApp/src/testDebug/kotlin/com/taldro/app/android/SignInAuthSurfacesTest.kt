@@ -86,14 +86,30 @@ class SignInAuthSurfacesTest {
     /** What `GET /server` answers on staging: mail on, invite-only. */
     private val answered = AuthCapability(email = true, registration = Registration.INVITE)
 
+    /** A server that has ANSWERED and sends no mail. */
+    private val noMail = AuthCapability(email = false, registration = Registration.INVITE)
+
     /**
-     * Mutation: drop the `if (state.capability.email)` guard around the link -> `assertDoesNotExist` fails
-     * with "Failed: assertDoesNotExist... signin.forgot".
+     * MUST-RUN mutation: `offersReset` returns true (drop `email ||` and `!answered`, i.e. show the link
+     * always) -> `assertDoesNotExist` fails with "Failed: assertDoesNotExist... signin.forgot".
      */
     @Test
-    fun theForgotLinkIsAbsentWithoutMail() {
-        show(SignInUiState(capability = AuthCapability.UNKNOWN))
+    fun theForgotLinkIsAbsentWhereTheServerSaidNoMail() {
+        show(SignInUiState(capability = noMail))
         compose.onNodeWithTag(Tags.SIGNIN_FORGOT).assertDoesNotExist()
+    }
+
+    /**
+     * Review r2: before `GET /server` has answered -- or after the ask failed -- the link is THERE. A cold start
+     * with a slow answer used to show an empty gap where it belongs.
+     *
+     * MUST-RUN mutation: `offersReset = email` (the old shy reading) -> `assertIsDisplayed` fails on
+     * `signin.forgot`.
+     */
+    @Test
+    fun theForgotLinkIsShownBeforeTheServerAnswers() {
+        show(SignInUiState(capability = AuthCapability.UNKNOWN))
+        compose.onNodeWithTag(Tags.SIGNIN_FORGOT).assertIsDisplayed()
     }
 
     /** The other half of the same rule: where the server said `email: true`, the link is there and it opens. */
@@ -114,17 +130,20 @@ class SignInAuthSurfacesTest {
      * person whose thumb is already on its way does the same. This is that tap, made deterministic: note where
      * the toggle is drawn while the server has said nothing, let the answer land, tap there.
      *
-     * MUST-RUN mutation: drop `else { ForgotLinkPlace() }` in `PasswordAndChoices` -> the tap opens the forgot
-     * mode, "expected:<[toggleRegister]> but was:<[openForgot]>".
+     * Since review r2 the link is there BEFORE the answer, so the answer that moves things is now "no mail": the
+     * link goes, and without its kept place the toggle would move UP into it.
+     *
+     * MUST-RUN mutation: drop `else { ForgotLinkPlace() }` in `PasswordAndChoices` -> the toggle's bounds
+     * differ by the link's height, and the tap at its first-frame centre misses it.
      */
     @Test
     fun aTapWhereTheToggleWasDrawnStillTogglesAfterTheAnswerLands() {
         showLive(SignInUiState(capability = AuthCapability.UNKNOWN))
         val firstFrame = boundsOf(Tags.SIGNIN_REGISTER_TOGGLE)
-        compose.onNodeWithTag(Tags.SIGNIN_FORGOT).assertDoesNotExist()
-
-        live = live.copy(capability = answered)
         compose.onNodeWithTag(Tags.SIGNIN_FORGOT).assertIsDisplayed()
+
+        live = live.copy(capability = noMail)
+        compose.onNodeWithTag(Tags.SIGNIN_FORGOT).assertDoesNotExist()
         compose.onRoot().performTouchInput { click(firstFrame.center) }
 
         assertEquals(listOf("toggleRegister"), taps)
@@ -187,9 +206,8 @@ class SignInAuthSurfacesTest {
     }
 
     /**
-     * The kept place offers nothing where the server sends no mail -- or where a second ask failed and the
-     * capability fell back to UNKNOWN: no node carries the link's words or its tag, and a tap where the link
-     * was calls nothing. "Hidden, never disabled" still holds; only the height stays.
+     * The kept place offers nothing where the server said it sends no mail: no node carries the link's words or
+     * its tag, and a tap where the link was calls nothing. "Hidden, never disabled" still holds; only the height stays.
      *
      * Mutation: fill the place with the real link at alpha 0 (`TextButton(onClick = actions.openForgot,
      * modifier = Modifier.fillMaxWidth().alpha(0f))`) -> the FORGOT_LINK `assertDoesNotExist` fails.
@@ -200,7 +218,7 @@ class SignInAuthSurfacesTest {
         val link = boundsOf(Tags.SIGNIN_FORGOT)
         val toggle = boundsOf(Tags.SIGNIN_REGISTER_TOGGLE)
 
-        live = live.copy(capability = AuthCapability.UNKNOWN)
+        live = live.copy(capability = noMail)
         compose.onNodeWithTag(Tags.SIGNIN_FORGOT).assertDoesNotExist()
         compose.onNodeWithText(AuthCopy.FORGOT_LINK).assertDoesNotExist()
         compose.onRoot().performTouchInput { click(link.center) }
