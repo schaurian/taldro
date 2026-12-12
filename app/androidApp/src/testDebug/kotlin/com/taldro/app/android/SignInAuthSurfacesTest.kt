@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import com.taldro.app.api.generated.models.Registration
 import com.taldro.app.auth.AuthCapability
@@ -298,15 +299,17 @@ class SignInAuthSurfacesTest {
     /**
      * A plain `http` address on a private network: the warning and the switch are there, and the switch is the
      * only way past `SignInViewModel.applyBaseUrl`. The manifest no longer refuses cleartext, so this control
-     * is what a person meets instead of a connection that silently never happens.
+     * is what a person meets instead of a connection that silently never happens. The Server field opens BY
+     * ITSELF for it: behind "Use another server" the only way past the refusal would be hidden.
      * Mutation: drop the `PlainOnAPrivateNetwork` arm of `PlainHttpNotice` -> `assertIsDisplayed` fails with
      * "Failed: assertIsDisplayed... signin.plainHttp".
+     * MUST-RUN mutation: open the Server field only when tapped (`if (opened)`) -> the warning is not found.
      */
     @Test
     fun aPlainHttpAddressOnYourOwnNetworkOffersTheSwitch() {
         show(SignInUiState(baseUrl = "http://192.168.1.50:8081"))
-        compose.onNodeWithText(AuthCopy.PLAIN_HTTP_WARNING).assertIsDisplayed()
-        compose.onNodeWithTag(Tags.SIGNIN_PLAIN_HTTP).assertIsDisplayed().performClick()
+        compose.onNodeWithText(AuthCopy.PLAIN_HTTP_WARNING).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag(Tags.SIGNIN_PLAIN_HTTP).performScrollTo().assertIsDisplayed().performClick()
         assertEquals(listOf("setPlainHttpAccepted(true)"), taps)
     }
 
@@ -318,8 +321,32 @@ class SignInAuthSurfacesTest {
     @Test
     fun aPlainHttpAddressOnTheInternetOffersNothingToTurnOn() {
         show(SignInUiState(baseUrl = "http://taldro.example.com"))
-        compose.onNodeWithText(AuthCopy.PLAIN_HTTP_REFUSED).assertIsDisplayed()
+        compose.onNodeWithText(AuthCopy.PLAIN_HTTP_REFUSED).performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag(Tags.SIGNIN_PLAIN_HTTP).assertDoesNotExist()
+    }
+
+    /**
+     * Review r2: an `https` address -- the ordinary case -- keeps the Server field behind "Use another server",
+     * which opens it in place.
+     *
+     * MUST-RUN mutation: start `opened` at true -> the first `signin.baseUrl` `assertDoesNotExist` fails.
+     */
+    @Test
+    fun anEncryptedServerSitsBehindUseAnotherServer() {
+        show(SignInUiState(baseUrl = "https://api.taldro.com"))
+        compose.onNodeWithTag(Tags.SIGNIN_BASE_URL).assertDoesNotExist()
+        compose.onNodeWithText(AuthCopy.USE_ANOTHER_SERVER).assertExists()
+        compose.onNodeWithTag(Tags.SIGNIN_USE_ANOTHER_SERVER).performScrollTo().performClick()
+        compose.onNodeWithTag(Tags.SIGNIN_BASE_URL).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag(Tags.SIGNIN_USE_ANOTHER_SERVER).assertDoesNotExist()
+    }
+
+    /** The same in the forgot and register modes: the field never leads any of the three. */
+    @Test
+    fun theOtherModesHideTheServerFieldToo() {
+        show(SignInUiState(baseUrl = "https://api.taldro.com", mode = SignInMode.Forgot))
+        compose.onNodeWithTag(Tags.SIGNIN_BASE_URL).assertDoesNotExist()
+        compose.onNodeWithTag(Tags.SIGNIN_USE_ANOTHER_SERVER).assertExists()
     }
 
     /** An `https` address is the ordinary case and says nothing at all. */
