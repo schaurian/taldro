@@ -601,6 +601,7 @@ private fun roleSentence(role: Role?): String =
     }
 
 /** What [AccountBlock] can do, as lambdas, so a screen test can draw it without a view model. */
+@Suppress("LongParameterList") // One lambda per control, as `SignInActions`.
 class AccountBlockActions(
     val setDisplayName: (String) -> Unit,
     val saveDisplayName: () -> Unit,

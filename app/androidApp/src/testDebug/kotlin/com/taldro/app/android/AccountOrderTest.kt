@@ -48,7 +48,10 @@ class AccountOrderTest {
     private val signedIn =
         SettingsUiState(email = "robin@taldro.test", displayName = "Robin", savedDisplayName = "Robin")
 
-    private fun top(tag: String): Float = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot.top
+    private fun top(tag: String): Float {
+        val node = compose.onNodeWithTag(tag).fetchSemanticsNode()
+        return node.boundsInRoot.top
+    }
 
     /**
      * Display name, then email, then password -- the web's three cards in the web's order.
