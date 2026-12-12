@@ -852,7 +852,7 @@ const val DELETE_ACCOUNT_PASSWORD_LABEL = "Password, to delete this account"
  * disabled one still cannot be held by accident.
  */
 @Composable
-internal fun AccountDangerBlock(
+fun AccountDangerBlock(
     state: SettingsUiState,
     onPassword: (String) -> Unit,
     onDelete: () -> Unit,
