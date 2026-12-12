@@ -19,11 +19,8 @@ import com.taldro.app.api.generated.models.ItemDto
 import com.taldro.app.api.generated.models.TrashEntry
 import com.taldro.app.net.TaldroError
 import com.taldro.app.ui.Tags
-import kotlin.math.abs
-import org.junit.Assert.assertTrue
-import com.taldro.app.vm.TrashViewModel
-import com.taldro.app.ui.screens.PURGE_LABEL
 import com.taldro.app.ui.components.placeholderTint
+import com.taldro.app.ui.screens.PURGE_LABEL
 import com.taldro.app.ui.screens.TrashScreen
 import com.taldro.app.ui.text.TrashCopy
 import com.taldro.app.ui.text.formatDate
@@ -31,12 +28,15 @@ import com.taldro.app.ui.theme.LightColors
 import com.taldro.app.ui.theme.LightExtendedColors
 import com.taldro.app.ui.theme.TaldroTheme
 import com.taldro.app.vm.TrashUiState
+import com.taldro.app.vm.TrashViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import kotlin.math.abs
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.ExperimentalTime
@@ -346,7 +346,13 @@ class TrashScreenTest {
     fun the_count_line_is_plain_and_says_plus_at_the_cap() {
         val full =
             TrashUiState(
-                entries = (1..TrashViewModel.TRASH_CAP).map { TrashEntry(contains = 0L, item = item("itm-$it", "thing $it")) },
+                entries =
+                    (1..TrashViewModel.TRASH_CAP).map {
+                        TrashEntry(
+                            contains = 0L,
+                            item = item("itm-$it", "thing $it"),
+                        )
+                    },
                 canEdit = true,
                 loaded = true,
             )
