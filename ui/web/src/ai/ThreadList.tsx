@@ -1,4 +1,4 @@
-import { Button, Group, Stack, Text, Title } from '@mantine/core'
+import { ActionIcon, Button, Group, Stack, Text, Title } from '@mantine/core'
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 
@@ -81,17 +81,20 @@ export function ThreadList({ inv, openId }: { inv: string; openId: string | null
                   {threadWhen(t.updated_at)}
                 </Text>
               </Stack>
-              <Button
+              {/* Icon only: the words did not fit beside a title at 390 px and were cut off.
+                  The accessible name and the hover tooltip still say what it does. */}
+              <ActionIcon
                 type="button"
                 variant="subtle"
                 color="danger"
-                size="compact-sm"
-                leftSection={<Trash2 size={14} />}
+                size="lg"
+                aria-label={THREAD_DELETE}
+                title={THREAD_DELETE}
                 onClick={() => removeOne.mutate(t.id)}
                 disabled={removeOne.isPending}
               >
-                {THREAD_DELETE}
-              </Button>
+                <Trash2 size={18} />
+              </ActionIcon>
             </Group>
           ))}
         </Stack>

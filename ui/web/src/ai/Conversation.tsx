@@ -56,14 +56,7 @@ export function Conversation({
   generic: boolean
 }): ReactNode {
   return (
-    <Stack
-      role="log"
-      aria-live="polite"
-      aria-label="Conversation"
-      gap="md"
-      component="div"
-      mih={120}
-    >
+    <Stack role="log" aria-live="polite" aria-label="Conversation" gap="md" component="div">
       {turns.length === 0 && !pending ? <Text c="dimmed">{ASK_EMPTY}</Text> : null}
 
       {turns.map((turn) => (
