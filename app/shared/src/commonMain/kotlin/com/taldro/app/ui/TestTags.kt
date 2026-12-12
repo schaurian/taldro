@@ -514,6 +514,9 @@ object Tags {
 
     fun itemCrumb(itemId: String): String = "item.crumb.$itemId"
 
+    /** Item's trail root: the inventory's name, opening its top level (design review r2, P3). */
+    const val ITEM_CRUMB_ROOT = "item.crumbRoot"
+
     fun itemChild(itemId: String): String = "item.child.$itemId"
 
     /** The "N inside" target on a child card in Item's own grid: descends into that child's level (3.4). */
@@ -1239,6 +1242,7 @@ object Tags {
             BROWSE_CREATE_NUMBER,
             BROWSE_CREATE_CONFIRM,
             BROWSE_CRUMB_ROOT,
+            ITEM_CRUMB_ROOT,
             BROWSE_EMPTY,
             BROWSE_PICK_HERE,
             BROWSE_PICK_ROOT,
