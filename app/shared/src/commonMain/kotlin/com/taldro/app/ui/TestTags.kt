@@ -812,7 +812,6 @@ object Tags {
     const val SETTINGS_REUSE_NUMBERS = "settings.reuseNumbers"
     const val SETTINGS_NUMBERING_SAVE = "settings.numberingSave"
     const val SETTINGS_MEMBERS = "settings.members"
-    const val SETTINGS_LEAVE = "settings.leave"
     const val SETTINGS_DELETE_INVENTORY = "settings.deleteInventory"
     const val SETTINGS_SWITCH = "settings.switch"
 
@@ -897,6 +896,12 @@ object Tags {
     const val MEMBERS_INVITE_MAX_USES = "members.inviteMaxUses"
     const val MEMBERS_INVITE_CONFIRM = "members.inviteConfirm"
     const val MEMBERS_NEW_CODE = "members.newCode"
+
+    /** People's **Leave this inventory**, the one home Leave has on every platform (design review r2). */
+    const val MEMBERS_LEAVE = "members.leave"
+
+    /** The only owner's reason they cannot leave. */
+    const val MEMBERS_SOLE_OWNER = "members.soleOwner"
     const val MEMBERS_NEW_CODE_COPY = "members.newCodeCopy"
     const val MEMBERS_NEW_CODE_SHARE = "members.newCodeShare"
     const val MEMBERS_ERROR = "members.error"
@@ -1463,7 +1468,6 @@ object Tags {
             SETTINGS_REUSE_NUMBERS,
             SETTINGS_NUMBERING_SAVE,
             SETTINGS_MEMBERS,
-            SETTINGS_LEAVE,
             SETTINGS_DELETE_INVENTORY,
             SETTINGS_SWITCH,
             SETTINGS_EXPORT,
@@ -1496,6 +1500,8 @@ object Tags {
             MEMBERS_INVITE_MAX_USES,
             MEMBERS_INVITE_CONFIRM,
             MEMBERS_NEW_CODE,
+            MEMBERS_LEAVE,
+            MEMBERS_SOLE_OWNER,
             MEMBERS_NEW_CODE_COPY,
             MEMBERS_NEW_CODE_SHARE,
             MEMBERS_ERROR,

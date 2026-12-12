@@ -14,7 +14,10 @@ import com.taldro.app.plan.PlanContext
 import com.taldro.app.plan.PlanCopy
 import com.taldro.app.repo.InventoryRepository
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -43,9 +46,22 @@ data class MembersUiState(
     val maxUses: String = DEFAULT_INVITE_MAX_USES,
     val creating: Boolean = false,
     val newInvite: InviteDto? = null,
+    val leaveBusy: Boolean = false,
     val error: TaldroError? = null,
     val errorMessage: String? = null,
-)
+) {
+    /**
+     * The reader is the only owner: they can neither leave nor change their own role until somebody else is one
+     * (the API's `last_owner`), so **Leave** is shown disabled with the reason, as on the web's People page.
+     */
+    val soleOwner: Boolean
+        get() = isOwner && members.count { Role.fromWire(it.role.value) == Role.OWNER } == 1
+}
+
+sealed interface MembersEvent {
+    /** The leave call succeeded; the screen pops to Scan and 6.8 takes over from there. */
+    data object Left : MembersEvent
+}
 
 /** Spec 4.9. Editors and viewers see the member list only, so 403 forbidden is unreachable by design. */
 class MembersViewModel(
@@ -58,6 +74,9 @@ class MembersViewModel(
 
     private val mutable = MutableStateFlow(MembersUiState())
     val state: StateFlow<MembersUiState> = mutable.asStateFlow()
+
+    private val eventChannel = MutableSharedFlow<MembersEvent>(extraBufferCapacity = 4)
+    val events: SharedFlow<MembersEvent> = eventChannel.asSharedFlow()
 
     init {
         refresh()
@@ -118,7 +137,7 @@ class MembersViewModel(
 
     /**
      * Never the caller's own row: `DELETE …/members/{me}` must run the inventory-gone rule of 6.8, and
-     * `SettingsViewModel.leave` is the one place that does. `MembersScreen` renders neither control on that row.
+     * [leave] is the one place that does. `MembersScreen` renders neither control on that row.
      */
     fun remove(userId: String) {
         val snapshot = mutable.value
@@ -210,6 +229,29 @@ class MembersViewModel(
 
     fun clearError() {
         mutable.update { it.copy(error = null, errorMessage = null) }
+    }
+
+    /**
+     * `DELETE /inventories/{inv}/members/{me}`, then the inventory-gone rule (6.8). Leave lives on People on every
+     * platform now (design review r2: it was on People on the web and under Inventory settings in the app), and
+     * this is the one path that runs it -- [remove] still refuses the caller's own row.
+     */
+    fun leave() {
+        val inventoryId = active.id ?: return
+        val userId = session.current.value?.userId ?: return
+        if (mutable.value.leaveBusy) return
+        work.launch {
+            mutable.update { it.copy(leaveBusy = true, error = null, errorMessage = null) }
+            when (val result = inventories.leave(userId)) {
+                is ApiResult.Ok -> {
+                    eventChannel.tryEmit(MembersEvent.Left)
+                    session.onInventoryGone(inventoryId)
+                    mutable.update { it.copy(leaveBusy = false) }
+                }
+
+                is ApiResult.Err -> mutable.update { it.copy(leaveBusy = false).withError(result.error) }
+            }
+        }
     }
 
     private fun nextRole(role: Role): Role =

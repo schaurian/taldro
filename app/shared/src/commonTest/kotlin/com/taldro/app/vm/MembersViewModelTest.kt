@@ -1,5 +1,10 @@
 package com.taldro.app.vm
 
+import kotlin.test.assertIs
+import kotlinx.coroutines.launch
+import com.taldro.app.net.TaldroError
+import com.taldro.app.fake.inventoryIdsDetails
+import com.taldro.app.fake.summaries
 import com.taldro.app.auth.Role
 import com.taldro.app.fake.TestGraph
 import com.taldro.app.fake.bodies
@@ -392,6 +397,99 @@ class MembersViewModelTest {
                 vm.state.value.error
                     ?.code,
             )
+            g.close()
+        }
+
+    /**
+     * Leave moved here from Settings (design review r2): People is its one home on every platform, and this is the
+     * path that runs the inventory-gone rule (6.8).
+     *
+     * MUTATION (must-run, data): drop `session.onInventoryGone(inventoryId)` from `leave` -> the active inventory
+     * stays the one just left and the `garage` assertion fails.
+     */
+    @Test
+    fun leaving_hands_the_inventory_to_the_gone_rule() =
+        runTest {
+            val g = TestGraph(scheduler = testScheduler)
+            val owner = g.server.addUser("owner@taldro.test")
+            val home = g.server.addInventory("Home", owner)
+            val garage = g.server.addInventory("Garage", owner)
+            g.signedIn(owner, home.id)
+            val vm = members(g)
+            val events = mutableListOf<MembersEvent>()
+            g.scope.launch { vm.events.collect { events += it } }
+            awaitState(vm.state) { !it.loading }
+
+            g.server.respond("DELETE", "/inventories/${home.id}/members/${owner.id}", 204, null)
+            g.server.respond("GET", "/inventories", 200, summaries(garage))
+            vm.leave()
+            awaitState(g.active.current) { it?.id == garage.id }
+
+            assertEquals(listOf<MembersEvent>(MembersEvent.Left), events.toList())
+            assertEquals(garage.id, g.active.id, "one inventory left, so 6.8 phase three selects it")
+            assertIs<com.taldro.app.auth.SessionNotice.AccessLost>(g.session.notice.value)
+            assertNull(vm.state.value.error)
+            g.close()
+        }
+
+    /** A refused leave (`last_owner`) says why and changes nothing. */
+    @Test
+    fun a_leave_refused_by_last_owner_keeps_the_inventory() =
+        runTest {
+            val g = TestGraph(scheduler = testScheduler)
+            val owner = g.server.addUser("owner@taldro.test")
+            val home = g.server.addInventory("Home", owner)
+            g.signedIn(owner, home.id)
+            val vm = members(g)
+            awaitState(vm.state) { !it.loading }
+
+            g.server.fail(
+                "DELETE",
+                "/inventories/${home.id}/members/${owner.id}",
+                409,
+                "last_owner",
+                details = inventoryIdsDetails(home.id),
+            )
+            vm.leave()
+            awaitState(vm.state) { it.error != null }
+
+            assertIs<TaldroError.LastOwner>(vm.state.value.error)
+            assertEquals(home.id, g.active.id, "a refused leave keeps the active inventory")
+            assertFalse(vm.state.value.leaveBusy)
+            g.close()
+        }
+
+    /**
+     * The only owner is told before pressing, as on the web. MUTATION: make `soleOwner` always false -> the first
+     * assertion fails.
+     */
+    @Test
+    fun the_only_owner_is_a_sole_owner_and_two_owners_are_not() =
+        runTest {
+            val g = TestGraph(scheduler = testScheduler)
+            val owner = g.server.addUser("owner@taldro.test")
+            val home = g.server.addInventory("Home", owner)
+            val mate = g.server.addUser("mate@taldro.test")
+            g.server.addMember(home.id, mate, "editor")
+            g.signedIn(owner, home.id)
+            g.server.respond(
+                "GET",
+                "/inventories/${home.id}/members",
+                200,
+                bodies(memberBody(owner.id, owner.email, "owner"), memberBody(mate.id, mate.email, "editor")),
+            )
+            val vm = members(g)
+            awaitState(vm.state) { !it.loading }
+            assertTrue(vm.state.value.soleOwner)
+            g.server.respond(
+                "GET",
+                "/inventories/${home.id}/members",
+                200,
+                bodies(memberBody(owner.id, owner.email, "owner"), memberBody(mate.id, mate.email, "owner")),
+            )
+            vm.refresh()
+            awaitState(vm.state) { !it.loading }
+            assertFalse(vm.state.value.soleOwner)
             g.close()
         }
 }
