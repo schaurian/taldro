@@ -806,7 +806,7 @@ private fun ThemeRow(
  * The three writes that cannot be taken back, under one heading in `error` rather than scattered through a bar
  * (3.7). Every one is a hold; there are no confirmation dialogs anywhere in this app (spec 3.3). The account
  * delete keeps its password field, because `DELETE /me` requires `DeleteMeRequest.password` — and the control
- * itself is composed only once a password is typed, so the row cannot be held by accident.
+ * stays disabled until a password is typed, so the row cannot be held by accident.
  */
 @Composable
 private fun InventoryDangerBlock(
@@ -832,35 +832,54 @@ private fun InventoryDangerBlock(
     }
 }
 
-/** The account's half of the old danger block, on the Account screen. */
+/** The web's danger-zone title for the same block (`AccountPage.tsx`). */
+const val DELETE_ACCOUNT_HEADING = "Delete your account"
+
+/** The web's two paragraphs, word for word: what `DELETE /me` removes, and when it refuses (409 `last_owner`). */
+const val DELETE_ACCOUNT_WHAT =
+    "Your account goes, with its tokens, its memberships and the invites you sent. Inventories with another " +
+        "owner stay, and you are removed from them. This cannot be undone."
+const val DELETE_ACCOUNT_REFUSED =
+    "Deletion is refused while you are the only owner of an inventory: make somebody else an owner there, or " +
+        "delete that inventory, first."
+const val DELETE_ACCOUNT_LABEL = "Delete my account"
+const val DELETE_ACCOUNT_PASSWORD_LABEL = "Password, to delete this account"
+
+/**
+ * The account's half of the old danger block, on the Account screen (review r2, P1-3): the web's explanation
+ * first, then the password `DELETE /me` requires, then the hold. The hold is ALWAYS there and stays disabled
+ * until a password is typed -- a control that appeared only after typing hid what the field was for, and a
+ * disabled one still cannot be held by accident.
+ */
 @Composable
-private fun AccountDangerBlock(
+internal fun AccountDangerBlock(
     state: SettingsUiState,
-    vm: SettingsViewModel,
+    onPassword: (String) -> Unit,
+    onDelete: () -> Unit,
 ) {
-    FieldLabel("Password, to delete this account")
+    Text(DELETE_ACCOUNT_WHAT, style = MaterialTheme.typography.bodyMedium)
+    Text(DELETE_ACCOUNT_REFUSED, style = MaterialTheme.typography.bodyMedium)
+    FieldLabel(DELETE_ACCOUNT_PASSWORD_LABEL)
     OutlinedTextField(
         value = state.deleteAccountPassword,
-        onValueChange = vm::setDeleteAccountPassword,
+        onValueChange = onPassword,
         singleLine = true,
         shape = MaterialTheme.shapes.medium,
         visualTransformation = PasswordVisualTransformation(),
         modifier =
             Modifier
                 .fillMaxWidth()
-                .labelled("Password, to delete this account")
+                .labelled(DELETE_ACCOUNT_PASSWORD_LABEL)
                 .testTag(Tags.SETTINGS_DELETE_ACCOUNT_PASSWORD),
     )
     FieldError(state, "password")
-    if (state.deleteAccountPassword.isNotEmpty()) {
-        HoldToConfirm(
-            label = "Delete this account",
-            destructive = true,
-            onConfirm = vm::deleteAccount,
-            enabled = !state.deleteAccountBusy,
-            modifier = Modifier.fillMaxWidth().testTag(Tags.SETTINGS_DELETE_ACCOUNT),
-        )
-    }
+    HoldToConfirm(
+        label = DELETE_ACCOUNT_LABEL,
+        destructive = true,
+        onConfirm = onDelete,
+        enabled = state.deleteAccountPassword.isNotEmpty() && !state.deleteAccountBusy,
+        modifier = Modifier.fillMaxWidth().testTag(Tags.SETTINGS_DELETE_ACCOUNT),
+    )
 }
 
 /**
@@ -999,8 +1018,8 @@ private fun SettingsPartBlock(
             }
         SettingsPart.APPEARANCE -> SettingsGroup("Appearance") { AppearanceBlock(state, vm) }
         SettingsPart.DELETE_ACCOUNT ->
-            SettingsGroup("Delete account", headingColor = MaterialTheme.colorScheme.error) {
-                AccountDangerBlock(state, vm)
+            SettingsGroup(DELETE_ACCOUNT_HEADING, headingColor = MaterialTheme.colorScheme.error) {
+                AccountDangerBlock(state, vm::setDeleteAccountPassword, vm::deleteAccount)
             }
         SettingsPart.ABOUT ->
             SettingsGroup("About") { AboutBlock(state, plan?.let { PlanCopy.planView(it).about }) }
