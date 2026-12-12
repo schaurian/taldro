@@ -224,6 +224,25 @@ class SheetShortScreenTest {
         assertTheWholeNumberIsInsideTheCollapsedSheet()
     }
 
+    /**
+     * The same thing on an iPhone 17's slot (402 x 874 pt, less a 62 pt status bar), where the band's three
+     * secondaries no longer fit one row and wrap to two: on the simulator the parent chip was cut in half and
+     * the item row was not on screen at all (capture of 2026-12-12). The floor pays for that second row too.
+     *
+     * MUTATION (run): put `SHEET_MIN_DP` back to 492f -- the number is clipped and this fails.
+     */
+    @Test
+    @Config(qualifiers = "w402dp-h874dp")
+    fun and_on_an_iphone_width_where_the_band_wraps() {
+        sheetInAWindow(
+            widthDp = 402,
+            heightDp = 812,
+            number = "000-002",
+            path = listOf(PathEntry(id = "room", name = "Basement"), PathEntry(id = "box-a", name = "Shelf 1")),
+        )
+        assertTheWholeNumberIsInsideTheCollapsedSheet()
+    }
+
     private fun assertTheWholeNumberIsInsideTheCollapsedSheet() {
         assertTrue("the name rendered at zero height", heightOf(Tags.RESOLVE_NAME) > 0)
         assertTrue("the number rendered at zero height", heightOf(Tags.RESOLVE_NUMBER) > 0)
