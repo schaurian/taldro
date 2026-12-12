@@ -62,9 +62,9 @@ describe('InvitesPage', () => {
     wrapAs('owner')
     const rows = await screen.findAllByRole('listitem')
     expect(rows).toHaveLength(2)
-    expect(within(rows[0]!).getByText(/^can edit · 0 of 1 uses · expires /)).toBeInTheDocument()
+    expect(within(rows[0]!).getByText(/^Can edit · 0 of 1 uses · expires /)).toBeInTheDocument()
     // `max_uses: null` and `expires_at: null` are words, not blanks and not "Invalid Date".
-    expect(within(rows[1]!).getByText('can view · 0 uses · never expires')).toBeInTheDocument()
+    expect(within(rows[1]!).getByText('Can view · 0 uses · never expires')).toBeInTheDocument()
   })
 
   it('creates an invite with the chosen role, expiry and cap', async () => {
@@ -209,7 +209,7 @@ describe('parity with the Android invite block', () => {
     )
     wrapAs('owner')
     expect(
-      await screen.findByText('can edit · 2 of 5 uses · expires in 6 days'),
+      await screen.findByText('Can edit · 2 of 5 uses · expires in 6 days'),
     ).toBeInTheDocument()
   })
 
@@ -222,7 +222,7 @@ describe('parity with the Android invite block', () => {
       ),
     )
     wrapAs('owner')
-    expect(await screen.findByText('can view · 3 uses · never expires')).toBeInTheDocument()
+    expect(await screen.findByText('Can view · 3 uses · never expires')).toBeInTheDocument()
   })
 
   it('names the primary the way the app does (row V5)', async () => {

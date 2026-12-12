@@ -959,6 +959,12 @@ object Tags {
 
     fun membersInviteRevoke(inviteId: String): String = "members.inviteRevoke.$inviteId"
 
+    /** An open invite's link (`InviteDto.url`), when the server has a public UI URL. */
+    fun membersInviteLink(inviteId: String): String = "members.inviteLink.$inviteId"
+
+    /** An open invite's QR of that link. */
+    fun membersInviteQr(inviteId: String): String = "members.inviteQr.$inviteId"
+
     // --- Hub and Trash (redesign spec 3.5, 3.6; step 3 lands the routes, step 7 the screens) ---
 
     const val HUB_ROOT = "hub.root"
