@@ -1047,6 +1047,32 @@ describe('view first', () => {
     expect(bar.compareDocumentPosition(inside)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   })
 
+  /**
+   * Review r2, P3: at 1280 px the phone's two-column grid left Edit alone on its row and Trash…
+   * floating in a grid cell. From `sm` up the bar is one row -- Edit, the secondaries at their
+   * own widths, Trash… pushed to the far end -- and no grid.
+   * Mutation: render the phone layout at every width -> the bar holds a grid and Trash has no
+   * `margin-left: auto`.
+   */
+  it('lays the actions out in one row on a wide screen, Trash at the far end', async () => {
+    const phone = window.matchMedia.bind(window)
+    window.matchMedia = (query: string) => ({
+      ...phone(query),
+      matches: query.includes('min-width: 48em'),
+    })
+    try {
+      await wrapAs('owner', <DetailPage id={ITEM.id} />)
+      const bar = await screen.findByRole('toolbar', { name: 'Item actions' })
+      expect(bar.querySelector('.mantine-SimpleGrid-root')).toBeNull()
+      expect(bar).toHaveClass('mantine-Group-root')
+      const trash = within(bar).getByRole('button', { name: 'Trash…' })
+      expect(trash).toHaveStyle({ marginLeft: 'auto' })
+      expect(within(bar).getByRole('button', { name: 'Edit' }).parentElement).toBe(bar)
+    } finally {
+      window.matchMedia = phone
+    }
+  })
+
   it('gives a viewer no Edit and no action bar', async () => {
     await wrapAs('viewer', <DetailPage id={ITEM.id} />)
     expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument()
