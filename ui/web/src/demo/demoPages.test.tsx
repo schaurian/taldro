@@ -166,7 +166,9 @@ describe('off demo nothing is greyed out', () => {
 
   it('the account page keeps its controls', async () => {
     await mountAt('/account')
-    expect(await screen.findByRole('button', { name: 'Change password' })).toBeEnabled()
+    // Change password is live once something is typed (review r2); off a demo, typing is enough.
+    await userEvent.type(await screen.findByLabelText(/^current password$/i), 'old-secret')
+    expect(screen.getByRole('button', { name: 'Change password' })).toBeEnabled()
     expect(screen.getByRole('button', { name: 'Delete my account' })).toBeEnabled()
     expect(document.querySelector('[data-demo-lock]')).toBeNull()
   })

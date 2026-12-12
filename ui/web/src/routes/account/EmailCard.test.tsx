@@ -22,6 +22,21 @@ async function change(to = 'new@example.com', password = 'old-secret') {
 
 describe('EmailCard', () => {
   /**
+   * Review r2: Change email is live only with both boxes filled, as in the app (`emailDirty`).
+   * Mutation: `disabled={change.isPending}` -> the first `toBeDisabled` fails.
+   */
+  it('keeps Change email off until both the address and the password are typed', async () => {
+    whoAmI()
+    await renderWithRouter(<EmailCard />)
+    const button = await screen.findByRole('button', { name: 'Change email' })
+    expect(button).toBeDisabled()
+    await userEvent.type(screen.getByLabelText(/^new email address$/i), 'new@example.com')
+    expect(button).toBeDisabled()
+    await userEvent.type(screen.getByLabelText(/^confirm with your password$/i), 'old-secret')
+    expect(button).toBeEnabled()
+  })
+
+  /**
    * The state, both ways round, and Resend only where there is something to confirm.
    * Mutation: render Resend unconditionally -> the first arm fails on
    * `expect(screen.queryByRole('button', { name: 'Resend' })).not.toBeInTheDocument()`.
