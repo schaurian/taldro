@@ -1,13 +1,13 @@
 package com.taldro.app.android
 
-import com.taldro.app.ui.Tags
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.navigation.compose.rememberNavController
 import com.taldro.app.api.generated.models.PathEntry
+import com.taldro.app.ui.Tags
 import com.taldro.app.ui.nav.Navigator
 import com.taldro.app.ui.screens.LocateBlock
 import com.taldro.app.ui.theme.TaldroTheme
