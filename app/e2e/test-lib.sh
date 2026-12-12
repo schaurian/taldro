@@ -463,6 +463,18 @@ prune_sweeps_every_runs_stale_inventories() (
   printf 'PASS %s\n' prune_sweeps_every_runs_stale_inventories
 )
 
+# The simulator skips only the camera flows: 26 (receipt) pastes its text, and it runs on iOS (lib.ios.sh says why).
+ios_filter_keeps_the_receipt_flow() {
+  unset IOS_SKIP_FLOWS
+  # shellcheck source=lib.ios.sh
+  . ./lib.ios.sh
+  local out
+  out="$(printf '%s\n' flows/04-create-item-properties.yaml flows/05-photo.yaml flows/09-camera-mode.yaml \
+    flows/22-photo-draft.yaml flows/25-find-by-photo.yaml flows/26-receipt.yaml flows/27-printers-remove-agent.yaml |
+    ios_filter_flows)"
+  [ "$out" = "$(printf 'flows/04-create-item-properties.yaml\nflows/26-receipt.yaml\nflows/27-printers-remove-agent.yaml')" ]
+}
+
 run_case bounded_adb
 run_case wedged_qemu_recovers
 run_case surviving_qemu_never_reboots
@@ -484,4 +496,5 @@ run_case stale_anr_dialog_reboots
 run_case display_settings_reset_every_run
 run_case ios_driver_lost_picks_only_the_connection
 run_case ios_retry_clears_only_a_pure_driver_loss
+run_case ios_filter_keeps_the_receipt_flow
 prune_sweeps_every_runs_stale_inventories
