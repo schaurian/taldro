@@ -368,7 +368,9 @@ class ScanViewModelTest {
     fun aLookUpInAllInventoriesListsTheOtherInventoriesOfAHitHere() =
         runTest {
             val c = ctx()
-            val tag = c.s.itemA.tags.first()
+            val tag =
+                c.s.itemA.tags
+                    .first()
             val other = c.g.server.addInventory("Other", c.owner)
             c.g.server.addItem(other.id, "twin", tags = listOf(tag))
             c.g.server.clearRequests()
