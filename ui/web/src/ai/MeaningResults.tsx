@@ -79,23 +79,23 @@ export function MeaningResults({
           ))}
         </Stack>
       ) : (
-      <SimpleGrid
-        component="ul"
-        aria-label={MEANING_HEADING}
-        cols={{ base: 2, xs: 3, sm: 4, lg: 5 }}
-        spacing="sm"
-        p={0}
-        style={{ listStyle: 'none' }}
-      >
-        {hits.map((h) => (
-          // The mark is the card's own last line, pinned to its bottom edge, so the marks of one
-          // row of cards sit on one line whatever the names above them wrap to. It used to sit
-          // under the card in a wrapper, at whatever height each card ended (review r1, P1 #3).
-          // A `SearchHit` IS an `ItemDto` plus `path`, `score` and `matched`; the cast is the
-          // generated intersection, not a reshape -- the hit is passed through whole.
-          <ItemCard key={h.id} inv={inv} item={h as ItemDto} caption={MEANING_MARK} />
-        ))}
-      </SimpleGrid>
+        <SimpleGrid
+          component="ul"
+          aria-label={MEANING_HEADING}
+          cols={{ base: 2, xs: 3, sm: 4, lg: 5 }}
+          spacing="sm"
+          p={0}
+          style={{ listStyle: 'none' }}
+        >
+          {hits.map((h) => (
+            // The mark is the card's own last line, pinned to its bottom edge, so the marks of one
+            // row of cards sit on one line whatever the names above them wrap to. It used to sit
+            // under the card in a wrapper, at whatever height each card ended (review r1, P1 #3).
+            // A `SearchHit` IS an `ItemDto` plus `path`, `score` and `matched`; the cast is the
+            // generated intersection, not a reshape -- the hit is passed through whole.
+            <ItemCard key={h.id} inv={inv} item={h as ItemDto} caption={MEANING_MARK} />
+          ))}
+        </SimpleGrid>
       )}
     </Stack>
   )

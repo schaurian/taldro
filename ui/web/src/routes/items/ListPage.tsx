@@ -580,12 +580,7 @@ export function ItemsView({
       )}
 
       {searching ? (
-        <MeaningResults
-          inv={inv}
-          hits={meaning}
-          failed={smart.isError}
-          rows={layout === 'rows'}
-        />
+        <MeaningResults inv={inv} hits={meaning} failed={smart.isError} rows={layout === 'rows'} />
       ) : null}
 
       <div ref={sentinel} />
