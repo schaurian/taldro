@@ -112,9 +112,11 @@ function PrinterCard({
             <Title order={2} fz="lg">
               {p.name}
             </Title>
-            {p.is_default ? <Badge variant="light" tt="none">
+            {p.is_default ? (
+              <Badge variant="light" tt="none">
                 {copy.DEFAULT_BADGE}
-              </Badge> : null}
+              </Badge>
+            ) : null}
             <Badge
               variant="light"
               color={p.online ? 'ok' : 'gray'}
