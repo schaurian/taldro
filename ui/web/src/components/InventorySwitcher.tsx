@@ -17,21 +17,21 @@ import { useInventories } from '@/routes/inventories/useInventories'
 export function InventorySwitcher({ current }: { current?: string }) {
   const navigate = useNavigate()
   const list = useInventories()
-  if (!list.isSuccess || list.data.length === 0) return null
+  // Only with a current inventory to name: a header select reading "Inventories…" on Plan, the
+  // inventories list and the scan page named nothing (design review r2). The shell passes the
+  // last inventory on every screen outside one, so this is the reader with none to name.
+  if (current === undefined || !list.isSuccess || list.data.length === 0) return null
   return (
     <NativeSelect
       id="invSwitch"
       aria-label="Inventory"
       size="md"
-      value={current ?? ''}
+      value={current}
       onChange={(e) => {
         const id = e.target.value
-        if (id !== '') void navigate({ to: '/inv/$inv', params: { inv: id } })
+        void navigate({ to: '/inv/$inv', params: { inv: id } })
       }}
     >
-      {/* Short: at 390px the header leaves this select about 170px, and "Choose an inventory…"
-          was cut to "Choose an invento". */}
-      {current === undefined ? <option value="">Inventories…</option> : null}
       {list.data.map((i) => (
         <option key={i.id} value={i.id}>
           {i.name}

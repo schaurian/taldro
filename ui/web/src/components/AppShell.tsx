@@ -38,11 +38,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   const inventories = useInventories()
   /**
    * The inventory whose navigation the shell shows. Inside `/inv/$inv` that is the one on screen;
-   * on the account screens (`/account`, Devices) it is the one the reader was last in, so those
-   * pages keep the sidebar and the switcher keeps its name instead of turning into a dead end
-   * (design review r1, #21). A remembered id that is no longer in the list is not used.
+   * on every other signed-in screen -- Account, Devices, Plan, the inventories list, `/scan` -- it
+   * is the one the reader was last in, so those pages keep the sidebar and the switcher keeps its
+   * name instead of reading "Inventories…" (design review r1, #21; r2 for Plan, Inventories and
+   * scan). A remembered id that is no longer in the list is not used, and with none the switcher
+   * is not drawn at all.
    */
-  const remembered = scoped === null && pathname.startsWith('/account') ? lastInventory() : null
+  const remembered = scoped === null ? lastInventory() : null
   const fallback =
     remembered === null ? undefined : inventories.data?.find((i) => i.id === remembered)
   const inv = scoped?.inventory.id ?? fallback?.id
