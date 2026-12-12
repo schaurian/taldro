@@ -224,8 +224,9 @@ link to.
   shown again.
 
 **Android**
-- Login: "Forgot password?" → email → the same "if that address…" state. Register: invite code required per the
-  server info.
+- Login: "Forgot password?" → email → the same "if that address…" state. The link shows until the server info
+  says `email: false` (design review r2: an unanswered or failed ask must not leave a gap where it belongs); its
+  place is kept when it goes. Register: invite code required per the server info.
 - Settings → Account: email state, **Resend**, **Change email** (opens the same flow; the confirmation link opens
   the web page in the browser). Banner while unverified.
 - Settings → Tokens: same list and **Create token** sheet; secret shown once with copy.

@@ -115,11 +115,11 @@ fun SignInScreen(
  * would ask for it again. In that mode the password field, **Sign in** and the register toggle are not
  * composed at all -- none of the three means anything while the subject is "which mailbox is yours".
  *
- * Nothing the server cannot honour is drawn, and nothing is drawn greyed instead: "Forgot password?" exists
- * only where `GET /server` said `email: true` (app spec 3.2). A disabled reset link on an instance with no
- * mail would be a promise its operator never made. Its PLACE is kept either way ([ForgotLinkPlace]), because
- * the answer arrives after the first frame and a link that pushed the controls below it down moved them out
- * from under a thumb already on its way.
+ * Nothing is drawn greyed: "Forgot password?" is shown until `GET /server` says `email: false`, and then it is
+ * gone ([AuthCapability.offersReset]; review r2 -- a slow or failed answer used to leave an empty gap where
+ * the link belongs). Its PLACE is kept either way ([ForgotLinkPlace]), because the answer arrives after the
+ * first frame and a link that came or went would move the controls below it out from under a thumb already
+ * on its way.
  */
 @Composable
 fun SignInScreen(
@@ -302,8 +302,8 @@ private fun PasswordAndChoices(
     ) {
         Text("Sign in")
     }
-    // Hidden, not disabled, where the server sends no mail: there is nothing behind it but a 503.
-    if (state.capability.email) {
+    // Hidden, not disabled, once the server has SAID it sends no mail: there is nothing behind it but a 503.
+    if (state.capability.offersReset) {
         TextButton(
             shape = MaterialTheme.shapes.medium,
             onClick = actions.openForgot,
