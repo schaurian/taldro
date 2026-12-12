@@ -81,7 +81,10 @@ class ScanResolverTest {
             assertEquals(emptyList(), scoped.elsewhere, "the scoped answer knows nothing of other inventories")
             f.server.clearRequests()
 
-            val steps = f.graph.resolver.resolve("e2e-item-a", everywhere = true).toList()
+            val steps =
+                f.graph.resolver
+                    .resolve("e2e-item-a", everywhere = true)
+                    .toList()
             val here = confirmed(steps).resolution as Resolution.Here
             assertEquals(f.seeded.itemA.id, here.item.id)
             assertEquals(listOf(other.id), here.elsewhere.map { it.inventory.id })
