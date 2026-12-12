@@ -9,7 +9,7 @@ import { qk } from '@/api/queryKeys'
 import { InventoryContext, caps } from '@/api/roles'
 import type { InventorySummary, Role } from '@/api/types'
 import { ToastProvider } from '@/components/Toasts'
-import { MembersPage, SOLE_OWNER, memberLine } from '@/routes/members/MembersPage'
+import { MembersPage, SOLE_OWNER, splitEmail } from '@/routes/members/MembersPage'
 
 import { render } from '../../../test/render'
 
@@ -66,7 +66,7 @@ describe('MembersPage', () => {
     const rows = await screen.findAllByRole('listitem')
     expect(rows).toHaveLength(3)
     expect(within(rows[1]!).getByText('Person 2')).toBeInTheDocument()
-    expect(within(rows[1]!).getByText(/person2@taldro\.test/)).toBeInTheDocument()
+    expect(within(rows[1]!).getByTestId('member-email')).toHaveTextContent('person2@taldro.test')
     expect(within(rows[1]!).getByText(/joined 5 Jan$/)).toBeInTheDocument()
     // A role a viewer cannot change is text, not a disabled control -- and it is the WORD,
     // never the wire value (row P3).
@@ -349,12 +349,48 @@ describe('parity with the Android Members screen', () => {
 })
 
 /**
- * A viewer gets `email: null` for every member (security audit L7). Mutation: render
- * `${email} · joined` unconditionally -> "null · joined 4 Mar 2026".
+ * The address is cut in the middle, never at its end: the domain is a part of its own that does
+ * not shrink. Mutation: render the address as one `<Text>` again (or drop the domain part's
+ * `flexShrink: 0`) -> the domain part is missing or shrinkable and this fails.
  */
-describe('memberLine', () => {
-  it('shows the address when the API sends one, and only the date when it does not', () => {
-    expect(memberLine('ana@example.com', '4 Mar 2026')).toBe('ana@example.com · joined 4 Mar 2026')
-    expect(memberLine(null, '4 Mar 2026')).toBe('joined 4 Mar 2026')
+describe('the address line', () => {
+  it('splits at the last @, and keeps a string without one whole', () => {
+    expect(splitEmail('final5-robin@taldro.test')).toEqual({
+      local: 'final5-robin',
+      domain: '@taldro.test',
+    })
+    expect(splitEmail('odd@name@example.com')).toEqual({
+      local: 'odd@name',
+      domain: '@example.com',
+    })
+    expect(splitEmail('nobody')).toEqual({ local: 'nobody', domain: '' })
+  })
+
+  it('draws the address on its own line, the domain never cut, the date on the next', async () => {
+    wrapAs('owner')
+    const rows = await screen.findAllByRole('listitem')
+    const email = within(rows[1]!).getByTestId('member-email')
+    expect(email).toHaveAttribute('title', 'person2@taldro.test')
+    const local = email.querySelector('[data-part="local"]') as HTMLElement
+    const domain = email.querySelector('[data-part="domain"]') as HTMLElement
+    expect(local.textContent).toBe('person2')
+    expect(local.style.textOverflow).toBe('ellipsis')
+    expect(domain.textContent).toBe('@taldro.test')
+    expect(domain.style.flexShrink).toBe('0')
+    // The date is not on the address's line, so the cut can never eat it.
+    expect(email.textContent).not.toMatch(/joined/)
+    expect(within(rows[1]!).getByText(/^joined 5 Jan$/)).toBeInTheDocument()
+  })
+
+  it('draws no address line for a member the API sends without one (security audit L7)', async () => {
+    server.use(
+      http.get(`${base}/inventories/:inv/members`, () =>
+        HttpResponse.json([{ ...member(1, 'owner'), email: null }]),
+      ),
+    )
+    wrapAs('viewer')
+    const rows = await screen.findAllByRole('listitem')
+    expect(within(rows[0]!).queryByTestId('member-email')).not.toBeInTheDocument()
+    expect(within(rows[0]!).getByText(/^joined /)).toBeInTheDocument()
   })
 })

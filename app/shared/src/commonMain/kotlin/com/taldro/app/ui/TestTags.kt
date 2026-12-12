@@ -942,6 +942,12 @@ object Tags {
 
     fun membersRemove(userId: String): String = "members.remove.$userId"
 
+    /** The "you" badge beside the signed-in user's own name (web `MembersPage`'s badge). */
+    fun membersYou(userId: String): String = "members.you.$userId"
+
+    /** A member row's address line: the local part may be cut, the domain never is. */
+    fun membersEmailDomain(userId: String): String = "members.emailDomain.$userId"
+
     fun membersInvite(inviteId: String): String = "members.invite.$inviteId"
 
     fun membersInviteCode(inviteId: String): String = "members.inviteCode.$inviteId"

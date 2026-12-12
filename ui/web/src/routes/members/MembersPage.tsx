@@ -56,11 +56,44 @@ export function memberCountLine(n: number, admin: boolean): string {
 }
 
 /**
- * "ana@example.com · joined 4 Mar 2026", or "joined 4 Mar 2026" alone for a viewer, who is not
- * shown other members' addresses (security audit L7: the API sends `email: null` to a viewer).
+ * An address as the two halves its row draws: the local part, which may be cut, and the domain
+ * from the `@` on, which never is (design review r2, People). On a phone the address used to wrap
+ * mid-word ("taldro / .test") or lose its end ("final5-robin@t…"); cut in the middle instead,
+ * "final5-robin…@taldro.test" still says whose it is and where it lives. The app splits it the
+ * same way (`MembersScreen.kt::splitEmail`).
  */
-export function memberLine(email: string | null | undefined, joined: string): string {
-  return email ? `${email} · joined ${joined}` : `joined ${joined}`
+export function splitEmail(email: string): { local: string; domain: string } {
+  const at = email.lastIndexOf('@')
+  return at <= 0
+    ? { local: email, domain: '' }
+    : { local: email.slice(0, at), domain: email.slice(at) }
+}
+
+/**
+ * The address on a line of its own, cut in the middle. Absent for a viewer, who is not shown
+ * other members' addresses (security audit L7: the API sends `email: null` to a viewer).
+ */
+function EmailLine({ email }: { email: string }) {
+  const { local, domain } = splitEmail(email)
+  return (
+    <Text
+      size="sm"
+      c="dimmed"
+      title={email}
+      data-testid="member-email"
+      style={{ display: 'flex', minWidth: 0 }}
+    >
+      <span
+        data-part="local"
+        style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}
+      >
+        {local}
+      </span>
+      <span data-part="domain" style={{ flexShrink: 0, whiteSpace: 'nowrap' }}>
+        {domain}
+      </span>
+    </Text>
+  )
 }
 
 export function MembersPage({ onLeft }: { onLeft: () => void }) {
@@ -131,8 +164,9 @@ export function MembersPage({ onLeft }: { onLeft: () => void }) {
                     </Badge>
                   ) : null}
                 </Group>
+                {m.email ? <EmailLine email={m.email} /> : null}
                 <Text size="sm" c="dimmed">
-                  {memberLine(m.email, formatDate(m.joined_at))}
+                  joined {formatDate(m.joined_at)}
                 </Text>
               </div>
               {caps.admin ? (
@@ -155,11 +189,14 @@ export function MembersPage({ onLeft }: { onLeft: () => void }) {
                       your own row is two buttons doing the same thing with different wording. */}
                   {m.user_id === meId ? null : (
                     <DemoLock>
+                      {/* No heavier than the role select beside it (design review r2): the
+                          select's own height and weight, red only in its word and icon. */}
                       <Button
                         type="button"
                         variant="subtle"
                         color="danger"
-                        size="compact-md"
+                        size="sm"
+                        fw={500}
                         leftSection={<TrashIcon />}
                         onClick={() => setRemoving(m)}
                       >

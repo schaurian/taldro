@@ -140,9 +140,14 @@ private fun countLine(state: MembersUiState): String {
 }
 
 /**
- * One person: name, address and join date, then — for an owner looking at someone else — the role chip and a
- * dense **Remove**. Public, and taking the two writes as lambdas rather than the view model, so `RowWordsTest`
- * can compose the real row at a phone's width and measure what the name gets.
+ * One person, in the order the web's row reads (design review r2, People): the name with a **you** badge on the
+ * signed-in user's own row, the address on a line of its own and cut in the MIDDLE ([splitEmail]), the join date,
+ * and then the controls on a line of their own -- the role chip and, for an owner looking at someone else, a
+ * **Remove** that is no heavier than the chip beside it. Before, name, address, chip and a red-outlined Remove
+ * shared one line: Android wrapped the address mid-word ("taldro / .test") and iOS cut its end ("final5-robin@t…").
+ *
+ * Public, and taking the two writes as lambdas rather than the view model, so `RowWordsTest` can compose the real
+ * row at a phone's width and measure what the name and the address get.
  */
 @Composable
 fun MemberRow(
@@ -151,72 +156,121 @@ fun MemberRow(
     onCycleRole: (String) -> Unit,
     onRemove: (String) -> Unit,
 ) {
-    // The signed-in user's own row carries no role control and no Remove: leaving is Settings › Leave
-    // inventory, the one path that runs the inventory-gone rule of 6.8. Hidden, not disabled (3.3).
-    val admin = state.isOwner && member.userId != state.meUserId
+    // The signed-in user's own row carries no role control and no Remove: leaving is its own action, the one path
+    // that runs the inventory-gone rule of 6.8. Hidden, not disabled (3.3).
+    val me = member.userId == state.meUserId
+    val admin = state.isOwner && !me
     AccountCard(Modifier.fillMaxWidth().testTag(Tags.membersRow(member.userId))) {
-        Row(
-            Modifier.heightIn(min = ROW_DP.dp).padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        Column(
+            Modifier.heightIn(min = ROW_DP.dp).padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     member.displayName,
                     style = MaterialTheme.typography.titleMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
-                // The address and the date are two Texts, not one line of both. As one line (even at two lines'
-                // room) the ellipsis fell wherever the width ran out, and on iOS -- whose font sets wider -- a
-                // `final5-robin@taldro.test` row read "dro.test · joine…": the row promised a date it never
-                // showed. Now only the address can be cut; the date is short and always whole.
-                if (!member.email.isNullOrEmpty()) {
-                    Text(
-                        member.email,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                if (me) YouBadge(Modifier.testTag(Tags.membersYou(member.userId)))
+            }
+            if (!member.email.isNullOrEmpty()) EmailLine(member.email, member.userId)
+            Text(
+                memberLine(null, formatDate(member.joinedAt)),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag(Tags.membersJoined(member.userId)),
+            )
+            Row(
+                Modifier.padding(top = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                // Still the cycle control of 4.9 -- one node, one tag -- with the word, not the wire value; a label
+                // rather than a control wherever the reader may not change it.
+                RoleChip(
+                    label = roleWord(Role.fromWire(member.role.value)),
+                    tag = Tags.membersRole(member.userId),
+                    enabled = admin && state.busyUserId == null,
+                    onClick = if (admin) ({ onCycleRole(member.userId) }) else null,
+                )
+                if (admin) {
+                    HoldToConfirm(
+                        label = "Remove",
+                        onConfirm = { onRemove(member.userId) },
+                        // BOUNDED, for the reason `ROW_ACTION_MAX_DP` writes out.
+                        modifier =
+                            Modifier.widthIn(max = ROW_ACTION_MAX_DP.dp).testTag(Tags.membersRemove(member.userId)),
+                        enabled = state.busyUserId == null,
+                        destructive = true,
+                        dense = true,
+                        quiet = true,
                     )
                 }
-                Text(
-                    memberLine(null, formatDate(member.joinedAt)),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.testTag(Tags.membersJoined(member.userId)),
-                )
-            }
-            if (admin) {
-                // Still the cycle control of 4.9 — one node, one tag — but its label is the word, not the wire
-                // value, and it is drawn as the chip it always behaved like.
-                RoleChip(
-                    label = roleWord(Role.fromWire(member.role.value)),
-                    tag = Tags.membersRole(member.userId),
-                    enabled = state.busyUserId == null,
-                    onClick = { onCycleRole(member.userId) },
-                )
-                HoldToConfirm(
-                    label = "Remove",
-                    onConfirm = { onRemove(member.userId) },
-                    // BOUNDED, for the reason `ROW_ACTION_MAX_DP` writes out: unbounded, this hold took every
-                    // pixel the role chip left and the name column beside it measured at zero.
-                    modifier = Modifier.widthIn(max = ROW_ACTION_MAX_DP.dp).testTag(Tags.membersRemove(member.userId)),
-                    enabled = state.busyUserId == null,
-                    destructive = true,
-                    dense = true,
-                )
-            } else {
-                RoleChip(
-                    label = roleWord(Role.fromWire(member.role.value)),
-                    tag = Tags.membersRole(member.userId),
-                    enabled = false,
-                    onClick = null,
-                )
             }
         }
     }
 }
+
+/**
+ * An address as the two halves its row draws: the local part, which may be cut, and the domain from the `@` on,
+ * which never is -- "final5-robin…@taldro.test" still says whose it is and where it lives. The web splits it the
+ * same way (`MembersPage.tsx::splitEmail`).
+ */
+internal fun splitEmail(email: String): Pair<String, String> {
+    val at = email.lastIndexOf('@')
+    return if (at <= 0) email to "" else email.substring(0, at) to email.substring(at)
+}
+
+@Composable
+private fun EmailLine(
+    email: String,
+    userId: String,
+) {
+    val (local, domain) = splitEmail(email)
+    val style = MaterialTheme.typography.bodyMedium
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(Modifier.fillMaxWidth()) {
+        // `fill = false`: the local part is as wide as its words and only SHRINKS when the line runs out, so a short
+        // address does not push its domain to the far edge of the card.
+        Text(
+            local,
+            style = style,
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        Text(
+            domain,
+            style = style,
+            color = color,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.testTag(Tags.membersEmailDomain(userId)),
+        )
+    }
+}
+
+/** The web's "you" badge: a small tinted chip, so the reader finds their own row at a glance. */
+@Composable
+private fun YouBadge(modifier: Modifier = Modifier) {
+    Surface(
+        color = MaterialTheme.colorScheme.primary.copy(alpha = YOU_TINT_ALPHA),
+        contentColor = MaterialTheme.colorScheme.primary,
+        shape = MaterialTheme.shapes.small,
+        modifier = modifier,
+    ) {
+        Text(
+            "you",
+            style = MaterialTheme.typography.labelMedium,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+        )
+    }
+}
+
+private const val YOU_TINT_ALPHA = 0.14f
 
 /**
  * Owner / Can edit / Can view — the same three words Settings and the hub use for the signed-in user (3.7).

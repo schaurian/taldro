@@ -138,6 +138,10 @@ fun HoldToConfirm(
  *
  * [dense] is the 34 dp row form (`COMPACT_TARGET_DP`): the same outline at `labelMedium` with tighter padding,
  * so a per-row Revoke/Remove/Delete forever still fits beside the name it acts on.
+ *
+ * [quiet] draws the edge in the hairline `--border` instead of the accent, for a hold that sits beside a control
+ * it must not outweigh: a member row's **Remove** next to the role chip (design review r2, People). The label
+ * keeps its red, so it still reads as destructive and still looks like a control before it is pressed.
  */
 @Composable
 fun HoldToConfirm(
@@ -147,6 +151,7 @@ fun HoldToConfirm(
     enabled: Boolean = true,
     destructive: Boolean = false,
     dense: Boolean = false,
+    quiet: Boolean = false,
 ) {
     HoldToConfirm(
         onConfirmed = onConfirm,
@@ -170,13 +175,18 @@ fun HoldToConfirm(
             }
         // The secondary variant's edge (theme.md section 3): 1.5 dp of ink, or of `error` for a destructive
         // hold, where the red is the second signal after the word.
-        val edge = if (destructive) accent else MaterialTheme.colorScheme.onSurface
+        val edge =
+            when {
+                quiet -> MaterialTheme.extended.border
+                destructive -> accent
+                else -> MaterialTheme.colorScheme.onSurface
+            }
         Surface(
             color = Color.Transparent,
             contentColor = content,
             border =
                 if (enabled) {
-                    BorderStroke(OUTLINE_DP.dp, edge)
+                    BorderStroke(if (quiet) 1.dp else OUTLINE_DP.dp, edge)
                 } else {
                     BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = DISABLED_EDGE_ALPHA))
                 },
