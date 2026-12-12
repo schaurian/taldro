@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -277,12 +278,17 @@ fun ImportBlockBody(
                 shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.INVENTORIES_IMPORT_PICK),
             ) { Text(ImportCopy.PICK) }
-            Text(
-                text = state.importFile ?: ImportCopy.CANCELLED,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.testTag(Tags.INVENTORIES_IMPORT_FILE),
-            )
+            // The chosen file's name, and nothing before one is chosen: "No file chosen." is a browser's
+            // `<input type=file>` talking (design review r2), and on a phone the disabled Import under
+            // **Choose a file** already says there is nothing to send. The web keeps its line.
+            state.importFile?.let { file ->
+                Text(
+                    text = file,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag(Tags.INVENTORIES_IMPORT_FILE),
+                )
+            }
             OutlinedButton(
                 onClick = onImport,
                 // Nothing chosen, nothing to send. The view model refuses anyway: a disabled button is a
@@ -384,18 +390,7 @@ private fun InventoriesBar(
     vm: InventoriesViewModel,
 ) {
     ThumbBar {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TextButton(
-                onClick = vm::toggleJoin,
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.weight(1f).heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.INVENTORIES_JOIN),
-            ) { Text("Join with a code") }
-            TextButton(
-                onClick = vm::refresh,
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.weight(1f).heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.INVENTORIES_REFRESH),
-            ) { Text("Refresh") }
-        }
+        InventoriesSecondaryRow(onJoin = vm::toggleJoin, onRefresh = vm::refresh)
         // One filled primary per view (spec section 3): while a panel is open its own confirm is the primary, so
         // the toggle steps down to the outlined secondary.
         val toggleModifier =
@@ -463,6 +458,31 @@ private fun InventoriesBar(
                         .testTag(Tags.INVENTORIES_JOIN_CONFIRM),
             ) { Text("Join") }
         }
+    }
+}
+
+/**
+ * The bar's two secondary actions. **Join with a code** is an action and keeps the link's teal; **Refresh** is a
+ * utility, so it is drawn in the muted ink and does not read as a second primary beside it (design review r2).
+ * Public, with plain lambdas, so `InventoriesWordsTest` composes it without a view model.
+ */
+@Composable
+fun InventoriesSecondaryRow(
+    onJoin: () -> Unit,
+    onRefresh: () -> Unit,
+) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        TextButton(
+            onClick = onJoin,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.weight(1f).heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.INVENTORIES_JOIN),
+        ) { Text("Join with a code") }
+        TextButton(
+            onClick = onRefresh,
+            shape = MaterialTheme.shapes.medium,
+            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
+            modifier = Modifier.weight(1f).heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.INVENTORIES_REFRESH),
+        ) { Text("Refresh") }
     }
 }
 

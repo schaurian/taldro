@@ -29,9 +29,9 @@ env:
       id: "inventories.importEnd"
     direction: DOWN
     timeout: 15000
-- assertVisible:
+# Nothing chosen yet: no file line at all -- "No file chosen." was the browser's wording (design review r2).
+- assertNotVisible:
     id: "inventories.importFile"
-    text: "No file chosen."
 - runFlow:
     when:
       platform: iOS
