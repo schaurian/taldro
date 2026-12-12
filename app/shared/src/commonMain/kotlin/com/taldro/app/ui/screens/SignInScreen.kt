@@ -25,6 +25,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -128,8 +131,8 @@ fun SignInScreen(
     actions: SignInActions,
     modifier: Modifier = Modifier,
 ) {
-    // Edge-to-edge, like every other screen: `statusBarsPadding` because the server-URL field is the first
-    // child and ran under the status bar, `navigationBarsPadding` because **Register** is the last one and sat
+    // Edge-to-edge, like every other screen: `statusBarsPadding` because the mark is the first child and ran
+    // under the status bar, `navigationBarsPadding` because **Register** is the last one and sat
     // in the gesture strip. Both outside `verticalScroll`, so they bound the viewport rather than scrolling
     // away with the content; `imePadding` shrinks that same viewport so the keyboard cannot cover the field
     // it opened for.
@@ -170,16 +173,6 @@ fun SignInScreen(
                 modifier = Modifier.testTag(Tags.SIGNIN_NOTICE),
             )
         }
-        OutlinedTextField(
-            shape = MaterialTheme.shapes.medium,
-            value = state.baseUrl,
-            onValueChange = actions.setBaseUrl,
-            label = { Text("Server") },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
-            modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_BASE_URL),
-        )
-        PlainHttpNotice(state, actions)
         if (state.mode == SignInMode.Forgot) {
             ModeHeading(AuthCopy.FORGOT_TITLE)
             Text(text = AuthCopy.FORGOT_BODY, style = MaterialTheme.typography.bodyMedium)
@@ -205,9 +198,46 @@ fun SignInScreen(
         if (state.busy) {
             AccountProgressBar(progress = null, modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_PROGRESS))
         }
+        ServerChoice(state, actions)
         // Last, under everything a thumb is aiming for: the privacy policy the store asks to be reachable
         // before an account exists.
         LegalLinks(Modifier.align(Alignment.CenterHorizontally))
+    }
+}
+
+/**
+ * The Server field, behind "Use another server" (review r2): the staging or production address was the first thing
+ * a new person saw, above their own email. Most people never change it, so it sits at the foot of every mode as
+ * one link, and the field opens in its place.
+ *
+ * It opens by itself wherever hiding it would hide a problem: an address that does not parse, or a plain `http`
+ * one, whose warning and switch ([PlainHttpNotice]) are the only way past [SignInViewModel.applyBaseUrl]'s refusal.
+ */
+@Composable
+private fun ServerChoice(
+    state: SignInUiState,
+    actions: SignInActions,
+) {
+    var opened by rememberSaveable { mutableStateOf(false) }
+    if (opened || state.originKind != OriginKind.Encrypted) {
+        OutlinedTextField(
+            shape = MaterialTheme.shapes.medium,
+            value = state.baseUrl,
+            onValueChange = actions.setBaseUrl,
+            label = { Text(AuthCopy.SERVER_LABEL) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+            modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_BASE_URL),
+        )
+        PlainHttpNotice(state, actions)
+    } else {
+        TextButton(
+            shape = MaterialTheme.shapes.medium,
+            onClick = { opened = true },
+            modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_USE_ANOTHER_SERVER),
+        ) {
+            Text(AuthCopy.USE_ANOTHER_SERVER)
+        }
     }
 }
 

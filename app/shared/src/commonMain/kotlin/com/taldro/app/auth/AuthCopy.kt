@@ -30,6 +30,10 @@ object AuthCopy {
     const val REASON_TOKEN_READ_ONLY: String = "token_read_only"
 
     // --- sign-in and forgot ---
+    const val SERVER_LABEL: String = "Server"
+
+    /** The one link the Server field hides behind on sign-in, register and forgot (review r2). */
+    const val USE_ANOTHER_SERVER: String = "Use another server"
     const val FORGOT_LINK: String = "Forgot password?"
     const val FORGOT_TITLE: String = "Reset your password"
     const val FORGOT_BODY: String =

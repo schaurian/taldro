@@ -65,6 +65,9 @@ object Tags {
     /** "8 to 128 characters." under the password in the register mode, as under the web's. */
     const val SIGNIN_PASSWORD_RULE = "signin.passwordRule"
 
+    /** "Use another server": opens the Server field ([SIGNIN_BASE_URL]) in its place. */
+    const val SIGNIN_USE_ANOTHER_SERVER = "signin.useAnotherServer"
+
     // Scan (task 4 adds the chip and the notice line; the rest of Scan is task 7's)
     const val SCAN_INVENTORY_CHIP = "scan.inventoryChip"
 
@@ -1170,6 +1173,7 @@ object Tags {
             LEGAL_PRIVACY,
             SIGNIN_INVITE_NOTE,
             SIGNIN_PASSWORD_RULE,
+            SIGNIN_USE_ANOTHER_SERVER,
             SCAN_INVENTORY_CHIP,
             SCAN_NOTICE,
             SCAN_NOTICE_DISMISS,
