@@ -51,12 +51,20 @@ object AuthCopy {
     // --- registration ---
     const val REGISTER_TOGGLE_INVITE: String = "Have an invite?"
     const val REGISTER_TOGGLE_OPEN: String = "Create an account"
-    const val REGISTER_BACK: String = "I already have an account"
-    const val REGISTER_SUBMIT: String = "Register"
+
+    /** The register mode's heading, the web's `RegisterPage` panel title. */
+    const val REGISTER_TITLE: String = "Create your taldro account"
+
+    /** The register mode's ONE way back, the web's "Already have an account? Sign in." */
+    const val REGISTER_BACK: String = "Already have an account? Sign in"
+    const val REGISTER_SUBMIT: String = "Create account"
+    const val DISPLAY_NAME_LABEL: String = "Display name"
+
+    /** Under the password in the register mode, as under the web's: the API's own 8..128 rule, in advance. */
+    const val PASSWORD_RULE: String = "8 to 128 characters."
     const val INVITE_CODE_LABEL: String = "Invite code"
     const val INVITE_CODE_NEEDED: String = "Invite code needed"
-    const val INVITE_REQUIRED_NOTE: String =
-        "This taldro is invite-only: you need a code from a member, unless you are the very first person here."
+    const val INVITE_REQUIRED_NOTE: String = "You need an invite code from someone who already uses this taldro."
     const val INVITE_OPTIONAL_NOTE: String = "Leave this empty unless somebody sent you a code."
     const val REGISTRATION_CLOSED: String = "A code is required here. Ask somebody already on this taldro for one."
 

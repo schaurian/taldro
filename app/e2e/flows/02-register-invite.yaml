@@ -37,51 +37,28 @@ name: 02 register with an invite
 - tapOn:
     id: "signin.registerToggle"
 # The register mode's own settled node, and the proof the tap opened THAT mode: the note under the invite field
-# exists only in the register mode and only once the server has said how it registers. It also sits above the
-# preview, the name field and Register, so everything this flow taps below it is placed only after it arrives.
+# exists only in the register mode and only once the server has said how it registers. Everything it can push
+# (the preview, Create account, the back link) sits below it, so nothing this flow taps moves after it arrives.
 - extendedWaitUntil:
     visible:
       id: "signin.inviteNote"
     timeout: 15000
-- tapOn:
-    id: "signin.inviteCode"
-- inputText: ${E2E_INVITE_CODE_B}
+# THE FIELDS GO TOP TO BOTTOM, in the web's order (review r2, P1-2): email, password, display name, invite code.
+# Each one is scrolled to through the node BELOW it, never the field itself (#295): a control entirely below the
+# fold can be reported as a sliver at the bottom edge, measured 100 % visible, and tapped in padding that belongs
+# to no node. The register form is longer than the viewport `imePadding()` leaves while a keyboard is up, so the
+# lower two fields need it.
+#
 # `hideKeyboard` on Android is an UNCONDITIONAL `input keyevent 4` in Maestro 1.41, i.e. BACK (#295). A keyboard on
 # screen eats it; with none it reaches the app. So each one is sent only once the keyboard is SEEN: the wait
-# matches any Gboard node, the same test Maestro's own `isKeyboardVisible()` makes on Android, and nothing between
-# the wait and the key can take the keyboard down. If a tap ever misses its field, the wait is what fails, with
-# no BACK sent.
-- runFlow:
-    when:
-      platform: Android
-    commands:
-      - extendedWaitUntil:
-          visible:
-            id: "com.google.android.inputmethod.latin:id/.*"
-          timeout: 10000
-      - hideKeyboard
-# NO Enter on iOS here, unlike the fields below: the invite code's action is Next, not Done, so Enter does not
-# close the keyboard -- it moves focus down to the name field, the column scrolls to bring that field in, and the
-# `signin.email` tap below landed on the moving layout. Run ios-b2 typed the address into "Your name" and failed
-# on the name assertion. The fields this flow types into next are all above the keyboard.
-- assertVisible:
-    id: "signin.invitePreview"
+# matches any Gboard node, the same test Maestro's own `isKeyboardVisible()` makes on Android.
+#
+# iOS gets NO Enter between the fields: email, password and display name are `Next` fields, and Enter on one moves
+# focus to the next and scrolls the column under the following tap (run ios-b2 typed the address into the name
+# field that way). The invite code is the one `Done` field, so iOS presses Enter once, after it.
 - tapOn:
     id: "signin.email"
 - inputText: ${E2E_EMAIL_B}
-- tapOn:
-    id: "signin.password"
-- inputText: ${E2E_PASSWORD}
-# THE KEYBOARD HAS TO GO DOWN BEFORE THE NAME FIELD IS TOUCHED, and the field has to be scrolled to.
-# #102 put `imePadding()` on this screen's scrolling Column (SignInScreen.kt:53) so the keyboard cannot
-# cover the field it opened for — it shrinks the viewport instead. In REGISTER mode the form is longer
-# than that shrunk viewport, so `signin.displayName` sits outside it while the password keyboard is up.
-# The node is still in the semantics tree (a `verticalScroll` composes its clipped children), so
-# `tapOn` FOUND it and reported success while the tap itself landed nowhere and focus stayed on the
-# password field — "e2e user b" was appended to the password, the name went up empty, and the register
-# came back `validation_failed` / "must be at least 1 characters". The flow then blamed `scan.root`.
-# This flow predates #102 (it has not been touched since #46); 11a hit the same "the node is real but
-# off screen" shape and 04/13 already use `scrollUntilVisible` for it.
 - runFlow:
     when:
       platform: Android
@@ -91,22 +68,21 @@ name: 02 register with an invite
             id: "com.google.android.inputmethod.latin:id/.*"
           timeout: 10000
       - hideKeyboard
-# iOS has no `hideKeyboard` here; the focused field's own Done action is what closes the
-# keyboard there. See subflows/sign-in.yaml for the measurement. Android skips this block.
+- tapOn:
+    id: "signin.password"
+- inputText: ${E2E_PASSWORD}
 - runFlow:
     when:
-      platform: iOS
+      platform: Android
     commands:
-      - pressKey: Enter
-# The scroll goes to what is BELOW the name field, never to the field itself (#295): a control entirely below
-# the fold can be reported as a sliver at the bottom edge, measured 100 % visible, and tapped in padding that
-# belongs to no node. Register is the next node down, 33 px under the field ([63,1831][1017,1999] over
-# [63,2032][1017,2158] in the green runs of 2026-09-21), so once Register is reported visible the whole field
-# is above it and on screen. Register itself is the last control and is then on screen too, with the column's
-# 24 dp bottom padding under it.
+      - extendedWaitUntil:
+          visible:
+            id: "com.google.android.inputmethod.latin:id/.*"
+          timeout: 10000
+      - hideKeyboard
 - scrollUntilVisible:
     element:
-      id: "signin.register"
+      id: "signin.inviteCode"
     direction: DOWN
     timeout: 15000
 - tapOn:
@@ -121,18 +97,48 @@ name: 02 register with an invite
             id: "com.google.android.inputmethod.latin:id/.*"
           timeout: 10000
       - hideKeyboard
-# iOS has no `hideKeyboard` here; the focused field's own Done action is what closes the
-# keyboard there. See subflows/sign-in.yaml for the measurement. Android skips this block.
+- scrollUntilVisible:
+    element:
+      id: "signin.inviteNote"
+    direction: DOWN
+    timeout: 15000
+- tapOn:
+    id: "signin.inviteCode"
+- inputText: ${E2E_INVITE_CODE_B}
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - extendedWaitUntil:
+          visible:
+            id: "com.google.android.inputmethod.latin:id/.*"
+          timeout: 10000
+      - hideKeyboard
 - runFlow:
     when:
       platform: iOS
     commands:
       - pressKey: Enter
-# The proof the keystrokes reached the field this time. `id` + `text` is sound on a text field (the tag is
-# on the field node, which carries its own text semantics), the way 06 and 11a assert `resolve.createName`.
+- extendedWaitUntil:
+    visible:
+      id: "signin.invitePreview"
+    timeout: 15000
+# The proof the keystrokes reached the field. `id` + `text` is sound on a text field (the tag is on the field
+# node, which carries its own text semantics), the way 06 and 11a assert `resolve.createName`.
+- scrollUntilVisible:
+    element:
+      id: "signin.inviteCode"
+    direction: UP
+    timeout: 15000
 - assertVisible:
     id: "signin.displayName"
     text: "e2e user b"
+# Create account is the last control but the back link; scroll it into view before the tap.
+- scrollUntilVisible:
+    element:
+      id: "signin.registerToggle"
+    direction: DOWN
+    timeout: 15000
 - tapOn:
     id: "signin.register"
 # Register is a round trip to staging, so this waits rather than asserting into the flight.

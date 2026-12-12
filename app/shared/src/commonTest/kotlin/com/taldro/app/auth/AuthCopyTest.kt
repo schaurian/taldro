@@ -34,13 +34,15 @@ class AuthCopyTest {
     fun the_registration_strings_say_which_kind_of_server_this_is() {
         assertEquals("Have an invite?", AuthCopy.REGISTER_TOGGLE_INVITE)
         assertEquals("Create an account", AuthCopy.REGISTER_TOGGLE_OPEN)
-        assertEquals("I already have an account", AuthCopy.REGISTER_BACK)
-        assertEquals("Register", AuthCopy.REGISTER_SUBMIT)
+        assertEquals("Already have an account? Sign in", AuthCopy.REGISTER_BACK)
+        assertEquals("Create account", AuthCopy.REGISTER_SUBMIT)
+        assertEquals("Create your taldro account", AuthCopy.REGISTER_TITLE)
+        assertEquals("Display name", AuthCopy.DISPLAY_NAME_LABEL)
+        assertEquals("8 to 128 characters.", AuthCopy.PASSWORD_RULE)
         assertEquals("Invite code", AuthCopy.INVITE_CODE_LABEL)
         assertEquals("Invite code needed", AuthCopy.INVITE_CODE_NEEDED)
         assertEquals(
-            "This taldro is invite-only: you need a code from a member, unless you are the very first " +
-                "person here.",
+            "You need an invite code from someone who already uses this taldro.",
             AuthCopy.INVITE_REQUIRED_NOTE,
         )
         assertEquals("Leave this empty unless somebody sent you a code.", AuthCopy.INVITE_OPTIONAL_NOTE)

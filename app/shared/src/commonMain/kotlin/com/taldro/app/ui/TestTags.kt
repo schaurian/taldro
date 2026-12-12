@@ -62,6 +62,9 @@ object Tags {
     /** The line under the invite field that says whether a code is required here or merely accepted. */
     const val SIGNIN_INVITE_NOTE = "signin.inviteNote"
 
+    /** "8 to 128 characters." under the password in the register mode, as under the web's. */
+    const val SIGNIN_PASSWORD_RULE = "signin.passwordRule"
+
     // Scan (task 4 adds the chip and the notice line; the rest of Scan is task 7's)
     const val SCAN_INVENTORY_CHIP = "scan.inventoryChip"
 
@@ -1154,6 +1157,7 @@ object Tags {
             SIGNIN_FORGOT_SENT,
             LEGAL_PRIVACY,
             SIGNIN_INVITE_NOTE,
+            SIGNIN_PASSWORD_RULE,
             SCAN_INVENTORY_CHIP,
             SCAN_NOTICE,
             SCAN_NOTICE_DISMISS,

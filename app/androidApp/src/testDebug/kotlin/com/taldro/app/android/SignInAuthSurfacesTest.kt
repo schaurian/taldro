@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -131,24 +132,58 @@ class SignInAuthSurfacesTest {
     }
 
     /**
-     * The register mode hangs the whole form below the same place, so the answer must not move it either: the
-     * invite field a person is about to type into stays where it was first drawn, and so does the toggle above it.
-     * (The note that arrives with the answer sits UNDER the field and may push what follows it; flow 02 waits for
-     * that note before it taps anything below it.)
+     * In the register mode the answer arrives as the note UNDER the invite field, so everything a person may
+     * already be aiming at above it -- the address, the password, the display name and the invite field itself --
+     * stays where it was first drawn. (The note may push what follows it; flow 02 waits for that note before it
+     * taps anything below it.)
      *
-     * Mutation: the same as above -> the invite field's bounds differ by the link's 48 dp and its 12 dp gap.
+     * Mutation: compose the note above the invite field -> the invite field's bounds move by the note's height.
      */
     @Test
-    fun inTheRegisterModeTheAnswerMovesNeitherTheToggleNorTheInviteField() {
+    fun inTheRegisterModeTheAnswerMovesNothingAboveTheNote() {
         showLive(SignInUiState(mode = SignInMode.Register, capability = AuthCapability.UNKNOWN))
-        val toggle = boundsOf(Tags.SIGNIN_REGISTER_TOGGLE)
+        val name = boundsOf(Tags.SIGNIN_DISPLAY_NAME)
         val invite = boundsOf(Tags.SIGNIN_INVITE_CODE)
 
         live = live.copy(capability = answered)
         compose.onNodeWithTag(Tags.SIGNIN_INVITE_NOTE).assertIsDisplayed()
 
+        assertEquals(name, boundsOf(Tags.SIGNIN_DISPLAY_NAME))
         assertEquals(invite, boundsOf(Tags.SIGNIN_INVITE_CODE))
-        assertEquals(toggle, boundsOf(Tags.SIGNIN_REGISTER_TOGGLE))
+    }
+
+    /**
+     * Review r2, P1-2: the register mode is the register form and ONE way back -- no **Sign in** button, no
+     * "Forgot password?", even where the server sends mail -- in the web's order and words: Email, Password with
+     * its rule, Display name, Invite code, **Create account**, "Already have an account? Sign in".
+     *
+     * MUST-RUN mutation: compose `PasswordAndChoices` in the register mode again (the old
+     * `if (state.mode != SignInMode.Forgot)`) -> the `signin.submit` `assertDoesNotExist` fails.
+     */
+    @Test
+    fun theRegisterModeIsTheRegisterFormAndOneWayBack() {
+        show(SignInUiState(mode = SignInMode.Register, capability = answered))
+        compose.onNodeWithText(AuthCopy.REGISTER_TITLE).assertIsDisplayed()
+        compose.onNodeWithTag(Tags.SIGNIN_SUBMIT).assertDoesNotExist()
+        compose.onNodeWithTag(Tags.SIGNIN_FORGOT).assertDoesNotExist()
+        compose.onNodeWithText(AuthCopy.FORGOT_LINK).assertDoesNotExist()
+        compose.onNodeWithText(AuthCopy.PASSWORD_RULE).assertIsDisplayed()
+        compose.onNodeWithText(AuthCopy.DISPLAY_NAME_LABEL).assertIsDisplayed()
+        compose.onNodeWithTag(Tags.SIGNIN_REGISTER).assertTextEquals(AuthCopy.REGISTER_SUBMIT)
+        compose.onNodeWithTag(Tags.SIGNIN_REGISTER_TOGGLE).assertTextEquals(AuthCopy.REGISTER_BACK).performClick()
+        assertEquals(listOf("toggleRegister"), taps)
+
+        val order =
+            listOf(
+                Tags.SIGNIN_EMAIL,
+                Tags.SIGNIN_PASSWORD,
+                Tags.SIGNIN_PASSWORD_RULE,
+                Tags.SIGNIN_DISPLAY_NAME,
+                Tags.SIGNIN_INVITE_CODE,
+                Tags.SIGNIN_REGISTER,
+                Tags.SIGNIN_REGISTER_TOGGLE,
+            ).map { boundsOf(it).top }
+        assertEquals("the web's field order", order.sorted(), order)
     }
 
     /**

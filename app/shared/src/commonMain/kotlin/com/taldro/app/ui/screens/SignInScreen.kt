@@ -19,7 +19,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -182,13 +181,10 @@ fun SignInScreen(
         )
         PlainHttpNotice(state, actions)
         if (state.mode == SignInMode.Forgot) {
-            Text(
-                text = AuthCopy.FORGOT_TITLE,
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.semantics { heading() },
-            )
+            ModeHeading(AuthCopy.FORGOT_TITLE)
             Text(text = AuthCopy.FORGOT_BODY, style = MaterialTheme.typography.bodyMedium)
         }
+        if (state.mode == SignInMode.Register) ModeHeading(AuthCopy.REGISTER_TITLE)
         OutlinedTextField(
             shape = MaterialTheme.shapes.medium,
             value = state.email,
@@ -200,9 +196,11 @@ fun SignInScreen(
             modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_EMAIL),
         )
         state.fieldErrors["email"]?.let { FieldErrorLine(it) }
-        if (state.mode != SignInMode.Forgot) PasswordAndChoices(state, actions)
-        if (state.registering) RegisterFields(state, actions)
-        if (state.mode == SignInMode.Forgot) ForgotControls(state, actions)
+        when (state.mode) {
+            SignInMode.SignIn -> PasswordAndChoices(state, actions)
+            SignInMode.Register -> RegisterFields(state, actions)
+            SignInMode.Forgot -> ForgotControls(state, actions)
+        }
         SignInMessage(state)
         if (state.busy) {
             AccountProgressBar(progress = null, modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_PROGRESS))
@@ -254,14 +252,22 @@ private fun PlainHttpNotice(
     }
 }
 
-/**
- * The password, **Sign in**, the reset link and the register toggle: everything the forgot mode has no use
- * for. Extracted as one piece because "not in the forgot mode" is one condition, not four.
- */
+/** A mode's own heading (forgot, register), above the address field the mode acts on. */
 @Composable
-private fun PasswordAndChoices(
+private fun ModeHeading(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleMedium,
+        modifier = Modifier.semantics { heading() },
+    )
+}
+
+/** The password field, in the sign-in mode and the register mode; [imeAction] is where the keyboard goes next. */
+@Composable
+private fun PasswordField(
     state: SignInUiState,
     actions: SignInActions,
+    imeAction: ImeAction,
 ) {
     OutlinedTextField(
         shape = MaterialTheme.shapes.medium,
@@ -271,31 +277,30 @@ private fun PasswordAndChoices(
         isError = "password" in state.fieldErrors,
         singleLine = true,
         visualTransformation = PasswordVisualTransformation(),
-        keyboardOptions =
-            KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = imeAction),
         modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_PASSWORD),
     )
     state.fieldErrors["password"]?.let { FieldErrorLine(it) }
-    // One filled primary per view (spec section 3): while the register fields are open, Register is it.
-    if (state.registering) {
-        OutlinedButton(
-            onClick = actions.submit,
-            enabled = !state.busy,
-            shape = MaterialTheme.shapes.medium,
-            border = accountOutlineBorder(enabled = !state.busy),
-            modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_SUBMIT),
-        ) {
-            Text("Sign in")
-        }
-    } else {
-        Button(
-            onClick = actions.submit,
-            enabled = !state.busy,
-            shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_SUBMIT),
-        ) {
-            Text("Sign in")
-        }
+}
+
+/**
+ * The sign-in mode's password, **Sign in**, the reset link and the register toggle. The register mode has none
+ * of the last three (review r2, P1-2): two calls to action and two ways back on one form was the problem, so
+ * that mode ends on **Create account** and one link back, as the web's `RegisterPage` does.
+ */
+@Composable
+private fun PasswordAndChoices(
+    state: SignInUiState,
+    actions: SignInActions,
+) {
+    PasswordField(state, actions, ImeAction.Done)
+    Button(
+        onClick = actions.submit,
+        enabled = !state.busy,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_SUBMIT),
+    ) {
+        Text("Sign in")
     }
     // Hidden, not disabled, where the server sends no mail: there is nothing behind it but a 503.
     if (state.capability.email) {
@@ -315,12 +320,12 @@ private fun PasswordAndChoices(
         modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_REGISTER_TOGGLE),
     ) {
         Text(
-            when {
-                state.registering -> AuthCopy.REGISTER_BACK
-                // An open instance does not ask "Have an invite?" -- that question has a wrong
-                // premise there. An UNANSWERED server keeps the wording this app already shipped.
-                state.capability.registration == Registration.OPEN -> AuthCopy.REGISTER_TOGGLE_OPEN
-                else -> AuthCopy.REGISTER_TOGGLE_INVITE
+            // An open instance does not ask "Have an invite?" -- that question has a wrong premise there. An
+            // UNANSWERED server keeps the wording this app already shipped.
+            if (state.capability.registration == Registration.OPEN) {
+                AuthCopy.REGISTER_TOGGLE_OPEN
+            } else {
+                AuthCopy.REGISTER_TOGGLE_INVITE
             },
         )
     }
@@ -335,8 +340,7 @@ private fun PasswordAndChoices(
  * taking the exact place it had left. A thumb already on its way to "Have an invite?" landed on "Forgot
  * password?": nightly `20260922T071633Z` located the toggle at [63,1129][1017,1255], tapped (540,1192) at
  * 09:23:43.165, and staging answered `GET /server` at 09:23:43.164; the run ended on "Reset your password".
- * With the place kept, nothing that is on screen before the answer moves when it lands, in the sign-in mode
- * and in the register mode below it. A twin rather than a fixed-height spacer, so the height is the link's at
+ * With the place kept, nothing that is on screen before the answer moves when it lands in the sign-in mode. A twin rather than a fixed-height spacer, so the height is the link's at
  * any font scale.
  *
  * Nothing is drawn greyed and nothing is offered where the server sends no mail: the rule on [SignInScreen]
@@ -356,22 +360,45 @@ private fun ForgotLinkPlace() {
     }
 }
 
-/** The invite code, the note about this server, the display name and **Register**. */
+/**
+ * The register mode below the address, in the web's order (`RegisterPage.tsx`): the password and its rule, the
+ * display name, the invite code with the note about this server, **Create account**, and one link back. The
+ * web's "Name for this device" and "Stay signed in" have no counterpart here on purpose: the app names its token
+ * after the device itself (`tokenName`) and a phone stays signed in until it signs out.
+ */
 @Composable
 private fun RegisterFields(
     state: SignInUiState,
     actions: SignInActions,
 ) {
+    PasswordField(state, actions, ImeAction.Next)
+    Text(
+        text = AuthCopy.PASSWORD_RULE,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.testTag(Tags.SIGNIN_PASSWORD_RULE),
+    )
+    OutlinedTextField(
+        shape = MaterialTheme.shapes.medium,
+        value = state.displayName,
+        onValueChange = actions.setDisplayName,
+        label = { Text(AuthCopy.DISPLAY_NAME_LABEL) },
+        isError = "display_name" in state.fieldErrors,
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+        modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_DISPLAY_NAME),
+    )
+    state.fieldErrors["display_name"]?.let { FieldErrorLine(it) }
     OutlinedTextField(
         shape = MaterialTheme.shapes.medium,
         value = state.inviteCode,
         onValueChange = actions.setInviteCode,
-        label = { Text("Invite code") },
+        label = { Text(AuthCopy.INVITE_CODE_LABEL) },
         singleLine = true,
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_INVITE_CODE),
     )
-    // Which kind of server this is, in a sentence. Without it a disabled **Register** is a dead end:
+    // Which kind of server this is, in a sentence. Without it a refused **Create account** is a dead end:
     // the reader cannot tell "type a code" from "this server is broken".
     state.capability.registration?.let { mode ->
         Text(
@@ -382,6 +409,7 @@ private fun RegisterFields(
                     AuthCopy.INVITE_OPTIONAL_NOTE
                 },
             style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.testTag(Tags.SIGNIN_INVITE_NOTE),
         )
     }
@@ -392,17 +420,6 @@ private fun RegisterFields(
             modifier = Modifier.testTag(Tags.SIGNIN_INVITE_PREVIEW),
         )
     }
-    OutlinedTextField(
-        shape = MaterialTheme.shapes.medium,
-        value = state.displayName,
-        onValueChange = actions.setDisplayName,
-        label = { Text("Your name") },
-        isError = "display_name" in state.fieldErrors,
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-        modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_DISPLAY_NAME),
-    )
-    state.fieldErrors["display_name"]?.let { FieldErrorLine(it) }
     Button(
         shape = MaterialTheme.shapes.medium,
         onClick = actions.register,
@@ -414,6 +431,14 @@ private fun RegisterFields(
         modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_REGISTER),
     ) {
         Text(AuthCopy.REGISTER_SUBMIT)
+    }
+    // The one way back, under the form like the web's line. It keeps the toggle's tag: it is the same switch.
+    TextButton(
+        shape = MaterialTheme.shapes.medium,
+        onClick = actions.toggleRegister,
+        modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_REGISTER_TOGGLE),
+    ) {
+        Text(AuthCopy.REGISTER_BACK)
     }
 }
 
