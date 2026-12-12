@@ -600,7 +600,7 @@ describe('parity with the Android Home and Place screens', () => {
     }
   })
 
-  it('opens a level on cards, as the apps\' Place screen does', async () => {
+  it("opens a level on cards, as the apps' Place screen does", async () => {
     window.localStorage.removeItem('taldro.itemsLayout')
     answers([item(0)])
     await view({ parent: 'root' })
