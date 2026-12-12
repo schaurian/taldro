@@ -3,12 +3,15 @@ package com.taldro.app.android
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.taldro.app.api.generated.models.InventorySummary
 import com.taldro.app.api.generated.models.ItemDto
@@ -24,12 +27,14 @@ import com.taldro.app.ui.screens.ResolveSheet
 import com.taldro.app.ui.theme.TaldroTheme
 import com.taldro.app.vm.SheetModel
 import com.taldro.app.vm.SheetPath
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
 
@@ -82,19 +87,21 @@ class SheetShortScreenTest {
     private val tag = ScannedTag("t-drill", ScanSource.NFC, at)
 
     /** The variant with the tallest band: Open plus all three secondaries, which is what squeezed the content. */
-    private fun liveSheetModel(number: String? = null) =
-        SheetModel(
-            state =
-                ScanState.Resolved(
-                    tag,
-                    Resolution.Here(tag.value, itemOf(number), inventory, elsewhere = emptyList()),
-                ),
-            place = SheetPath.Known(listOf(PathEntry(id = "box-a", name = "Garage shelf B"))),
-            strip = null,
-            writesEnabled = true,
-            viewer = false,
-            error = null,
-        )
+    private fun liveSheetModel(
+        number: String? = null,
+        path: List<PathEntry> = listOf(PathEntry(id = "box-a", name = "Garage shelf B")),
+    ) = SheetModel(
+        state =
+            ScanState.Resolved(
+                tag,
+                Resolution.Here(tag.value, itemOf(number), inventory, elsewhere = emptyList()),
+            ),
+        place = SheetPath.Known(path),
+        strip = null,
+        writesEnabled = true,
+        viewer = false,
+        error = null,
+    )
 
     private fun heightOf(tag: String): Int =
         compose
@@ -113,20 +120,25 @@ class SheetShortScreenTest {
         widthDp: Int,
         heightDp: Int,
         number: String? = null,
+        path: List<PathEntry>? = null,
+        fontScale: Float = 1f,
     ) {
         compose.setContent {
-            TaldroTheme(darkTheme = false) {
-                Box(modifier = Modifier.requiredSize(widthDp.dp, heightDp.dp)) {
-                    SheetSurface(
-                        imeVisible = false,
-                        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
-                    ) {
-                        ResolveSheet(
-                            model = liveSheetModel(number),
-                            images = null,
-                            onInput = {},
-                            onDirtyChanged = {},
-                        )
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
+                TaldroTheme(darkTheme = false) {
+                    Box(modifier = Modifier.requiredSize(widthDp.dp, heightDp.dp)) {
+                        SheetSurface(
+                            imeVisible = false,
+                            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+                        ) {
+                            ResolveSheet(
+                                model = path?.let { liveSheetModel(number, it) } ?: liveSheetModel(number),
+                                images = null,
+                                onInput = {},
+                                onDirtyChanged = {},
+                            )
+                        }
                     }
                 }
             }
@@ -197,10 +209,63 @@ class SheetShortScreenTest {
         assertTheWholeNumberIsInsideTheCollapsedSheet()
     }
 
+    /**
+     * A thing two levels down -- "Basement › Shelf 1", so the place block is a crumb line ABOVE the parent chip --
+     * is the row this sheet is opened on most, and the floor did not pay for that crumb line: on the e2e AVD the
+     * item row was cut through its middle under Open ("Christmas" with half a quantity stepper, no number), the
+     * capture of 2026-12-12. Run in a window as tall as that phone's (`w411dp-h914dp`), because in the rule's
+     * default window the 865 dp box is clipped and a floor change is invisible -- the reason the case above is
+     * only a guard.
+     *
+     * MUTATION (run): put `SHEET_MIN_DP` back to 432f -- the number sits under the action band and this fails.
+     */
+    @Test
+    @Config(qualifiers = "w411dp-h914dp")
+    fun a_thing_two_levels_down_keeps_its_number_inside_the_collapsed_sheet_on_the_e2e_phone() {
+        sheetInAWindow(
+            widthDp = 411,
+            heightDp = 865,
+            number = "000-002",
+            path = listOf(PathEntry(id = "room", name = "Basement"), PathEntry(id = "box-a", name = "Shelf 1")),
+        )
+        assertTheWholeNumberIsInsideTheCollapsedSheet()
+    }
+
+    /**
+     * The same thing on an iPhone 17's slot (402 x 874 pt, less a 62 pt status bar), where the band's three
+     * secondaries no longer fit one row and wrap to two: on the simulator the parent chip was cut in half and
+     * the item row was not on screen at all (capture of 2026-12-12). The floor pays for that second row too.
+     * iOS sets the same words wider than this rule does, so the wrap is reproduced at a 1.15 text scale -- a
+     * setting a phone can have anyway.
+     *
+     * MUTATION (run): put `SHEET_MIN_DP` back to 492f -- the number is clipped and this fails.
+     */
+    @Test
+    @Config(qualifiers = "w402dp-h874dp")
+    fun and_on_an_iphone_width_where_the_band_wraps() {
+        sheetInAWindow(
+            widthDp = 402,
+            heightDp = 812,
+            number = "000-002",
+            path = listOf(PathEntry(id = "room", name = "Basement"), PathEntry(id = "box-a", name = "Shelf 1")),
+            fontScale = WIDER_TEXT,
+        )
+        assertTheWholeNumberIsInsideTheCollapsedSheet()
+    }
+
     private fun assertTheWholeNumberIsInsideTheCollapsedSheet() {
         assertTrue("the name rendered at zero height", heightOf(Tags.RESOLVE_NAME) > 0)
         assertTrue("the number rendered at zero height", heightOf(Tags.RESOLVE_NUMBER) > 0)
         val number = boundsOf(Tags.RESOLVE_NUMBER)
+        // `boundsInRoot` is CLIPPED to the scrolling viewport, and a line scrolled wholly out of it reports an empty
+        // rect at the origin -- whose bottom, 0, sits comfortably above the band, so the slack below read as a pass
+        // for a number nobody could see. Whole means the drawn height is the laid-out height.
+        assertEquals(
+            "the number is clipped by the sheet's viewport",
+            heightOf(Tags.RESOLVE_NUMBER).toFloat(),
+            number.height,
+            1f,
+        )
         val band = boundsOf(Tags.RESOLVE_PRIMARY)
         val slack = band.top - number.bottom
         val needed = with(compose.density) { CLEARANCE_DP.dp.toPx() }
@@ -218,6 +283,9 @@ class SheetShortScreenTest {
     private companion object {
         /** A margin, so "the number's bottom pixel is the band's top pixel" does not read as a pass. */
         const val CLEARANCE_DP = 8
+
+        /** iOS's text at its default size measures about this much wider than the rule's. */
+        const val WIDER_TEXT = 1.15f
     }
 
     /**

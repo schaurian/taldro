@@ -25,6 +25,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /**
  * Spec 3.3, the half no other test reaches: the handle's accessibility action has to agree with the height the
@@ -39,6 +40,9 @@ import org.robolectric.RobolectricTestRunner
  * test asserting `Expand` on a handle correctly offering `collapse`.
  */
 @RunWith(RobolectricTestRunner::class)
+// A window tall enough for the design's 45 % to govern: below about 1230 dp the collapsed sheet is held at
+// `SHEET_MIN_DP` (552 dp of content), and this class is about the handle agreeing with the height, not the floor.
+@Config(qualifiers = "w411dp-h1400dp")
 class SheetHandleTest {
     @get:Rule
     val compose = createComposeRule()
