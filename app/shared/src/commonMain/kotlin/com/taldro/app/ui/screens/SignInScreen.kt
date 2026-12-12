@@ -340,8 +340,8 @@ private fun PasswordAndChoices(
  * taking the exact place it had left. A thumb already on its way to "Have an invite?" landed on "Forgot
  * password?": nightly `20260922T071633Z` located the toggle at [63,1129][1017,1255], tapped (540,1192) at
  * 09:23:43.165, and staging answered `GET /server` at 09:23:43.164; the run ended on "Reset your password".
- * With the place kept, nothing that is on screen before the answer moves when it lands in the sign-in mode. A twin rather than a fixed-height spacer, so the height is the link's at
- * any font scale.
+ * With the place kept, nothing that is on screen before the answer moves when it lands in the sign-in mode. A
+ * twin rather than a fixed-height spacer, so the height is the link's at any font scale.
  *
  * Nothing is drawn greyed and nothing is offered where the server sends no mail: the rule on [SignInScreen]
  * holds. What such a server gets is the link's height of empty space above the toggle.
