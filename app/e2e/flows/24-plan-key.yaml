@@ -52,11 +52,19 @@ env:
 # token that step carries `settings.planAbout` off the top: runs 20261002T045124Z and 20261002T053449Z
 # (#429) failed here with the Plan card's link on screen and its line just above it. Scrolling back UP to
 # the line is a no-op when it is already visible, and leaves `settings.planOpen` whole under it.
+# CENTRED, and settled: Account's top bar is pinned since #61, and the iOS hierarchy reports a node scrolled
+# under it as visible. Uncentred, this scroll stopped with the Plan card at y 29-106 behind the bar, and the
+# tap on `settings.planOpen` landed on the bar (runs 20261212T024602Z and T030143Z: plan.about never came).
 - scrollUntilVisible:
     element:
       id: "settings.planAbout"
     direction: UP
+    centerElement: true
     timeout: 20000
+- runFlow:
+    when:
+      platform: iOS
+    file: subflows/ios-settle.yaml
 - assertVisible:
     id: "settings.planAbout"
     text: "Free, for personal use"
