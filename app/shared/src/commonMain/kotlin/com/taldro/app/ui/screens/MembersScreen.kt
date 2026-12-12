@@ -59,6 +59,7 @@ import com.taldro.app.ui.text.formatDate
 import com.taldro.app.ui.text.formatRelative
 import com.taldro.app.ui.theme.itemName
 import com.taldro.app.ui.theme.tagMono
+import com.taldro.app.vm.MembersEvent
 import com.taldro.app.vm.MembersUiState
 import com.taldro.app.vm.MembersViewModel
 
@@ -81,8 +82,10 @@ fun MembersScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     section: String? = null,
+    onLeft: () -> Unit = {},
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
+    LaunchedEffect(vm) { vm.events.collect { event -> if (event is MembersEvent.Left) onLeft() } }
     val clipboard = LocalClipboardManager.current
     val scroll = rememberScrollState()
     // The hub's "Invite codes" tile opens this screen at the codes rather than at the people above them; the
@@ -121,6 +124,7 @@ fun MembersScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) { InviteSection(state, vm, clipboard) }
             }
+            LeaveBlock(soleOwner = state.soleOwner, busy = state.leaveBusy, onLeave = vm::leave)
         }
         MembersBanner(state)
         MembersThumbBar(state, vm)
@@ -444,6 +448,50 @@ private fun NewCode(
         }
     }
 }
+
+/**
+ * **Leave**, for every role, at the foot of People -- where the web has it (design review r2: the app had it under
+ * Inventory settings). The only owner sees it disabled with the reason, the web's `SOLE_OWNER` sentence, because the
+ * API refuses that leave with `last_owner` and a control that can only fail is a promise.
+ *
+ * Public, with plain values, so `LeaveBlockTest` composes it without a view model.
+ */
+@Composable
+fun LeaveBlock(
+    soleOwner: Boolean,
+    busy: Boolean,
+    onLeave: () -> Unit,
+) {
+    Column(
+        Modifier.fillMaxWidth().padding(top = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            "Leave",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.semantics { heading() },
+        )
+        if (soleOwner) {
+            Text(
+                SOLE_OWNER,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.testTag(Tags.MEMBERS_SOLE_OWNER),
+            )
+        }
+        HoldToConfirm(
+            label = "Leave this inventory",
+            destructive = true,
+            onConfirm = onLeave,
+            enabled = !soleOwner && !busy,
+            modifier = Modifier.fillMaxWidth().testTag(Tags.MEMBERS_LEAVE),
+        )
+    }
+}
+
+/** Why the only owner can neither leave nor change their own role: the web's `SOLE_OWNER`, word for word. */
+internal const val SOLE_OWNER: String =
+    "You are the only owner. Make someone else an owner before you can leave or change your role."
 
 @Composable
 private fun MembersBanner(state: MembersUiState) {
