@@ -104,7 +104,7 @@ fun DraftScreen(
     onAdded: (String, Int) -> Unit = { _, _ -> },
     /** #378: **Open** on a row pushes the item over the form. */
     onOpenItem: (String) -> Unit = {},
-    /** #377: **Receipt (AI)**, the capture stage's third mode; null hides it (no `ai.receipts` here). */
+    /** #377: **AI read a receipt**, the capture stage's third mode; null hides it (no `ai.receipts` here). */
     onReceipt: (() -> Unit)? = null,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -280,10 +280,16 @@ private fun CaptureStage(
                         .padding(16.dp)
                         .heightIn(min = SECONDARY_TARGET_DP.dp)
                         .testTag(Tags.RECEIPT_ENTRY_MODE),
-            ) { Text(ReceiptCopy.MODE) }
+            ) { Text(CAPTURE_RECEIPT_LABEL) }
         }
     }
 }
+
+/**
+ * The capture stage's receipt entry says what the web's New item says, "AI read a receipt" (design review r2:
+ * Android read "Receipt (AI)" where the web read "AI read a receipt" for the same control).
+ */
+internal const val CAPTURE_RECEIPT_LABEL: String = ReceiptCopy.ENTRY
 
 /**
  * Everything the form can do, as plain lambdas, so an instrumented test composes it without a view model,

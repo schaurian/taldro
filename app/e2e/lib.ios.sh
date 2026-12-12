@@ -7,7 +7,7 @@ SIM_DEVICE="${IOS_SIM_DEVICE:-iPhone 17}"
 IOS_APP_ID="com.taldro.app.debug"
 # What a simulator cannot do, and nothing else. 05, 09, 22 and 25 need a camera, which no simulator has (22
 # is the photo-draft flow and 25 the find by photo; the whole subject of each is a capture). 26 (receipt) RUNS
-# here: New item's capture stage does open on a simulator (Gallery / Take photo, with Receipt (AI) above), and
+# here: New item's capture stage does open on a simulator (Gallery / Take photo, with AI read a receipt above), and
 # the flow pastes the receipt's text rather than photographing it (passed on w7, run 20261212T023043Z).
 #
 # 18 (export) and 23 (import) RUN here since the iOS document picker landed (#9). The picker is a remote,
