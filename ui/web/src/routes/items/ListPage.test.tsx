@@ -484,6 +484,27 @@ describe('ItemsView', () => {
   })
 
   /**
+   * Review r2: over a meaning section the "no items match" is ONE line, not the dashed empty
+   * panel, and no empty word grid sits between it and the guesses.
+   * Mutation: render the `EmptyState` panel there again -> its "Search looks at…"/offer panel
+   * (a Paper with a dashed border) is found, and `queryByRole('list', { name: 'Items' })` too
+   * when the grid is drawn empty.
+   */
+  it('puts one line, not a panel, above the meaning section', async () => {
+    server.use(
+      http.get(`${base}/server`, () => HttpResponse.json(serverWithAi({ smart_search: true }))),
+      http.get(`${base}/inventories/:inv/items`, () =>
+        HttpResponse.json({ items: [], next_cursor: null }),
+      ),
+    )
+    await view({ q: 'hole maker' })
+    await screen.findByRole('heading', { name: 'Close in meaning' })
+    const line = await screen.findByRole('heading', { name: 'No items match “hole maker”' })
+    expect(line).toHaveAttribute('data-testid', 'search.no-word-match')
+    expect(screen.queryByRole('list', { name: 'Items' })).not.toBeInTheDocument()
+  })
+
+  /**
    * Review r1, P1 #3: a gibberish term showed five cards under the meaning heading and no word
    * that nothing matched, so the screen read as though the term had matched them. "No items
    * match" now stands whenever the WORD list is empty -- over the meaning section too, as its
@@ -600,7 +621,17 @@ describe('parity with the Android Home and Place screens', () => {
     expect(await screen.findByText("2 things. That's all of them.")).toBeInTheDocument()
   })
 
-  it('counts matches while searching (row B10)', async () => {
+  /**
+   * The flat search counts items, as Home does on both apps; only a level counts matches.
+   * Mutation: count matches whenever a term is typed -> "1 match." on the flat search.
+   */
+  it('counts items on the flat search, as Home does (row H13)', async () => {
+    answers([item(0)])
+    await view({ q: 'bolt' })
+    expect(await screen.findByText("1 item. That's all of them.")).toBeInTheDocument()
+  })
+
+  it('counts matches while searching inside a level (row B10)', async () => {
     answers([item(0)])
     await view({ parent: 'root', q: 'bolt' })
     expect(await screen.findByText("1 match. That's all of them.")).toBeInTheDocument()

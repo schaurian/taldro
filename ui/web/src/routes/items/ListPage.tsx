@@ -145,17 +145,21 @@ export function contentsLine(loaded: number, boxes: number, more: boolean): stri
  * screen is all three. An honest count, never a dead-end "first 50 matches".
  */
 export function terminatorLine(count: number, searching: boolean, level: boolean): string {
-  const noun = searching
-    ? count === 1
-      ? 'match'
-      : 'matches'
-    : level
+  // The app's two screens, exactly: Home (the flat listing) counts items whether or not a term is
+  // typed (`HomeViewModel.terminator`), and only a level counts matches while searching
+  // (`BrowseViewModel.terminator`). The web said "1 match" on the flat search where both apps
+  // say "1 item" (review r2).
+  const noun = level
+    ? searching
       ? count === 1
+        ? 'match'
+        : 'matches'
+      : count === 1
         ? 'thing'
         : 'things'
-      : count === 1
-        ? 'item'
-        : 'items'
+    : count === 1
+      ? 'item'
+      : 'items'
   return `${count} ${noun}. That's all of them.`
 }
 
@@ -456,28 +460,34 @@ export function ItemsView({
           // "No items match" stands whenever the WORD list is empty, even over a meaning section:
           // the section below is the server's nearest guesses above its floor, not matches, and a
           // screen that went straight to guesses read as though the term had matched them (design
-          // review r1, P1 #3: "xyzzyqq" showed five cards and no word that nothing matched). When
-          // the section has nothing either, the body says so -- the old "not tags, and not
-          // property values" is false on a server that also looks at meaning.
-          <EmptyState
-            title={noItemsMatch(term)}
-            body={
-              meaning.length > 0
-                ? undefined
-                : ai.smart_search
+          // review r1, P1 #3: "xyzzyqq" showed five cards and no word that nothing matched). Over
+          // a meaning section it is ONE line, as on the apps, and the guesses follow right under
+          // it: the dashed panel plus its margins pushed them below the fold (review r2). When the
+          // section has nothing either, the panel says so -- the old "not tags, and not property
+          // values" is false on a server that also looks at meaning.
+          meaning.length > 0 ? (
+            <Title order={2} fz="lg" data-testid="search.no-word-match">
+              {noItemsMatch(term)}
+            </Title>
+          ) : (
+            <EmptyState
+              title={noItemsMatch(term)}
+              body={
+                ai.smart_search
                   ? NOTHING_BY_MEANING
                   : inLevel
                     ? 'Search looks at names and descriptions — not tags, and not the details in a property.'
                     : 'Search looks at names and descriptions — not tags, and not property values.'
-            }
-            action={
-              offer === null ? null : (
-                <AnchorLink to="/inv/$inv/lookup" params={{ inv }} search={{ tag: term }}>
-                  {offer}
-                </AnchorLink>
-              )
-            }
-          />
+              }
+              action={
+                offer === null ? null : (
+                  <AnchorLink to="/inv/$inv/lookup" params={{ inv }} search={{ tag: term }}>
+                    {offer}
+                  </AnchorLink>
+                )
+              }
+            />
+          )
         ) : parent === 'root' ? (
           <EmptyState
             title="Nothing at the top level"
@@ -515,6 +525,7 @@ export function ItemsView({
       {/* Denser than the inventory grid: an item tile is a thumbnail, a name and a line of
           metadata, and two fit across a 400px phone comfortably. The old `.itemGrid` class that
           overrode `.cardGrid`'s track sizing is this `cols` prop now. */}
+      {items.length === 0 ? null : (
       <SimpleGrid
         component="ul"
         aria-label="Items"
@@ -532,6 +543,7 @@ export function ItemsView({
           />
         ))}
       </SimpleGrid>
+      )}
 
       {searching ? <MeaningResults inv={inv} hits={meaning} failed={smart.isError} /> : null}
 
