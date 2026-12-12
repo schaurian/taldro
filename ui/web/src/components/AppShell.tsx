@@ -19,6 +19,7 @@ import { useAi } from '@/api/useServerInfo'
 import { useSession, useSignOut } from '@/auth/useSession'
 import { CONTENT_WIDTH } from '@/components/layout'
 import { AnchorLink, NavLinkLink } from '@/components/links'
+import { NavIcon } from '@/components/navIcons'
 import { DemoBanner } from '@/demo/DemoBanner'
 import { lastInventory } from '@/lib/lastInventory'
 import { useInventories } from '@/routes/inventories/useInventories'
@@ -224,10 +225,15 @@ function InventoryNav({
   const isSection = (suffix: string) => pathname.startsWith(`${base}${suffix}`)
   return (
     <nav aria-label="Inventory">
+      {/* The overview's order (review r2): the things, finding one, the trash, the people and
+          their codes, the printers, the settings -- with Ask, which the overview has no tile for,
+          beside Look up, the other way of finding one. Each row carries the overview tile's
+          icon, so the two ways in look like one set. */}
       <NavLinkLink
         to="/inv/$inv"
         params={{ inv }}
         label="Overview"
+        leftSection={<NavIcon name="overview" />}
         active={pathname === base}
         onClick={onNavigate}
       />
@@ -239,6 +245,7 @@ function InventoryNav({
         params={{ inv }}
         search={{}}
         label="Items"
+        leftSection={<NavIcon name="items" />}
         active={isSection('/items')}
         onClick={onNavigate}
       />
@@ -247,14 +254,8 @@ function InventoryNav({
         params={{ inv }}
         search={{}}
         label="Look up"
+        leftSection={<NavIcon name="lookup" />}
         active={isSection('/lookup')}
-        onClick={onNavigate}
-      />
-      <NavLinkLink
-        to="/inv/$inv/trash"
-        params={{ inv }}
-        label="Trash"
-        active={isSection('/trash')}
         onClick={onNavigate}
       />
       {/* Only where the server answers questions. `useAi()` reads as NO_AI while the capability
@@ -265,29 +266,24 @@ function InventoryNav({
           to="/inv/$inv/ask"
           params={{ inv }}
           label={ASK_NAV}
+          leftSection={<NavIcon name="ask" />}
           active={isSection('/ask')}
           onClick={onNavigate}
         />
       ) : null}
       <NavLinkLink
-        to="/inv/$inv/settings"
+        to="/inv/$inv/trash"
         params={{ inv }}
-        label="Inventory settings"
-        active={isSection('/settings')}
-        onClick={onNavigate}
-      />
-      {/* Every role: the page shows a viewer the printers and hides the writes. */}
-      <NavLinkLink
-        to="/inv/$inv/printers"
-        params={{ inv }}
-        label={PRINTERS_TITLE}
-        active={isSection('/printers')}
+        label="Trash"
+        leftSection={<NavIcon name="trash" />}
+        active={isSection('/trash')}
         onClick={onNavigate}
       />
       <NavLinkLink
         to="/inv/$inv/members"
         params={{ inv }}
         label="People"
+        leftSection={<NavIcon name="people" />}
         active={isSection('/members')}
         onClick={onNavigate}
       />
@@ -296,10 +292,28 @@ function InventoryNav({
           to="/inv/$inv/invites"
           params={{ inv }}
           label="Invite codes"
+          leftSection={<NavIcon name="invites" />}
           active={isSection('/invites')}
           onClick={onNavigate}
         />
       ) : null}
+      {/* Every role: the page shows a viewer the printers and hides the writes. */}
+      <NavLinkLink
+        to="/inv/$inv/printers"
+        params={{ inv }}
+        label={PRINTERS_TITLE}
+        leftSection={<NavIcon name="printers" />}
+        active={isSection('/printers')}
+        onClick={onNavigate}
+      />
+      <NavLinkLink
+        to="/inv/$inv/settings"
+        params={{ inv }}
+        label="Inventory settings"
+        leftSection={<NavIcon name="settings" />}
+        active={isSection('/settings')}
+        onClick={onNavigate}
+      />
     </nav>
   )
 }
