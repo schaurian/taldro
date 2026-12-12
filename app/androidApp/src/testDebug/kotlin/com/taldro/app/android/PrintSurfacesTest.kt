@@ -194,7 +194,7 @@ class PrintSurfacesTest {
             }
         }
         compose.onNodeWithTag(Tags.LABELS_PRINT).assertDoesNotExist()
-        compose.onNodeWithText("Create 2 tags").performClick()
+        compose.onNodeWithText("Make 2 labels").performClick()
         compose.waitForIdle()
         assertEquals(1, created)
     }

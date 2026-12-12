@@ -80,7 +80,7 @@ describe('LabelsPage', () => {
     )
 
     await renderWithRouter(inInventory(<LabelsPage items={[a.id, b.id]} />))
-    await userEvent.click(await screen.findByRole('button', { name: 'Create 2 tags' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Make 2 labels' }))
 
     const boxes = await screen.findAllByTestId(/^label-/)
     expect(boxes).toHaveLength(2)
@@ -179,7 +179,7 @@ describe('LabelsPage', () => {
 
     expect(await screen.findByText('Too many labels')).toBeInTheDocument()
     expect(screen.getByText(/at most 88 labels, and this link asks for 89/)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Create/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Make / })).toBeNull()
     expect(asked).toEqual([])
   })
 
@@ -191,7 +191,7 @@ describe('LabelsPage', () => {
       ),
     )
     await renderWithRouter(inInventory(<LabelsPage items={ids} />))
-    expect(await screen.findByRole('button', { name: 'Create 88 tags' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Make 88 labels' })).toBeInTheDocument()
   })
 
   /**
@@ -223,7 +223,7 @@ describe('LabelsPage', () => {
     const { container } = await renderWithRouter(
       inInventory(<LabelsPage items={items.map((i) => i.id)} />),
     )
-    await userEvent.click(await screen.findByRole('button', { name: 'Create 20 tags' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Make 20 labels' }))
 
     await vi.waitFor(() => expect(container.querySelectorAll('.qr')).toHaveLength(20))
     await vi.waitFor(() => expect(posts).toHaveLength(20))
