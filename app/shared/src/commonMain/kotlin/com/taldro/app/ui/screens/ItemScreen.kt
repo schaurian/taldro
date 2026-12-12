@@ -394,12 +394,14 @@ fun LocateBlock(
         // (`openAncestor`, which never stacks an Item on an Item), and flows 07 and 10 assert on
         // `item.crumb.<parent>`. The chip below is a DIFFERENT verb on the same parent — it opens the PLACE —
         // which is why the parent is named twice rather than the crumb being restyled into the chip.
+        // Rooted at the inventory, as the web's trail is ("Home / Basement / Shelf 1"; design review r2, P3): the
+        // root opens the inventory's top level, every other crumb that ancestor.
         Breadcrumb(
-            root = null,
-            rootTag = null,
+            root = state.inventoryName,
+            rootTag = Tags.ITEM_CRUMB_ROOT,
             crumbs = state.crumbs,
             tagFor = { id -> Tags.itemCrumb(id) },
-            onRoot = { },
+            onRoot = { navigator.openBrowse(BrowseRoute(parentId = null)) },
             onCrumb = { id -> navigator.openAncestor(id) },
         )
         Surface(
