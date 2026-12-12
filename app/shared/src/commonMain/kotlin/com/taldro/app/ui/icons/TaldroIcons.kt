@@ -158,7 +158,15 @@ object TaldroIcons {
                 "0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z",
         )
 
-    /** Every glyph, for the test that pins the set: twenty-one, uniquely named, none empty. */
+    /** The item screen's **More** (design review r2, P1-4): three dots, always beside the word. */
+    val More: ImageVector =
+        icon(
+            "more",
+            "M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 " +
+                "6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z",
+        )
+
+    /** Every glyph, for the test that pins the set: twenty-two, uniquely named, none empty. */
     val all: List<ImageVector> =
         listOf(
             Chevron,
@@ -182,6 +190,7 @@ object TaldroIcons {
             Microphone,
             People,
             PersonAdd,
+            More,
         )
 }
 

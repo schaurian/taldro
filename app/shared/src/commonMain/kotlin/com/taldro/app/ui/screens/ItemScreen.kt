@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -26,10 +25,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -171,6 +168,7 @@ fun RemoveControl(
  *  4. properties are a real two-column table, tags are badges, and the footer finally renders `created_at` /
  *     `updated_at`, which are on every DTO and were drawn nowhere.
  */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun ItemScreen(
     vm: ItemViewModel,
@@ -191,6 +189,12 @@ fun ItemScreen(
 
     // 4.5: the QR fill of the tag field. Task 11 composed item.tagCamera with an inert onClick.
     var tagCameraOpen by rememberSaveable { mutableStateOf(false) }
+    // The footer's **More** menu or the trash question (design review r2, P1-4). Only an editor of a live item
+    // has either, so a save, a trash or a viewer's state shows nothing, whatever was open.
+    var panel by rememberSaveable { mutableStateOf(ItemActionsPanel.None) }
+    val shownPanel = if (state.editable && !state.dirty) panel else ItemActionsPanel.None
+    val close = { panel = ItemActionsPanel.None }
+    BackHandler(shownPanel != ItemActionsPanel.None) { panel = ItemActionsPanel.None }
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     val opener = rememberDocumentOpener()
@@ -222,60 +226,105 @@ fun ItemScreen(
                     .imePadding(),
         ) {
             ProgressHairline(visible = state.loading || state.resolving || state.busy)
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = GUTTER_DP.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                item { LocateBlock(state, navigator) }
-                item { NameBlock(state, vm) }
-                item {
-                    PhotoBlock(state, images) {
-                        navigator.openPhoto(vm.itemId, capture = state.item?.image == null)
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize().padding(horizontal = GUTTER_DP.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    item { LocateBlock(state, navigator) }
+                    item { NameBlock(state, vm) }
+                    item {
+                        PhotoBlock(state, images) {
+                            navigator.openPhoto(vm.itemId, capture = state.item?.image == null)
+                        }
+                    }
+                    item { DescriptionBlock(state, vm) }
+                    item { InsideBlock(state, vm, images, navigator) }
+                    item { PropertiesBlock(state, vm) }
+                    item {
+                        PurchaseSection(
+                            purchase = state.item?.purchase,
+                            canEdit = state.canEdit,
+                            editable = state.editable,
+                            busy = state.purchaseBusy,
+                            error = state.purchaseError,
+                            defaultWarrantyMonths = vm.defaultWarrantyMonths,
+                            aiReceipts = aiReceipts,
+                            actions =
+                                PurchaseActions(
+                                    save = vm::savePurchase,
+                                    attach = {
+                                        picker?.let { p ->
+                                            scope.launch {
+                                                val handle = p.open(RECEIPT_TYPES) ?: return@launch
+                                                vm.attachReceipt(handle.readAll(RECEIPT_READ_LIMIT))
+                                            }
+                                        }
+                                    },
+                                    open = vm::openReceipt,
+                                    deleteReceipt = vm::deleteReceipt,
+                                    aiReceipt = { navigator.openReceipt(ReceiptRoute(itemId = vm.itemId)) },
+                                ),
+                        )
+                    }
+                    item {
+                        TagsBlock(
+                            state = state,
+                            vm = vm,
+                            onOpenCamera = { tagCameraOpen = true },
+                        )
+                    }
+                    item { FooterBlock(state) }
+                }
+                ItemActionsLayer(panel = shownPanel, onDismiss = { panel = ItemActionsPanel.None }) {
+                    val item = state.item
+                    if (shownPanel == ItemActionsPanel.ConfirmTrash) {
+                        ItemTrashConfirm(
+                            name = item?.name.orEmpty(),
+                            childCount = item?.childCount ?: 0L,
+                            busy = state.busy,
+                            onCancel = { panel = ItemActionsPanel.None },
+                            onConfirm = {
+                                panel = ItemActionsPanel.None
+                                vm.trash()
+                            },
+                        )
+                    } else {
+                        ItemOverflowMenu(
+                            canTakeOut = item?.parentId != null,
+                            onMove = {
+                                close()
+                                navigator.openBrowse(BrowseRoute(pickMoveOf = vm.itemId))
+                            },
+                            // A NEW item inside this one: the whole New item form with this as its place (review r1).
+                            onAddInside = {
+                                close()
+                                navigator.openDraftForm(parentId = vm.itemId, name = "")
+                            },
+                            onStowInto = {
+                                close()
+                                navigator.popToScan()
+                                vm.stowInto()
+                            },
+                            onPrintLabel = {
+                                close()
+                                navigator.openLabels(listOf(vm.itemId))
+                            },
+                            onTakeOut = {
+                                close()
+                                vm.takeOut()
+                            },
+                            onTrash = { panel = ItemActionsPanel.ConfirmTrash },
+                        )
                     }
                 }
-                item { DescriptionBlock(state, vm) }
-                item { InsideBlock(state, vm, images, navigator) }
-                item { PropertiesBlock(state, vm) }
-                item {
-                    PurchaseSection(
-                        purchase = state.item?.purchase,
-                        canEdit = state.canEdit,
-                        editable = state.editable,
-                        busy = state.purchaseBusy,
-                        error = state.purchaseError,
-                        defaultWarrantyMonths = vm.defaultWarrantyMonths,
-                        aiReceipts = aiReceipts,
-                        actions =
-                            PurchaseActions(
-                                save = vm::savePurchase,
-                                attach = {
-                                    picker?.let { p ->
-                                        scope.launch {
-                                            val handle = p.open(RECEIPT_TYPES) ?: return@launch
-                                            vm.attachReceipt(handle.readAll(RECEIPT_READ_LIMIT))
-                                        }
-                                    }
-                                },
-                                open = vm::openReceipt,
-                                deleteReceipt = vm::deleteReceipt,
-                                aiReceipt = { navigator.openReceipt(ReceiptRoute(itemId = vm.itemId)) },
-                            ),
-                    )
-                }
-                item {
-                    TagsBlock(
-                        state = state,
-                        vm = vm,
-                        onOpenCamera = { tagCameraOpen = true },
-                    )
-                }
-                item { FooterBlock(state) }
             }
             ItemThumbBar(
                 state = state,
                 vm = vm,
-                navigator = navigator,
+                panel = shownPanel,
+                onPanel = { panel = it },
                 onEdit = {
                     // The name is the second block; bring it up before its editor opens, so **Edit** pressed from
                     // the bottom of a long item does not open a field the reader cannot see.
@@ -467,14 +516,8 @@ private fun NameBlock(
                     .clickable(enabled = state.editable, onClickLabel = "Rename") { vm.startEdit(ItemField.Name) }
                     .testTag(Tags.ITEM_NAME),
         )
-        if (state.editable) {
-            IconButton(
-                onClick = { vm.startEdit(ItemField.Name) },
-                modifier = Modifier.size(SECONDARY_DP).testTag(Tags.ITEM_NAME_EDIT),
-            ) {
-                Icon(TaldroIcons.Pencil, contentDescription = "Rename", modifier = Modifier.size(ICON_DP.dp))
-            }
-        }
+        // No pencil (design review r2, P1-4): **Edit** in the footer opens this editor, and the name itself stays
+        // a tap target with "Rename" as its click label.
     }
     // What the last print of this item says (#420): under the name, gone once the label is out.
     ItemPrintNote(note = vm.printNote.collectAsState().value, onPrintAgain = vm::printAgain)
@@ -684,7 +727,7 @@ private fun PhotoBlock(
     }
 }
 
-/** Body copy, with the pencil beside it; empty, it is a dashed **Add a description** row instead of a void. */
+/** Body copy that is its own edit target; empty, it is a dashed **Add a description** row instead of a void. */
 @Composable
 private fun DescriptionBlock(
     state: ItemUiState,
@@ -726,14 +769,7 @@ private fun DescriptionBlock(
                             vm.startEdit(ItemField.Description)
                         }.testTag(Tags.ITEM_DESCRIPTION),
             )
-            if (state.editable) {
-                IconButton(
-                    onClick = { vm.startEdit(ItemField.Description) },
-                    modifier = Modifier.size(SECONDARY_DP).testTag(Tags.ITEM_DESCRIPTION_EDIT),
-                ) {
-                    Icon(TaldroIcons.Pencil, contentDescription = "Edit the description", Modifier.size(ICON_DP.dp))
-                }
-            }
+            // No pencil (design review r2, P1-4): the text is the tap target, as the name is.
         }
     }
     FieldError(state, "description")
@@ -1168,18 +1204,17 @@ private fun FieldError(
 }
 
 /**
- * The thumb zone (3.3, as amended). **Edit** is the 56 dp primary on every platform (review r1, P2 #12) and it
- * is LAST, which is what the content-height bar's reach guarantee is built on. Above it, the same secondaries the
- * web has, in two even rows: **Move…**, **Add inside** and **Print label**, then **Put things in this** and the
- * destructive **Trash**. Rows and not an overflow menu, because Maestro cannot reach a popup and every one of
- * these is a flow's step. **Edit** opens the name's editor -- this screen's editor is one field at a time (see
- * [ItemScreen]) and every other field keeps its own pencil.
+ * The thumb zone (3.3, as amended). An editor gets ONE row (design review r2, P1-4): **Edit**, the 56 dp
+ * primary, and **More**, which opens [ItemOverflowMenu] over the list with every other action the web has. The
+ * five secondaries used to be rows here and took about 40 % of the screen. **Edit** opens the name's editor --
+ * this screen's editor is one field at a time (see [ItemScreen]); the description is its own tap target.
  */
 @Composable
 private fun ItemThumbBar(
     state: ItemUiState,
     vm: ItemViewModel,
-    navigator: Navigator,
+    panel: ItemActionsPanel,
+    onPanel: (ItemActionsPanel) -> Unit,
     onEdit: () -> Unit,
 ) {
     ThumbBar {
@@ -1234,157 +1269,22 @@ private fun ItemThumbBar(
                     modifier = Modifier.fillMaxWidth().height(PRIMARY_DP).testTag(Tags.ITEM_RESTORE),
                 ) { Text("Restore") }
             state.editable ->
-                ItemEditorActions(
-                    hasChildren = (state.item?.childCount ?: 0) > 0,
+                ItemFooterRow(
                     busy = state.busy,
-                    onEdit = onEdit,
-                    onMove = { navigator.openBrowse(BrowseRoute(pickMoveOf = vm.itemId)) },
-                    // A NEW item inside this one: the whole New item form with this as its place (review r1).
-                    onAddInside = { navigator.openDraftForm(parentId = vm.itemId, name = "") },
-                    onPrintLabel = { navigator.openLabels(listOf(vm.itemId)) },
-                    onStowInto = {
-                        navigator.popToScan()
-                        vm.stowInto()
+                    menuOpen = panel != ItemActionsPanel.None,
+                    onEdit = {
+                        onPanel(ItemActionsPanel.None)
+                        onEdit()
                     },
-                    onTrash = vm::trash,
+                    onMore = {
+                        onPanel(if (panel == ItemActionsPanel.None) ItemActionsPanel.Menu else ItemActionsPanel.None)
+                    },
                 )
             else ->
                 Text("Viewer in ${state.inventoryName.orEmpty()}", style = MaterialTheme.typography.body)
         }
     }
 }
-
-/**
- * An editor's whole action block, in the [ThumbBar]: the two secondary rows, then **Edit**, the one primary, LAST.
- * Public and on plain values so `ItemActionRowTest` composes the real block and measures it.
- */
-@Composable
-@Suppress("LongParameterList")
-fun ItemEditorActions(
-    hasChildren: Boolean,
-    busy: Boolean,
-    onEdit: () -> Unit,
-    onMove: () -> Unit,
-    onAddInside: () -> Unit,
-    onPrintLabel: () -> Unit,
-    onStowInto: () -> Unit,
-    onTrash: () -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ItemMoveRow(onMove = onMove, onAddInside = onAddInside, onPrintLabel = onPrintLabel)
-        ItemActionRow(hasChildren = hasChildren, busy = busy, onStowInto = onStowInto, onTrash = onTrash)
-        Button(
-            onClick = onEdit,
-            enabled = !busy,
-            shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.fillMaxWidth().height(PRIMARY_DP).testTag(Tags.ITEM_EDIT),
-        ) {
-            Icon(TaldroIcons.Pencil, contentDescription = null, modifier = Modifier.size(ICON_DP.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("Edit")
-        }
-    }
-}
-
-/**
- * The first secondary row: **Move…**, **Add inside** and **Print label**, equal thirds. Move… was the filled
- * primary and Print label a text button beside the tags; the web has had them in one row of secondaries all
- * along (review r1, P2 #12). **Add inside** creates a NEW item in this one, which the web had and the apps did
- * not; it is not **Put things in this** below, which moves things that already exist. A third in this row
- * rather than a row of its own, because the thumb bar is height-capped. The narrow padding is what lets
- * "Print label" fit a third of 360 dp; at a large font a label wraps rather than being cut.
- */
-@Composable
-fun ItemMoveRow(
-    onMove: () -> Unit,
-    onAddInside: () -> Unit,
-    onPrintLabel: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        for ((label, tag, onClick) in listOf(
-            Triple("Move…", Tags.ITEM_MOVE, onMove),
-            Triple(ADD_INSIDE, Tags.ITEM_ADD_INSIDE, onAddInside),
-            Triple("Print label", Tags.ITEM_PRINT_LABEL, onPrintLabel),
-        )) {
-            OutlinedButton(
-                onClick = onClick,
-                shape = MaterialTheme.shapes.medium,
-                border = monoOutlineEdge(),
-                contentPadding = THIRD_PADDING,
-                modifier = Modifier.heightIn(min = SECONDARY_DP).weight(1f).testTag(tag),
-            ) { Text(label, textAlign = TextAlign.Center) }
-        }
-    }
-}
-
-/** Creates a new item inside this one; the same words on the web and both apps. */
-const val ADD_INSIDE: String = "Add inside"
-
-/** A third of a 360 dp row leaves no room for the default 24 dp sides. */
-private val THIRD_PADDING = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
-
-/**
- * The editable item's secondary row: **Put things in this** beside the trash control, which is a
- * [HoldToConfirm] when the item has children and a plain 48 dp target otherwise (4.5).
- *
- * **Both children carry a weight, and that is the whole point of this being one composable.** `HoldToConfirm`
- * lays its content out in a `fillMaxWidth` row, and a `Row` measures its UNWEIGHTED children first, against the
- * full width — so an unweighted trash control took the entire row and left `weight(1f)` **Put things in this**
- * exactly zero pixels. The stow control was invisible and unreachable on every BOX in the app, which is the one
- * kind of item you would want to scan things into; a leaf was fine, because its trash is an `OutlinedButton`
- * that wraps its content. Nothing caught it: no flow taps `item.stowInto` and, at zero width, it is still in
- * the semantics tree for anything that only looks the tag up.
- *
- * Public, and taking plain values rather than the view model, so `ItemActionRowTest` can compose the real row
- * at a known width and measure both targets.
- */
-@Composable
-fun ItemActionRow(
-    hasChildren: Boolean,
-    busy: Boolean,
-    onStowInto: () -> Unit,
-    onTrash: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        OutlinedButton(
-            onClick = onStowInto,
-            shape = MaterialTheme.shapes.medium,
-            border = monoOutlineEdge(),
-            modifier = Modifier.heightIn(min = SECONDARY_DP).weight(STOW_WEIGHT).testTag(Tags.ITEM_STOW_INTO),
-        ) { Text("Put things in this") }
-        if (hasChildren) {
-            // The `label:` overload, which draws the outline and the `md` radius itself. The content overload
-            // draws no container at all, so a BOX's Trash was a bare word floating beside an outlined **Put
-            // things in this** — the same control, in the same row, looking like two different kinds of thing
-            // depending on whether the item happened to have children.
-            // Destructive on every platform (review r1, P2 #12): the red edge and the red word, as the web's. No
-            // icon here: `HoldToConfirm` draws none, and a box's Trash and a leaf's must look like one control.
-            HoldToConfirm(
-                label = "Trash",
-                onConfirm = onTrash,
-                enabled = !busy,
-                destructive = true,
-                modifier = Modifier.heightIn(min = SECONDARY_DP).weight(TRASH_WEIGHT).testTag(Tags.ITEM_TRASH),
-            )
-        } else {
-            val red = MaterialTheme.colorScheme.error
-            OutlinedButton(
-                onClick = onTrash,
-                enabled = !busy,
-                shape = MaterialTheme.shapes.medium,
-                border = BorderStroke(MONO_EDGE_DP.dp, if (busy) red.copy(alpha = MONO_EDGE_DISABLED_ALPHA) else red),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = red),
-                modifier = Modifier.heightIn(min = SECONDARY_DP).weight(TRASH_WEIGHT).testTag(Tags.ITEM_TRASH),
-            ) { Text("Trash") }
-        }
-    }
-}
-
-/** Two thirds to the long label, one third to the short one, so neither wraps at 360 dp. */
-private const val STOW_WEIGHT = 2f
-private const val TRASH_WEIGHT = 1f
 
 private const val ICON_DP = 20
 
