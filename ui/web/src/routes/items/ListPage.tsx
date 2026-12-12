@@ -23,6 +23,7 @@ import { useAi } from '@/api/useServerInfo'
 import { EmptyState } from '@/components/EmptyState'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { ItemCard } from '@/components/ItemCard'
+import { ItemRow } from '@/components/ItemRow'
 import { SearchBox } from '@/components/SearchBox'
 import { AnchorLink, ButtonLink } from '@/components/links'
 import { RECEIPT_ENTRY_HERE } from '@/routes/receipts/receiptCopy'
@@ -297,6 +298,10 @@ export function ItemsView({
    * things when they are empty, and this is the one bit that tells them apart.
    */
   const inLevel = parent !== undefined
+  // Rows or Cards, as on the apps: Home opens on rows (a mixed-location list) and a level on
+  // cards (`HomeLayout`, `BrowseView`); a choice made here is this browser's from then on.
+  const [chosenLayout, setChosenLayout] = useState<Layout | null>(readLayout)
+  const layout: Layout = chosenLayout ?? (inLevel ? 'cards' : 'rows')
   /** The level's own item, once it has landed. `root` and the flat listing have none. */
   const levelItem = levelId !== null && level.isSuccess ? level.data : null
   const boxes = items.filter((i) => i.child_count > 0).length
@@ -433,6 +438,24 @@ export function ItemsView({
           onChange={(e) => onSearchChange({ ...search, sort: e.target.value as SortKey })}
           data={SORTS.map((value) => ({ value, label: SORT_LABEL[value] }))}
         />
+
+        {/* The apps' two words, per screen: Home's button names what it switches TO
+            (`HomeLayout.label`: "Cards" over rows), a level's chip names what it SHOWS
+            (`BrowseScreen.kt`'s view chip: "Cards" over cards). The accessible name says the
+            action either way. */}
+        <Button
+          type="button"
+          variant="default"
+          aria-label={layout === 'rows' ? 'Show as cards' : 'Show as rows'}
+          data-testid="items.layout"
+          onClick={() => {
+            const next: Layout = layout === 'rows' ? 'cards' : 'rows'
+            setChosenLayout(next)
+            writeLayout(next)
+          }}
+        >
+          {inLevel ? (layout === 'rows' ? 'Rows' : 'Cards') : layout === 'rows' ? 'Cards' : 'Rows'}
+        </Button>
       </Group>
 
       {/* `HomeUiState.sortCaveat`, and NOT a permanent apology line: the API's keyset orders by
@@ -525,7 +548,18 @@ export function ItemsView({
       {/* Denser than the inventory grid: an item tile is a thumbnail, a name and a line of
           metadata, and two fit across a 400px phone comfortably. The old `.itemGrid` class that
           overrode `.cardGrid`'s track sizing is this `cols` prop now. */}
-      {items.length === 0 ? null : (
+      {items.length === 0 ? null : layout === 'rows' ? (
+        <Stack component="ul" aria-label="Items" gap={0} p={0} m={0} style={{ listStyle: 'none' }}>
+          {items.map((i) => (
+            <ItemRow
+              key={i.id}
+              inv={inv}
+              item={i}
+              {...(picking ? { selected: picked.includes(i.id), onToggle: toggle } : {})}
+            />
+          ))}
+        </Stack>
+      ) : (
         <SimpleGrid
           component="ul"
           aria-label="Items"
@@ -545,7 +579,9 @@ export function ItemsView({
         </SimpleGrid>
       )}
 
-      {searching ? <MeaningResults inv={inv} hits={meaning} failed={smart.isError} /> : null}
+      {searching ? (
+        <MeaningResults inv={inv} hits={meaning} failed={smart.isError} rows={layout === 'rows'} />
+      ) : null}
 
       <div ref={sentinel} />
       {/* Three states, never two. An infinite query with no data has `hasNextPage === false`,
@@ -575,4 +611,25 @@ export function ItemsView({
       ) : null}
     </Stack>
   )
+}
+
+type Layout = 'rows' | 'cards'
+const LAYOUT_KEY = 'taldro.itemsLayout'
+
+/** This browser's choice, or null for the screen's default. A per-viewer convenience only. */
+function readLayout(): Layout | null {
+  try {
+    const raw = window.localStorage.getItem(LAYOUT_KEY)
+    return raw === 'rows' || raw === 'cards' ? raw : null
+  } catch {
+    return null
+  }
+}
+
+function writeLayout(layout: Layout): void {
+  try {
+    window.localStorage.setItem(LAYOUT_KEY, layout)
+  } catch {
+    // Not remembered; the screen still switches.
+  }
 }

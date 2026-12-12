@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 
 import type { ItemDto, SearchHit, SearchResults } from '@/api/types'
 import { ItemCard } from '@/components/ItemCard'
+import { ItemRow } from '@/components/ItemRow'
 
 import { MEANING_FAILED, MEANING_HEADING, MEANING_MARK } from './copy'
 
@@ -41,10 +42,13 @@ export function MeaningResults({
   inv,
   hits,
   failed,
+  rows = false,
 }: {
   inv: string
   hits: SearchHit[]
   failed: boolean
+  /** Drawn as the word list above is drawn: rows under rows, cards under cards. */
+  rows?: boolean
 }): ReactNode {
   if (hits.length === 0) {
     return failed ? (
@@ -61,23 +65,38 @@ export function MeaningResults({
       <Title order={2} fz="sm" fw={600} c="dimmed">
         {MEANING_HEADING}
       </Title>
-      <SimpleGrid
-        component="ul"
-        aria-label={MEANING_HEADING}
-        cols={{ base: 2, xs: 3, sm: 4, lg: 5 }}
-        spacing="sm"
-        p={0}
-        style={{ listStyle: 'none' }}
-      >
-        {hits.map((h) => (
-          // The mark is the card's own last line, pinned to its bottom edge, so the marks of one
-          // row of cards sit on one line whatever the names above them wrap to. It used to sit
-          // under the card in a wrapper, at whatever height each card ended (review r1, P1 #3).
-          // A `SearchHit` IS an `ItemDto` plus `path`, `score` and `matched`; the cast is the
-          // generated intersection, not a reshape -- the hit is passed through whole.
-          <ItemCard key={h.id} inv={inv} item={h as ItemDto} caption={MEANING_MARK} />
-        ))}
-      </SimpleGrid>
+      {rows ? (
+        <Stack
+          component="ul"
+          aria-label={MEANING_HEADING}
+          gap={0}
+          p={0}
+          m={0}
+          style={{ listStyle: 'none' }}
+        >
+          {hits.map((h) => (
+            <ItemRow key={h.id} inv={inv} item={h as ItemDto} caption={MEANING_MARK} />
+          ))}
+        </Stack>
+      ) : (
+        <SimpleGrid
+          component="ul"
+          aria-label={MEANING_HEADING}
+          cols={{ base: 2, xs: 3, sm: 4, lg: 5 }}
+          spacing="sm"
+          p={0}
+          style={{ listStyle: 'none' }}
+        >
+          {hits.map((h) => (
+            // The mark is the card's own last line, pinned to its bottom edge, so the marks of one
+            // row of cards sit on one line whatever the names above them wrap to. It used to sit
+            // under the card in a wrapper, at whatever height each card ended (review r1, P1 #3).
+            // A `SearchHit` IS an `ItemDto` plus `path`, `score` and `matched`; the cast is the
+            // generated intersection, not a reshape -- the hit is passed through whole.
+            <ItemCard key={h.id} inv={inv} item={h as ItemDto} caption={MEANING_MARK} />
+          ))}
+        </SimpleGrid>
+      )}
     </Stack>
   )
 }
