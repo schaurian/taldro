@@ -2,13 +2,16 @@ package com.taldro.app.ui.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.taldro.app.brand.resources.Res
 import com.taldro.app.brand.resources.dejavu_sans_bold
+import com.taldro.app.brand.resources.dejavu_sans_mono
 import org.jetbrains.compose.resources.Font
 
 // The type scale of docs/design/theme.md, section 2: brand comes from type, not colour. Large title 28/700,
@@ -108,8 +111,20 @@ val Typography.sectionLabel: TextStyle get() = labelMedium
 /** The scan status line (spec 3.3). */
 val Typography.scanStatus: TextStyle get() = displaySmall
 
+/**
+ * The monospace the app BUNDLES: DejaVu Sans Mono, the display face's own family. The platform monospace was
+ * Menlo on iOS, which has no numero sign, so "№ 000-042" fell back to a glyph that read "N°" (design review r2);
+ * bundling one face also draws every number and tag the same on Android and iOS. [TaldroTheme] provides it;
+ * outside the theme it is the platform's.
+ */
+val LocalMonoFamily: ProvidableCompositionLocal<FontFamily> = staticCompositionLocalOf { FontFamily.Monospace }
+
+@Composable
+fun taldroMonoFamily(): FontFamily = FontFamily(Font(Res.font.dejavu_sans_mono, FontWeight.Normal))
+
 /** Tags and request ids (spec section 10). */
-val Typography.tagMono: TextStyle get() = bodySmall.copy(fontFamily = FontFamily.Monospace)
+val Typography.tagMono: TextStyle
+    @Composable get() = bodySmall.copy(fontFamily = LocalMonoFamily.current)
 
 /**
  * Item numbers. [tagMono] plus `tnum`: a number is read against the numbers above and below it — "is this
@@ -117,4 +132,5 @@ val Typography.tagMono: TextStyle get() = bodySmall.copy(fontFamily = FontFamily
  * Compose spelling of the web half's `font-variant-numeric: tabular-nums`, which `ItemNumber.tsx` sets for
  * exactly this reason. Tags get no `tnum`: a tag is a word as often as it is digits.
  */
-val Typography.numberMono: TextStyle get() = tagMono.copy(fontFeatureSettings = "tnum")
+val Typography.numberMono: TextStyle
+    @Composable get() = tagMono.copy(fontFeatureSettings = "tnum")

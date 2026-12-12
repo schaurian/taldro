@@ -107,8 +107,9 @@ fun locateLineOf(
  * The photo box is painted on `surfaceVariant` WHETHER OR NOT there is an image, so nothing jumps when the
  * bytes land and a photoless item is a deliberate empty box rather than a hole.
  *
- * The enter target is composed only when the item has children, and it carries the WORD "Open" beside the
- * chevron: a bare glyph is not an affordance (3.1, "every affordance carries a word").
+ * The enter target is composed only when the item has children. It is a plain chevron (design review r2): the
+ * word "Open" beside it cut names short on a phone ("Christmas decorat…") and the web's rows carry no such word.
+ * Its word is for the screen reader, "Open <name>", where a visible "Open" said nothing about what it opened.
  */
 @Composable
 @Suppress("LongParameterList")
@@ -175,10 +176,13 @@ fun LocateRow(
             if (onEnter != null) {
                 TaldroTextButton(
                     onClick = onEnter,
-                    modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(enterTag),
+                    modifier =
+                        Modifier
+                            .heightIn(min = SECONDARY_TARGET_DP.dp)
+                            .widthIn(min = SECONDARY_TARGET_DP.dp)
+                            .testTag(enterTag),
                 ) {
-                    Icon(TaldroIcons.Chevron, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text(text = "Open", style = MaterialTheme.typography.bodyMedium)
+                    Icon(TaldroIcons.Chevron, contentDescription = enterLabel(item.name), modifier = Modifier.size(24.dp))
                 }
             }
         }
@@ -342,3 +346,6 @@ const val NUMBER_MAX_DP: Int = 120
 private const val PHOTO_DP = 72
 private const val SKELETON_DP = 12
 private const val SKELETON_WIDTH_DP = 120
+
+/** What a row's chevron says to a screen reader: which level it opens, not just "Open". */
+fun enterLabel(name: String): String = "Open $name"

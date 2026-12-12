@@ -6,6 +6,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import com.taldro.app.ui.components.enterLabel
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.taldro.app.api.generated.models.ItemDto
@@ -85,7 +86,11 @@ class LocateRowTest {
                 )
             }
         }
-        compose.onNodeWithText("Open").assertIsDisplayed()
+        // A plain chevron since design review r2: no visible "Open" taking the name's width, and the screen
+        // reader's word says what it opens. MUTATION: put `Text("Open")` back beside the chevron -> the first
+        // assertion fails.
+        compose.onNodeWithText("Open").assertDoesNotExist()
+        compose.onNodeWithContentDescription(enterLabel(item(childCount = 7).name)).assertIsDisplayed()
         compose.onNodeWithText("7 inside").assertIsDisplayed()
         compose
             .onNodeWithTag("locate.test.enter")

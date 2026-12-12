@@ -12,6 +12,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import com.taldro.app.ui.components.enterLabel
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.taldro.app.ui.components.ItemRow
@@ -100,7 +102,9 @@ class ItemRowTest {
                 )
             }
         }
-        compose.onNodeWithText("Open").assertIsDisplayed()
+        // The chevron's word is the screen reader's, naming what it opens (design review r2).
+        compose.onNodeWithText("Open").assertDoesNotExist()
+        compose.onNodeWithContentDescription(enterLabel("Bin 4")).assertIsDisplayed()
         compose.onNodeWithText("7 inside · 3×").assertIsDisplayed()
         compose.onNodeWithText("wrench").assertIsDisplayed()
         assertEquals("no bare chevron", 0, compose.nodesWithText("›"))
