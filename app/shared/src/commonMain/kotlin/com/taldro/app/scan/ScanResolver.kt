@@ -32,8 +32,17 @@ class ScanResolver(
     private val lookup: LookupRepository,
     @property:Suppress("unused", "UnusedPrivateProperty") private val items: ItemRepository,
 ) {
-    /** Emits [ResolveStep.Provisional] at most once, then exactly one [ResolveStep.Confirmed]. */
-    fun resolve(tag: String): Flow<ResolveStep> =
+    /**
+     * Emits [ResolveStep.Provisional] at most once, then exactly one [ResolveStep.Confirmed].
+     *
+     * [everywhere] is Look up's **All inventories**: the cross-inventory lookup answers even when the local index
+     * holds the tag, so a hit here comes back as `Here` WITH its elsewhere list (or as `Several`), which the scoped
+     * path never fills. No provisional step: the guess is about this inventory only, and the question was not.
+     */
+    fun resolve(
+        tag: String,
+        everywhere: Boolean = false,
+    ): Flow<ResolveStep> =
         flow {
             val inventory = active.current.value
             val guess = index.lookup(tag)
@@ -42,7 +51,7 @@ class ScanResolver(
                 emit(ResolveStep.Confirmed(Resolution.Failed(tag, error, guess), corrected = false))
                 return@flow
             }
-            if (guess == null) {
+            if (guess == null || everywhere) {
                 classifyEverywhere(tag, inventory, guess = null, corrected = false)
                 return@flow
             }

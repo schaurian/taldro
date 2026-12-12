@@ -61,6 +61,34 @@ class ScanResolverTest {
             assertEquals(listOf("/inventories/${f.inv}/lookup/e2e-item-a"), f.paths())
         }
 
+    /**
+     * Look up's **All inventories** (design review r2, P1-5): a tag this inventory's index holds, which another
+     * inventory's item also carries. The scoped path answers `Here` with an EMPTY elsewhere list; asked
+     * everywhere, it is `Here` WITH the other inventory, from the cross-inventory lookup alone.
+     *
+     * MUTATION (must-run): drop `|| everywhere` from `resolve` -> the index hit takes the scoped path, the
+     * elsewhere list is empty and the request is the scoped one, and this fails.
+     */
+    @Test
+    fun all_inventories_asks_everywhere_even_when_the_index_holds_the_tag() =
+        runTest {
+            val f = fixtureOf(TestGraph(scheduler = testScheduler, forceNoIndex = false))
+            val other = f.server.addInventory("Other", f.owner)
+            f.server.addItem(other.id, "twin", tags = listOf("e2e-item-a"))
+            f.server.clearRequests()
+
+            val scoped = confirmed(f.steps("e2e-item-a")).resolution as Resolution.Here
+            assertEquals(emptyList(), scoped.elsewhere, "the scoped answer knows nothing of other inventories")
+            f.server.clearRequests()
+
+            val steps = f.graph.resolver.resolve("e2e-item-a", everywhere = true).toList()
+            val here = confirmed(steps).resolution as Resolution.Here
+            assertEquals(f.seeded.itemA.id, here.item.id)
+            assertEquals(listOf(other.id), here.elsewhere.map { it.inventory.id })
+            assertEquals(listOf("/lookup/e2e-item-a"), f.paths())
+            assertTrue(steps.none { it is ResolveStep.Provisional }, "no guess about this inventory alone")
+        }
+
     @Test
     fun an_index_hit_the_server_contradicts_is_corrected() =
         runTest {
