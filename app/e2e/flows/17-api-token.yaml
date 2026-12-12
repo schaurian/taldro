@@ -161,10 +161,15 @@ env:
 - assertVisible:
     text: "Copy it now. This is the only time it is shown."
 # Copy and Done share a row at the bottom of the secret panel, so they get the same anchor as the submit button.
+# To the panel's own buttons, CENTRED, and UP: Account's top bar is pinned since #61, and the iOS hierarchy
+# reports a node scrolled under it as visible. The scroll to the submit button above leaves the page at its
+# END with Copy and Done at y 94-122, under the bar -- "visible", so a DOWN scroll stops at once and cannot
+# centre them, and the tap landed on the bar (runs 20261212T024602Z and T031326Z: Done tapped, secret shown).
 - scrollUntilVisible:
     element:
-      id: "settings.(aiBlock|theme)"
-    direction: DOWN
+      id: "settings.tokenSecretDone"
+    direction: UP
+    centerElement: true
     timeout: 20000
 - runFlow:
     when:
