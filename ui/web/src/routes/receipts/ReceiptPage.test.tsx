@@ -103,7 +103,7 @@ describe('the receipt page', () => {
    * Mutation: move the advice back below the paste box -> it follows the paste field in the
    * document; move the privacy line back below -> it follows the picker.
    */
-  it('puts the photo advice under the picker, in the apps\' order', async () => {
+  it("puts the photo advice under the picker, in the apps' order", async () => {
     receiptsOn()
     await mountAt(AT)
     const pick = await screen.findByText(RECEIPT_PICK)
