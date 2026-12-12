@@ -30,6 +30,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
 
@@ -82,14 +83,17 @@ class SheetShortScreenTest {
     private val tag = ScannedTag("t-drill", ScanSource.NFC, at)
 
     /** The variant with the tallest band: Open plus all three secondaries, which is what squeezed the content. */
-    private fun liveSheetModel(number: String? = null) =
+    private fun liveSheetModel(
+        number: String? = null,
+        path: List<PathEntry> = listOf(PathEntry(id = "box-a", name = "Garage shelf B")),
+    ) =
         SheetModel(
             state =
                 ScanState.Resolved(
                     tag,
                     Resolution.Here(tag.value, itemOf(number), inventory, elsewhere = emptyList()),
                 ),
-            place = SheetPath.Known(listOf(PathEntry(id = "box-a", name = "Garage shelf B"))),
+            place = SheetPath.Known(path),
             strip = null,
             writesEnabled = true,
             viewer = false,
@@ -113,6 +117,7 @@ class SheetShortScreenTest {
         widthDp: Int,
         heightDp: Int,
         number: String? = null,
+        path: List<PathEntry>? = null,
     ) {
         compose.setContent {
             TaldroTheme(darkTheme = false) {
@@ -122,7 +127,7 @@ class SheetShortScreenTest {
                         modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
                     ) {
                         ResolveSheet(
-                            model = liveSheetModel(number),
+                            model = path?.let { liveSheetModel(number, it) } ?: liveSheetModel(number),
                             images = null,
                             onInput = {},
                             onDirtyChanged = {},
@@ -194,6 +199,28 @@ class SheetShortScreenTest {
     @Test
     fun and_on_the_shortest_phone_the_design_is_drawn_for() {
         sheetInAWindow(widthDp = 360, heightDp = 591, number = "SN-1178-2026-000-042")
+        assertTheWholeNumberIsInsideTheCollapsedSheet()
+    }
+
+    /**
+     * A thing two levels down -- "Basement › Shelf 1", so the place block is a crumb line ABOVE the parent chip --
+     * is the row this sheet is opened on most, and the floor did not pay for that crumb line: on the e2e AVD the
+     * item row was cut through its middle under Open ("Christmas" with half a quantity stepper, no number), the
+     * capture of 2026-12-12. Run in a window as tall as that phone's (`w411dp-h914dp`), because in the rule's
+     * default window the 865 dp box is clipped and a floor change is invisible -- the reason the case above is
+     * only a guard.
+     *
+     * MUTATION (run): put `SHEET_MIN_DP` back to 432f -- the number sits under the action band and this fails.
+     */
+    @Test
+    @Config(qualifiers = "w411dp-h914dp")
+    fun a_thing_two_levels_down_keeps_its_number_inside_the_collapsed_sheet_on_the_e2e_phone() {
+        sheetInAWindow(
+            widthDp = 411,
+            heightDp = 865,
+            number = "000-002",
+            path = listOf(PathEntry(id = "room", name = "Basement"), PathEntry(id = "box-a", name = "Shelf 1")),
+        )
         assertTheWholeNumberIsInsideTheCollapsedSheet()
     }
 
