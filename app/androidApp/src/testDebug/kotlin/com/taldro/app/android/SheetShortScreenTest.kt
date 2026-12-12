@@ -10,6 +10,9 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.CompositionLocalProvider
 import com.taldro.app.api.generated.models.InventorySummary
 import com.taldro.app.api.generated.models.ItemDto
 import com.taldro.app.api.generated.models.PathEntry
@@ -118,20 +121,24 @@ class SheetShortScreenTest {
         heightDp: Int,
         number: String? = null,
         path: List<PathEntry>? = null,
+        fontScale: Float = 1f,
     ) {
         compose.setContent {
-            TaldroTheme(darkTheme = false) {
-                Box(modifier = Modifier.requiredSize(widthDp.dp, heightDp.dp)) {
-                    SheetSurface(
-                        imeVisible = false,
-                        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
-                    ) {
-                        ResolveSheet(
-                            model = path?.let { liveSheetModel(number, it) } ?: liveSheetModel(number),
-                            images = null,
-                            onInput = {},
-                            onDirtyChanged = {},
-                        )
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
+                TaldroTheme(darkTheme = false) {
+                    Box(modifier = Modifier.requiredSize(widthDp.dp, heightDp.dp)) {
+                        SheetSurface(
+                            imeVisible = false,
+                            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+                        ) {
+                            ResolveSheet(
+                                model = path?.let { liveSheetModel(number, it) } ?: liveSheetModel(number),
+                                images = null,
+                                onInput = {},
+                                onDirtyChanged = {},
+                            )
+                        }
                     }
                 }
             }
@@ -228,6 +235,8 @@ class SheetShortScreenTest {
      * The same thing on an iPhone 17's slot (402 x 874 pt, less a 62 pt status bar), where the band's three
      * secondaries no longer fit one row and wrap to two: on the simulator the parent chip was cut in half and
      * the item row was not on screen at all (capture of 2026-12-12). The floor pays for that second row too.
+     * iOS sets the same words wider than this rule does, so the wrap is reproduced at a 1.15 text scale -- a
+     * setting a phone can have anyway.
      *
      * MUTATION (run): put `SHEET_MIN_DP` back to 492f -- the number is clipped and this fails.
      */
@@ -239,6 +248,7 @@ class SheetShortScreenTest {
             heightDp = 812,
             number = "000-002",
             path = listOf(PathEntry(id = "room", name = "Basement"), PathEntry(id = "box-a", name = "Shelf 1")),
+            fontScale = WIDER_TEXT,
         )
         assertTheWholeNumberIsInsideTheCollapsedSheet()
     }
@@ -273,6 +283,9 @@ class SheetShortScreenTest {
     private companion object {
         /** A margin, so "the number's bottom pixel is the band's top pixel" does not read as a pass. */
         const val CLEARANCE_DP = 8
+
+        /** iOS's text at its default size measures about this much wider than the rule's. */
+        const val WIDER_TEXT = 1.15f
     }
 
     /**
