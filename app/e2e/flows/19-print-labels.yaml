@@ -93,8 +93,14 @@ env:
       id: "item.root"
     timeout: 15000
 
-# 2. One item: its own label. **Print label** is in Item's bottom bar since review r1 (P2 #12), beside Move…,
-# so it is on screen without a scroll and clear of the list on both platforms.
+# 2. One item: its own label. **Print label** is in the footer's More menu since design review r2 (P1-4); the
+# menu floats over the list right above the footer, so it is on screen without a scroll on both platforms.
+- extendedWaitUntil:
+    visible:
+      id: "item.more"
+    timeout: 20000
+- tapOn:
+    id: "item.more"
 - extendedWaitUntil:
     visible:
       id: "item.printLabel"

@@ -571,6 +571,23 @@ class ItemViewModel(
         )
     }
 
+    /**
+     * **Take out of box** (design review r2, P1-5; the web's has always been on every item): one PATCH with the
+     * explicit `parent_id: null` through [ItemRepository.move], which drops the cached lists both levels show,
+     * then `fetch()`, so the locate chip reads "Top level". A no-op at the top level, where the menu omits it.
+     */
+    fun takeOut() {
+        if (!_state.value.editable || _state.value.busy || _state.value.item?.parentId == null) return
+        _state.update { it.copy(busy = true, error = null) }
+        viewModelScope.launch {
+            when (val result = items.move(itemId, null)) {
+                is ApiResult.Ok -> fetch()
+                is ApiResult.Err -> applyError(result.error)
+            }
+            _state.update { it.copy(busy = false) }
+        }
+    }
+
     /** `DELETE`, then `fetch()`, so the screen re-renders in place as the trashed variant (4.5, 11.6). */
     fun trash() {
         if (!_state.value.editable || _state.value.busy) return

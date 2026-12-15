@@ -211,7 +211,8 @@ class TagsTest {
         assertEquals("browse.emptyCreate", Tags.BROWSE_EMPTY_CREATE)
         assertEquals("item.back", Tags.ITEM_BACK)
         assertEquals("item.locate", Tags.ITEM_LOCATE)
-        assertEquals("item.nameEdit", Tags.ITEM_NAME_EDIT)
+        assertEquals("item.more", Tags.ITEM_MORE)
+        assertEquals("item.takeOut", Tags.ITEM_TAKE_OUT)
         assertEquals("item.descriptionEdit", Tags.ITEM_DESCRIPTION_EDIT)
         assertEquals("item.inside", Tags.ITEM_INSIDE)
         assertEquals("item.footer", Tags.ITEM_FOOTER)
@@ -232,14 +233,16 @@ class TagsTest {
                     Tags.BROWSE_EMPTY_CREATE,
                     Tags.ITEM_BACK,
                     Tags.ITEM_LOCATE,
-                    Tags.ITEM_NAME_EDIT,
+                    Tags.ITEM_MORE,
+                    Tags.ITEM_MENU,
+                    Tags.ITEM_TAKE_OUT,
                     Tags.ITEM_DESCRIPTION_EDIT,
                     Tags.ITEM_INSIDE,
                     Tags.ITEM_FOOTER,
                 ),
             ),
         )
-        listOf("browse.tabItems", "browse.tabTrash", "browse.up").forEach { retired ->
+        listOf("browse.tabItems", "browse.tabTrash", "browse.up", "item.nameEdit").forEach { retired ->
             assertFalse(retired in Tags.all, "'$retired' is retired and must not be listed in Tags.all")
         }
     }

@@ -11,8 +11,8 @@ import kotlin.test.assertTrue
  */
 class TaldroIconsTest {
     @Test
-    fun twentyOneUniquelyNamedGlyphs() {
-        assertEquals(21, TaldroIcons.all.size)
+    fun twentyTwoUniquelyNamedGlyphs() {
+        assertEquals(22, TaldroIcons.all.size)
         assertEquals(
             TaldroIcons.all.size,
             TaldroIcons.all
