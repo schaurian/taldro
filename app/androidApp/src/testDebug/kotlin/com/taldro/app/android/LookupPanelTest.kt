@@ -85,25 +85,29 @@ class LookupPanelTest {
      * The web's "This inventory / All inventories" switch (design review r2, P1-5). This inventory is the default
      * and submits as before; All inventories sends the same typed value to the cross-inventory submit.
      *
-     * MUTATION (must-run): make the submit ignore the switch (`onSubmit(value)` always) -> the second look-up lands
-     * in `submitted`, `everywhere` stays empty and this fails.
+     * MUTATION (must-run): make the submit ignore the switch (`onSubmit(value)` always) -> the look-up lands in
+     * `submitted`, `everywhere` stays empty and this fails.
      */
     @Test
-    fun allInventoriesSendsTheLookUpEverywhereAndThisInventoryDoesNot() {
+    fun allInventoriesSendsTheLookUpEverywhere() {
+        setPanel(scoped = true)
+        compose.onNodeWithTag(Tags.SCAN_LOOKUP_SCOPE_ALL).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(Tags.SCAN_MANUAL_ENTRY).performTextInput("e2e-box-b")
+        compose.onNodeWithTag(Tags.SCAN_MANUAL_SUBMIT).performClick()
+        assertEquals(emptyList<String>(), submitted)
+        assertEquals(listOf("e2e-box-b"), everywhere)
+    }
+
+    /** This inventory is the default and submits exactly as before. */
+    @Test
+    fun thisInventoryIsTheDefaultAndSubmitsAsBefore() {
         setPanel(scoped = true)
         compose.onNodeWithTag(Tags.SCAN_LOOKUP_SCOPE_HERE).assertIsDisplayed()
         compose.onNodeWithTag(Tags.SCAN_MANUAL_ENTRY).performTextInput("e2e-box-a")
         compose.onNodeWithTag(Tags.SCAN_MANUAL_SUBMIT).performClick()
         assertEquals(listOf("e2e-box-a"), submitted)
         assertEquals(emptyList<String>(), everywhere)
-
-        open = true
-        compose.waitForIdle()
-        compose.onNodeWithTag(Tags.SCAN_LOOKUP_SCOPE_ALL).performClick()
-        compose.onNodeWithTag(Tags.SCAN_MANUAL_ENTRY).performTextInput("e2e-box-b")
-        compose.onNodeWithTag(Tags.SCAN_MANUAL_SUBMIT).performClick()
-        assertEquals(listOf("e2e-box-a"), submitted)
-        assertEquals(listOf("e2e-box-b"), everywhere)
     }
 
     /** No cross-inventory submit, no switch: the callers that have nothing to switch to are unchanged. */
