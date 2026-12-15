@@ -347,7 +347,13 @@ private fun TrashActions(
         ) {
             Icon(TaldroIcons.Trash, contentDescription = null, tint = red, modifier = Modifier.size(ICON_DP.dp))
             Spacer(Modifier.width(6.dp))
-            Text(PURGE_LABEL, color = red, style = MaterialTheme.typography.labelMedium)
+            // The dense hold's 4 dp above and below, so at 200 % the control grows past 34 dp with its label.
+            Text(
+                PURGE_LABEL,
+                color = red,
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.padding(vertical = 4.dp),
+            )
         }
     }
 }
