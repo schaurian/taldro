@@ -17,6 +17,7 @@ import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.COMPACT_TARGET_DP
 import com.taldro.app.ui.components.PRIMARY_TARGET_DP
 import com.taldro.app.ui.screens.HubScreen
+import com.taldro.app.ui.screens.PURGE_LABEL
 import com.taldro.app.ui.screens.TrashScreen
 import com.taldro.app.ui.theme.TaldroTheme
 import com.taldro.app.vm.HubUiState
@@ -190,7 +191,7 @@ class HubTileFitTest {
             purge.size.height > compact + ROUNDING_PX,
         )
         // Its whole label is inside it, which is the thing the height was clipping.
-        val label = compose.onNodeWithText("Delete forever", useUnmergedTree = true).fetchSemanticsNode()
+        val label = compose.onNodeWithText(PURGE_LABEL, useUnmergedTree = true).fetchSemanticsNode()
         assertTrue(
             "the label is drawn inside the hold",
             label.positionInRoot.y + label.size.height <= purge.positionInRoot.y + purge.size.height + ROUNDING_PX,
