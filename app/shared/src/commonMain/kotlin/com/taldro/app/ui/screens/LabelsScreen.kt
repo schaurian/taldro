@@ -158,7 +158,7 @@ fun LabelsScreen(
                     modifier =
                         Modifier.fillMaxWidth().heightIn(min = PRIMARY_TARGET_DP.dp).testTag(Tags.LABELS_CREATE),
                 ) {
-                    Text(if (state.count == 1) "Create the tag" else "Create ${state.count} tags")
+                    Text(makeLabels(state.count))
                 }
             } else {
                 Button(
@@ -223,3 +223,9 @@ data class SendActions(
     val send: () -> Unit = {},
     val printer: (String) -> Unit = {},
 )
+
+/**
+ * The press that mints the tags and draws the sheet, before **Print** (design review r2): it said "Create the tag"
+ * under a title of "1 label". Not "Print", because it prints nothing yet. The web's `makeLabels` says the same.
+ */
+internal fun makeLabels(count: Int): String = if (count == 1) "Make 1 label" else "Make $count labels"
