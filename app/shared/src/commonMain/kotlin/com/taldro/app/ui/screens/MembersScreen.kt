@@ -50,6 +50,7 @@ import com.taldro.app.ui.components.EmptyState
 import com.taldro.app.ui.components.ErrorLine
 import com.taldro.app.ui.components.HoldToConfirm
 import com.taldro.app.ui.components.PRIMARY_TARGET_DP
+import com.taldro.app.ui.components.QrImage
 import com.taldro.app.ui.components.ROW_ACTION_MAX_DP
 import com.taldro.app.ui.components.SECONDARY_TARGET_DP
 import com.taldro.app.ui.components.ScreenHeader
@@ -348,12 +349,48 @@ private fun InviteSection(
     state.newInvite?.let { invite -> NewCode(invite, clipboard) }
 }
 
+/**
+ * What an invite is handed out as: the link when the server has a public UI URL (`InviteDto.url`, the string the
+ * web builds from its own origin), else the bare code -- which the app's **Join with a code** still takes.
+ */
+internal fun invitePayload(invite: InviteDto): String = invite.url ?: invite.code
+
+/** The copy control's word: what it puts on the clipboard. */
+internal fun inviteCopyLabel(invite: InviteDto): String = if (invite.url != null) "Copy link" else "Copy code"
+
 @Composable
 private fun InviteRow(
     invite: InviteDto,
     state: MembersUiState,
     vm: MembersViewModel,
     clipboard: ClipboardManager,
+) {
+    InviteCard(
+        invite = invite,
+        inventoryName = state.inventoryName,
+        busy = state.busyInviteId != null,
+        onCopy = { clipboard.setText(AnnotatedString(it)) },
+        onShare = ::shareText,
+        onRevoke = { vm.revokeInvite(invite.id) },
+    )
+}
+
+/**
+ * One open invite, as the web's invites page draws it (design review r2, P1-5): the code, the link, who it lets in
+ * and for how long, **Copy link**, **Share** and **Revoke**, and the link's QR for a person standing next to you.
+ * Without a public UI URL there is no link: the copy control copies the code and there is no QR, because a code
+ * in a QR opens nothing in a phone's camera.
+ *
+ * Public, with plain lambdas, so `InviteCardTest` composes it without a view model or a clipboard.
+ */
+@Composable
+fun InviteCard(
+    invite: InviteDto,
+    inventoryName: String,
+    busy: Boolean,
+    onCopy: (String) -> Unit,
+    onShare: (String) -> Unit,
+    onRevoke: () -> Unit,
 ) {
     AccountCard(Modifier.fillMaxWidth().testTag(Tags.membersInvite(invite.id))) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -369,23 +406,43 @@ private fun InviteRow(
                     style = MaterialTheme.typography.tagMono,
                 )
             }
+            invite.url?.let { url ->
+                Text(
+                    url,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag(Tags.membersInviteLink(invite.id)),
+                )
+            }
             Text(
                 inviteSubtitle(invite),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                CompactButton("Copy", Tags.membersInviteCopy(invite.id)) {
-                    clipboard.setText(AnnotatedString(invite.code))
+                CompactButton(inviteCopyLabel(invite), Tags.membersInviteCopy(invite.id)) {
+                    onCopy(invitePayload(invite))
                 }
-                CompactButton("Share", Tags.membersInviteShare(invite.id)) { shareText(invite.code) }
+                CompactButton("Share", Tags.membersInviteShare(invite.id)) { onShare(invitePayload(invite)) }
                 HoldToConfirm(
                     label = "Revoke",
-                    onConfirm = { vm.revokeInvite(invite.id) },
+                    onConfirm = onRevoke,
                     modifier = Modifier.testTag(Tags.membersInviteRevoke(invite.id)),
-                    enabled = state.busyInviteId == null,
+                    enabled = !busy,
                     destructive = true,
                     dense = true,
+                )
+            }
+            invite.url?.let { url ->
+                QrImage(
+                    payload = url,
+                    description =
+                        if (inventoryName.isNotBlank()) {
+                            "QR code for the invite to $inventoryName"
+                        } else {
+                            "QR code for this invite"
+                        },
+                    modifier = Modifier.padding(top = 4.dp).testTag(Tags.membersInviteQr(invite.id)),
                 )
             }
         }
@@ -406,14 +463,9 @@ private fun CompactButton(
     ) { Text(label, style = MaterialTheme.typography.labelMedium) }
 }
 
-/** "can edit · 2 of 5 uses · expires in 6 days" (3.7); the expiry is a phrase now, not a raw `Instant`. */
-private fun inviteSubtitle(invite: InviteDto): String {
-    val role =
-        when (Role.fromWire(invite.role.value)) {
-            Role.OWNER -> "owner"
-            Role.EDITOR -> "can edit"
-            Role.VIEWER -> "can view"
-        }
+/** "Can edit · 2 of 5 uses · expires in 6 days" (3.7): the role in the same words People uses for it. */
+internal fun inviteSubtitle(invite: InviteDto): String {
+    val role = roleWord(Role.fromWire(invite.role.value))
     val uses = invite.maxUses?.let { "${invite.uses} of $it uses" } ?: "${invite.uses} uses"
     val expiry = invite.expiresAt?.let { "expires ${formatRelative(it)}" } ?: "never expires"
     return "$role · $uses · $expiry"
@@ -432,12 +484,12 @@ private fun NewCode(
         )
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             TextButton(
-                onClick = { clipboard.setText(AnnotatedString(invite.code)) },
+                onClick = { clipboard.setText(AnnotatedString(invitePayload(invite))) },
                 shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.MEMBERS_NEW_CODE_COPY),
-            ) { Text("Copy") }
+            ) { Text(inviteCopyLabel(invite)) }
             TextButton(
-                onClick = { shareText(invite.code) },
+                onClick = { shareText(invitePayload(invite)) },
                 shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.MEMBERS_NEW_CODE_SHARE),
             ) { Text("Share") }

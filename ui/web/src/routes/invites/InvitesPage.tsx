@@ -2,7 +2,7 @@ import { Button, Card, Code, Group, NativeSelect, Paper, Stack, Text, Title } fr
 import { useState } from 'react'
 
 import { copyToClipboard } from '@/lib/clipboard'
-import { inviteRoleWord, roleSentence, roleWord, useInventory } from '@/api/roles'
+import { roleSentence, roleWord, useInventory } from '@/api/roles'
 import type { InventorySummary, InviteDto, InviteWrite, Role } from '@/api/types'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { EmptyState } from '@/components/EmptyState'
@@ -35,16 +35,17 @@ function writeOf(role: Role, expiry: Expiry, cap: Cap): InviteWrite {
 }
 
 /**
- * "can edit · 2 of 5 uses · expires in 6 days" (`MembersScreen.kt::inviteSubtitle`). Three
+ * "Can edit · 2 of 5 uses · expires in 6 days" (`MembersScreen.kt::inviteSubtitle`). Three
  * clauses, and the expiry is a phrase rather than a raw timestamp: what a reader wants off this
- * line is how long they have, not the minute it lapses.
+ * line is how long they have, not the minute it lapses. The role is the word People and the
+ * role select use (`roleWord`), not a lower-case second spelling of it (design review r2).
  */
 export function inviteSubtitle(invite: InviteDto): string {
   const uses =
     invite.max_uses == null ? `${invite.uses} uses` : `${invite.uses} of ${invite.max_uses} uses`
   const expiry =
     invite.expires_at == null ? 'never expires' : `expires ${formatRelative(invite.expires_at)}`
-  return `${inviteRoleWord(invite.role)} · ${uses} · ${expiry}`
+  return `${roleWord(invite.role)} · ${uses} · ${expiry}`
 }
 
 export function InvitesPage() {
