@@ -124,6 +124,37 @@ class StatusLineTest {
         assertFalse(line.contains("back of the phone"))
     }
 
+    /**
+     * Design review r2: an iPhone's idle band never says "the back of the phone" -- it says where an iPhone reads
+     * (its top edge) and that a scan starts with a tap. Android keeps its sentence.
+     * Mutation: return the Android sentence from `NfcCopy.holdTag` whatever `topEdge` is -> this fails.
+     */
+    @Test
+    fun an_idle_iphone_band_says_tap_scan_and_hold_the_top() {
+        val line = statusLine(ScanState.Idle, idle, null, topEdge = true)
+        assertEquals("Tap Scan, then hold the top of your iPhone to a tag", line)
+        assertFalse(line.contains("back of the phone"))
+        assertEquals(IDLE_LINE, statusLine(ScanState.Idle, idle, null, topEdge = false))
+    }
+
+    /**
+     * The empty Home and the Look up panel say the same per platform, and the panel's lead is a sentence, not
+     * "…, or —" (review r2, P3). Mutation: put the old "…, or —" back in `lookupLead` -> the dash assertion fails.
+     */
+    @Test
+    fun every_hold_a_tag_sentence_is_worded_for_its_phone() {
+        for (top in listOf(true, false)) {
+            val lead = NfcCopy.lookupLead(top)
+            val empty = NfcCopy.emptyBody(top)
+            assertFalse(lead.endsWith("—"), "the Look up lead dangles: $lead")
+            assertTrue(lead.endsWith("."), lead)
+            assertEquals(top, lead.contains("iPhone"), lead)
+            assertEquals(top, empty.contains("iPhone"), empty)
+            assertEquals(!top, lead.contains("back of the phone"), lead)
+            assertEquals(!top, empty.contains("back of the phone"), empty)
+        }
+    }
+
     /** A pipeline `Status` effect still wins over everything: it is the one line that was written for the moment. */
     @Test
     fun an_explicit_status_message_outranks_every_arm() {
