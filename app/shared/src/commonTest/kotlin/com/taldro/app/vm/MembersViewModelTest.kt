@@ -1,19 +1,18 @@
 package com.taldro.app.vm
 
-import kotlin.test.assertIs
-import kotlinx.coroutines.launch
-import com.taldro.app.net.TaldroError
-import com.taldro.app.fake.inventoryIdsDetails
-import com.taldro.app.fake.summaries
 import com.taldro.app.auth.Role
 import com.taldro.app.fake.TestGraph
 import com.taldro.app.fake.bodies
+import com.taldro.app.fake.inventoryIdsDetails
 import com.taldro.app.fake.inviteBody
 import com.taldro.app.fake.memberBody
 import com.taldro.app.fake.planRefusalDetails
+import com.taldro.app.fake.summaries
+import com.taldro.app.net.TaldroError
 import com.taldro.app.plan.PlanCopy
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -22,6 +21,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
