@@ -10,6 +10,7 @@ import {
   Title,
   UnstyledButton,
 } from '@mantine/core'
+import { useMediaQuery } from '@mantine/hooks'
 import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 
@@ -686,6 +687,71 @@ function ItemActions({
   onPutThingsIn: () => void
   onTrash: () => void
 }) {
+  // From `sm` up the bar is ONE row: Edit, the secondaries at their own widths, and Trash… at the
+  // far end, where a destructive action belongs. The phone's even two-column grid, stretched to
+  // 880 px, left Edit alone on a row and Trash… floating in a cell (design review r2).
+  const wide =
+    useMediaQuery('(min-width: 48em)', false, { getInitialValueInEffect: false }) === true
+  const fit = wide ? {} : { fullWidth: true, ...WRAPS }
+  const secondaries = (
+    <>
+      <Button type="button" variant="default" onClick={onMove} {...fit}>
+        Move…
+      </Button>
+      <ButtonLink
+        to="/inv/$inv/items/new"
+        params={{ inv }}
+        search={{ parent: id }}
+        variant="default"
+        {...fit}
+      >
+        Add inside
+      </ButtonLink>
+      <Button type="button" variant="default" onClick={onPutThingsIn} {...fit}>
+        Put things in this…
+      </Button>
+      {/* Spec "Printing": a 25 mm QR label for this one thing. Demo plan Task 13: the demo
+            prints nothing, so the print action is greyed out. */}
+      <DemoLock>
+        <ButtonLink
+          to="/inv/$inv/labels"
+          params={{ inv }}
+          search={{ items: id }}
+          variant="default"
+          {...fit}
+        >
+          Print label
+        </ButtonLink>
+      </DemoLock>
+    </>
+  )
+  // Destructive everywhere, and never only a colour: theme.md section 3's inline destructive, a
+  // ghost with red words AND the trash icon.
+  const trash = (
+    <Button
+      type="button"
+      variant="subtle"
+      color="danger"
+      leftSection={<TrashIcon />}
+      onClick={onTrash}
+      data-destructive="true"
+      {...fit}
+      {...(wide ? { ml: 'auto' } : {})}
+    >
+      Trash…
+    </Button>
+  )
+  if (wide) {
+    return (
+      <Group role="toolbar" aria-label="Item actions" gap="xs" wrap="wrap">
+        <Button type="button" variant="filled" leftSection={<PencilIcon />} onClick={onEdit}>
+          Edit
+        </Button>
+        {secondaries}
+        {trash}
+      </Group>
+    )
+  }
   return (
     <Stack role="toolbar" aria-label="Item actions" gap="xs">
       <Button
@@ -693,56 +759,13 @@ function ItemActions({
         variant="filled"
         leftSection={<PencilIcon />}
         onClick={onEdit}
-        w={{ base: '100%', sm: 'auto' }}
-        style={{ alignSelf: 'flex-start' }}
+        fullWidth
       >
         Edit
       </Button>
-      <SimpleGrid cols={{ base: 2, sm: 3 }} spacing="xs" verticalSpacing="xs">
-        <Button type="button" variant="default" onClick={onMove} fullWidth {...WRAPS}>
-          Move…
-        </Button>
-        <ButtonLink
-          to="/inv/$inv/items/new"
-          params={{ inv }}
-          search={{ parent: id }}
-          variant="default"
-          fullWidth
-          {...WRAPS}
-        >
-          Add inside
-        </ButtonLink>
-        <Button type="button" variant="default" onClick={onPutThingsIn} fullWidth {...WRAPS}>
-          Put things in this…
-        </Button>
-        {/* Spec "Printing": a 25 mm QR label for this one thing. Demo plan Task 13: the demo
-            prints nothing, so the print action is greyed out. */}
-        <DemoLock>
-          <ButtonLink
-            to="/inv/$inv/labels"
-            params={{ inv }}
-            search={{ items: id }}
-            variant="default"
-            fullWidth
-            {...WRAPS}
-          >
-            Print label
-          </ButtonLink>
-        </DemoLock>
-        {/* Destructive everywhere, and never only a colour: theme.md section 3's inline destructive,
-            a ghost with red words AND the trash icon. */}
-        <Button
-          type="button"
-          variant="subtle"
-          color="danger"
-          leftSection={<TrashIcon />}
-          onClick={onTrash}
-          fullWidth
-          data-destructive="true"
-          {...WRAPS}
-        >
-          Trash…
-        </Button>
+      <SimpleGrid cols={2} spacing="xs" verticalSpacing="xs">
+        {secondaries}
+        {trash}
       </SimpleGrid>
     </Stack>
   )
