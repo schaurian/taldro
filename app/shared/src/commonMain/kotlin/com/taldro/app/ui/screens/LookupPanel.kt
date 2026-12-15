@@ -82,8 +82,15 @@ fun LookupPanel(
      */
     aiFind: Boolean = false,
     onFind: () -> Unit = {},
+    /**
+     * Look up's **All inventories** (design review r2, P1-5): non-null composes the web's "This inventory / All
+     * inventories" switch, and a submit with All selected goes here instead of [onSubmit]. Null keeps the panel
+     * as it was, for the callers that have no cross-inventory lookup to offer.
+     */
+    onSubmitEverywhere: ((String) -> Unit)? = null,
 ) {
     var typed by rememberSaveable(initial) { mutableStateOf(initial) }
+    var everywhere by rememberSaveable { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
 
@@ -102,7 +109,7 @@ fun LookupPanel(
         val value = typed.trim()
         if (value.isNotEmpty()) {
             onDirtyChanged(false)
-            onSubmit(value)
+            if (everywhere && onSubmitEverywhere != null) onSubmitEverywhere(value) else onSubmit(value)
             onClose()
         }
     }
@@ -151,6 +158,16 @@ fun LookupPanel(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    if (onSubmitEverywhere != null) {
+                        AccountSegments(
+                            options = listOf(false, true),
+                            selected = everywhere,
+                            label = { all -> if (all) LOOKUP_SCOPE_ALL else LOOKUP_SCOPE_HERE },
+                            tag = { all -> if (all) Tags.SCAN_LOOKUP_SCOPE_ALL else Tags.SCAN_LOOKUP_SCOPE_HERE },
+                            onSelect = { everywhere = it },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                     OutlinedTextField(
                         value = typed,
                         onValueChange = {
@@ -243,5 +260,9 @@ fun LookupPanel(
         }
     }
 }
+
+/** The web's words for the switch (`LookupView.tsx`, `LOOKUP_SCOPE_HERE` / `LOOKUP_SCOPE_ALL`). */
+internal const val LOOKUP_SCOPE_HERE = "This inventory"
+internal const val LOOKUP_SCOPE_ALL = "All inventories"
 
 /** The sheet's own scrim weight, so the two overlays that dim Home dim it the same. */

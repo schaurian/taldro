@@ -155,6 +155,10 @@ class ScanViewModel(
 
     fun submitManual(value: String) = pipeline.submit(ScannedTag(value, ScanSource.MANUAL, clock.now()))
 
+    /** Look up's **All inventories**: the same typed scan, asked of every inventory ([ScannedTag.everywhere]). */
+    fun submitEverywhere(value: String) =
+        pipeline.submit(ScannedTag(value, ScanSource.MANUAL, clock.now(), everywhere = true))
+
     /**
      * Opens a scanning session on a platform whose scanner is session-modal (spec 7.5) — what the **Tap to
      * scan** primary does. Idempotent by the `TagScanner` contract: on Android, where the radio is already

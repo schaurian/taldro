@@ -7,6 +7,11 @@ data class ScannedTag(
     val value: String,
     val source: ScanSource,
     val at: Instant,
+    /**
+     * Look up's **All inventories** (design review r2, P1-5, the web's `?all=1`): ask every inventory the user is
+     * in, even when this one holds the tag, so a hit here still lists where else it is. False for every scan.
+     */
+    val everywhere: Boolean = false,
 ) {
     companion object {
         private const val HEX = "0123456789abcdef"
