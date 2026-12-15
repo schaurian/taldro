@@ -847,14 +847,8 @@ private fun InventoryDangerBlock(
     state: SettingsUiState,
     vm: SettingsViewModel,
 ) {
-    HoldToConfirm(
-        label = "Leave inventory",
-        destructive = true,
-        onConfirm = vm::leave,
-        enabled = !state.leaveBusy,
-        modifier = Modifier.fillMaxWidth().testTag(Tags.SETTINGS_LEAVE),
-    )
-    // Owner only, and hidden for anyone else: deleting takes every item in the inventory with it (4.8).
+    // Owner only, and hidden for anyone else: deleting takes every item in the inventory with it (4.8). Leaving
+    // is on People, on every platform (design review r2).
     if (state.isOwner) {
         HoldToConfirm(
             label = "Delete this inventory and everything in it",
@@ -1059,11 +1053,13 @@ private fun SettingsPartBlock(
             SettingsGroup("About") { AboutBlock(state, plan?.let { PlanCopy.planView(it).about }) }
         SettingsPart.INVENTORY ->
             SettingsGroup("This inventory") { InventoryBlock(state, vm, onMembers, onSwitch, onPrinters) }
+        // The owner's Delete, and nothing for anyone else: Leave lives on People (design review r2).
         SettingsPart.INVENTORY_DANGER ->
-            SettingsGroup(
-                if (state.isOwner) "Leave or delete" else "Leave",
-                headingColor = MaterialTheme.colorScheme.error,
-            ) { InventoryDangerBlock(state, vm) }
+            if (state.isOwner) {
+                SettingsGroup("Delete", headingColor = MaterialTheme.colorScheme.error) {
+                    InventoryDangerBlock(state, vm)
+                }
+            }
     }
 }
 
