@@ -76,10 +76,10 @@ export function lookupRoutes<TParent extends AnyRoute>(parent: TParent) {
 
 /**
  * `/scan`, the old address of the cross-inventory search. It is Look up's "All inventories" now
- * (design review r1, #8), so a bookmark or an old link lands there, in the inventory the reader
- * was last in, with its tag. Only a reader with no inventory to land in -- none remembered, or
- * the remembered one gone -- still gets the search on its own here, which is the one case it has
- * no inventory navigation to sit beside.
+ * (design review r1, #8), so a bookmark or an old link lands there, with its tag: in the inventory
+ * the reader was last in, or else in their first one. Look up is then ONE page wherever it is
+ * reached from, with its scope switch and its AI photo (review r2: a bare /scan page lacked both).
+ * Only a reader with no inventory at all still gets the search on its own here.
  */
 export function scanRoutes<TParent extends AnyRoute>(parent: TParent) {
   const scanRoute = createRoute({
@@ -87,20 +87,20 @@ export function scanRoutes<TParent extends AnyRoute>(parent: TParent) {
     path: '/scan',
     validateSearch: validateTagSearch,
     beforeLoad: async ({ context, search }) => {
-      const last = lastInventory()
-      if (last === null) return
       // `parent` is generic here, so the context arrives untyped; it is the root's.
       const { queryClient } = context as RouterContext
       const list = await queryClient.ensureQueryData({
         queryKey: qk.inventories(),
         queryFn: () => unwrap(api.GET('/api/v1/inventories')),
       })
-      if (!list.some((i) => i.id === last)) return
+      const remembered = lastInventory()
+      const land = list.find((i) => i.id === remembered)?.id ?? list[0]?.id
+      if (land === undefined) return
       const { tag } = validateTagSearch(search)
       // eslint-disable-next-line @typescript-eslint/only-throw-error -- TanStack's redirect contract
       throw redirect({
         to: '/inv/$inv/lookup',
-        params: { inv: last },
+        params: { inv: land },
         search: { ...(tag === undefined ? {} : { tag }), all: true },
         replace: true,
       })
