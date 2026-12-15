@@ -22,14 +22,18 @@ class LeaveBlockTest {
     /** MUTATION: drop the `if (soleOwner)` note -> the reason is missing and this fails. */
     @Test
     fun theOnlyOwnerIsToldWhyAndCannotHold() {
-        compose.setContent { TaldroTheme(darkTheme = false) { LeaveBlock(soleOwner = true, busy = false, onLeave = {}) } }
+        compose.setContent {
+            TaldroTheme(darkTheme = false) { LeaveBlock(soleOwner = true, busy = false, onLeave = {}) }
+        }
         compose.onNodeWithTag(Tags.MEMBERS_SOLE_OWNER).assertExists()
         compose.onNodeWithTag(Tags.MEMBERS_LEAVE).assertExists()
     }
 
     @Test
     fun anyoneElseGetsTheHoldWithoutTheNote() {
-        compose.setContent { TaldroTheme(darkTheme = false) { LeaveBlock(soleOwner = false, busy = false, onLeave = {}) } }
+        compose.setContent {
+            TaldroTheme(darkTheme = false) { LeaveBlock(soleOwner = false, busy = false, onLeave = {}) }
+        }
         compose.onNodeWithTag(Tags.MEMBERS_SOLE_OWNER).assertDoesNotExist()
         compose.onNodeWithTag(Tags.MEMBERS_LEAVE).assertExists()
     }
