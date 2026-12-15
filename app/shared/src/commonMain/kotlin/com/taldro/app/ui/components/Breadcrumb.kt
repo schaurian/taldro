@@ -12,6 +12,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.taldro.app.api.generated.models.PathEntry
@@ -19,7 +21,7 @@ import com.taldro.app.ui.theme.body
 
 /**
  * The ancestor chain of the open level or item (spec 4.5, 4.7), root first. [root] is the optional leading
- * crumb — Browse passes the inventory name and `Tags.BROWSE_CRUMB_ROOT`, `Item` passes null — and [tagFor]
+ * crumb — Browse and `Item` both pass the inventory name, as the web's trail starts "Home /" — and [tagFor]
  * builds each crumb's testTag from its item id. Every crumb is tappable, including the last one: the caller
  * decides that the crumb of the level it is already showing is a no-op.
  *
@@ -56,20 +58,26 @@ fun Breadcrumb(
                 onClick = onRoot,
                 modifier = Modifier.heightIn(min = 48.dp).testTag(rootTag.orEmpty()),
             ) {
-                Text(text = root, style = MaterialTheme.typography.body, maxLines = 1)
+                Text(text = root, style = crumbStyle(), maxLines = 1)
             }
         }
         crumbs.forEachIndexed { index, entry ->
-            // A separator goes BETWEEN two crumbs. Item passes no root, and its trail opened with a bare "›"
-            // before the first ancestor (final verification 2026-12-11) -- a pointer at nothing.
-            if (index > 0 || root != null) Text(text = "›", style = MaterialTheme.typography.body)
+            // A separator goes BETWEEN two crumbs. A trail with no root opened with a bare "›" before the first
+            // ancestor (final verification 2026-12-11) -- a pointer at nothing.
+            if (index > 0 || root != null) {
+                Text(
+                    text = "›",
+                    style = MaterialTheme.typography.body,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             TaldroTextButton(
                 onClick = { onCrumb(entry.id) },
                 modifier = Modifier.heightIn(min = 48.dp).testTag(tagFor(entry.id)),
             ) {
                 Text(
                     text = entry.name,
-                    style = MaterialTheme.typography.body,
+                    style = crumbStyle(),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -77,3 +85,14 @@ fun Breadcrumb(
         }
     }
 }
+
+/**
+ * A crumb looks like the link it is (design review r2, P3): the brand colour and an underline, as the web's trail
+ * draws it. In plain ink it read as a caption, and nobody tapped it.
+ */
+@Composable
+fun crumbStyle(): TextStyle =
+    MaterialTheme.typography.body.copy(
+        color = MaterialTheme.colorScheme.primary,
+        textDecoration = TextDecoration.Underline,
+    )

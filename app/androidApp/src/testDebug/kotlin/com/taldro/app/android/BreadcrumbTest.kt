@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
@@ -11,10 +12,15 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.taldro.app.api.generated.models.PathEntry
 import com.taldro.app.ui.components.Breadcrumb
+import com.taldro.app.ui.theme.LightColors
 import com.taldro.app.ui.theme.TaldroTheme
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -145,6 +151,31 @@ class BreadcrumbTest {
         compose.onAllNodesWithText("›").assertCountEquals(1)
         compose.onNodeWithTag(crumbTag("a")).assertIsDisplayed()
         compose.onNodeWithTag(crumbTag("b")).assertIsDisplayed()
+    }
+
+    /**
+     * A crumb looks like a link, as the web's trail does (design review r2, P3): the brand colour and an
+     * underline, the root included.
+     *
+     * MUTATION: drop `textDecoration = TextDecoration.Underline` from `crumbStyle` -> both assertions on the
+     * decoration fail.
+     */
+    @Test
+    fun everyCrumbIsDrawnAsALink() {
+        showTrail()
+        compose.waitForIdle()
+        for (word in listOf("Home inventory", "Garage")) {
+            val results = mutableListOf<TextLayoutResult>()
+            compose
+                .onNodeWithText(word, useUnmergedTree = true)
+                .fetchSemanticsNode()
+                .config[SemanticsActions.GetTextLayoutResult]
+                .action
+                ?.invoke(results)
+            val style = results.single().layoutInput.style
+            assertEquals("$word is underlined", TextDecoration.Underline, style.textDecoration)
+            assertEquals("$word is in the brand colour", LightColors.primary, style.color)
+        }
     }
 
     private companion object {
