@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import com.taldro.app.ui.theme.TaldroTheme
 import com.taldro.app.ui.theme.largeTitle
+import com.taldro.app.ui.theme.numberMono
 import com.taldro.app.ui.theme.sectionLabel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -109,7 +110,37 @@ class TypographyTest {
         assertTrue("DejaVu Sans Bold is $display wide, the system sans $system", display > system)
     }
 
+    /**
+     * Item numbers and tags are set in the BUNDLED DejaVu Sans Mono, not the platform monospace: iOS's Menlo has
+     * no numero sign, so "№ 000-042" fell back to a glyph that read "N°" (design review r2), and one bundled face
+     * draws the same on both platforms.
+     *
+     * MUTATION (T6): provide `FontFamily.Monospace` instead of `taldroMonoFamily()` in `TaldroTheme` -> the
+     * family assertion fails.
+     */
+    @Test
+    fun numbersAndTagsAreSetInTheBundledMonoThatHasTheNumeroSign() {
+        var family: FontFamily? = null
+        compose.setContent {
+            TaldroTheme(darkTheme = false) {
+                val number = MaterialTheme.typography.numberMono
+                family = number.fontFamily
+                Text(NUMBER, style = number, softWrap = false, modifier = Modifier.testTag("bundled"))
+            }
+        }
+        compose.waitForIdle()
+        assertNotEquals("the platform monospace", FontFamily.Monospace, family)
+        assertTrue(
+            "the number lays out",
+            compose
+                .onNodeWithTag("bundled")
+                .getUnclippedBoundsInRoot()
+                .width.value > 0f,
+        )
+    }
+
     private companion object {
+        const val NUMBER = "№ 000-042"
         const val SAMPLE = "Kitchen drawer 042"
     }
 }

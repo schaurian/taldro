@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -45,8 +46,8 @@ private val ENTER_DP = 48.dp
  * Three things the redesign fixed here, all of them §3.9's "ItemRow (keep, fix)":
  *  - the 44 dp thumbnail is now a RESERVED 56 dp square, painted whether or not there is an image, so a row
  *    does not jump when the bytes land and a photoless item is a deliberate empty box rather than a hole;
- *  - the bare "›" `Text` is an icon with a content description AND the word **Open**, because a glyph alone is
- *    never the only signal (§1);
+ *  - the bare "›" `Text` is a chevron icon whose content description says what it opens (design review r2 took
+ *    the visible word **Open** off it again: it cut names short on a phone);
  *  - the naked child-count integer in a 28 dp `Box` reads "7 inside", and the bare "#" is a real [TagBadges].
  *
  * And the one behaviour change: **[onEnter] is composed whenever the caller passes one, `child_count` zero
@@ -82,13 +83,17 @@ fun ItemRow(
             }
             trailing?.invoke(this)
             if (onEnter != null) {
+                // A plain chevron, as on Home's rows (design review r2); its word is the screen reader's.
                 TaldroTextButton(
                     onClick = onEnter,
                     enabled = enabled,
-                    modifier = Modifier.heightIn(min = ENTER_DP).testTag(enterTag),
+                    modifier = Modifier.heightIn(min = ENTER_DP).widthIn(min = ENTER_DP).testTag(enterTag),
                 ) {
-                    Icon(TaldroIcons.Chevron, contentDescription = null, modifier = Modifier.size(ICON_DP.dp))
-                    Text(text = "Open", style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                    Icon(
+                        TaldroIcons.Chevron,
+                        contentDescription = enterLabel(item.name),
+                        modifier = Modifier.size(24.dp),
+                    )
                 }
             }
         }
@@ -199,5 +204,4 @@ private fun MetaLine(item: ItemDto) {
     }
 }
 
-private const val ICON_DP = 20
 private const val DIM = 0.38f

@@ -13,6 +13,7 @@ import com.taldro.app.ui.components.LocateLine
 import com.taldro.app.ui.components.LocateRow
 import com.taldro.app.ui.components.NUMBER_MAX_DP
 import com.taldro.app.ui.components.SECONDARY_TARGET_DP
+import com.taldro.app.ui.components.enterLabel
 import com.taldro.app.ui.theme.TaldroTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -85,7 +86,11 @@ class LocateRowTest {
                 )
             }
         }
-        compose.onNodeWithText("Open").assertIsDisplayed()
+        // A plain chevron since design review r2: no visible "Open" taking the name's width, and the screen
+        // reader's word says what it opens. MUTATION: put `Text("Open")` back beside the chevron -> the first
+        // assertion fails.
+        compose.onNodeWithText("Open").assertDoesNotExist()
+        compose.onNodeWithContentDescription(enterLabel(item(childCount = 7).name)).assertIsDisplayed()
         compose.onNodeWithText("7 inside").assertIsDisplayed()
         compose
             .onNodeWithTag("locate.test.enter")

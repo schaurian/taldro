@@ -37,7 +37,7 @@ fun TaldroTheme(
 ) {
     val extended = if (darkTheme) DarkExtendedColors else LightExtendedColors
     val scheme = if (darkTheme) DarkColors else LightColors
-    CompositionLocalProvider(LocalExtendedColors provides extended) {
+    CompositionLocalProvider(LocalExtendedColors provides extended, LocalMonoFamily provides taldroMonoFamily()) {
         MaterialTheme(
             colorScheme = scheme,
             typography = taldroTypography(),
