@@ -98,7 +98,7 @@ jobs:
             echo "signing=no" >> "$GITHUB_OUTPUT"
             echo "::notice::No TestFlight build for $TAG: the iOS signing secrets are not set (${missing[*]}). Set them in the repository and re-run this workflow for the tag."
           fi
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.signing.outputs.signing == 'yes'
         with:
           ref: ${{ inputs.tag }}
