@@ -74,7 +74,7 @@ services:
   # fetches the reset link from here (design, "Testing"), and 8035 rather than 8025 so this stack
   # and compose.yml's Mailpit can run side by side.
   mailpit:
-    image: axllent/mailpit:v1.31.3@sha256:ed9b00c609e77e99c79b93f1178255ebc271868920f2c69a8d166bd5634ed10d
+    image: axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
     ports:
       - "8035:8025"
     healthcheck:
