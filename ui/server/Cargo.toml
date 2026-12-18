@@ -12,8 +12,8 @@ description = "Static server and same-origin API proxy for the taldro web UI"
 
 [dependencies]
 axum = { version = "0.8.6", default-features = false, features = ["http1", "json", "tokio", "query"] }
-axum-extra = { version = "0.10.3", features = ["cookie-private"] }
-base64 = "0.22.1"
+axum-extra = { version = "0.12.0", features = ["cookie-private"] }
+base64 = "0.23.0"
 clap = { version = "4.5.51", features = ["derive"] }
 http-body-util = "0.1.3"
 hyper = { version = "1.7.0", features = ["client", "http1"] }
@@ -30,7 +30,7 @@ time = "0.3.44"
 # `time` is what `tokio::time::timeout` needs: the proxy bounds every upstream call with it.
 tokio = { version = "1.48.0", features = ["macros", "rt-multi-thread", "net", "signal", "time"] }
 tower = "0.5.2"
-tower-http = { version = "0.6.8", features = ["compression-gzip", "trace"] }
+tower-http = { version = "0.7.0", features = ["compression-gzip", "trace"] }
 tracing = "0.1.41"
 tracing-subscriber = { version = "0.3.20", features = ["env-filter", "json"] }
 
