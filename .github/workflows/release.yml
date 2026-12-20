@@ -252,7 +252,7 @@ jobs:
           echo "published ui image reports ${TAG}"
         env:
           TAG: ${{ needs.meta.outputs.tag }}
-      - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4.3.1
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
       # The chart version is the bare X.Y.Z release-please wrote into Chart.yaml; appVersion is the
       # `v`-prefixed tag, because the chart uses it as the image tag when values set none. Both are
       # passed here rather than read from the committed Chart.yaml, whose appVersion is a
