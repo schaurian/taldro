@@ -16,7 +16,7 @@ shellcheck = "0.12.0"
 "cargo:cargo-llvm-cov" = "0.9.1"
 "cargo:sqlx-cli" = "0.8.6"
 "pipx:zizmor" = "1.33.1"
-java = "temurin-25.0.5+100000002.0.LTS"
+java = "temurin-21.0.13+9.0.LTS"
 ktlint = "2.0.0"
 maestro = "cli-1.41.0"
 
