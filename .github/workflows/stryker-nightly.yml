@@ -122,6 +122,10 @@ jobs:
           echo "changed=yes" >> "$GITHUB_OUTPUT"
           printf '%s files to mutate:\n' "$(wc -l < "$FILES")"
           cat "$FILES"
+      # Node 26's prebuilt binary links libatomic.so.1, which the ARC runner image does not ship.
+      - name: Install libatomic1 for Node 26
+        if: steps.diff.outputs.changed == 'yes'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libatomic1
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         if: steps.diff.outputs.changed == 'yes'
         with:
