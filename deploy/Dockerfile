@@ -25,7 +25,7 @@ RUN cargo build --release --locked --bin taldro \
 # ~449 MiB once however many deploys go past. ~467 MB on top of an image that is otherwise ~90 MB;
 # TALDRO_EMBEDDINGS=off never opens the files, so the cost is disk and not memory.
 #
-# Built on `chef` rather than a curl image, deliberately: rust:1.94-bookworm already has curl and
+# Built on `chef` rather than a curl image, deliberately: rust:1.100-bookworm already has curl and
 # sha256sum and is already pinned by digest above, so this adds no second base image to trust, to
 # renovate and to audit. Nothing of this stage reaches the runtime image except the three files.
 #

@@ -174,7 +174,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master 2026-09-03
         if: steps.diff.outputs.changed == 'yes'
         with:
-          toolchain: "1.94"
+          toolchain: "1.100"
       # The same way the `api` job installs its cargo tools. No rust-cache: the baseline's one
       # cold build is about ten minutes of the 160, and every mutant after it builds incrementally.
       - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
