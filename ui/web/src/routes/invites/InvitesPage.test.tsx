@@ -319,11 +319,13 @@ describe('InvitesPage, at its edges', () => {
   /** Mutation: `'Creating…'` -> `''` (:155) -> the button goes blank while it works. */
   it('says it is creating while the request is out', async () => {
     let release: () => void = () => undefined
+    // Up front, not in the handler: msw 3 can run the handler after release() was called.
+    const held = new Promise<void>((r) => {
+      release = r
+    })
     server.use(
       http.post(`${base}/inventories/:inv/invites`, async () => {
-        await new Promise<void>((r) => {
-          release = r
-        })
+        await held
         return HttpResponse.json(invite(9), { status: 201 })
       }),
     )

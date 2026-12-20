@@ -60,7 +60,7 @@ describe('the shell is monochrome', () => {
    */
   it('reads the spec tokens, not the legacy aliases', () => {
     const offenders = Object.entries(sources)
-      .filter(([, text]) => /--taldro-/.test(text as string))
+      .filter(([, text]) => /--taldro-/.test(text))
       .map(([path]) => path)
     expect(offenders).toEqual([])
   })
@@ -71,7 +71,7 @@ describe('the shell is monochrome', () => {
    */
   it('writes no colour literal outside the QR code', () => {
     const offenders = Object.entries(sources)
-      .filter(([path, text]) => !literalAllowed.has(path) && colourLiteral.test(text as string))
+      .filter(([path, text]) => !literalAllowed.has(path) && colourLiteral.test(text))
       .map(([path]) => path)
     expect(offenders).toEqual([])
   })

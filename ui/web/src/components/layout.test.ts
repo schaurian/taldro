@@ -24,7 +24,7 @@ describe('one content width', () => {
   it('is not narrowed again by any screen', () => {
     expect(Object.keys(screens).length).toBeGreaterThan(20)
     const offenders = Object.entries(screens).flatMap(([path, text]) =>
-      [...(text as string).matchAll(NARROWED)].map((m) => `${path}: ${m[0].split('\n')[0]}`),
+      [...text.matchAll(NARROWED)].map((m) => `${path}: ${m[0].split('\n')[0]}`),
     )
     expect(offenders).toEqual([])
   })

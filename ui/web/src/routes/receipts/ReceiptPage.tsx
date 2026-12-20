@@ -148,6 +148,9 @@ function ReceiptFlow({
   const unsaved = review === null ? 0 : unsavedCount(review)
   /** Read by the blocker at the moment of leaving, never a value from an earlier render. */
   const guard = useRef(false)
+  // The latest-value ref pattern, which react-hooks 7's `refs` rule flags: the blocker reads it
+  // when the user leaves, so it has to hold this render's value, not one effect later.
+  // eslint-disable-next-line react-hooks/refs -- see above
   guard.current = phase.kind === 'review' && unsaved > 0
   const blocker = useBlocker({
     shouldBlockFn: () => !finished.current && guard.current,

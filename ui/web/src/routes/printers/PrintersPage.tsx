@@ -168,7 +168,7 @@ function PrinterCard({
               data={CONTENTS}
               value={p.content}
               allowDeselect={false}
-              onChange={(v) => v && patch({ content: v as LabelContent })}
+              onChange={(v) => v && patch({ content: v })}
             />
             <Switch
               label={copy.SHOW_NAME}

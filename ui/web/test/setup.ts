@@ -103,9 +103,10 @@ class NoopObserver implements IntersectionObserver {
 }
 define('IntersectionObserver', NoopObserver)
 
-// `onUnhandledRequest: 'error'` is deliberate: a screen that reaches an endpoint nobody stubbed
-// is a screen calling something it should not, and that should fail loudly rather than hang.
-beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
+// `onUnhandledFrame: 'error'` (msw 3's name for v2's `onUnhandledRequest`) is deliberate: a
+// screen that reaches an endpoint nobody stubbed is a screen calling something it should not, and
+// that should fail loudly rather than hang.
+beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
 afterEach(() => {
   server.resetHandlers()
   cleanup()
