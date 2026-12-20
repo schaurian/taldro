@@ -145,6 +145,13 @@ dependencies {
     // so it is not on a consumer's compile classpath.
     androidTestImplementation(libs.zxing.core)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
+
+    // AGP 9 resolves the instrumented-test classpath strictly against the app's runtime classpath. The app
+    // resolves concurrent-futures(-ktx) 1.1.0 transitively, androidx.test.ext:junit wants 1.2.0, and the
+    // conflict failed mergeDebugAndroidTestManifest; this lifts the app to 1.2.0 (-ktx pulls the Java half).
+    constraints {
+        implementation(libs.androidx.concurrent.futures.ktx)
+    }
 }
 
 /**
