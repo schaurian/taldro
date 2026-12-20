@@ -1,10 +1,10 @@
-import { screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HttpResponse, http } from 'msw'
 import { describe, expect, it } from 'vitest'
 
 import { IndexPage } from '@/routes/inventories/IndexPage'
-import { INVITE_CODE, inventory } from '../../../test/fixtures'
+import { INVITE_CODE, envelope, inventory } from '../../../test/fixtures'
 import { base } from '../../../test/handlers'
 import { renderWithRouter } from '../../../test/renderWithRouter'
 import { server } from '../../../test/server'
@@ -146,3 +146,209 @@ describe('parity with the Android Inventories screen', () => {
     expect(screen.getByText("Create one, or join someone else's with a code.")).toBeInTheDocument()
   })
 })
+
+/** Survivors of the nightly Stryker run (#77) on IndexPage.tsx; each test names its mutations. */
+describe('IndexPage, at its edges', () => {
+  const newName = () => screen.getByLabelText(/new inventory name/i)
+  const createButton = () => screen.getByRole('button', { name: /^(create|creating…)$/i })
+
+  /** Mutation: `tabIndex={-1}` -> `+1` (IndexPage.tsx:37). */
+  it('lets the title take focus without a stop in the tab order', async () => {
+    await renderWithRouter(<IndexPage />)
+    expect(screen.getByRole('heading', { level: 1 })).toHaveAttribute('tabindex', '-1')
+  })
+
+  /** Mutation: the banner's `onRetry` -> `() => undefined` (:40). */
+  it('retries a list that failed to load', async () => {
+    let fail = true
+    server.use(
+      http.get(`${base}/inventories`, () =>
+        fail
+          ? HttpResponse.json(envelope('not_found', 'No list here'), { status: 404 })
+          : HttpResponse.json([inventory]),
+      ),
+    )
+    await renderWithRouter(<IndexPage />)
+    const banner = await screen.findByText('No list here')
+    fail = false
+    await userEvent.click(
+      within(banner.closest('[role="alert"]') as HTMLElement).getByRole('button', {
+        name: 'Retry',
+      }),
+    )
+    expect(await screen.findByRole('link', { name: 'Kitchen' })).toBeInTheDocument()
+  })
+
+  /**
+   * Nothing in the list and no empty state before it arrives; no empty state beside cards; the
+   * cards link to their inventory, in a list without bullets.
+   * Mutations: `list.isSuccess`/`length === 0` -> `true` (:42); `list.data ?? []` -> a list with
+   * one made-up entry (:58); `{ listStyle: 'none' }` -> `{}` or `''` (:56); the link's
+   * `params` -> `{}` (:79).
+   */
+  it('shows cards, and the empty state only for an empty list', async () => {
+    let release: () => void = () => undefined
+    server.use(
+      http.get(`${base}/inventories`, async () => {
+        await new Promise<void>((r) => {
+          release = r
+        })
+        return HttpResponse.json([inventory])
+      }),
+    )
+    await renderWithRouter(<IndexPage />)
+    const list = screen.getAllByRole('list')[0]!
+    expect(within(list).queryByRole('listitem')).not.toBeInTheDocument()
+    expect(screen.queryByText('No inventories yet')).not.toBeInTheDocument()
+    release()
+    const kitchen = await screen.findByRole('link', { name: 'Kitchen' })
+    expect(kitchen).toHaveAttribute('href', `/inv/${inventory.id}`)
+    expect(screen.queryByText('No inventories yet')).not.toBeInTheDocument()
+    expect(kitchen.closest('ul')!.style.listStyle).toBe('none')
+  })
+
+  /**
+   * The inventory the reader is in has the heavier border; the others do not.
+   * Mutations: the current card's style -> `{}` or its colour -> `''` (:72).
+   */
+  it('draws the current inventory with a heavier border', async () => {
+    server.use(
+      http.get(`${base}/inventories`, () =>
+        HttpResponse.json([inventory, { ...inventory, id: 'other-id', name: 'Shed' }]),
+      ),
+    )
+    window.localStorage.setItem('taldro.lastInventory', inventory.id)
+    try {
+      await renderWithRouter(<IndexPage />)
+      const kitchen = (await screen.findByRole('link', { name: 'Kitchen' })).closest('li')!
+      const shed = screen.getByRole('link', { name: 'Shed' }).closest('li')!
+      expect(kitchen.style.borderWidth).toBe('2px')
+      expect(kitchen.style.borderColor).toBe('var(--foreground)')
+      expect(shed.style.borderWidth).toBe('')
+    } finally {
+      window.localStorage.removeItem('taldro.lastInventory')
+    }
+  })
+
+  /**
+   * Create is off until there is a name that is more than spaces, says it is working while the
+   * request is out, keeps the page where it is on submit, and empties the box once it worked.
+   * Mutations: `create.isPending || name.trim() === ''` -> `&&`, `name.trim() === ''` -> `false`,
+   * `name.trim()` -> `name` (:130); `'Creating…'` -> `''` (:133); `preventDefault()` dropped
+   * (:105); the `onSuccess` option -> `{}`, its arrow -> `() => undefined`, `''` -> a word (:106).
+   */
+  it('creates only a real name, says it is working, and empties the box after', async () => {
+    let release: () => void = () => undefined
+    server.use(
+      http.post(`${base}/inventories`, async () => {
+        await new Promise<void>((r) => {
+          release = r
+        })
+        return HttpResponse.json({ ...inventory, id: 'new-id', name: 'Shed' }, { status: 201 })
+      }),
+    )
+    await renderWithRouter(<IndexPage />)
+    await screen.findByRole('link', { name: 'Kitchen' })
+    expect(createButton()).toBeDisabled()
+    await userEvent.type(newName(), '   ')
+    expect(createButton()).toBeDisabled()
+    await userEvent.clear(newName())
+    await userEvent.type(newName(), 'Shed')
+    expect(createButton()).toBeEnabled()
+    expect(fireEvent.submit(createButton().closest('form')!)).toBe(false)
+    expect(await screen.findByRole('button', { name: /Creating…/ })).toBeInTheDocument()
+    release()
+    await waitFor(() => expect(newName()).toHaveValue(''))
+  })
+
+  /**
+   * A refusal about the name sits on the name field and not in a banner; any other refusal is a
+   * banner.
+   * Mutations: `errors.size === 0` -> `true`/`false`/`!==` (:113); the field key `'name'` -> `''`
+   * (:123).
+   */
+  it('puts a name refusal on the field and anything else in a banner', async () => {
+    let field = true
+    server.use(
+      http.post(`${base}/inventories`, () =>
+        field
+          ? HttpResponse.json(
+              envelope('validation_failed', 'no', [{ field: 'name', message: 'is too long' }]),
+              { status: 422 },
+            )
+          : HttpResponse.json(envelope('conflict', 'Something else went wrong'), { status: 409 }),
+      ),
+    )
+    await renderWithRouter(<IndexPage />)
+    await screen.findByRole('link', { name: 'Kitchen' })
+    await userEvent.type(newName(), 'Shed')
+    await userEvent.click(createButton())
+    await waitFor(() => expect(newName()).toHaveAccessibleDescription(/is too long/))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+    field = false
+    await userEvent.click(createButton())
+    expect(await screen.findByText('Something else went wrong')).toBeInTheDocument()
+  })
+
+  /**
+   * Join is off for an empty or blank code, sends the code without the spaces around it, keeps
+   * the page where it is, and the box does not check spelling.
+   * Mutations: `typed === ''` -> `false`, `''` -> a word, `&&` (:207); `code.trim()` -> `code`
+   * (:161); `preventDefault()` dropped (:170); `typed === ''` -> `false` / `''` -> a word (:171);
+   * `spellCheck={false}` -> `true` (:191).
+   */
+  it('joins only a real code, trimmed', async () => {
+    let accepted: string | null = null
+    server.use(
+      http.post(`${base}/invites/:code/accept`, ({ params }) => {
+        accepted = String(params['code'])
+        return HttpResponse.json({ ...inventory, id: 'joined-id', name: 'Garage' })
+      }),
+    )
+    const { router } = await renderWithRouter(<IndexPage />)
+    const box = await screen.findByLabelText('Invite code')
+    const join = screen.getByRole('button', { name: 'Join' })
+    expect(box).toHaveAttribute('spellcheck', 'false')
+    expect(join).toBeDisabled()
+    // An empty form submitted anyway (Enter in the box) sends nothing.
+    expect(fireEvent.submit(join.closest('form')!)).toBe(false)
+    await userEvent.type(box, '   ')
+    expect(join).toBeDisabled()
+    await userEvent.type(box, `${INVITE_CODE}  `)
+    expect(await screen.findByText('Garage · Can edit')).toBeInTheDocument()
+    expect(accepted).toBeNull()
+    await userEvent.click(join)
+    await waitFor(() => expect(accepted).toBe(INVITE_CODE))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/inv/joined-id'))
+  })
+
+  /**
+   * The preview and its failure speak for the code that settled, and vanish the moment the box
+   * holds something else; a failed Join is forgotten as soon as the code changes.
+   * Mutations: `settled === typed` -> `true` (:184, :198); `accept.reset()` dropped (:195).
+   */
+  it('drops a stale preview, a stale failure and a failed join as the code changes', async () => {
+    server.use(
+      http.post(`${base}/invites/:code/accept`, () =>
+        HttpResponse.json(envelope('gone', 'That code is used up'), { status: 410 }),
+      ),
+    )
+    await renderWithRouter(<IndexPage />)
+    const box = await screen.findByLabelText('Invite code')
+    await userEvent.type(box, 'nope1234')
+    expect(await screen.findByText('no such invite')).toBeInTheDocument()
+    await userEvent.type(box, 'x')
+    expect(screen.queryByText('no such invite')).not.toBeInTheDocument()
+
+    await userEvent.clear(box)
+    await userEvent.type(box, INVITE_CODE)
+    expect(await screen.findByTestId('join.preview')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Join' }))
+    expect(await screen.findByText('That code is used up')).toBeInTheDocument()
+    await userEvent.type(box, 'x')
+    expect(screen.queryByTestId('join.preview')).not.toBeInTheDocument()
+    expect(screen.queryByText('That code is used up')).not.toBeInTheDocument()
+  })
+})
+

@@ -13,7 +13,7 @@ import { InvitesPage } from '@/routes/invites/InvitesPage'
 
 import { render } from '../../../test/render'
 
-import { invite, inventory } from '../../../test/fixtures'
+import { envelope, invite, inventory } from '../../../test/fixtures'
 import { base } from '../../../test/handlers'
 import { server } from '../../../test/server'
 
@@ -240,3 +240,182 @@ describe('parity with the Android invite block', () => {
     ])
   })
 })
+
+/** Survivors of the nightly Stryker run (#77) on InvitesPage.tsx; each test names its mutations. */
+describe('InvitesPage, at its edges', () => {
+  /** Mutation: either title's `tabIndex={-1}` -> `+1` (InvitesPage.tsx:58, :98). */
+  it('lets the title take focus without a stop in the tab order', async () => {
+    const owner = wrapAs('owner')
+    expect(await screen.findByRole('heading', { level: 1 })).toHaveAttribute('tabindex', '-1')
+    owner.unmount()
+    wrapAs('editor')
+    expect(await screen.findByRole('heading', { level: 1 })).toHaveAttribute('tabindex', '-1')
+  })
+
+  /**
+   * Untouched, the form makes a one-use editor code for 7 days, and says it did.
+   * Mutations: the defaults `'editor'`, `'168'`, `'1'` -> `''` (:79-81); `preventDefault()`
+   * dropped (:107); the `onSuccess` option -> `{}`, its arrow -> `() => undefined`, its words ->
+   * `''` (:108-109).
+   */
+  it('creates a one-use editor code for 7 days by default, and says so', async () => {
+    const bodies: unknown[] = []
+    server.use(
+      http.post(`${base}/inventories/:inv/invites`, async ({ request }) => {
+        bodies.push(await request.json())
+        return HttpResponse.json(invite(9), { status: 201 })
+      }),
+    )
+    wrapAs('owner')
+    const button = await screen.findByRole('button', { name: 'Create the code' })
+    const form = button.closest('form')!
+    // `false` is "the default was prevented": the page does not navigate away on submit.
+    expect(fireEvent.submit(form)).toBe(false)
+    await vi.waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).toEqual({ role: 'editor', expires_in_hours: 168, max_uses: 1 })
+    expect(await screen.findByText('Invite created.')).toBeInTheDocument()
+  })
+
+  /**
+   * Every option sends the number its words say, chosen by its words.
+   * Mutations: the option values `'viewer'`, `'24'`, `'168'`, `'1'`, `'25'` -> `''`
+   * (:127, :137, :138, :148, :150).
+   */
+  it('sends what each option says', async () => {
+    const bodies: unknown[] = []
+    server.use(
+      http.post(`${base}/inventories/:inv/invites`, async ({ request }) => {
+        bodies.push(await request.json())
+        return HttpResponse.json(invite(9), { status: 201 })
+      }),
+    )
+    wrapAs('owner')
+    const pick = async (label: RegExp, option: string) => {
+      const select = screen.getByLabelText(label)
+      await userEvent.selectOptions(
+        select,
+        within(select).getByRole('option', { name: option }) as HTMLOptionElement,
+      )
+    }
+    await screen.findByLabelText(/^role$/i)
+    const send = async (n: number) => {
+      await userEvent.click(screen.getByRole('button', { name: 'Create the code' }))
+      await vi.waitFor(() => expect(bodies).toHaveLength(n))
+    }
+    await pick(/^role$/i, 'Can view')
+    await pick(/expires/i, 'In 24 hours')
+    await pick(/uses/i, '25 uses')
+    await send(1)
+    expect(bodies[0]).toEqual({ role: 'viewer', expires_in_hours: 24, max_uses: 25 })
+
+    await pick(/expires/i, 'In 30 days')
+    await pick(/expires/i, 'In 7 days')
+    await pick(/uses/i, '5 uses')
+    await pick(/uses/i, '1 use')
+    await send(2)
+    expect(bodies[1]).toEqual({ role: 'viewer', expires_in_hours: 168, max_uses: 1 })
+  })
+
+  /** Mutation: `'Creating…'` -> `''` (:155) -> the button goes blank while it works. */
+  it('says it is creating while the request is out', async () => {
+    let release: () => void = () => undefined
+    server.use(
+      http.post(`${base}/inventories/:inv/invites`, async () => {
+        await new Promise<void>((r) => {
+          release = r
+        })
+        return HttpResponse.json(invite(9), { status: 201 })
+      }),
+    )
+    wrapAs('owner')
+    await userEvent.click(await screen.findByRole('button', { name: 'Create the code' }))
+    expect(await screen.findByRole('button', { name: /Creating…/ })).toBeInTheDocument()
+    release()
+    expect(await screen.findByRole('button', { name: 'Create the code' })).toBeInTheDocument()
+  })
+
+  /**
+   * A copy that failed is an error toast, not an info one.
+   * Mutation: the tone `'error'` -> `''` (:87).
+   */
+  it('marks a failed copy as an error', async () => {
+    stubClipboard(() => Promise.reject(new Error('denied')))
+    wrapAs('owner')
+    const rows = await screen.findAllByRole('listitem')
+    fireEvent.click(within(rows[0]!).getByRole('button', { name: /copy link/i }))
+    const toast = await screen.findByText(/could not copy/i)
+    expect(toast.closest('[data-tone]')).toHaveAttribute('data-tone', 'error')
+  })
+
+  /**
+   * The empty state is for an empty list only: not beside codes, not before the list arrives.
+   * Mutations: `list.isSuccess` -> `true`, `list.data.length === 0` -> `true` (:162). The list
+   * carries no bullets: `{ listStyle: 'none' }` -> `{}` or `''` (:169).
+   */
+  it('shows the empty state only for an empty list, and the list without bullets', async () => {
+    wrapAs('owner')
+    expect(screen.queryByText('No open invite codes')).not.toBeInTheDocument()
+    await screen.findAllByRole('listitem')
+    expect(screen.queryByText('No open invite codes')).not.toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'Invite codes' }).style.listStyle).toBe('none')
+  })
+
+  /** Mutation: the banner's `onRetry` -> `() => undefined` (:101). */
+  it('retries a list that failed to load', async () => {
+    let fail = true
+    server.use(
+      http.get(`${base}/inventories/:inv/invites`, () =>
+        fail
+          ? HttpResponse.json(envelope('not_found', 'No list here'), { status: 404 })
+          : HttpResponse.json([invite(1)]),
+      ),
+    )
+    wrapAs('owner')
+    const banner = await screen.findByRole('alert')
+    fail = false
+    await userEvent.click(within(banner).getByRole('button', { name: 'Retry' }))
+    expect(await screen.findAllByRole('listitem')).toHaveLength(1)
+  })
+
+  /**
+   * The revoke dialog is closed until a row asks for it, names the inventory, closes on Cancel
+   * forgetting a failure, and closes with a toast once the revoke went through.
+   * Mutations: `revoking !== null` -> `true` (:216); the body -> `` (:218); `closeRevoke`'s body
+   * -> `{}`, `setRevoking(null)` or `revoke.reset()` dropped (:91-93); the `onSuccess` option ->
+   * `{}`, its body -> `{}`, `setRevoking(null)` dropped, its words -> `''` (:227-230).
+   */
+  it('opens, cancels and completes a revoke', async () => {
+    let fail = true
+    server.use(
+      http.delete(`${base}/inventories/:inv/invites/:id`, () =>
+        fail
+          ? HttpResponse.json(envelope('not_found', 'That code is gone'), { status: 404 })
+          : new HttpResponse(null, { status: 204 }),
+      ),
+    )
+    wrapAs('owner')
+    const rows = await screen.findAllByRole('listitem')
+    expect(screen.queryByText('Revoke this invite')).not.toBeInTheDocument()
+
+    await userEvent.click(within(rows[0]!).getByRole('button', { name: /^revoke$/i }))
+    expect(
+      await screen.findByText(
+        'Nobody will be able to join Kitchen with this link any more. People who already joined stay members.',
+      ),
+    ).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /^revoke invite$/i }))
+    expect(await screen.findByText('That code is gone')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await vi.waitFor(() => expect(screen.queryByText('Revoke this invite')).not.toBeInTheDocument())
+
+    fail = false
+    await userEvent.click(within(rows[0]!).getByRole('button', { name: /^revoke$/i }))
+    await screen.findByText('Revoke this invite')
+    // The failure of the first attempt was forgotten on Cancel.
+    expect(screen.queryByText('That code is gone')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /^revoke invite$/i }))
+    expect(await screen.findByText('Invite revoked.')).toBeInTheDocument()
+    await vi.waitFor(() => expect(screen.queryByText('Revoke this invite')).not.toBeInTheDocument())
+  })
+})
+

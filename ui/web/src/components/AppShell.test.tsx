@@ -1,4 +1,5 @@
-import { cleanup, screen, within } from '@testing-library/react'
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { HttpResponse, http } from 'msw'
 import { describe, expect, it } from 'vitest'
 
@@ -7,7 +8,7 @@ import { InventoryContext, caps } from '@/api/roles'
 import type { Role } from '@/api/types'
 import { AppShell } from '@/components/AppShell'
 
-import { demoServer, guest, inventory, serverWithAi } from '../../test/fixtures'
+import { demoServer, guest, inventory, serverWithAi, user } from '../../test/fixtures'
 import { base } from '../../test/handlers'
 import { mountAt } from '../../test/mountAt'
 import { renderWithRouter } from '../../test/renderWithRouter'
@@ -329,3 +330,177 @@ describe('AppShell', () => {
     expect(column.style.marginInline || column.style.marginLeft).toContain('auto')
   })
 })
+
+/** Survivors of the nightly Stryker run (#77) on AppShell.tsx; each test names its mutations. */
+describe('AppShell, at its edges', () => {
+  const inv = inventory.id
+
+  /** Holds `GET /me` until the returned function is called. */
+  function holdSession(): () => void {
+    let release: () => void = () => undefined
+    server.use(
+      http.get(`${base}/me`, async () => {
+        await new Promise<void>((r) => {
+          release = r
+        })
+        return HttpResponse.json(user)
+      }),
+    )
+    return () => release()
+  }
+
+  /**
+   * Every nav entry goes to its own screen of THIS inventory.
+   * Mutations: each NavLinkLink's `params` -> `{}` (AppShell.tsx:236, :256, :269, :278, :286,
+   * :295, :305, :313).
+   */
+  it('links every inventory screen of this inventory', async () => {
+    server.use(http.get(`${base}/server`, () => HttpResponse.json(serverWithAi({ ask: true }))))
+    await mountAt(`/inv/${inv}`)
+    const nav = await screen.findByRole('navigation', { name: 'Inventory' })
+    await within(nav).findByRole('link', { name: ASK_NAV })
+    const href = (name: string) => within(nav).getByRole('link', { name }).getAttribute('href')
+    expect(href('Overview')).toBe(`/inv/${inv}`)
+    expect(href('Look up')).toBe(`/inv/${inv}/lookup`)
+    expect(href(ASK_NAV)).toBe(`/inv/${inv}/ask`)
+    expect(href('Trash')).toBe(`/inv/${inv}/trash`)
+    expect(href('People')).toBe(`/inv/${inv}/members`)
+    expect(href('Invite codes')).toBe(`/inv/${inv}/invites`)
+    expect(href('Printers')).toBe(`/inv/${inv}/printers`)
+    expect(href('Inventory settings')).toBe(`/inv/${inv}/settings`)
+  })
+
+  /**
+   * One current entry, wherever the reader is: Overview on the overview, Items under an item,
+   * People on People with Ask and Trash beside it.
+   * Mutations: `pathname === base` -> `false` (:239); `startsWith` -> `endsWith` (:227);
+   * `isSection('/ask')` / `('/trash')` -> `isSection('')` (:272, :281).
+   */
+  it('marks the one section the reader is in, at every depth', async () => {
+    server.use(http.get(`${base}/server`, () => HttpResponse.json(serverWithAi({ ask: true }))))
+    const current = async (href: string, name: string) => {
+      const mounted = await mountAt(href)
+      const nav = await screen.findByRole('navigation', { name: 'Inventory' })
+      await within(nav).findByRole('link', { name: ASK_NAV })
+      expect(within(nav).getByRole('link', { name })).toHaveAttribute('aria-current', 'page')
+      expect(nav.querySelectorAll('[aria-current]')).toHaveLength(1)
+      mounted.unmount()
+    }
+    await current(`/inv/${inv}`, 'Overview')
+    await current(`/inv/${inv}/items/33333333-3333-7333-8333-000000000001`, 'Items')
+    await current(`/inv/${inv}/members`, 'People')
+  })
+
+  /**
+   * Outside an inventory, the remembered inventory's role decides the admin entry.
+   * Mutations: `fallback !== undefined` -> `true`/`false` (:52).
+   */
+  it("gates the admin entry on the remembered inventory's role", async () => {
+    window.localStorage.setItem('taldro.lastInventory', inv)
+    try {
+      const owner = await mountAt('/account')
+      let nav = await screen.findByRole('navigation', { name: 'Inventory' })
+      expect(within(nav).getByRole('link', { name: 'Invite codes' })).toBeInTheDocument()
+      owner.unmount()
+
+      server.use(
+        http.get(`${base}/inventories`, () => HttpResponse.json([{ ...inventory, role: 'viewer' }])),
+      )
+      await mountAt('/account')
+      nav = await screen.findByRole('navigation', { name: 'Inventory' })
+      expect(within(nav).queryByRole('link', { name: 'Invite codes' })).not.toBeInTheDocument()
+    } finally {
+      window.localStorage.removeItem('taldro.lastInventory')
+    }
+  })
+
+  /**
+   * The content takes focus on a navigation, never on the first paint, and is not a tab stop.
+   * Mutations: `useRef(false)` -> `true` (:54); the effect's body -> `{}` (:76); the guard ->
+   * `true`/`false`/its negation dropped (:77); its block -> `{}` (:77); `= true` -> `= false`
+   * (:78); the deps -> `[]` (:82); `tabIndex={-1}` -> `+1` (:190).
+   */
+  it('moves focus to the content on a navigation and not on the first paint', async () => {
+    const { router } = await mountAt(`/inv/${inv}`)
+    await screen.findByRole('navigation', { name: 'Inventory' })
+    const main = document.getElementById('main')!
+    expect(main).toHaveAttribute('tabindex', '-1')
+    expect(document.activeElement).not.toBe(main)
+    await act(async () => {
+      await router.navigate({ to: '/inv/$inv/trash', params: { inv } })
+    })
+    await waitFor(() => expect(document.activeElement).toBe(main))
+  })
+
+  /**
+   * The burger is named for what it opens, opens the drawer, and a nav entry closes it again.
+   * Mutations: the name's `inv === undefined` -> `true`/`!==` (:128); `useDisclosure(false)` ->
+   * `true` (:55).
+   */
+  it('names the burger for what it opens, and closes the drawer on a navigation', async () => {
+    const outside = await mountShell(null)
+    expect(screen.getByRole('button', { name: 'Menu' })).toBeInTheDocument()
+    outside.unmount()
+
+    await mountShell('owner')
+    const burger = screen.getByRole('button', { name: 'Inventory menu' })
+    expect(burger).not.toHaveAttribute('data-opened')
+    await userEvent.click(burger)
+    expect(burger).toHaveAttribute('data-opened')
+    await userEvent.click(within(inventoryNav()).getByRole('link', { name: 'Trash' }))
+    await waitFor(() => expect(burger).not.toHaveAttribute('data-opened'))
+  })
+
+  /**
+   * Sign out signs out and lands on the sign-in form.
+   * Mutations: `signOutNow` -> `() => undefined` (:93); its options -> `{}`, `onSettled`'s body
+   * -> `{}`, the navigation's `search` -> `{}`/`to` -> `''`/`replace` -> `false` (:94-96).
+   */
+  it('signs out to the sign-in form', async () => {
+    let out = false
+    server.use(
+      http.post(`${base}/auth/logout`, () => {
+        out = true
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    const { router } = await mountAt(`/inv/${inv}`)
+    const nav = await screen.findByRole('navigation', { name: 'Account' })
+    const before = router.history.length
+    await userEvent.click(within(nav).getByRole('button', { name: 'Sign out' }))
+    await waitFor(() => expect(out).toBe(true))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/signin'))
+    expect(router.history.length).toBe(before)
+  })
+
+  /**
+   * The drawer's account block (phone) is nav rows with the name above them once it is known; the
+   * header's (desktop) is a row of links with the name beside them.
+   * Mutations: `if (wide)` -> `true`/`false`, its block -> `{}` (:345); `wide={false}` -> `true`
+   * (:180); `name === ''` -> `false`, `''` -> a word (:368); `?? ''` -> `&&`, `''` -> a word (:155,
+   * :181).
+   */
+  it('draws the account block as rows on a phone and as a row on a desktop', async () => {
+    let release = holdSession()
+    const phone = await mountShell('owner')
+    let nav = screen.getByRole('navigation', { name: 'Account' })
+    expect(within(nav).getByRole('link', { name: 'Devices' })).toHaveClass('mantine-NavLink-root')
+    expect(nav.querySelector('p')).toBeNull()
+    release()
+    expect(await within(nav).findByText(user.display_name)).toBeInTheDocument()
+    phone.unmount()
+
+    await asWide(async () => {
+      release = holdSession()
+      await mountShell('owner')
+      nav = within(screen.getByRole('banner')).getByRole('navigation', { name: 'Account' })
+      expect(within(nav).getByRole('link', { name: 'Devices' })).not.toHaveClass(
+        'mantine-NavLink-root',
+      )
+      expect(nav.querySelector('p')?.textContent).toBe('')
+      release()
+      expect(await within(nav).findByText(user.display_name)).toBeInTheDocument()
+    })
+  })
+})
+
