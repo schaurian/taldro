@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HttpResponse, http } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
@@ -451,5 +451,243 @@ describe('parity with the Android account block', () => {
     const body = decodeURIComponent(href.split('&body=')[1] ?? '')
     expect(body).toContain('Version: dev')
     expect(body).toMatch(/Platform: web \(.+\)/)
+  })
+})
+
+/** Survivors of the nightly Stryker run (#77) on AccountPage.tsx; each test names its mutations. */
+describe('AccountPage, at its edges', () => {
+  const SHED = '22222222-2222-7222-8222-000000000077'
+
+  function lastOwner(details: unknown) {
+    server.use(
+      http.get(`${base}/inventories`, () =>
+        HttpResponse.json([inventory, { ...inventory, id: SHED, name: 'Shed' }]),
+      ),
+      http.delete(`${base}/me`, () =>
+        HttpResponse.json(envelope('last_owner', 'an inventory must keep an owner', details), {
+          status: 409,
+        }),
+      ),
+    )
+  }
+
+  /**
+   * A last_owner refusal without ids still says what to do, in the general sentence.
+   * Mutations: `objectDetail()?.` -> `objectDetail().` (AccountPage.tsx:44); `!Array.isArray`
+   * -> `false`, `[]` -> a made-up entry (:45); `entries.length === 0` -> `false` (:63).
+   */
+  it('says the general rule when a last_owner refusal names nothing', async () => {
+    lastOwner(null)
+    await mountAccount()
+    await userEvent.click(await armDelete('hunter2'))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'An inventory always has to keep at least one owner. Make somebody else an owner, then try again.',
+    )
+  })
+
+  /**
+   * One inventory is "it", several are "them", named in a comma list after a space.
+   * Mutations: `entries.length === 1` -> `true`/`false`/`!==`, `'it'`/`'them'` -> `''` (:72); the
+   * `' '` after "only owner of" -> `''` (:76); `i === 0` -> `true`/`false`/`!==`, `', '` -> `''`
+   * (:79).
+   */
+  it('names one inventory as it, and several as them, in a list', async () => {
+    lastOwner({ inventory_ids: [inventory.id] })
+    const first = await mountAccount()
+    await userEvent.click(await armDelete('hunter2'))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'You are the only owner of Kitchen. Make somebody else an owner there, or delete it, then try again.',
+    )
+    first.unmount()
+
+    lastOwner({ inventory_ids: [inventory.id, SHED] })
+    await mountAccount()
+    await userEvent.click(await armDelete('hunter2'))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'You are the only owner of Kitchen, Shed. Make somebody else an owner there, or delete them, then try again.',
+    )
+  })
+
+  /**
+   * Before the account has loaded the name box is empty and Save is off; a name differing only by
+   * trailing spaces is no change; nothing reads as a mismatch or a wrong password before anything
+   * was sent.
+   * Mutations: `useState('')` -> a word (:102); `serverName !== undefined` -> `true` (:126);
+   * `displayName.trim()` -> `displayName` (:126); `useState(false)` -> `true` for the mismatch
+   * (:107); `wrongCurrent` -> `true` (:137).
+   */
+  it('starts empty and quiet, and ignores trailing spaces in the name', async () => {
+    let release: () => void = () => undefined
+    server.use(
+      http.get(`${base}/me`, async () => {
+        await new Promise<void>((r) => {
+          release = r
+        })
+        return HttpResponse.json(user)
+      }),
+    )
+    await mountAccount()
+    const input = screen.getByLabelText(/^display name$/i)
+    expect(input).toHaveValue('')
+    expect(screen.getByRole('button', { name: 'Save name' })).toBeDisabled()
+    expect(screen.queryByText(/do not match/i)).not.toBeInTheDocument()
+    expect(screen.queryByText('That is not your current password.')).not.toBeInTheDocument()
+    release()
+    await screen.findByDisplayValue(user.display_name)
+    await userEvent.type(input, '  ')
+    expect(screen.getByRole('button', { name: 'Save name' })).toBeDisabled()
+  })
+
+  /**
+   * Any of the three password boxes makes the form dirty.
+   * Mutations: `next !== ''` -> `false`, `confirm !== ''` -> `false` (:128).
+   */
+  it('arms Change password from the new or the repeat box alone', async () => {
+    await mountAccount()
+    const change = await screen.findByRole('button', { name: 'Change password' })
+    await userEvent.type(screen.getByLabelText(/^new password$/i), 'x')
+    expect(change).toBeEnabled()
+    await userEvent.clear(screen.getByLabelText(/^new password$/i))
+    expect(change).toBeDisabled()
+    await userEvent.type(screen.getByLabelText(/^repeat the new password$/i), 'x')
+    expect(change).toBeEnabled()
+  })
+
+  /**
+   * Saving a name stays on the page, says it is saving, and says it saved; a refusal that is not
+   * about the field is a banner.
+   * Mutations: `preventDefault()` dropped (:164); the `onSuccess` option -> `{}`, its arrow ->
+   * `() => undefined`, its words -> `''` (:165); `'Saving…'` -> `''` (:194);
+   * `nameErrors.size === 0` -> `false` (:172).
+   */
+  it('saves a name, says so, and bannered a refusal it has no field for', async () => {
+    let release: () => void = () => undefined
+    let refuse = false
+    server.use(
+      http.patch(`${base}/me`, async () => {
+        if (refuse) {
+          return HttpResponse.json(envelope('conflict', 'Names are frozen today'), { status: 409 })
+        }
+        await new Promise<void>((r) => {
+          release = r
+        })
+        return HttpResponse.json({ ...user, display_name: 'New Name' })
+      }),
+    )
+    await mountAccount()
+    const input = await screen.findByDisplayValue(user.display_name)
+    await userEvent.clear(input)
+    await userEvent.type(input, 'New Name')
+    const save = screen.getByRole('button', { name: 'Save name' })
+    expect(fireEvent.submit(save.closest('form')!)).toBe(false)
+    expect(await screen.findByRole('button', { name: /Saving…/ })).toBeInTheDocument()
+    release()
+    expect(await screen.findByText('Name updated.')).toBeInTheDocument()
+
+    refuse = true
+    await userEvent.type(input, 'x')
+    await userEvent.click(screen.getByRole('button', { name: 'Save name' }))
+    expect(await screen.findByText('Names are frozen today')).toBeInTheDocument()
+  })
+
+  /**
+   * The password form stays on the page, says it is changing, forgets a fixed mismatch, puts a
+   * field refusal on its field and anything else in a banner.
+   * Mutations: `preventDefault()` dropped (:210); `setMismatch(false)` -> `true` (:217);
+   * `'Changing…'` -> `''` (:297); `pwErrors.size === 0` -> `true`/`false`/`!==` (:239);
+   * `'current_password'` -> `''` (:255).
+   */
+  it('changes a password after a fixed mismatch, and places its refusals', async () => {
+    let mode: 'slow' | 'field' | 'other' = 'slow'
+    let release: () => void = () => undefined
+    server.use(
+      http.post(`${base}/me/password`, async () => {
+        if (mode === 'field') {
+          return HttpResponse.json(
+            envelope('validation_failed', 'no', [
+              { field: 'current_password', message: 'is required here' },
+            ]),
+            { status: 422 },
+          )
+        }
+        if (mode === 'other') {
+          return HttpResponse.json(envelope('conflict', 'Passwords are frozen today'), {
+            status: 409,
+          })
+        }
+        await new Promise<void>((r) => {
+          release = r
+        })
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    await mountAccount()
+    await typePassword(NEW, `${NEW}-typo`)
+    expect(await screen.findByText(/do not match/i)).toBeInTheDocument()
+    const repeat = screen.getByLabelText(/^repeat the new password$/i)
+    await userEvent.clear(repeat)
+    await userEvent.type(repeat, NEW)
+    const button = screen.getByRole('button', { name: 'Change password' })
+    expect(fireEvent.submit(button.closest('form')!)).toBe(false)
+    expect(await screen.findByRole('button', { name: /Changing…/ })).toBeInTheDocument()
+    expect(screen.queryByText(/do not match/i)).not.toBeInTheDocument()
+    release()
+    await waitFor(() => expect(screen.getByLabelText(/^current password$/i)).toHaveValue(''))
+
+    mode = 'field'
+    await typePassword(NEW)
+    await waitFor(() =>
+      expect(screen.getByLabelText(/^current password$/i)).toHaveAccessibleDescription(
+        /is required here/,
+      ),
+    )
+    expect(screen.queryByText('no')).not.toBeInTheDocument()
+
+    mode = 'other'
+    await userEvent.click(screen.getByRole('button', { name: 'Change password' }))
+    expect(await screen.findByText('Passwords are frozen today')).toBeInTheDocument()
+  })
+
+  /**
+   * Every password box has a named reveal toggle: three in the password card, one in the email
+   * card, and one more in the delete dialog.
+   * Mutations: the toggle props -> `{}` or the name -> `''` (:249, :264, :282, :366).
+   */
+  it('names every reveal toggle', async () => {
+    await mountAccount()
+    await screen.findByDisplayValue(user.display_name)
+    expect(screen.getAllByRole('button', { name: 'Reveal what is typed' })).toHaveLength(4)
+    await userEvent.click(screen.getByRole('button', { name: /^delete my account$/i }))
+    await screen.findByLabelText(/^your password$/i)
+    expect(screen.getAllByRole('button', { name: 'Reveal what is typed' })).toHaveLength(5)
+  })
+
+  /** Mutation: the `' '` before the Devices link -> `''` (:306). */
+  it('points to Devices in a sentence with its spaces', async () => {
+    await mountAccount()
+    const link = await screen.findByRole('link', { name: 'Devices' })
+    expect(link.parentElement).toHaveTextContent(/revoke it on Devices\.$/)
+  })
+
+  /**
+   * Cancel closes the dialog and forgets the password typed into it; a deletion that went through
+   * empties the box too.
+   * Mutations: `setDeleting(false)` -> `true` (:381); `setDeletePassword('')` -> a word (:382,
+   * :390).
+   */
+  it('closes the delete dialog on cancel and forgets its password', async () => {
+    const onDeleted = vi.fn()
+    await mountAccount(onDeleted)
+    await armDelete('hunter2')
+    await userEvent.click(screen.getByRole('button', { name: /^cancel$/i }))
+    await waitFor(() => expect(screen.queryByLabelText(/^your password$/i)).not.toBeInTheDocument())
+    await userEvent.click(screen.getByRole('button', { name: /^delete my account$/i }))
+    expect(await screen.findByLabelText(/^your password$/i)).toHaveValue('')
+
+    await userEvent.type(screen.getByLabelText(/^your password$/i), 'hunter2')
+    await userEvent.type(screen.getByLabelText(/type .* to confirm/i), user.email)
+    await userEvent.click(screen.getByRole('button', { name: /^delete account$/i }))
+    await waitFor(() => expect(onDeleted).toHaveBeenCalled())
+    expect(screen.getByLabelText(/^your password$/i)).toHaveValue('')
   })
 })

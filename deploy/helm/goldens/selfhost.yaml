@@ -10,6 +10,7 @@ metadata:
     app.kubernetes.io/version: "0.0.0"
     app.kubernetes.io/managed-by: Helm
 automountServiceAccountToken: false
+
 ---
 apiVersion: v1
 kind: Secret
@@ -26,6 +27,7 @@ stringData:
   POSTGRES_PASSWORD: "devpw"
   DATABASE_URL: "postgres://taldro:devpw@taldro-postgresql:5432/taldro"
   TALDRO_UI_COOKIE_KEY: "devkey"
+
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -49,6 +51,7 @@ data:
   TALDRO_REGISTRATION: "invite"
   TMPDIR: /tmp
   TALDRO_EMBEDDINGS: "off"
+
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
@@ -63,6 +66,7 @@ spec:
   resources:
     requests:
       storage: 20Gi
+
 ---
 apiVersion: v1
 kind: Service
@@ -83,6 +87,7 @@ spec:
     app.kubernetes.io/name: taldro-postgresql
     app.kubernetes.io/instance: taldro
     app.kubernetes.io/component: database
+
 ---
 apiVersion: v1
 kind: Service
@@ -109,6 +114,7 @@ spec:
     app.kubernetes.io/name: taldro
     app.kubernetes.io/instance: taldro
     app.kubernetes.io/component: api
+
 ---
 apiVersion: v1
 kind: Service
@@ -131,6 +137,7 @@ spec:
     app.kubernetes.io/name: taldro
     app.kubernetes.io/instance: taldro
     app.kubernetes.io/component: ui
+
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -231,6 +238,7 @@ spec:
         - name: tmp
           emptyDir:
             sizeLimit: 256Mi
+
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -319,6 +327,7 @@ spec:
         - name: data
           persistentVolumeClaim:
             claimName: taldro-postgresql
+
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -418,6 +427,7 @@ spec:
             requests:
               cpu: 10m
               memory: 32Mi
+
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
@@ -450,6 +460,7 @@ spec:
                 name: taldro
                 port:
                   name: http
+
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress

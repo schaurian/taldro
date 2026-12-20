@@ -12,6 +12,7 @@ metadata:
 spec:
   podSelector: {}
   policyTypes: [Ingress]
+
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -80,6 +81,7 @@ spec:
       ports:
         - protocol: TCP
           port: 5432
+
 ---
 apiVersion: v1
 kind: ServiceAccount
@@ -92,6 +94,7 @@ metadata:
     app.kubernetes.io/version: "0.0.0"
     app.kubernetes.io/managed-by: Helm
 automountServiceAccountToken: false
+
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -135,6 +138,7 @@ data:
   TALDRO_AI_PRICE_OUTPUT_PER_MTOK: "10"
   TMPDIR: /tmp
   TALDRO_EMBEDDINGS: "on"
+
 ---
 apiVersion: v1
 kind: Service
@@ -161,6 +165,7 @@ spec:
     app.kubernetes.io/name: taldro
     app.kubernetes.io/instance: taldro-staging
     app.kubernetes.io/component: api
+
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -278,6 +283,7 @@ spec:
         - name: tmp
           emptyDir:
             sizeLimit: 256Mi
+
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress

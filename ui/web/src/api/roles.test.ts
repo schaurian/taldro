@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { renderHook } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
 
 import { inventory } from '../../test/fixtures'
-import { RANK, atLeast, caps, inventoryLine, roleSentence, roleWord } from './roles'
+import { RANK, atLeast, caps, inventoryLine, roleSentence, roleWord, useInventory } from './roles'
 import type { Role } from './types'
 
 const ROLES: Role[] = ['viewer', 'editor', 'owner']
@@ -64,5 +65,19 @@ describe('inventoryLine (rows H1, S14)', () => {
     // `{i.role} · {i.item_count} items` read "1 items" on the inventory card, which is the
     // defect `InventoriesScreen.kt::inventoryLine` records having fixed on the Android side.
     expect(inventoryLine({ ...inventory, role: 'editor', item_count: 1 })).toBe('Can edit · 1 item')
+  })
+})
+
+describe('useInventory', () => {
+  /**
+   * Outside an inventory route there is no inventory, and that is a programming error that must
+   * be loud rather than a `null` read as one.
+   * Mutation: `v === null` -> `false` (roles.ts:90) -> the hook returns null and this fails.
+   */
+  it('throws outside an inventory route', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    expect(() => renderHook(() => useInventory())).toThrow(
+      'useInventory outside an inventory route',
+    )
   })
 })
