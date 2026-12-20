@@ -171,7 +171,7 @@ jobs:
           fi
           echo "changed=yes" >> "$GITHUB_OUTPUT"
           echo "diff: $(grep -c '^+++ ' "$DIFF") files, $(wc -l < "$DIFF") lines"
-      - uses: dtolnay/rust-toolchain@7e38f4b43b4db5c8dd498af069a4f6196df1d067 # master 2026-09-03
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master 2026-09-03
         if: steps.diff.outputs.changed == 'yes'
         with:
           toolchain: "1.94"
