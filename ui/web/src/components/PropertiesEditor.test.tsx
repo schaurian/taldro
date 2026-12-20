@@ -139,10 +139,9 @@ describe('PropertiesEditor', () => {
     )
 
     expect(screen.getByLabelText('Value of colour')).toHaveAttribute('aria-invalid', 'true')
-    // `"false"`, not absent: a Mantine input states its validity either way, which is the one
-    // observable difference from the hand-wired `aria-invalid={… : undefined}` this replaced.
-    // Both say the same thing to a screen reader; only the "no attribute at all" spelling is gone.
-    expect(screen.getByLabelText('Value of size')).toHaveAttribute('aria-invalid', 'false')
+    // Absent, not `"false"`: since Mantine 9 a valid input omits the attribute, as the hand-wired
+    // `aria-invalid={… : undefined}` this replaced did. Both say the same thing to a screen reader.
+    expect(screen.getByLabelText('Value of size')).not.toHaveAttribute('aria-invalid')
     expect(screen.getByText('value is too long')).toBeInTheDocument()
   })
 

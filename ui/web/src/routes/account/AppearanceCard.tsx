@@ -29,7 +29,7 @@ export function AppearanceCard() {
           data={OPTIONS}
           value={colorScheme}
           onChange={(value) => {
-            const scheme = value as MantineColorScheme
+            const scheme = value
             setColorScheme(scheme)
             applyThemeColor(scheme)
           }}
