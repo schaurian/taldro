@@ -191,7 +191,9 @@ describe('OverviewPage, at its edges', () => {
         <OverviewPage />
       </InventoryContext.Provider>,
     )
-    expect(await screen.findByText(/^You are the owner · 1 item · last changed /)).toBeInTheDocument()
+    expect(
+      await screen.findByText(/^You are the owner · 1 item · last changed /),
+    ).toBeInTheDocument()
   })
 
   /**
@@ -220,4 +222,3 @@ describe('OverviewPage, at its edges', () => {
     }
   })
 })
-

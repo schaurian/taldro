@@ -161,7 +161,9 @@ describe('ThreadList', () => {
       http.get(`${base}/inventories/:inv/ai/threads`, () =>
         fail
           ? HttpResponse.json(envelope('not_found', 'No list here'), { status: 404 })
-          : HttpResponse.json({ threads: [threadSummary({ id: 'T1', title: 'where is the drill?' })] }),
+          : HttpResponse.json({
+              threads: [threadSummary({ id: 'T1', title: 'where is the drill?' })],
+            }),
       ),
     )
     await renderWithRouter(<ThreadList inv={inv} openId={null} />)

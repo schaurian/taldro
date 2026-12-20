@@ -218,9 +218,9 @@ describe('reading a refusal, at its edges', () => {
    * Mutation: `&&` -> `||` (copy.ts:168) -> `Infinity` comes back.
    */
   it('falls back to the header when the body says an infinite wait', () => {
-    expect(
-      retryAfterSeconds(err('rate_limited', { retry_after_seconds: Infinity }, 429, 9)),
-    ).toBe(9)
+    expect(retryAfterSeconds(err('rate_limited', { retry_after_seconds: Infinity }, 429, 9))).toBe(
+      9,
+    )
   })
 
   /** Mutation: `n === null` -> `false` (copy.ts:187) -> "Try again in null seconds". */

@@ -211,7 +211,7 @@ describe('Conversation', () => {
    * Mutations: `turn.role === 'you'` -> `!==` (Conversation.tsx:66) swaps the words; the generic
    * condition -> `true` (:71) labels the person's question as a generic model's.
    */
-  it('labels a question as yours, and never as the model\'s', async () => {
+  it("labels a question as yours, and never as the model's", async () => {
     await renderWithRouter(<Conversation inv={inv} turns={[asked]} pending={false} generic />)
     expect(screen.getByText('You')).toBeInTheDocument()
     expect(screen.queryByText('taldro')).not.toBeInTheDocument()
@@ -242,7 +242,7 @@ describe('Conversation', () => {
    * Mutation: `turn.role === 'taldro' && …` -> `true` (Conversation.tsx:107) -> a card with its
    * buttons appears under the question, and this fails.
    */
-  it('draws a proposal card only on the machine\'s turn', async () => {
+  it("draws a proposal card only on the machine's turn", async () => {
     const proposal = proposalView()
     const mine = await renderWithRouter(
       <Conversation inv={inv} turns={[{ ...asked, proposal }]} pending={false} generic={false} />,
@@ -251,7 +251,12 @@ describe('Conversation', () => {
     mine.unmount()
 
     await renderWithRouter(
-      <Conversation inv={inv} turns={[{ ...answered, proposal }]} pending={false} generic={false} />,
+      <Conversation
+        inv={inv}
+        turns={[{ ...answered, proposal }]}
+        pending={false}
+        generic={false}
+      />,
     )
     expect((await screen.findAllByRole('button')).length).toBeGreaterThan(0)
   })
