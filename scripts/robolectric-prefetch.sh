@@ -11,15 +11,16 @@
 # for us, falling back to repo1 -- with retries and a SHA-512 check. The CI step caches the result.
 #
 # The versions are Robolectric's DefaultSdkProvider table for the release in
-# app/gradle/libs.versions.toml (robolectric = "4.17"); a Robolectric bump or a new @Config(sdk)
+# app/gradle/libs.versions.toml (robolectric = "4.18.1"); a Robolectric bump or a new @Config(sdk)
 # needs this list updated. In use: sdk 28 (@Config), 35 (robolectric.properties, @Config), 36
 # (:shared, no robolectric.properties, so its targetSdk).
 set -euo pipefail
 
 versions=(
   9-robolectric-4913185-2-i7   # API 28
-  15-robolectric-13954326-i7   # API 35
-  16-robolectric-13921718-i7   # API 36
+  15-robolectric-14663667-2-i7 # API 35 (Robolectric 4.18.1's DefaultSdkProvider)
+  16-robolectric-13921718-2-i7 # API 36
+  17-robolectric-16653203-i7   # API 37: compileSdk 37, so a test without @Config(sdk) may pick it
 )
 mirrors=(
   https://maven-central.storage-download.googleapis.com/maven2
