@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 
 import { ThreadList } from '@/ai/ThreadList'
 
-import { inventory, serverWithAi, threadSummary } from '../../test/fixtures'
+import { envelope, inventory, serverWithAi, threadSummary } from '../../test/fixtures'
 import { base } from '../../test/handlers'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { server } from '../../test/server'
@@ -147,5 +147,107 @@ describe('ThreadList', () => {
     ).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Delete them all' }))
     await waitFor(() => expect(calls).toBe(1))
+  })
+
+  /**
+   * A list that failed to load says so and can be asked again from the banner.
+   * Mutation: the banner's `onRetry` -> `() => undefined` (ThreadList.tsx:49) -> Retry does
+   * nothing and the list never arrives.
+   */
+  it('retries a list that failed to load', async () => {
+    withAsk()
+    let fail = true
+    server.use(
+      http.get(`${base}/inventories/:inv/ai/threads`, () =>
+        fail
+          ? HttpResponse.json(envelope('not_found', 'No list here'), { status: 404 })
+          : HttpResponse.json({
+              threads: [threadSummary({ id: 'T1', title: 'where is the drill?' })],
+            }),
+      ),
+    )
+    await renderWithRouter(<ThreadList inv={inv} openId={null} />)
+    const banner = await screen.findByRole('alert')
+    fail = false
+    await userEvent.click(within(banner).getByRole('button', { name: 'Retry' }))
+    expect(await screen.findByRole('link', { name: 'where is the drill?' })).toBeInTheDocument()
+  })
+
+  /**
+   * A single delete that fails says so.
+   * Mutation: `removeOne.error ?? removeAll.error` -> `&&` (ThreadList.tsx:50) -> the failure of
+   * one delete is silent.
+   */
+  it('says so when deleting one conversation fails', async () => {
+    withAsk()
+    server.use(
+      http.get(`${base}/inventories/:inv/ai/threads`, () =>
+        HttpResponse.json({ threads: [threadSummary({ id: 'T1' })] }),
+      ),
+      http.delete(`${base}/inventories/:inv/ai/threads/:id`, () =>
+        HttpResponse.json(envelope('not_found', 'That conversation is gone'), { status: 404 }),
+      ),
+    )
+    await renderWithRouter(<ThreadList inv={inv} openId={null} />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete this conversation' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('That conversation is gone')
+  })
+
+  /**
+   * The open conversation stands out in the list, in weight; the list carries no bullets.
+   * Mutations: `t.id === openId` -> `true`/`false`/`!==` (ThreadList.tsx:75); the list's
+   * `{ listStyle: 'none' }` -> `{}` or `''` (:60).
+   */
+  it('marks the open conversation, in a list without bullets', async () => {
+    withAsk()
+    server.use(
+      http.get(`${base}/inventories/:inv/ai/threads`, () =>
+        HttpResponse.json({
+          threads: [
+            threadSummary({ id: 'T1', title: 'first' }),
+            threadSummary({ id: 'T2', title: 'second' }),
+          ],
+        }),
+      ),
+    )
+    await renderWithRouter(<ThreadList inv={inv} openId="T2" />)
+    const open = await screen.findByRole('link', { name: 'second' })
+    const other = screen.getByRole('link', { name: 'first' })
+    expect(getComputedStyle(open).fontWeight).toBe('700')
+    expect(getComputedStyle(other).fontWeight).toBe('500')
+    expect(screen.getByRole('list', { name: 'Earlier conversations' }).style.listStyle).toBe('none')
+  })
+
+  /**
+   * The delete-all dialog closes once the delete has gone through, and Cancel closes it without
+   * one.
+   * Mutations: the `onSuccess` option -> `{}` / `() => undefined` / `setConfirming(true)`
+   * (ThreadList.tsx:130); `onCancel` -> `() => undefined` / `setConfirming(true)` (:132).
+   */
+  it('closes the delete-all dialog on success and on cancel', async () => {
+    withAsk()
+    let calls = 0
+    server.use(
+      http.delete(`${base}/inventories/:inv/ai/threads`, () => {
+        calls += 1
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    await renderWithRouter(<ThreadList inv={inv} openId={null} />)
+    const all = await screen.findByRole('button', { name: 'Delete all conversations' })
+
+    await userEvent.click(all)
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
+    await waitFor(() =>
+      expect(screen.queryByText(/Every conversation you have had/)).not.toBeInTheDocument(),
+    )
+    expect(calls).toBe(0)
+
+    await userEvent.click(all)
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete them all' }))
+    await waitFor(() => expect(calls).toBe(1))
+    await waitFor(() =>
+      expect(screen.queryByText(/Every conversation you have had/)).not.toBeInTheDocument(),
+    )
   })
 })
