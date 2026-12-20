@@ -446,11 +446,13 @@ describe('AppShell, at its edges', () => {
 
     await mountShell('owner')
     const burger = screen.getByRole('button', { name: 'Inventory menu' })
-    expect(burger).not.toHaveAttribute('data-opened')
+    // Mantine marks the burger's inner bars, not the button, with `data-opened`.
+    const open = () => burger.querySelector('[data-opened]') !== null
+    expect(open()).toBe(false)
     await userEvent.click(burger)
-    expect(burger).toHaveAttribute('data-opened')
+    expect(open()).toBe(true)
     await userEvent.click(within(inventoryNav()).getByRole('link', { name: 'Trash' }))
-    await waitFor(() => expect(burger).not.toHaveAttribute('data-opened'))
+    await waitFor(() => expect(open()).toBe(false))
   })
 
   /**

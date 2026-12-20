@@ -294,7 +294,7 @@ describe('InvitesPage, at its edges', () => {
       const select = screen.getByLabelText(label)
       await userEvent.selectOptions(
         select,
-        within(select).getByRole('option', { name: option }) as HTMLOptionElement,
+        within(select).getByRole<HTMLOptionElement>('option', { name: option }),
       )
     }
     await screen.findByLabelText(/^role$/i)
