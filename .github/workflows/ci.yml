@@ -392,7 +392,7 @@ jobs:
         run: cargo nextest run --lib -E 'test(=openapi::tests::document_version_follows_the_binary)'
       # The account-wide artifact quota can be exhausted by other repositories; the coverage
       # summary above is the gate, the lcov file is a convenience.
-      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         continue-on-error: true
         with:
           name: api-coverage
@@ -663,7 +663,7 @@ jobs:
       - name: Instrumented tests compile
         run: ./gradlew --no-daemon :androidApp:compileDebugAndroidTestKotlin
       # Same quota caveat as api-coverage: the build is the gate, the APK a convenience.
-      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         continue-on-error: true
         with:
           name: taldro-debug-apk
