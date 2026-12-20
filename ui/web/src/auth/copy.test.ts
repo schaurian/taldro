@@ -19,6 +19,7 @@ import {
   linkFailure,
   mailFailure,
   mailRateLimited,
+  reasonOf,
   retryAfterSeconds,
   tokenFailure,
   tokenSubtitle,
@@ -199,5 +200,50 @@ describe('the key expiry options', () => {
       'In 90 days',
       'In a year',
     ])
+  })
+})
+
+/**
+ * Survivors of the nightly Stryker run (#77) on auth/copy.ts. Each line names its mutation.
+ */
+describe('reading a refusal, at its edges', () => {
+  /** Mutation: `typeof reason === 'string'` -> `true` (copy.ts:159) -> a numeric reason leaks out. */
+  it('reads only a worded reason', () => {
+    expect(reasonOf(err('forbidden', { reason: 'token_read_only' }, 403))).toBe('token_read_only')
+    expect(reasonOf(err('forbidden', { reason: 7 }, 403))).toBeNull()
+  })
+
+  /**
+   * An infinite wait in the body is no wait at all: the header answers.
+   * Mutation: `&&` -> `||` (copy.ts:168) -> `Infinity` comes back.
+   */
+  it('falls back to the header when the body says an infinite wait', () => {
+    expect(
+      retryAfterSeconds(err('rate_limited', { retry_after_seconds: Infinity }, 429, 9)),
+    ).toBe(9)
+  })
+
+  /** Mutation: `n === null` -> `false` (copy.ts:187) -> "Try again in null seconds". */
+  it('says "shortly" when no wait was given for too many attempts', () => {
+    expect(tooManyAttempts(err('rate_limited', null, 429))).toBe(
+      'Too many requests from here. Try again shortly.',
+    )
+  })
+
+  /**
+   * A disabled-mail reason means "no mail" only on an `unavailable`.
+   * Mutation: `e.code === 'unavailable'` -> `true` (copy.ts:201).
+   */
+  it('reads email_disabled only on an unavailable server', () => {
+    expect(mailFailure(err('validation_failed', { reason: 'email_disabled' }, 422))).toBeNull()
+  })
+
+  /**
+   * The token refusals are read only on a 403.
+   * Mutation: `e.code === 'forbidden'` -> `true` (copy.ts:220).
+   */
+  it('reads a token refusal only on a forbidden', () => {
+    expect(tokenFailure(err('validation_failed', { reason: 'token_read_only' }, 422))).toBeNull()
+    expect(tokenFailure(err('validation_failed', { reason: 'session_required' }, 422))).toBeNull()
   })
 })

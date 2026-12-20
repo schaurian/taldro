@@ -179,3 +179,45 @@ describe('parity with the Android hub', () => {
     ])
   })
 })
+
+/** Survivors of the nightly Stryker run (#77) on OverviewPage.tsx. */
+describe('OverviewPage, at its edges', () => {
+  /** Mutation: `item_count === 1` -> `false` or `'item'` -> `''` (OverviewPage.tsx:34). */
+  it('says "1 item", not "1 items"', async () => {
+    await renderWithRouter(
+      <InventoryContext.Provider
+        value={{ inventory: { ...inventory, item_count: 1 }, caps: caps('owner') }}
+      >
+        <OverviewPage />
+      </InventoryContext.Provider>,
+    )
+    expect(await screen.findByText(/^You are the owner · 1 item · last changed /)).toBeInTheDocument()
+  })
+
+  /**
+   * The title takes focus when the screen opens, but is not a stop in the tab order.
+   * Mutation: `tabIndex={-1}` -> `+1` (OverviewPage.tsx:26).
+   */
+  it('lets the title take focus without putting it in the tab order', async () => {
+    await mountAs('owner')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveAttribute('tabindex', '-1')
+  })
+
+  /**
+   * Only the odd last tile spans the row, the list has no bullets, and every tile ends in its
+   * chevron.
+   * Mutations: the `last = false` default -> `true` (:175) spans every tile; the list's
+   * `{ listStyle: 'none' }` -> `{}` or `''` (:52); `ChevronRight`'s body -> `{}` (:203).
+   */
+  it('spans only the last tile, without bullets, each with its chevron', async () => {
+    await mountAs('owner')
+    const list = screen.getByRole('list')
+    expect(list.style.listStyle).toBe('none')
+    const tiles = within(list).getAllByRole('listitem')
+    expect(tiles.filter((li) => li.style.gridColumn !== '')).toHaveLength(1)
+    for (const li of tiles) {
+      expect(li.querySelector('svg:not([data-icon])')).not.toBeNull()
+    }
+  })
+})
+
