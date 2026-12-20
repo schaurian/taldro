@@ -10,7 +10,7 @@ export default tseslint.config(
   { ignores: ['dist', 'src/api/schema.d.ts', 'scripts', '.stryker-tmp', 'reports'] },
   js.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,
-  reactHooks.configs['recommended-latest'],
+  reactHooks.configs.flat['recommended-latest'],
   {
     languageOptions: {
       parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },

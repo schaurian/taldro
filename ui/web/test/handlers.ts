@@ -99,7 +99,7 @@ export const handlers = [
   http.post(`${base}/inventories`, () => HttpResponse.json(inventory, { status: 201 })),
 
   // --- import ---
-  // `onUnhandledRequest: 'error'` means every endpoint a rendered screen can reach has to be
+  // `onUnhandledFrame: 'error'` means every endpoint a rendered screen can reach has to be
   // here, and `/inventories` renders the import panel.
   http.post(`${base}/inventories/import`, () =>
     HttpResponse.json(
@@ -153,7 +153,7 @@ export const handlers = [
   }),
 
   // --- task 06 ---
-  // The item writes. `test/setup.ts` listens with `onUnhandledRequest: 'error'`, so a screen
+  // The item writes. `test/setup.ts` listens with `onUnhandledFrame: 'error'`, so a screen
   // that submits anything nobody stubbed blows up on the request rather than on an assertion --
   // and a test that cares about the body overrides one of these with `server.use`.
   // POST is 201 (`api/src/items/handlers.rs`) and DELETE is 204 (`api/src/items/trash.rs`).
@@ -234,7 +234,7 @@ export const handlers = [
   ),
 
   // --- auth, email and tokens ---
-  // `test/setup.ts` listens with `onUnhandledRequest: 'error'`, so every route a screen can
+  // `test/setup.ts` listens with `onUnhandledFrame: 'error'`, so every route a screen can
   // reach has to be here or the screen blows up on the request. The capability document is the
   // one that matters most: from this task on, the sign-in page, the register page, the account
   // page and the signed-in shell all ask for it on mount.

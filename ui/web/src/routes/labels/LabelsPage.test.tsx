@@ -112,8 +112,9 @@ describe('LabelsPage', () => {
 
     await renderWithRouter(inInventory(<LabelsPage items={[unnumbered.id]} />))
 
+    // The box renders before its item query answers; msw 3 answers a tick later than msw 2 did.
     const box = await screen.findByTestId(`label-${unnumbered.id}`)
-    expect(box).toHaveTextContent(unnumbered.name)
+    await vi.waitFor(() => expect(box).toHaveTextContent(unnumbered.name))
   })
 
   it('says there is nothing to print rather than drawing an empty sheet', async () => {
