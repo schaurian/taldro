@@ -418,4 +418,3 @@ describe('InvitesPage, at its edges', () => {
     await vi.waitFor(() => expect(screen.queryByText('Revoke this invite')).not.toBeInTheDocument())
   })
 })
-

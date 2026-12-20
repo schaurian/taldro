@@ -314,4 +314,3 @@ describe('EmailCard, at its edges', () => {
     expect(await screen.findByText('Could not send that one')).toBeInTheDocument()
   })
 })
-

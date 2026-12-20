@@ -680,9 +680,7 @@ describe('AccountPage, at its edges', () => {
     await mountAccount(onDeleted)
     await armDelete('hunter2')
     await userEvent.click(screen.getByRole('button', { name: /^cancel$/i }))
-    await waitFor(() =>
-      expect(screen.queryByLabelText(/^your password$/i)).not.toBeInTheDocument(),
-    )
+    await waitFor(() => expect(screen.queryByLabelText(/^your password$/i)).not.toBeInTheDocument())
     await userEvent.click(screen.getByRole('button', { name: /^delete my account$/i }))
     expect(await screen.findByLabelText(/^your password$/i)).toHaveValue('')
 
@@ -693,4 +691,3 @@ describe('AccountPage, at its edges', () => {
     expect(screen.getByLabelText(/^your password$/i)).toHaveValue('')
   })
 })
-

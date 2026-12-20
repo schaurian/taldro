@@ -404,7 +404,9 @@ describe('AppShell, at its edges', () => {
       owner.unmount()
 
       server.use(
-        http.get(`${base}/inventories`, () => HttpResponse.json([{ ...inventory, role: 'viewer' }])),
+        http.get(`${base}/inventories`, () =>
+          HttpResponse.json([{ ...inventory, role: 'viewer' }]),
+        ),
       )
       await mountAt('/account')
       nav = await screen.findByRole('navigation', { name: 'Inventory' })
@@ -503,4 +505,3 @@ describe('AppShell, at its edges', () => {
     })
   })
 })
-

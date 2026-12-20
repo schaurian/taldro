@@ -351,4 +351,3 @@ describe('IndexPage, at its edges', () => {
     expect(screen.queryByText('That code is used up')).not.toBeInTheDocument()
   })
 })
-
