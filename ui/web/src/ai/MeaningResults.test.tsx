@@ -94,4 +94,26 @@ describe('MeaningResults', () => {
     expect(screen.getByText('Could not look by meaning this time')).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
+
+  /**
+   * Drawn as the word list above is drawn: cards unless the list asks for rows, and either way a
+   * plain list without bullets.
+   * Mutations: the `rows = false` default -> `true` (MeaningResults.tsx:45) draws rows under a
+   * card grid; either `{ listStyle: 'none' }` -> `{}` or `''` (:75, :88) brings the bullets back.
+   */
+  it('draws cards by default and rows on request, without bullets', async () => {
+    const hits = meaningHits(searchResults(), [])
+    const cards = await renderWithRouter(
+      <MeaningResults inv={inventory.id} hits={hits} failed={false} />,
+    )
+    let list = screen.getByRole('list', { name: 'Close in meaning' })
+    expect(list.querySelector('[data-layout="row"]')).toBeNull()
+    expect(list.style.listStyle).toBe('none')
+    cards.unmount()
+
+    await renderWithRouter(<MeaningResults inv={inventory.id} hits={hits} failed={false} rows />)
+    list = screen.getByRole('list', { name: 'Close in meaning' })
+    expect(list.querySelectorAll('[data-layout="row"]')).toHaveLength(hits.length)
+    expect(list.style.listStyle).toBe('none')
+  })
 })

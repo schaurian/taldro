@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { Conversation } from '@/ai/Conversation'
 import type { Turn } from '@/ai/turns'
 
-import { inventory } from '../../test/fixtures'
+import { inventory, proposalView } from '../../test/fixtures'
 import { renderWithRouter } from '../../test/renderWithRouter'
 
 const DRILL = '33333333-3333-7333-8333-333333333333'
@@ -185,5 +185,79 @@ describe('Conversation', () => {
     )
     expect(screen.getByText(/I cannot move things/)).toBeInTheDocument()
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  /**
+   * The help line is for an EMPTY conversation only: not once a turn is in it, and not while the
+   * first answer is on its way (the "Looking through…" line stands there instead).
+   * Mutations (Stryker, Conversation.tsx:60): the condition -> `true`, `turns.length === 0` ->
+   * `true`, `&&` -> `||` -> the help line shows beside a turn or the wait, and this fails.
+   */
+  it('drops the help line once anything is in the log', async () => {
+    const help = /Ask about anything in this inventory/
+    const withTurn = await renderWithRouter(
+      <Conversation inv={inv} turns={[asked]} pending={false} generic={false} />,
+    )
+    expect(screen.queryByText(help)).not.toBeInTheDocument()
+    withTurn.unmount()
+
+    await renderWithRouter(<Conversation inv={inv} turns={[]} pending generic={false} />)
+    expect(screen.queryByText(help)).not.toBeInTheDocument()
+  })
+
+  /**
+   * A question alone is labelled "You", and nothing in it is labelled "taldro"; the "generic
+   * model" word belongs to the machine's turns only.
+   * Mutations: `turn.role === 'you'` -> `!==` (Conversation.tsx:66) swaps the words; the generic
+   * condition -> `true` (:71) labels the person's question as a generic model's.
+   */
+  it("labels a question as yours, and never as the model's", async () => {
+    await renderWithRouter(<Conversation inv={inv} turns={[asked]} pending={false} generic />)
+    expect(screen.getByText('You')).toBeInTheDocument()
+    expect(screen.queryByText('taldro')).not.toBeInTheDocument()
+    expect(screen.queryByText('generic model')).not.toBeInTheDocument()
+  })
+
+  /**
+   * The person's question sits in a bordered bubble; the answer is plain text. Both keep the
+   * line breaks they were written with (`pre-wrap`).
+   * Mutations (Conversation.tsx:78-87): the role test -> `true`/`false`/`!==`/`''` moves the
+   * bubble; either style object -> `{}` or its value -> `''` loses the line breaks.
+   */
+  it('puts the question in a bubble and keeps line breaks in both turns', async () => {
+    await renderWithRouter(
+      <Conversation inv={inv} turns={[asked, answered]} pending={false} generic={false} />,
+    )
+    const question = screen.getByText(asked.body)
+    const answer = screen.getByText(answered.body)
+    expect(question.closest('.mantine-Paper-root')).not.toBeNull()
+    expect(answer.closest('.mantine-Paper-root')).toBeNull()
+    expect(question.style.whiteSpace).toBe('pre-wrap')
+    expect(answer.style.whiteSpace).toBe('pre-wrap')
+  })
+
+  /**
+   * A proposal is drawn only on the machine's turn: one on a turn labelled as the person's is
+   * not something the person can be asked to confirm.
+   * Mutation: `turn.role === 'taldro' && …` -> `true` (Conversation.tsx:107) -> a card with its
+   * buttons appears under the question, and this fails.
+   */
+  it("draws a proposal card only on the machine's turn", async () => {
+    const proposal = proposalView()
+    const mine = await renderWithRouter(
+      <Conversation inv={inv} turns={[{ ...asked, proposal }]} pending={false} generic={false} />,
+    )
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    mine.unmount()
+
+    await renderWithRouter(
+      <Conversation
+        inv={inv}
+        turns={[{ ...answered, proposal }]}
+        pending={false}
+        generic={false}
+      />,
+    )
+    expect((await screen.findAllByRole('button')).length).toBeGreaterThan(0)
   })
 })
