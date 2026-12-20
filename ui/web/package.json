@@ -42,7 +42,7 @@
     "eslint": "10.17.0",
     "eslint-plugin-react-hooks": "6.1.1",
     "jsdom": "27.0.0",
-    "msw": "2.12.4",
+    "msw": "3.0.11",
     "openapi-typescript": "7.9.1",
     "playwright-core": "1.63.0",
     "prettier": "3.6.2",
