@@ -370,7 +370,7 @@ jobs:
         run: ../scripts/check-openapi-fresh.sh
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
-          node-version: "22"
+          node-version: "26"
       - name: OpenAPI document lints
         run: npx --yes @redocly/cli@2 lint openapi.json
       - name: Tests with coverage
@@ -521,7 +521,7 @@ jobs:
       # cargo build that ran before `npm run build` would embed whatever was there before.
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
-          node-version: "22"
+          node-version: "26"
           cache: npm
           cache-dependency-path: ui/web/package-lock.json
       - name: Install web dependencies
