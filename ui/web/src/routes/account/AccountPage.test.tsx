@@ -518,11 +518,13 @@ describe('AccountPage, at its edges', () => {
    */
   it('starts empty and quiet, and ignores trailing spaces in the name', async () => {
     let release: () => void = () => undefined
+    // Up front, not in the handler: msw 3 can run the handler after release() was called.
+    const held = new Promise<void>((r) => {
+      release = r
+    })
     server.use(
       http.get(`${base}/me`, async () => {
-        await new Promise<void>((r) => {
-          release = r
-        })
+        await held
         return HttpResponse.json(user)
       }),
     )
@@ -562,15 +564,17 @@ describe('AccountPage, at its edges', () => {
    */
   it('saves a name, says so, and bannered a refusal it has no field for', async () => {
     let release: () => void = () => undefined
+    // Up front, not in the handler: msw 3 can run the handler after release() was called.
+    const held = new Promise<void>((r) => {
+      release = r
+    })
     let refuse = false
     server.use(
       http.patch(`${base}/me`, async () => {
         if (refuse) {
           return HttpResponse.json(envelope('conflict', 'Names are frozen today'), { status: 409 })
         }
-        await new Promise<void>((r) => {
-          release = r
-        })
+        await held
         return HttpResponse.json({ ...user, display_name: 'New Name' })
       }),
     )
@@ -600,6 +604,10 @@ describe('AccountPage, at its edges', () => {
   it('changes a password after a fixed mismatch, and places its refusals', async () => {
     let mode: 'slow' | 'field' | 'other' = 'slow'
     let release: () => void = () => undefined
+    // Up front, not in the handler: msw 3 can run the handler after release() was called.
+    const held = new Promise<void>((r) => {
+      release = r
+    })
     server.use(
       http.post(`${base}/me/password`, async () => {
         if (mode === 'field') {
@@ -615,9 +623,7 @@ describe('AccountPage, at its edges', () => {
             status: 409,
           })
         }
-        await new Promise<void>((r) => {
-          release = r
-        })
+        await held
         return new HttpResponse(null, { status: 204 })
       }),
     )
