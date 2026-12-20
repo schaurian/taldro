@@ -432,7 +432,7 @@ jobs:
       # cache backend's token, url_v2 and API version from ACTIONS_RUNTIME_TOKEN, ACTIONS_RESULTS_URL
       # and ACTIONS_CACHE_SERVICE_V2; without them it drops the gha entries silently (no error, no import).
       - uses: crazy-max/ghaction-github-runtime@878d8b7a6623bf7103d29f99dc61bf060c1253a5 # v4.1.0
-      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Fuzz the API from its OpenAPI document
         env:
           COMPOSE_FILE: compose.test.yml:compose.ci.yml
