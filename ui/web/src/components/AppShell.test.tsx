@@ -338,11 +338,13 @@ describe('AppShell, at its edges', () => {
   /** Holds `GET /me` until the returned function is called. */
   function holdSession(): () => void {
     let release: () => void = () => undefined
+    // Up front, not in the handler: msw 3 can run the handler after release() was called.
+    const held = new Promise<void>((r) => {
+      release = r
+    })
     server.use(
       http.get(`${base}/me`, async () => {
-        await new Promise<void>((r) => {
-          release = r
-        })
+        await held
         return HttpResponse.json(user)
       }),
     )

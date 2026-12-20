@@ -70,10 +70,14 @@ jobs:
       # The JavaScript/TypeScript extractor runs the TypeScript compiler on Node and fails outright
       # when node is not on PATH, which is the case on the runner image. Same pin and major as
       # ci.yml; no `cache:`, as nothing is installed here.
+      # Node 26's prebuilt binary links libatomic.so.1, which the ARC runner image does not ship.
+      - name: Install libatomic1 for Node 26
+        if: matrix.language == 'javascript-typescript'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libatomic1
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         if: matrix.language == 'javascript-typescript'
         with:
-          node-version: "22"
+          node-version: "26"
 
       # The Rust extractor loads each workspace through cargo metadata and the toolchain's sysroot,
       # even without building. Same pin and toolchain as ci.yml's api job.

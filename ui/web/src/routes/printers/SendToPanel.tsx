@@ -67,7 +67,7 @@ export function SendToPanel({ inv, items }: { inv: string; items: string[] }) {
           ]}
           value={content ?? chosen.content}
           allowDeselect={false}
-          onChange={(v) => v && setContent(v as LabelContent)}
+          onChange={(v) => v && setContent(v)}
         />
         <Group>
           <Switch

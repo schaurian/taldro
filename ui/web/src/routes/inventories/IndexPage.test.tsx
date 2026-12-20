@@ -188,11 +188,13 @@ describe('IndexPage, at its edges', () => {
    */
   it('shows cards, and the empty state only for an empty list', async () => {
     let release: () => void = () => undefined
+    // Up front, not in the handler: msw 3 can run the handler after release() was called.
+    const held = new Promise<void>((r) => {
+      release = r
+    })
     server.use(
       http.get(`${base}/inventories`, async () => {
-        await new Promise<void>((r) => {
-          release = r
-        })
+        await held
         return HttpResponse.json([inventory])
       }),
     )
@@ -239,11 +241,13 @@ describe('IndexPage, at its edges', () => {
    */
   it('creates only a real name, says it is working, and empties the box after', async () => {
     let release: () => void = () => undefined
+    // Up front, not in the handler: msw 3 can run the handler after release() was called.
+    const held = new Promise<void>((r) => {
+      release = r
+    })
     server.use(
       http.post(`${base}/inventories`, async () => {
-        await new Promise<void>((r) => {
-          release = r
-        })
+        await held
         return HttpResponse.json({ ...inventory, id: 'new-id', name: 'Shed' }, { status: 201 })
       }),
     )
