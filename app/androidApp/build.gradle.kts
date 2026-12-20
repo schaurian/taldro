@@ -34,6 +34,11 @@ android {
         libs.versions.android.compileSdk
             .get()
             .toInt()
+    // compose 1.13 (androidx) declares minCompileSdk 37.1 in its AAR metadata.
+    compileSdkMinor =
+        libs.versions.android.compileSdkMinor
+            .get()
+            .toInt()
 
     defaultConfig {
         applicationId = "com.taldro.app"
