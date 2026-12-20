@@ -30,6 +30,12 @@
       "matchManagers": ["npm"],
       "matchUpdateTypes": ["minor", "patch"],
       "groupName": "web dependencies"
+    },
+    {
+      "description": "Java in .mise.toml is bumped by hand: Renovate proposes temurin versions that do not exist (25.0.5+100000002.0.LTS broke mise installs on main and the iOS job), and CI pins Java 21 via setup-java, so the two must move together",
+      "matchManagers": ["mise"],
+      "matchDepNames": ["java"],
+      "enabled": false
     }
   ]
 }
