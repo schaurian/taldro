@@ -162,7 +162,7 @@ describe('AccountPage', () => {
 
   it('refuses to submit when the confirmation does not match, without calling the API', async () => {
     // The API has no `confirm` field; this check is local, so it must not send anything. Every
-    // write this page can make is counted -- and `onUnhandledRequest: 'error'` fails the test
+    // write this page can make is counted -- and `onUnhandledFrame: 'error'` fails the test
     // on any request these three do not cover.
     let writes = 0
     server.use(
