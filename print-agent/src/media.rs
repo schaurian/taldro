@@ -79,10 +79,8 @@ pub fn from_keyword(k: &str) -> Option<Media> {
     };
     let (dims, scale) = if let Some(s) = size.strip_suffix("mm") {
         (s, 1.0)
-    } else if let Some(s) = size.strip_suffix("in") {
-        (s, 25.4)
     } else {
-        return None;
+        (size.strip_suffix("in")?, 25.4)
     };
     let (w, h) = dims.split_once('x')?;
     let (w, h) = (
