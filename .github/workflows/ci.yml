@@ -83,7 +83,7 @@ jobs:
           # shared-configuration change runs every other area, so a PR that edits ci.yml AND
           # app/shared still reaches the Mac; this is the whole pull-request path to it.
           ios_area() {
-            if echo "$files" | grep -Eq '^app/(iosApp/|shared/|build\.gradle\.kts$|settings\.gradle\.kts$|gradle\.properties$|gradle/)|^\.github/workflows/ios\.yml$'; then
+            if grep -Eq '^app/(iosApp/|shared/|build\.gradle\.kts$|settings\.gradle\.kts$|gradle\.properties$|gradle/)|^\.github/workflows/ios\.yml$' <<<"$files"; then
               on ios
             else
               off ios
@@ -127,7 +127,7 @@ jobs:
           echo "changed files:"; echo "${files//$'\n'/$'\n  '}"
 
           # Shared ground: CI itself, the pinned toolchain, the hooks. Any of these and everything runs.
-          if echo "$files" | grep -Eq '^(\.github/|\.mise\.toml$|mise\.lock$|lefthook\.yml$)'; then
+          if grep -Eq '^(\.github/|\.mise\.toml$|mise\.lock$|lefthook\.yml$)' <<<"$files"; then
             echo "shared configuration touched: running every area"
             everything; ios_area
             exit 0
@@ -136,14 +136,14 @@ jobs:
           # api: the crate, its offline query cache, the fuzz driver and the compose files it uses.
           # `^selfhost/` is here for api/tests/selfhost_config.rs, which reads selfhost/compose.yml
           # and boots Config::from_lookup on what compose would hand the container.
-          if echo "$files" | grep -Eq '^(api/|scripts/|compose|selfhost/)'; then on api; else off api; fi
+          if grep -Eq '^(api/|scripts/|compose|selfhost/)' <<<"$files"; then on api; else off api; fi
           # app: the Kotlin Multiplatform client, plus api/openapi.json -- the `app` job runs
           # scripts/app-client.sh check, which is the only gate proving the committed Kotlin client
           # still matches the document. Filtering on ^app/ alone let an api-only change edit
           # openapi.json, skip this job, and go green with a client that no longer matches the API.
-          if echo "$files" | grep -Eq '^app/|^api/openapi\.json$|^scripts/robolectric-prefetch\.sh$'; then on app; else off app; fi
+          if grep -Eq '^app/|^api/openapi\.json$|^scripts/robolectric-prefetch\.sh$' <<<"$files"; then on app; else off app; fi
           # chart: the Helm chart only.
-          if echo "$files" | grep -Eq '^deploy/'; then on chart; else off chart; fi
+          if grep -Eq '^deploy/' <<<"$files"; then on chart; else off chart; fi
           # ui: the SPA, the proxy crate, the schema generator, and the Dockerfile that assembles
           # them. api/openapi.json is here for the same reason it is on the app line: from task 2
           # the ui job runs scripts/ui-client.sh check, the only gate proving the committed
@@ -156,15 +156,15 @@ jobs:
           # are deliberately NOT on this line, because no Rust or npm test can fail on a YAML edit.
           # `^selfhost/` is here for ui/server/tests/selfhost_config.rs, the proxy's half of the
           # same pair.
-          if echo "$files" | grep -Eq '^(ui/|api/openapi\.json$|scripts/ui-client\.sh$|deploy/Dockerfile\.ui$|selfhost/)'; then on ui; else off ui; fi
+          if grep -Eq '^(ui/|api/openapi\.json$|scripts/ui-client\.sh$|deploy/Dockerfile\.ui$|selfhost/)' <<<"$files"; then on ui; else off ui; fi
           # ios: see `ios_area` above.
           ios_area
           # print-agent: the label printing agent, its own crate and image (label printers plan).
-          if echo "$files" | grep -Eq '^(print-agent/|deploy/Dockerfile\.print$)'; then on print_agent; else off print_agent; fi
+          if grep -Eq '^(print-agent/|deploy/Dockerfile\.print$)' <<<"$files"; then on print_agent; else off print_agent; fi
           # selfhost: the stack a stranger runs, the two Dockerfiles the images come out of, and
           # the two documents that tell them what to type. A broken quickstart is invisible to
           # every other job in this file.
-          if echo "$files" | grep -Eq '^(selfhost/|deploy/Dockerfile|README\.md$|docs/self-hosting\.md$)'; then on selfhost; else off selfhost; fi
+          if grep -Eq '^(selfhost/|deploy/Dockerfile|README\.md$|docs/self-hosting\.md$)' <<<"$files"; then on selfhost; else off selfhost; fi
 
   pr-title:
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
@@ -306,7 +306,7 @@ jobs:
       - name: Install C toolchain
         run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends build-essential pkg-config
       - name: Install sqlx-cli
-        run: cargo sqlx --version 2>/dev/null | grep -q '0.8.6' || cargo install sqlx-cli@0.8.6 --no-default-features --features postgres,rustls --locked
+        run: grep -q '0.8.6' <<<"$(cargo sqlx --version 2>/dev/null)" || cargo install sqlx-cli@0.8.6 --no-default-features --features postgres,rustls --locked
       # Every byte this database holds is created and dropped by the test that made it, so there is
       # nothing here to make durable -- and paying for durability is what made the `api` job slow.
       # Measured in the service container's own log: on the #130 PR run one checkpoint spent
