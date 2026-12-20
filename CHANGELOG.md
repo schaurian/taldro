@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.23.1](https://github.com/schaurian/taldro/compare/v0.23.0...v0.23.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **deps:** update rust crate toml to v1 ([#178](https://github.com/schaurian/taldro/issues/178)) ([d155170](https://github.com/schaurian/taldro/commit/d1551705061469e946fb5109e84f91cd0ea95f0e))
+
 ## [0.23.0](https://github.com/schaurian/taldro/compare/v0.22.0...v0.23.0) (2026-12-15)
 
 
