@@ -6,14 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { ACTION_HEADER, ASK_SEND } from '@/ai/copy'
 import { AskPage } from '@/ai/AskPage'
 
-import {
-  askAnswer,
-  inventory,
-  myAi,
-  proposalView,
-  serverWithAi,
-  thread,
-} from '../../test/fixtures'
+import { askAnswer, inventory, myAi, proposalView, serverWithAi, thread } from '../../test/fixtures'
 import { base } from '../../test/handlers'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { server } from '../../test/server'

@@ -126,5 +126,4 @@ describe('AiSettings', () => {
     expect(screen.queryByRole('switch', { name: AUTO_DRAFT_LABEL })).not.toBeInTheDocument()
     expect(screen.getByRole('switch', { name: AI_CONSENT_LABEL })).toBeChecked()
   })
-
 })

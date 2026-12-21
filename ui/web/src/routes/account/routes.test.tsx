@@ -80,8 +80,10 @@ describe('account routes', () => {
     expect(screen.queryByLabelText(/plan key/i)).not.toBeInTheDocument()
     cleanup()
     await mountAt('/account')
-    expect((await screen.findAllByRole('link', { name: /token/i })).length).toBeGreaterThan(0)
-    expect(screen.queryByRole('link', { name: /plan/i })).not.toBeInTheDocument()
+    // `hidden`: the page may open a dialog over itself, which hides the rest from the a11y tree.
+    const tokens = await screen.findAllByRole('link', { name: /token/i, hidden: true })
+    expect(tokens.length).toBeGreaterThan(0)
+    expect(screen.queryByRole('link', { name: /plan/i, hidden: true })).not.toBeInTheDocument()
     expect(screen.queryByText(/your plan|plan key|seats?\b/i)).not.toBeInTheDocument()
   })
 })

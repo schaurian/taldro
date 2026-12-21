@@ -67,7 +67,6 @@ describe('useMyAi', () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(result.current.data).toEqual(myAi({ access: 'taste', taste_remaining: 12 }))
   })
-
 })
 
 describe('useDraftFromPhoto', () => {

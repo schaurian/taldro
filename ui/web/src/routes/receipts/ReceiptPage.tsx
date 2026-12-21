@@ -278,8 +278,7 @@ function ReceiptFlow({
         }
       } catch (thrown) {
         const e = toApiError(thrown)
-        const stop =
-          e.code === 'forbidden' && e.objectDetail()?.['reason'] === 'demo_item_limit'
+        const stop = e.code === 'forbidden' && e.objectDetail()?.['reason'] === 'demo_item_limit'
         result = { ok: false, error: reasonText(e), stop }
       }
       r = applyResult(r, step, result)

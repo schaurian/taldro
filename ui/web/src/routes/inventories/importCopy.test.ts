@@ -87,7 +87,6 @@ function forbidden(detail: Record<string, unknown>): ApiError {
 }
 
 describe('importFailure and the plan', () => {
-
   it('keeps the server’s own cap and a read-only token as they were', () => {
     expect(
       copy.importFailure(forbidden({ reason: 'plan_item_limit', limit: 50000, items: 60000 })),

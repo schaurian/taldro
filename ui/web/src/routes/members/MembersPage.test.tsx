@@ -272,7 +272,6 @@ describe('MembersPage', () => {
     await userEvent.click(screen.getByRole('button', { name: /^remove Person 3$/i }))
     expect(screen.queryByText('nope')).not.toBeInTheDocument()
   })
-
 })
 
 /** Rows P1, P2 and P3 of `docs/superpowers/specs/web-parity-checklist.md`. */

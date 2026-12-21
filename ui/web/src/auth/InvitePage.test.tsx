@@ -83,5 +83,4 @@ describe('InvitePage', () => {
     await renderWithRouter(<InvitePage code="nope" />)
     expect(await screen.findByText(/no invite with that code/i)).toBeInTheDocument()
   })
-
 })

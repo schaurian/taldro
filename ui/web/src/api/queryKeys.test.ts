@@ -64,7 +64,6 @@ describe('forgetInventory', () => {
     expect(qc.getQueryData(qk.items(OTHER, '', ''))).toEqual(['the other list'])
     expect(qc.getQueryData(qk.inventory(OTHER))).toEqual({ id: OTHER })
   })
-
 })
 
 describe('invalidateInventory', () => {
