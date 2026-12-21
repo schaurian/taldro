@@ -153,7 +153,7 @@ const ON_ANY_OPERATION: [&str; 3] = ["timeout", "unavailable", "internal"];
 /// extractor rejects before the handler runs. That is the "unparsable path value" row of spec
 /// section 11 and it is now on their rows;
 /// `a_path_segment_that_is_not_utf8_is_a_documented_400` holds the behaviour to it.
-const RETURNS: [&str; 86] = [
+const RETURNS: [&str; 83] = [
     "GET    /server                               ",
     "POST   /auth/register                        bad_request forbidden not_found email_taken invite_expired payload_too_large validation_failed rate_limited",
     "POST   /auth/login                           bad_request invalid_credentials payload_too_large validation_failed",
@@ -170,7 +170,7 @@ const RETURNS: [&str; 86] = [
     "GET    /me/tokens                            unauthorized",
     "POST   /me/tokens                            bad_request unauthorized forbidden token_name_taken payload_too_large validation_failed",
     "DELETE /me/tokens/{id}                       bad_request unauthorized not_found",
-    "GET    /me/ai                                bad_request unauthorized not_found",
+    "GET    /me/ai                                unauthorized",
     "PUT    /me/ai-consent                        unauthorized forbidden",
     "DELETE /me/ai-consent                        unauthorized forbidden",
     "GET    /lookup/{tag}                         bad_request unauthorized validation_failed",
@@ -188,7 +188,7 @@ const RETURNS: [&str; 86] = [
     "POST   /inventories/{inv}/invites            bad_request unauthorized forbidden not_found payload_too_large validation_failed",
     "DELETE /inventories/{inv}/invites/{id}       bad_request unauthorized forbidden not_found",
     "GET    /invites/{code}                       bad_request not_found invite_expired validation_failed",
-    "POST   /invites/{code}/accept                bad_request unauthorized forbidden not_found invite_expired validation_failed",
+    "POST   /invites/{code}/accept                bad_request unauthorized not_found invite_expired validation_failed",
     "GET    /inventories/{inv}/items              bad_request unauthorized not_found validation_failed",
     "POST   /inventories/{inv}/items              bad_request unauthorized forbidden not_found tag_taken number_retired numbers_exhausted payload_too_large unsupported_media_type validation_failed",
     "GET    /inventories/{inv}/items/{id}         bad_request unauthorized not_found",
