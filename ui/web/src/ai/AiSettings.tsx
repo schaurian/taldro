@@ -37,7 +37,7 @@ export function AiSettings(): ReactNode {
   if (!ai.drafts && !ai.ask) return null
 
   // Without an inventory: the account's strongest plan, or its taste.
-  const counter = aiCounter(mine.data, 'account')
+  const counter = aiCounter(mine.data)
 
   return (
     <Paper withBorder radius="lg" p="md" bg="var(--card)">

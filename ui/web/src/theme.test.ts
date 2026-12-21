@@ -467,7 +467,7 @@ describe('the legacy variables', () => {
    * The pre-monochrome `--taldro-*` aliases are retired: the theme no longer defines them, so a
    * call site that reads one paints nothing. Only the theme's own per-palette variables remain.
    *
-   * Mutation (X3): put `bg="var(--taldro-surface-variant)"` on a `Text` in `PlanNotice` -> fails
+   * Mutation (X3): put `bg="var(--taldro-surface-variant)"` on a `Text` in `ErrorBanner` -> fails
    * naming the variable.
    */
   it('are retired: nothing reads a --taldro- name but the per-palette ones', async () => {

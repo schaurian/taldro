@@ -2,7 +2,7 @@ import { Button, Stack, Text } from '@mantine/core'
 import type { ReactNode } from 'react'
 
 import type { ApiError } from '@/api/errors'
-import { CircleAlert, inline } from '@/plan/icons'
+import { CircleAlert, inline } from '@/components/icons'
 
 import { AiDisclosure } from './AiDisclosure'
 import { GENERIC_MODEL, failureLine } from './copy'

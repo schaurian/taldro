@@ -244,9 +244,7 @@ function NewItemForm({
 
   const ai = useAi()
   const [autoDraft] = useAutoDraft()
-  // With the inventory: a draft is charged to the plan covering THIS inventory (#186), which may
-  // be somebody else's, so that is the plan whose count stands beside the button.
-  const mine = useMyAi(ai.drafts, inv)
+  const mine = useMyAi(ai.drafts)
   const draft = useDraftFromPhoto(inv)
   const consent = useAiConsent()
   /**
@@ -254,7 +252,7 @@ function NewItemForm({
    * a viewer cannot create an item at all, so there is nothing here for a Draft button to do.
    */
   const canDraft = ai.drafts && caps.write
-  const counter = aiCounter(mine.data, 'inventory')
+  const counter = aiCounter(mine.data)
 
   /**
    * Where the item goes (#374). `chosen` holds what the form opened with or the person picked;

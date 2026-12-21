@@ -8,7 +8,7 @@ import { AuthPanel } from '@/components/AuthPanel'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { codeError, fieldError, useFieldErrors } from '@/components/FieldErrors'
 import { AnchorLink } from '@/components/links'
-import { CircleAlert, inline } from '@/plan/icons'
+import { CircleAlert, inline } from '@/components/icons'
 
 import {
   EMAIL_DISPOSABLE,
@@ -92,7 +92,7 @@ export function RegisterPage({
         }}
       >
         <Stack gap="md">
-          <ErrorBanner error={banner} planContext="register" />
+          <ErrorBanner error={banner} />
           {limited === null ? null : (
             <Text size="sm" c="danger" role="alert">
               <CircleAlert style={inline} />

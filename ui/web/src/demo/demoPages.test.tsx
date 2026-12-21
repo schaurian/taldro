@@ -4,7 +4,6 @@ import { HttpResponse, http } from 'msw'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { ServerInfo } from '@/api/types'
-import { KEY_SUBMIT } from '@/plan/copy'
 import { PICK } from '@/routes/inventories/importCopy'
 import { PURCHASE_ATTACH, RECEIPT_ENTRY } from '@/routes/receipts/receiptCopy'
 
@@ -65,13 +64,6 @@ describe('the demo greys out what it does not offer', () => {
     await expectLocked(() => screen.getByRole('button', { name: 'Change password' }))
     await expectLocked(() => screen.getByRole('button', { name: 'Delete my account' }))
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(writes()).toEqual([])
-  })
-
-  it('the plan page: redeeming a key', async () => {
-    onDemo()
-    await mountAt('/account/plan')
-    await expectLocked(() => screen.getByRole('button', { name: KEY_SUBMIT }))
     expect(writes()).toEqual([])
   })
 

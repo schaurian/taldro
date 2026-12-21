@@ -1,7 +1,7 @@
 import { Badge, CloseButton } from '@mantine/core'
 import type { ReactNode } from 'react'
 
-import { Sparkles } from '@/plan/icons'
+import { Sparkles } from '@/components/icons'
 
 import { DRAFTED, draftedClear } from './copy'
 

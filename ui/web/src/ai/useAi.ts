@@ -23,24 +23,17 @@ import type {
 } from '@/api/types'
 
 /**
- * This account's AI allowance: `all` with no counter on a self-hosted server, `taste` with a
- * lifetime remainder on the hosted one, and -- since plans (#186) -- a plan's allowance, its seat
- * and its status. With `inv`, the answer is what pays for AI in THAT inventory, which is what a
- * screen inside an inventory must show: an AI action is charged to the plan covering it.
+ * This account's AI access: `all` with no counter, or `taste` -- the operator's per-account cap --
+ * with a lifetime remainder.
  *
  * `enabled` is the server's capability, passed in rather than read here so this hook has one
  * job. `GET /me/ai` answers on a server with no provider too, so calling it would not fail; it
  * would just be a request per navigation for a number nothing draws.
  */
-export function useMyAi(enabled: boolean, inv?: string): UseQueryResult<MyAi, ApiError> {
+export function useMyAi(enabled: boolean): UseQueryResult<MyAi, ApiError> {
   return useQuery<MyAi, ApiError>({
-    queryKey: qk.myAi(inv),
-    queryFn: () =>
-      unwrap(
-        inv === undefined
-          ? api.GET('/api/v1/me/ai')
-          : api.GET('/api/v1/me/ai', { params: { query: { inventory: inv } } }),
-      ),
+    queryKey: qk.myAi(),
+    queryFn: () => unwrap(api.GET('/api/v1/me/ai')),
     enabled,
   })
 }

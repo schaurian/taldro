@@ -99,15 +99,12 @@ export function LookupView({
   const [finding, setFinding] = useState(false)
   const ai = useAi()
   const navigate = useNavigate()
-  // With the inventory: a find is charged to the plan covering THIS inventory (#186), which may
-  // be somebody else's, so that is the plan whose count stands beside the action.
-  //
   // The inventory a photo is matched against: this one, or -- under "All inventories" -- the one
   // whose Look up this is, so the AI photo is on the screen whichever way the switch is set
   // (design review r2: the two Look up pages differed by the scope switch and the AI photo).
   const findInv = inv ?? scope?.inv ?? null
-  const mine = useMyAi(ai.find && findInv !== null, findInv ?? undefined)
-  const counter = aiCounter(mine.data, 'inventory')
+  const mine = useMyAi(ai.find && findInv !== null)
+  const counter = aiCounter(mine.data)
   const scoped = useScopedLookup(inv ?? '', inv === null ? '' : tag)
   const global = useGlobalLookup(inv === null ? tag : '')
   const restore = useRestoreItem(inv ?? '')

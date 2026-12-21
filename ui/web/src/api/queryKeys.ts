@@ -9,14 +9,8 @@ export const qk = {
    * the session rather than refetched per screen -- see `api/useServerInfo.ts`.
    */
   server: () => ['server'] as const,
-  /**
-   * This account's AI allowance: the account's strongest plan or its taste -- or, with an
-   * inventory, what pays for AI in THAT inventory (`GET /me/ai?inventory=`). Every variant sits
-   * under the `['myAi']` prefix, so one invalidation after an AI action re-reads them all.
-   */
-  myAi: (inv?: string) => (inv === undefined ? (['myAi'] as const) : (['myAi', inv] as const)),
-  /** `GET /me/plan`: the plan this account is under, and every key it holds. */
-  plan: () => ['plan'] as const,
+  /** This account's AI access and, under the operator's `taste` cap, what is left of it. */
+  myAi: () => ['myAi'] as const,
   /** One inventory's hits for one term. Inventory-scoped, so it is in `contentKeys` below. */
   search: (inv: string, q: string) => ['search', inv, q] as const,
   /**

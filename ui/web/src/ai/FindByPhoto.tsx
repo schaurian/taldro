@@ -9,8 +9,6 @@ import { ItemNumberLine } from '@/components/ItemNumber'
 import { AnchorLink } from '@/components/links'
 import { Photo } from '@/components/Photo'
 import { FIND_PHOTO_ALT } from '@/components/photoAlt'
-import { offersPlanLink, planRefusalLine } from '@/plan/copy'
-import { PlanNotice } from '@/plan/PlanNotice'
 
 import { AiAction } from './AiAction'
 import {
@@ -122,13 +120,6 @@ export function FindByPhoto({
   const consent = useAiConsent()
   const answer = find.data
   const state = answer === undefined ? null : findState(answer)
-  /**
-   * A plan's refusal is an explanation, not a failure: the plan's own sentence and the way to
-   * the plan, where the action is (#186, and `ErrorBanner`'s rule). Everything else -- the
-   * provider, a timeout, an offline browser, and the `501` this route answers until PR F2
-   * lands -- is one line in the action's own slot.
-   */
-  const plan = find.error === null ? null : planRefusalLine(find.error, 'ai')
 
   const run = async () => {
     if (photo === null) return
@@ -166,21 +157,12 @@ export function FindByPhoto({
         onRun={photo === null ? null : () => void run()}
         running={find.isPending}
         runningLabel={FIND_WORKING}
-        // The plan's refusal is drawn below, in the plan's own words; handing it here too
-        // would say it twice in two voices.
-        error={plan === null ? find.error : null}
+        error={find.error}
         counter={counter}
         generic={generic}
         testId="find.aiAction"
         lineFor={findFailureLine}
       />
-      {plan === null ? null : (
-        <PlanNotice
-          line={plan}
-          link={find.error !== null && offersPlanLink(find.error)}
-          requestId={find.error?.requestId ?? null}
-        />
-      )}
 
       {state === null || answer === undefined ? null : (
         <Stack gap="sm" data-testid="find.answer">

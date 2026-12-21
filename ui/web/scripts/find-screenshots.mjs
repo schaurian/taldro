@@ -123,8 +123,8 @@ const nothing = { draft, sure: false, matched: 'meaning', candidates: [] }
 const refused = {
   error: {
     code: 'forbidden',
-    message: 'the plan has no AI actions left',
-    details: { reason: 'plan_allowance_used', resets_at: '2026-11-14T12:00:00Z' },
+    message: 'the AI actions of this account are used up',
+    details: { reason: 'ai_allowance_used' },
     request_id: 'demo-1',
   },
 }
@@ -287,7 +287,7 @@ try {
       { find: nothing },
     )
 
-    // FP06 -- a refusal: the plan's own sentence and the way to the plan, where the action is.
+    // FP06 -- a refusal: the spent cap's own sentence, where the action is.
     await shot(
       browser,
       'FP06',
@@ -295,7 +295,7 @@ try {
       async (page) => {
         await upToThePhoto(page)
         await page.getByRole('button', { name: 'AI photo' }).click()
-        await page.getByRole('link', { name: 'See your plan' }).waitFor()
+        await page.getByText('Your AI actions are used up.').waitFor()
       },
       { find: refused },
     )

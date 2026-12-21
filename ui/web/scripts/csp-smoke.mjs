@@ -12,13 +12,9 @@
  * nothing; only `.sheet === null` distinguishes it, which is exactly how the bug hid.
  *
  * Two passes. The anonymous pages get a 401 for every API call, as a browser with no session
- * does. The signed-in pages (#186: the account page and Settings → Plan) get the few answers in
- * `SIGNED_IN_API` and nothing else -- a call outside it is a failure, because a page that asks
- * for something new must be looked at, not silently served a 401. On `/account/plan` a key is
- * pasted and redeemed under the real policy, and then looked for everywhere a browser keeps
- * anything -- every record of every IndexedDB database, every entry of every cache, both web
- * storages, the cookies a script can see, the address, the history, the console and every
- * request the page made: the key must be in none of it but the one redeem body.
+ * does. The signed-in pages get the few answers in `SIGNED_IN_API` and nothing else -- a call
+ * outside it is a failure, because a page that asks for something new must be looked at, not
+ * silently served a 401.
  *
  * Playwright is deliberately not a dependency of this package — same trade as `scripts/shots.mjs`:
  * a browser download in `npm ci` to serve a check that runs on demand is a poor one. The CI-side
@@ -55,10 +51,8 @@ const MIME = {
   '.json': 'application/json',
 }
 
-// --- the signed-in pass (#186) ---
+// --- the signed-in pass ---
 
-/** A plan key's SHAPE: the payload is `{"jti":"csp-smoke"}` and the signature is words. */
-const PLAN_KEY = 'taldro-plan-v1.eyJqdGkiOiJjc3Atc21va2UifQ.bm90LWEtcmVhbC1zaWduYXR1cmU'
 const ME = {
   id: '11111111-1111-7111-8111-111111111111',
   email: 'smoke@example.test',
@@ -86,7 +80,6 @@ const SERVER = {
     receipts: true,
     receipt_inputs: { photo: 'off', pdf: true, text: true, max_lines: 40 },
   },
-  plans: { mode: 'account' },
 }
 /** The one inventory the signed-in pass needs a scope for. */
 const INV = {
@@ -137,43 +130,6 @@ const DRILL = {
 }
 const DUPLICATES = {
   results: [{ matches: [{ ...DRILL, path: [], signal: 'name', add_offer: true }] }],
-}
-const FREE = {
-  plan: 'free',
-  source: 'none',
-  status: 'none',
-  licensee: null,
-  starts_at: null,
-  expires_at: null,
-  grace_until: null,
-  key_id: null,
-  redeemable: true,
-  seats: null,
-  items: { limit: 2000, used: 12, read_only: false },
-  ai: null,
-  held: [],
-}
-const TEAMS = {
-  ...FREE,
-  plan: 'teams',
-  source: 'account',
-  status: 'active',
-  licensee: 'Smoke GmbH',
-  starts_at: '2026-01-01T12:00:00Z',
-  expires_at: '2099-01-01T12:00:00Z',
-  grace_until: '2099-01-15T12:00:00Z',
-  key_id: 'smoke-key',
-  seats: { of: 8, used: 1, counts: 'members' },
-  items: { limit: 20000, used: 12, read_only: false },
-  held: [
-    {
-      key_id: 'smoke-key',
-      plan: 'teams',
-      licensee: 'Smoke GmbH',
-      status: 'active',
-      expires_at: '2099-01-01T12:00:00Z',
-    },
-  ],
 }
 /** Receipts (#377): one read, the stored receipt, and an item that already has one. */
 const RECEIPT_TEXT =
@@ -311,8 +267,6 @@ const SIGNED_IN_API = new Map([
     { access: 'taste', taste_remaining: 12, ai_consent_at: '2026-10-01T09:00:00Z' },
   ],
   [`POST /api/v1/inventories/${INV.id}/ai/find`, FIND_ANSWER],
-  ['GET /api/v1/me/plan', FREE],
-  ['POST /api/v1/me/plan/redeem', TEAMS],
   // The New item form (#374, #378, #420): where it goes, whether it is already here, and the
   // printers its Print label switch asks about.
   [`POST /api/v1/inventories/${INV.id}/placement`, { suggestion: null }],
@@ -340,7 +294,6 @@ const SIGNED_IN_API = new Map([
 ])
 const SIGNED_IN_PAGES = [
   '/account',
-  '/account/plan',
   `/inv/${INV.id}/lookup`,
   `/inv/${INV.id}/items/new`,
   `/inv/${INV.id}/receipts/new`,
@@ -454,114 +407,6 @@ async function check(page, path, at) {
   if (signedIn && !new URL(probe.href).pathname.endsWith(path)) {
     at(`landed on ${probe.href} instead of the page`)
   }
-}
-
-/**
- * Settings → Plan, under the real policy: paste a key, redeem it, and look for it everywhere a
- * browser keeps anything. jsdom has no IndexedDB, no Cache API and no real history; this has all
- * three, and it READS them -- every record of every object store of every database the origin
- * holds, and every entry of every cache -- rather than only asking whether one exists.
- */
-async function redeemAndLook(page, at, logged, requests) {
-  await page.getByLabel('Plan key').fill(PLAN_KEY)
-  await page.getByRole('button', { name: 'Use this key' }).click()
-  await page.getByText('Plan key accepted.').waitFor()
-  const kept = await page.evaluate(async (key) => {
-    const has = (v) => (typeof v === 'string' ? v : JSON.stringify(v ?? null)).includes(key)
-    const done = (request) =>
-      new Promise((resolve, reject) => {
-        request.onsuccess = () => resolve(request.result)
-        request.onerror = () => reject(request.error)
-      })
-    const webStorage = (store) => {
-      const values = []
-      for (let i = 0; i < store.length; i += 1) {
-        const k = store.key(i) ?? ''
-        values.push(k, store.getItem(k) ?? '')
-      }
-      return { entries: store.length, key: values.some(has) }
-    }
-
-    const databases = typeof indexedDB.databases === 'function' ? await indexedDB.databases() : []
-    const idb = { databases: [], records: 0, key: false }
-    for (const { name } of databases) {
-      if (name === undefined || name === null) continue
-      idb.databases.push(name)
-      if (has(name)) idb.key = true
-      const db = await done(indexedDB.open(name))
-      for (const storeName of db.objectStoreNames) {
-        const store = db.transaction(storeName, 'readonly').objectStore(storeName)
-        const [values, keys] = await Promise.all([done(store.getAll()), done(store.getAllKeys())])
-        idb.records += values.length
-        if (has(storeName) || values.some(has) || keys.some(has)) idb.key = true
-      }
-      db.close()
-    }
-
-    const cacheStorage = { caches: [], entries: 0, key: false }
-    for (const name of typeof caches === 'undefined' ? [] : await caches.keys()) {
-      cacheStorage.caches.push(name)
-      if (has(name)) cacheStorage.key = true
-      const cache = await caches.open(name)
-      for (const request of await cache.keys()) {
-        cacheStorage.entries += 1
-        const response = await cache.match(request)
-        const body = response === undefined ? '' : await response.text()
-        if (has(request.url) || has(body)) cacheStorage.key = true
-      }
-    }
-
-    return {
-      localStorage: webStorage(localStorage),
-      sessionStorage: webStorage(sessionStorage),
-      indexedDB: idb,
-      cacheStorage,
-      cookie: has(document.cookie),
-      url: has(location.href),
-      history: has(history.state),
-      field: document.querySelector('textarea')?.value ?? '',
-    }
-  }, PLAN_KEY)
-  const inConsole = logged.some((t) => t.includes(PLAN_KEY))
-  // The key travels in ONE place: the body of the redeem. Not in any address, not in any header,
-  // and not in the body of any other request.
-  const carried = requests.filter(
-    (r) =>
-      r.url.includes(PLAN_KEY) ||
-      r.headers.includes(PLAN_KEY) ||
-      (r.body.includes(PLAN_KEY) && r.line !== 'POST /api/v1/me/plan/redeem'),
-  )
-  const redeemed = requests.filter(
-    (r) => r.line === 'POST /api/v1/me/plan/redeem' && r.body.includes(PLAN_KEY),
-  )
-  console.log(
-    `/account/plan after redeeming: ${JSON.stringify({ ...kept, console: inConsole, otherRequests: carried.map((r) => r.line), redeemBodies: redeemed.length })}`,
-  )
-
-  const reached = [
-    kept.localStorage.key ? 'localStorage' : null,
-    kept.sessionStorage.key ? 'sessionStorage' : null,
-    kept.indexedDB.key ? 'indexedDB' : null,
-    kept.cacheStorage.key ? 'cacheStorage' : null,
-    kept.cookie ? 'cookie' : null,
-    kept.url ? 'url' : null,
-    kept.history ? 'history' : null,
-  ].filter((s) => s !== null)
-  if (reached.length > 0) at(`the plan key reached page storage: ${reached.join(', ')}`)
-  // Nothing in this app opens IndexedDB or the Cache API. One that appears is new storage, to be
-  // looked at before it is trusted -- whatever it holds today.
-  if (kept.indexedDB.databases.length > 0 || kept.cacheStorage.caches.length > 0) {
-    at(
-      `the page opened storage this smoke does not expect: ${JSON.stringify({ databases: kept.indexedDB.databases, caches: kept.cacheStorage.caches })}`,
-    )
-  }
-  if (kept.field !== '') at('the key field still holds the key after it was accepted')
-  if (inConsole) at('the plan key reached the console')
-  if (carried.length > 0) {
-    at(`the plan key reached another request: ${carried.map((r) => r.line).join(', ')}`)
-  }
-  // The positive half: without it, a form that sent nothing would pass every check above.
-  if (redeemed.length !== 1) at(`the key went out in ${redeemed.length} redeem bodies, not 1`)
 }
 
 /**
@@ -839,7 +684,6 @@ async function visit(path, act) {
 for (const path of PAGES) await visit(path)
 signedIn = true
 const ACTS = new Map([
-  ['/account/plan', redeemAndLook],
   [`/inv/${INV.id}/lookup`, findUnderPolicy],
   [`/inv/${INV.id}/items/new`, duplicatesUnderPolicy],
   [`/inv/${INV.id}/receipts/new`, receiptUnderPolicy],

@@ -7,7 +7,6 @@ import {
   createdToken,
   demoSession,
   envelope,
-  freePlan,
   imageInfo,
   inventory,
   invite,
@@ -25,7 +24,6 @@ import {
   receiptAnswer,
   searchResults,
   serverInfo,
-  teamsPlan,
   thread,
   threadSummary,
   token,
@@ -309,13 +307,6 @@ export const handlers = [
     `${base}/inventories/:inv/receipts/:id`,
     () => new HttpResponse(null, { status: 204 }),
   ),
-
-  // --- Plans and capacity (#186) ---
-  // Free and redeemable by default: the plan every account has until it pastes a key. A test
-  // about a plan says so with `server.use(http.get(`${base}/me/plan`, …))`.
-  http.get(`${base}/me/plan`, () => HttpResponse.json(freePlan())),
-  http.post(`${base}/me/plan/redeem`, () => HttpResponse.json(teamsPlan())),
-  http.delete(`${base}/me/plan`, () => new HttpResponse(null, { status: 204 })),
 ]
 
 export { base }

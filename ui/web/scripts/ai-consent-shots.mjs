@@ -41,21 +41,6 @@ const serverInfo = {
   email: true,
   ai: { drafts: true, ask: true, generic: false, smart_search: false },
 }
-const plan = {
-  plan: 'free',
-  source: 'none',
-  status: 'none',
-  licensee: null,
-  starts_at: null,
-  expires_at: null,
-  grace_until: null,
-  key_id: null,
-  redeemable: true,
-  seats: null,
-  items: { limit: 2000, used: 12, read_only: false },
-  ai: null,
-  held: [],
-}
 
 function routeApi(page) {
   return page.route('**/api/v1/**', (route) => {
@@ -65,7 +50,6 @@ function routeApi(page) {
     if (path.endsWith('/server')) return route.fulfill({ json: serverInfo })
     if (path.endsWith('/me/ai'))
       return route.fulfill({ json: { access: 'taste', taste_remaining: 12, ai_consent_at: null } })
-    if (path.endsWith('/me/plan')) return route.fulfill({ json: plan })
     if (path.endsWith('/me/tokens')) return route.fulfill({ json: [] })
     if (path.endsWith('/me')) return route.fulfill({ json: me })
     if (path.endsWith(`/inventories/${inv.id}`)) return route.fulfill({ json: inv })

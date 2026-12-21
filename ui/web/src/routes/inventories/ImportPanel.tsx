@@ -6,8 +6,6 @@ import { toApiError } from '@/api/errors'
 import type { ApiError } from '@/api/errors'
 import { useSession } from '@/auth/useSession'
 import { useToast } from '@/components/Toasts'
-import { PlanNotice } from '@/plan/PlanNotice'
-import { offersPlanLink } from '@/plan/copy'
 import { receiptImportMissed } from '@/routes/receipts/receiptCopy'
 import { DemoLock } from '@/demo/DemoLock'
 import { useDemo } from '@/demo/useDemo'
@@ -32,8 +30,7 @@ type Phase =
   | { kind: 'finished'; sentence: string; inventory: string; name: string }
   /**
    * `error` is the API's own refusal when there was one, and `null` when this panel refused the
-   * file itself or the photo run stopped. It is not for the words -- `sentence` holds those --
-   * but for `offersPlanLink`, so a plan refusal keeps the way to the plan that #357 gave it.
+   * file itself or the photo run stopped. Not for the words -- `sentence` holds those.
    */
   | { kind: 'refused'; sentence: string; error: ApiError | null }
 
@@ -334,17 +331,8 @@ function Panel({ user }: { user: string }) {
         ) : null}
 
         {/* Deliberately not `ErrorBanner`: that renders `error.message`, the API's own words, and
-            this panel's whole point is the one sentence.
-
-            A plan refusal is not a failure of the file, so it is `PlanNotice` -- the same
-            explanation, in the same colour, with the same way to the plan that every other plan
-            refusal in this app offers (#357). `offersPlanLink` decides, so the import cannot
-            disagree with the rest of the app about whose plan is the lever: the plan's own limit
-            yes, a read-only token or this SERVER's cap on one import (`plan_item_limit`, which no
-            plan changes) no. The sentence is `importFailure`'s either way. */}
-        {phase.kind !== 'refused' ? null : phase.error !== null && offersPlanLink(phase.error) ? (
-          <PlanNotice line={phase.sentence} link requestId={phase.error.requestId} />
-        ) : (
+            this panel's whole point is the one sentence. */}
+        {phase.kind !== 'refused' ? null : (
           <Alert role="alert" color="danger" variant="light" icon={<CircleAlertIcon />}>
             {phase.sentence}
           </Alert>
