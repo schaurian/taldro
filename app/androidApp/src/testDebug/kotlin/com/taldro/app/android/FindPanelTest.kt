@@ -1,6 +1,5 @@
 package com.taldro.app.android
 
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -13,9 +12,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import com.taldro.app.ai.AiCopy
-import com.taldro.app.plan.PlanCopy
 import com.taldro.app.ui.Tags
-import com.taldro.app.ui.nav.LocalOpenPlan
 import com.taldro.app.ui.screens.FindActions
 import com.taldro.app.ui.screens.FindPanel
 import com.taldro.app.ui.theme.TaldroTheme
@@ -40,7 +37,6 @@ class FindPanelTest {
 
     private var created = 0
     private var again = 0
-    private var opened = 0
 
     /**
      * `setContent` may be called ONCE per composition, so the surface is composed over a state holder and a
@@ -58,17 +54,15 @@ class FindPanelTest {
         if (!composed) {
             composed = true
             compose.setContent {
-                CompositionLocalProvider(LocalOpenPlan provides { opened += 1 }) {
-                    TaldroTheme(darkTheme = false) {
-                        current?.let {
-                            FindPanel(
-                                state = it,
-                                actions = actions,
-                                imageSource = FindSamples.NO_CAMERA,
-                                codeScanner = null,
-                                onDirtyChanged = {},
-                            )
-                        }
+                TaldroTheme(darkTheme = false) {
+                    current?.let {
+                        FindPanel(
+                            state = it,
+                            actions = actions,
+                            imageSource = FindSamples.NO_CAMERA,
+                            codeScanner = null,
+                            onDirtyChanged = {},
+                        )
                     }
                 }
             }
@@ -171,28 +165,21 @@ class FindPanelTest {
     }
 
     /**
-     * **A plan refusal is the plan's own banner where the action is** (#186): the plan's sentence, the wire
-     * code, **See your plan**, and no Retry -- the same request would be refused again. Everything else,
-     * the `501` window included, is one line with its code beside it.
-     * Mutation (PLAN): render `state.refusal` through the notice `Text` instead of `ErrorBanner` -> the
-     * banner's code node is gone and this fails. Nothing else composes a node tagged `find.refusalCode`.
+     * Every failure is one line with its wire code beside it -- the operator's spent cap included, in its own
+     * sentence. There is no plan banner and no **See your plan** (2026-12-22).
+     * Mutation: drop the notice `Text` from `FindPanel` -> the first assertion fails.
      */
     @Test
-    fun a_plan_refusal_is_the_plan_s_own_banner_and_everything_else_is_one_line() {
+    fun every_failure_is_one_line_with_its_code() {
         show(FindSamples.refused())
 
-        compose.onNodeWithTag(Tags.FIND_REFUSAL).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithTag(Tags.FIND_REFUSAL_CODE).performScrollTo().assertTextEquals("forbidden")
-        compose.onNodeWithText(PlanCopy.AI_NOT_INCLUDED).assertExists()
-        compose.onNodeWithTag(Tags.FIND_NOTICE).assertDoesNotExist()
-        compose.onNodeWithTag(Tags.planLinkOf(Tags.FIND_REFUSAL)).performScrollTo().performClick()
-        assertEquals(1, opened)
+        compose.onNodeWithTag(Tags.FIND_NOTICE).performScrollTo().assertTextEquals(AiCopy.EXHAUSTED)
+        compose.onNodeWithTag(Tags.FIND_NOTICE_CODE).performScrollTo().assertTextEquals("forbidden")
 
         show(FindSamples.failed())
 
         compose.onNodeWithTag(Tags.FIND_NOTICE).performScrollTo().assertTextEquals(AiCopy.FIND_FAILED)
         compose.onNodeWithTag(Tags.FIND_NOTICE_CODE).performScrollTo().assertTextEquals("bad_gateway")
-        compose.onNodeWithTag(Tags.FIND_REFUSAL).assertDoesNotExist()
     }
 
     /**

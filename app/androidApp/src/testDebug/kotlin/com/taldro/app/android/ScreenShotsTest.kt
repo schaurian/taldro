@@ -25,8 +25,6 @@ import com.taldro.app.ui.screens.DraftForm
 import com.taldro.app.ui.screens.DraftFormActions
 import com.taldro.app.ui.screens.HomeList
 import com.taldro.app.ui.screens.HubScreen
-import com.taldro.app.ui.screens.PlanActions
-import com.taldro.app.ui.screens.PlanScreen
 import com.taldro.app.ui.screens.SignInActions
 import com.taldro.app.ui.screens.SignInScreen
 import com.taldro.app.ui.screens.TrashScreen
@@ -37,7 +35,6 @@ import com.taldro.app.vm.DraftUiState
 import com.taldro.app.vm.HomeRow
 import com.taldro.app.vm.HomeUiState
 import com.taldro.app.vm.HubUiState
-import com.taldro.app.vm.PlanUiState
 import com.taldro.app.vm.SignInUiState
 import com.taldro.app.vm.TrashUiState
 import org.junit.Assert.assertTrue
@@ -203,16 +200,6 @@ class ScreenShotsTest {
                 onRestore = {},
                 onPurge = {},
                 onEmpty = {},
-            )
-        }
-
-    @Test
-    fun plan() =
-        shoot("plan") {
-            PlanScreen(
-                state = PlanUiState(plan = PlanSamples.teams()),
-                actions = PlanActions(onBack = {}, onRetry = {}),
-                now = PlanSamples.NOW,
             )
         }
 

@@ -249,11 +249,6 @@ class Navigator(
         nav.navigate(ThreadsRoute)
     }
 
-    /** From Settings' Plan group, and from **See your plan** in a banner that explains a plan refusal. */
-    fun openPlan() {
-        nav.navigate(PlanRoute)
-    }
-
     /** The label sheet for one item, a box's contents, or a pick (spec "Printing"). */
     fun openLabels(ids: List<String>) {
         if (ids.isEmpty()) return
@@ -288,10 +283,3 @@ private fun BrowseRoute.isPick(): Boolean = pickMoveOf != null || pickAttachTag 
 
 val LocalNavigator: ProvidableCompositionLocal<Navigator> =
     staticCompositionLocalOf { error("No Navigator in this composition") }
-
-/**
- * **See your plan** (#186): how a banner that explains a plan refusal reaches the plan screen without knowing
- * the navigator. Provided by `TaldroApp` over the signed-in graph ONLY -- the nav host and the resolve sheet both
- * -- so a signed-out screen, where there is no plan to see, never offers the link. Null elsewhere.
- */
-val LocalOpenPlan: ProvidableCompositionLocal<(() -> Unit)?> = staticCompositionLocalOf { null }

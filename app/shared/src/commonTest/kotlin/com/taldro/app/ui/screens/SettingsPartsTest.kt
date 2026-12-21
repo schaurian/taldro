@@ -11,13 +11,15 @@ import kotlin.test.assertTrue
  * both. The hub's two tiles now open two screens, and neither shows the other's groups.
  */
 class SettingsPartsTest {
-    /** Mutation: append `SettingsPart.INVENTORY` to the account list -> the first assertion fails. */
+    /**
+     * The account's groups, and no Plan group among them: there are no paid plans (2026-12-22).
+     * Mutation: append `SettingsPart.INVENTORY` (or any group) to the account list -> the first assertion fails.
+     */
     @Test
     fun account_shows_only_the_account() {
         assertEquals(
             listOf(
                 SettingsPart.ACCOUNT,
-                SettingsPart.PLAN,
                 SettingsPart.DEVICES,
                 SettingsPart.AI,
                 SettingsPart.APPEARANCE,

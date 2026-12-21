@@ -812,10 +812,6 @@ object Tags {
     const val FIND_NOTICE = "find.notice"
     const val FIND_NOTICE_CODE = "find.noticeCode"
 
-    /** A plan refusal, as the plan's own banner where the action is (#186): `planLinkOf` derives its link. */
-    const val FIND_REFUSAL = "find.refusal"
-    const val FIND_REFUSAL_CODE = "find.refusalCode"
-
     /** **Add details** on a create panel: the whole New item form (review r1). */
     const val BROWSE_CREATE_DETAILS = "browse.createDetails"
 
@@ -856,48 +852,6 @@ object Tags {
     const val SETTINGS_FEEDBACK = "settings.feedback"
     const val SETTINGS_ERROR = "settings.error"
     const val SETTINGS_ERROR_CODE = "settings.errorCode"
-
-    // Plans and capacity (#186): Settings' Plan group, the About row, and the plan screen.
-    const val SETTINGS_PLAN_BLOCK = "settings.planBlock"
-    const val SETTINGS_PLAN_ABOUT = "settings.planAbout"
-    const val SETTINGS_PLAN_ABOUT_NOTE = "settings.planAboutNote"
-    const val SETTINGS_PLAN_OPEN = "settings.planOpen"
-    const val SETTINGS_ABOUT_PLAN = "settings.aboutPlan"
-    const val PLAN_ROOT = "plan.root"
-    const val PLAN_BACK = "plan.back"
-    const val PLAN_PROGRESS = "plan.progress"
-    const val PLAN_UNAVAILABLE = "plan.unavailable"
-    const val PLAN_ERROR = "plan.error"
-    const val PLAN_ERROR_CODE = "plan.errorCode"
-    const val PLAN_ERROR_RETRY = "plan.errorRetry"
-    const val PLAN_ABOUT = "plan.about"
-    const val PLAN_ABOUT_NOTE = "plan.aboutNote"
-    const val PLAN_STATUS = "plan.status"
-    const val PLAN_SEATS = "plan.seats"
-    const val PLAN_SEATS_NOTE = "plan.seatsNote"
-    const val PLAN_ITEMS = "plan.items"
-
-    /** The bar under the item count; its `contentDescription` is `PlanCopy.ITEMS_BAR_LABEL`. */
-    const val PLAN_ITEMS_BAR = "plan.itemsBar"
-    const val PLAN_ITEMS_WARNING = "plan.itemsWarning"
-    const val PLAN_AI = "plan.ai"
-    const val PLAN_AI_NOTE = "plan.aiNote"
-    const val PLAN_KEY_HINT = "plan.keyHint"
-    const val PLAN_KEY_FIELD = "plan.keyField"
-    const val PLAN_KEY_SUBMIT = "plan.keySubmit"
-    const val PLAN_KEY_REFUSAL = "plan.keyRefusal"
-
-    /** Sibling of [PLAN_KEY_REFUSAL]: the API `code`, so flows assert on codes and not on copy (9.3). */
-    const val PLAN_KEY_REFUSAL_CODE = "plan.keyRefusalCode"
-    const val PLAN_INSTANCE = "plan.instance"
-
-    /** The one line after a redemption or a removal (plans plan, decided question 5). */
-    const val PLAN_RESULT = "plan.result"
-    const val PLAN_HELD_LIST = "plan.heldList"
-    const val PLAN_REMOVE_FAILURE = "plan.removeFailure"
-
-    /** The spacer that ends the plan screen's column: the Maestro anchor under its last control (#295). */
-    const val PLAN_END = "plan.end"
 
     const val MEMBERS_ROOT = "members.root"
     const val MEMBERS_BACK = "members.back"
@@ -1144,24 +1098,6 @@ object Tags {
 
     /** The enter target [Tags.findRow]'s row would carry; a find never composes one, and never shares a name. */
     fun findRowOpen(n: Int): String = "find.rowOpen.$n"
-
-    /** Row `n` of the keys held, by position: a key id is not a qualifier this catalogue allows. */
-    fun planHeld(n: Int): String = "plan.held.$n"
-
-    fun planHeldRemove(n: Int): String = "plan.heldRemove.$n"
-
-    fun planHeldBody(n: Int): String = "plan.heldBody.$n"
-
-    fun planHeldConfirm(n: Int): String = "plan.heldConfirm.$n"
-
-    fun planHeldCancel(n: Int): String = "plan.heldCancel.$n"
-
-    /**
-     * **See your plan** inside the banner tagged [bannerTag]: `home.error` -> `home.errorPlan` (#186). Derived
-     * from the banner's own tag rather than added per screen, because `ErrorBanner` covers six of them and a
-     * seventh added later gets the link -- and its node -- without a catalogue edit.
-     */
-    fun planLinkOf(bannerTag: String): String = "${bannerTag}Plan"
 
     /**
      * The API `request_id` inside the banner or error line tagged [bannerTag]: `home.error` becomes
@@ -1624,38 +1560,6 @@ object Tags {
             LABELS_SEND_PRINTER,
             LABELS_CREATE,
             SETTINGS_PRINTERS_OPEN,
-            SETTINGS_PLAN_BLOCK,
-            SETTINGS_PLAN_ABOUT,
-            SETTINGS_PLAN_ABOUT_NOTE,
-            SETTINGS_PLAN_OPEN,
-            SETTINGS_ABOUT_PLAN,
-            PLAN_ROOT,
-            PLAN_BACK,
-            PLAN_PROGRESS,
-            PLAN_UNAVAILABLE,
-            PLAN_ERROR,
-            PLAN_ERROR_CODE,
-            PLAN_ERROR_RETRY,
-            PLAN_ABOUT,
-            PLAN_ABOUT_NOTE,
-            PLAN_STATUS,
-            PLAN_SEATS,
-            PLAN_SEATS_NOTE,
-            PLAN_ITEMS,
-            PLAN_ITEMS_BAR,
-            PLAN_ITEMS_WARNING,
-            PLAN_AI,
-            PLAN_AI_NOTE,
-            PLAN_KEY_HINT,
-            PLAN_KEY_FIELD,
-            PLAN_KEY_SUBMIT,
-            PLAN_KEY_REFUSAL,
-            PLAN_KEY_REFUSAL_CODE,
-            PLAN_INSTANCE,
-            PLAN_RESULT,
-            PLAN_HELD_LIST,
-            PLAN_REMOVE_FAILURE,
-            PLAN_END,
             RECEIPT_ROOT,
             RECEIPT_BACK,
             RECEIPT_PRIVACY,

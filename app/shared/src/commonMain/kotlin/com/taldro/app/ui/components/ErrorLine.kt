@@ -25,7 +25,7 @@ import com.taldro.app.ui.theme.tagMono
  * section 3.3) and where `ErrorBanner.tsx` puts it on the web -- last, under the message and under **Retry**.
  *
  * Dimmed off [LocalContentColor] rather than given a colour of its own, so it sits at the same weight inside
- * the banner's `errorContainer`, inside a plan refusal's `trashedContainer` and on a screen's plain background.
+ * the banner's `errorContainer` and on a screen's plain background.
  *
  * A null id composes NOTHING -- no empty node where one would be. Three arms of [TaldroError] are made by the
  * app itself and never came from a response (`Network`, `Refused`, `Overflow`), as are the local refusals

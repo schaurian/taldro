@@ -17,7 +17,6 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.taldro.app.api.generated.models.MemberDto
@@ -25,24 +24,16 @@ import com.taldro.app.api.generated.models.Role
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.screens.AccountSegments
 import com.taldro.app.ui.screens.MemberRow
-import com.taldro.app.ui.screens.PlanActions
-import com.taldro.app.ui.screens.PlanItemsWarning
-import com.taldro.app.ui.screens.PlanScreen
 import com.taldro.app.ui.screens.accountOutlineBorder
 import com.taldro.app.ui.theme.DarkColors
 import com.taldro.app.ui.theme.DarkExtendedColors
-import com.taldro.app.ui.theme.LightColors
-import com.taldro.app.ui.theme.LightExtendedColors
 import com.taldro.app.ui.theme.TaldroTheme
 import com.taldro.app.vm.MembersUiState
-import com.taldro.app.vm.PlanUiState
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import kotlin.math.abs
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
 
@@ -132,50 +123,6 @@ class AccountMonochromeTest {
         assertEquals(DarkColors.onSurface, pixels[pixels.width / 2, 1])
     }
 
-    /**
-     * The plan warning is the spec's Warning: `--muted` with a 1 dp `--foreground` edge, never a fill alone.
-     * Mutation (A7): drop `PlanItemsWarning`'s border -> the edge pixel is the `--muted` fill.
-     */
-    @Test
-    fun thePlanWarningIsOutlinedInTheForeground() {
-        compose.setContent {
-            TaldroTheme(darkTheme = false) {
-                Column(Modifier.fillMaxWidth()) {
-                    PlanItemsWarning("Read-only until items are removed", Modifier.testTag(TAG))
-                }
-            }
-        }
-        val pixels = compose.onNodeWithTag(TAG).captureByPixelCopy().toPixelMap()
-        assertEquals("fill", LightColors.surfaceVariant, dominant(pixels))
-        assertEquals("edge", LightColors.onSurface, pixels[1, pixels.height / 2])
-        compose.onNodeWithText("Read-only until items are removed").assertExists()
-    }
-
-    /**
-     * The plan's items bar is 6 dp on the `--divider` track (#E5E5E5), not M3's 4 dp on `secondaryContainer`.
-     * Mutation (A8): `BAR_DP` back to 4 -> the bar is 4 dp tall.
-     * Mutation (A9): the track back on `secondaryContainer` -> the unfilled end is #E0E0E0.
-     */
-    @Test
-    fun theItemsBarIsSixDpOnTheDividerTrack() {
-        compose.setContent {
-            TaldroTheme(darkTheme = false) {
-                PlanScreen(
-                    state = PlanUiState(plan = PlanSamples.teams()),
-                    actions = PlanActions(onBack = {}, onRetry = {}),
-                    now = PlanSamples.NOW,
-                )
-            }
-        }
-        val pixels = compose.onNodeWithTag(Tags.PLAN_ITEMS_BAR).captureByPixelCopy().toPixelMap()
-        val sixDp = with(compose.density) { 6.dp.toPx() }
-        assertTrue("height ${pixels.height} vs $sixDp", abs(pixels.height - sixDp) <= 1f)
-        // 18 432 of 20 000 is 92 %: the last eighth of the bar is track, well inside the rounded end.
-        val trackX = pixels.width - pixels.width / TRACK_SAMPLE
-        assertEquals("track", LightExtendedColors.chartTrack, pixels[trackX, pixels.height / 2])
-        assertEquals("fill", LightColors.onSurface, pixels[pixels.width / 2, pixels.height / 2])
-    }
-
     @Composable
     private fun viewerRow() {
         MemberRow(
@@ -203,6 +150,5 @@ class AccountMonochromeTest {
     private companion object {
         const val TAG = "account.mono"
         const val USER = "u-nadia"
-        const val TRACK_SAMPLE = 32
     }
 }

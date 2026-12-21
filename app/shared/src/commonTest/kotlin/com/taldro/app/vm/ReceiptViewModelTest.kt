@@ -8,7 +8,6 @@ import com.taldro.app.api.generated.models.Role
 import com.taldro.app.auth.SessionNotice
 import com.taldro.app.fake.ReceiptBodies
 import com.taldro.app.fake.TestGraph
-import com.taldro.app.fake.planRefusalDetails
 import com.taldro.app.net.TaldroClient
 import com.taldro.app.ui.screens.noticeText
 import kotlinx.coroutines.CoroutineScope
@@ -22,6 +21,8 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.AfterTest
@@ -177,7 +178,7 @@ class ReceiptViewModelTest {
             sh.close()
         }
 
-    /** The item limit stops the rest: the first refusal is the last request, and the rows say so. */
+    /** The demo's item cap stops the rest: the first refusal is the last request, and the rows say so. */
     @Test
     fun the_item_limit_stops_the_save() =
         runTest(dispatcher) {
@@ -191,7 +192,12 @@ class ReceiptViewModelTest {
                 "${inv(sh)}/items",
                 403,
                 "forbidden",
-                details = planRefusalDetails("plan_items_exceeded", "limit" to 50L, "used" to 50L, "adding" to 1L),
+                details =
+                    buildJsonObject {
+                        put("reason", JsonPrimitive("demo_item_limit"))
+                        put("limit", JsonPrimitive(60))
+                        put("used", JsonPrimitive(60))
+                    },
             )
             vm.save()
             advanceUntilIdle()

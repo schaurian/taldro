@@ -152,14 +152,6 @@ data class AskRoute(
 object ThreadsRoute
 
 /**
- * **Your plan** (#186): the About line, the numbers, the keys held and the key form. An `object`, so it falls
- * through `scanContextOf`'s `else` to `ScanHost.Inert` like the hub and Trash; `ScanContextOfTest` pins that.
- * Reached from Settings' Plan group and from **See your plan** under a plan refusal.
- */
-@Serializable
-object PlanRoute
-
-/**
  * Read a receipt (#377). [itemId]: opened from an item (its line attaches to it, D5); [parentId]: where new items
  * go; [shared]: the source waits in `ReceiptInbox`, put there by the share target -- a flag and not the document,
  * for the reason [DraftRoute.fromFind] gives: a route's arguments may be written to disk with the back stack, and

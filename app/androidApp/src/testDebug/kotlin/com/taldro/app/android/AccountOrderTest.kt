@@ -84,16 +84,15 @@ class AccountOrderTest {
     }
 
     /**
-     * The groups: the account's forms, plan, devices, AI, appearance, deletion, about -- the web's order, with
-     * Devices (a page of its own on the web) where the web links to it.
-     * Mutation: move `APPEARANCE` above `PLAN` -> assertEquals fails.
+     * The groups: the account's forms, devices, AI, appearance, deletion, about -- the web's order, with
+     * Devices (a page of its own on the web) where the web links to it. No Plan group: there are no paid plans.
+     * Mutation: move `APPEARANCE` above `AI` -> assertEquals fails.
      */
     @Test
     fun theGroupsFollowTheWebOrder() {
         assertEquals(
             listOf(
                 SettingsPart.ACCOUNT,
-                SettingsPart.PLAN,
                 SettingsPart.DEVICES,
                 SettingsPart.AI,
                 SettingsPart.APPEARANCE,

@@ -6,7 +6,6 @@ import com.taldro.app.ai.AiConsent
 import com.taldro.app.ai.AiCopy
 import com.taldro.app.ai.AiCounter
 import com.taldro.app.ai.AiRepository
-import com.taldro.app.ai.AiWhere
 import com.taldro.app.ai.FindHandoff
 import com.taldro.app.ai.autoDraftEnabled
 import com.taldro.app.api.generated.models.AiDraft
@@ -81,7 +80,7 @@ data class DraftUiState(
     val notice: String? = null,
     /** The API `code` beside [notice], so a flow asserts on a code and never on copy (global testTag rule). */
     val noticeCode: String? = null,
-    /** `GET /me/ai`, whole (#186): the counter is decided from all of it, not from the taste alone. */
+    /** `GET /me/ai`: the operator's cap and what is left of it. */
     val myAi: MyAi? = null,
     val busy: Boolean = false,
     val error: TaldroError? = null,
@@ -129,14 +128,13 @@ data class DraftUiState(
 
     /**
      * A draft needs a server that has it, a photograph to send, no call already in flight, and an allowance
-     * that is not spent -- `counter.exhausted`, which a spent taste, a spent plan allowance, a lapsed plan, a
-     * seat taken by others and a plan without AI all set (#186). A counter with no line at all is the unlimited
-     * case and the opposite of none left, so it never disables anything.
+     * that is not spent -- `counter.exhausted`, which a spent taste sets. A counter with no line at all is the
+     * unlimited case and the opposite of none left, so it never disables anything.
      */
     val canDraftNow: Boolean get() = canDraft && photo != null && !drafting && !counter.exhausted
 
     /** The web's `aiCounter`: `text` null renders no line, and is "no counter applies to you", never "none left". */
-    val counter: AiCounter get() = AiCopy.aiCounter(myAi, AiWhere.INVENTORY)
+    val counter: AiCounter get() = AiCopy.aiCounter(myAi)
 
     /** `ByteArray` has identity equality, so a `data class` holding one needs both of these written out. */
     override fun equals(other: Any?): Boolean = this === other
@@ -681,8 +679,7 @@ class DraftViewModel(
      * decoration beside an action that works without it, and a stale number is less wrong than a zero.
      */
     private suspend fun refreshAllowance() {
-        // `allowanceHere`, not `allowance` (#186): a draft is charged to the plan covering THIS inventory.
-        when (val result = ai.allowanceHere()) {
+        when (val result = ai.allowance()) {
             is ApiResult.Ok -> mutable.update { it.copy(myAi = result.value) }
             is ApiResult.Err -> Unit
         }

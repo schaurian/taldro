@@ -55,10 +55,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.taldro.app.ai.AiCopy
 import com.taldro.app.ai.VoiceCopy
-import com.taldro.app.api.generated.models.PlanDto
 import com.taldro.app.auth.AuthCopy
 import com.taldro.app.auth.Role
-import com.taldro.app.plan.PlanCopy
 import com.taldro.app.platform.FeedbackMail
 import com.taldro.app.platform.ThemeChoice
 import com.taldro.app.platform.osVersion
@@ -81,7 +79,6 @@ import com.taldro.app.ui.theme.body
 import com.taldro.app.ui.theme.extended
 import com.taldro.app.vm.NEXT_NUMBER_FIELD
 import com.taldro.app.vm.NUMBERING_FIELD
-import com.taldro.app.vm.PlanViewModel
 import com.taldro.app.vm.REUSE_NUMBERS_FIELD
 import com.taldro.app.vm.SettingsEvent
 import com.taldro.app.vm.SettingsUiState
@@ -94,8 +91,6 @@ import androidx.compose.ui.semantics.Role as SemanticsRole
  * under a 13/600 `onSurfaceVariant` heading, then a fifth under a heading in `error` — "These cannot be undone" —
  * and an About block. The `ThumbBar` keeps ONE control, **Sign out**; every Save and every destructive hold moved
  * next to the thing it acts on, which is what stopped the bar from being five stacked reds with no hierarchy.
- * A **Plan** group sits under *Your account* (#186) and the About block names the plan (plans plan, decided
- * question 3).
  *
  * The two rows that both read "Revoke" are fixed here and not by renaming them: a device row now carries its own
  * name at 18/600, a "This device" badge for `current`, and "last used 2 minutes ago · added 14 Mar" from
@@ -109,9 +104,7 @@ import androidx.compose.ui.semantics.Role as SemanticsRole
 fun SettingsScreen(
     vm: SettingsViewModel,
     tokens: TokensViewModel,
-    plan: PlanViewModel,
     onBack: () -> Unit,
-    onPlan: () -> Unit,
     onMembers: () -> Unit,
     onSwitch: () -> Unit,
     onLeft: () -> Unit,
@@ -121,10 +114,6 @@ fun SettingsScreen(
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val tokenState by tokens.state.collectAsStateWithLifecycle()
-    val planState by plan.state.collectAsStateWithLifecycle()
-    // Each time Settings is shown, including on the way back from the plan screen after a redemption: the About
-    // line below must be the plan the server holds now (plans plan, decided question 13).
-    LaunchedEffect(plan) { plan.refresh() }
     val clipboard = LocalClipboardManager.current
     val tokenActions =
         TokensActions(
@@ -174,8 +163,6 @@ fun SettingsScreen(
                     group = group,
                     state = state,
                     vm = vm,
-                    plan = planState.plan,
-                    onPlan = onPlan,
                     tokens = { TokensBlock(tokenState, tokenActions, clipboard) },
                     onMembers = onMembers,
                     onSwitch = onSwitch,
@@ -196,7 +183,7 @@ const val ACCOUNT_TITLE = "Account"
 const val THEME_LABEL = "Theme"
 
 /** The groups the two screens are made of. */
-enum class SettingsPart { ACCOUNT, PLAN, DEVICES, AI, APPEARANCE, DELETE_ACCOUNT, ABOUT, INVENTORY, INVENTORY_DANGER }
+enum class SettingsPart { ACCOUNT, DEVICES, AI, APPEARANCE, DELETE_ACCOUNT, ABOUT, INVENTORY, INVENTORY_DANGER }
 
 /**
  * Which groups a `SettingsRoute.section` shows, top to bottom: the account's on Account, the inventory's on
@@ -206,7 +193,6 @@ fun settingsGroups(section: String?): List<SettingsPart> =
     if (section == Sections.ACCOUNT) {
         listOf(
             SettingsPart.ACCOUNT,
-            SettingsPart.PLAN,
             SettingsPart.DEVICES,
             SettingsPart.AI,
             SettingsPart.APPEARANCE,
@@ -910,19 +896,11 @@ fun AccountDangerBlock(
     )
 }
 
-/**
- * Two labelled values in two columns, instead of two orphaned strings at the bottom of a scroll (3.7) -- and,
- * since #186, the plan: the spec's "About on both clients gains the one line". [planAbout] is the same About line
- * the Plan group shows, from the same `planView`, so the two cannot disagree; null composes no row.
- */
+/** Two labelled values in two columns, instead of two orphaned strings at the bottom of a scroll (3.7). */
 @Composable
-private fun AboutBlock(
-    state: SettingsUiState,
-    planAbout: String?,
-) {
+private fun AboutBlock(state: SettingsUiState) {
     AboutRow("Connected to", state.baseUrl, Tags.SETTINGS_BASE_URL)
     AboutRow("Version", state.version, Tags.SETTINGS_VERSION)
-    planAbout?.let { AboutRow(PlanCopy.PLAN_CARD_TITLE, it, Tags.SETTINGS_ABOUT_PLAN) }
     FeedbackRow(state.version)
     LegalLinks()
 }
@@ -1013,8 +991,6 @@ private fun SettingsPartBlock(
     group: SettingsPart,
     state: SettingsUiState,
     vm: SettingsViewModel,
-    plan: PlanDto?,
-    onPlan: () -> Unit,
     tokens: @Composable () -> Unit,
     onMembers: () -> Unit,
     onSwitch: () -> Unit,
@@ -1024,15 +1000,6 @@ private fun SettingsPartBlock(
         SettingsPart.ACCOUNT ->
             SettingsGroup("Your account", modifier = Modifier.testTag(Tags.SETTINGS_ACCOUNT_BLOCK)) {
                 AccountBlock(state, AccountBlockActions.of(vm))
-            }
-        // Only once `GET /me/plan` has answered: while loading, in the contract's 501 window and after
-        // a failure there is no About line to show, and a heading over nothing is a promise.
-        SettingsPart.PLAN ->
-            plan?.let { current ->
-                SettingsGroup(
-                    PlanCopy.PLAN_CARD_TITLE,
-                    modifier = Modifier.testTag(Tags.SETTINGS_PLAN_BLOCK),
-                ) { SettingsPlanBlock(current, onOpen = onPlan) }
             }
         SettingsPart.DEVICES ->
             SettingsGroup(AuthCopy.TOKENS_HEADING) { tokens() }
@@ -1050,7 +1017,7 @@ private fun SettingsPartBlock(
                 AccountDangerBlock(state, vm::setDeleteAccountPassword, vm::deleteAccount)
             }
         SettingsPart.ABOUT ->
-            SettingsGroup("About") { AboutBlock(state, plan?.let { PlanCopy.planView(it).about }) }
+            SettingsGroup("About") { AboutBlock(state) }
         SettingsPart.INVENTORY ->
             SettingsGroup("This inventory") { InventoryBlock(state, vm, onMembers, onSwitch, onPrinters) }
         // The owner's Delete, and nothing for anyone else: Leave lives on People (design review r2).

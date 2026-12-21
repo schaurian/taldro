@@ -15,8 +15,6 @@ import com.taldro.app.net.BaseUrl
 import com.taldro.app.net.OriginKind
 import com.taldro.app.net.ServerCapabilities
 import com.taldro.app.net.TaldroError
-import com.taldro.app.plan.PlanContext
-import com.taldro.app.plan.PlanCopy
 import com.taldro.app.repo.AccountRepository
 import com.taldro.app.scan.LaunchInviteGate
 import com.taldro.app.ui.screens.roleWord
@@ -393,9 +391,6 @@ class SignInViewModel(
         code: String,
     ): String =
         inviteMessage(error, code) ?: openServerMessage(error) ?: when {
-            // #186: the invite would take a seat that does not exist, so no account was created. Only a
-            // registration can meet this here; a login never does.
-            error is TaldroError.PlanRefused -> PlanCopy.refusalSentence(error.refusal, PlanContext.REGISTER)
             // `api/src/auth/handlers.rs`: an invite-only instance that already has users refuses a code-less
             // registration with THIS, not with a 422 on `invite_code`. Before this arm it rendered as the bare
             // word "forbidden", which tells a newcomer nothing they can act on.

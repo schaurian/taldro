@@ -48,7 +48,6 @@ import com.taldro.app.ui.components.LocateLine
 import com.taldro.app.ui.components.ProposalCard
 import com.taldro.app.ui.components.ProposalCardActions
 import com.taldro.app.ui.components.ThumbBar
-import com.taldro.app.ui.nav.LocalOpenPlan
 import com.taldro.app.ui.screens.AskActions
 import com.taldro.app.ui.screens.AskScreen
 import com.taldro.app.ui.screens.BrowsePickBar
@@ -69,8 +68,6 @@ import com.taldro.app.ui.screens.ItemTrashConfirm
 import com.taldro.app.ui.screens.LabelsScreen
 import com.taldro.app.ui.screens.LookupPanel
 import com.taldro.app.ui.screens.MemberRow
-import com.taldro.app.ui.screens.PlanActions
-import com.taldro.app.ui.screens.PlanScreen
 import com.taldro.app.ui.screens.PropertyRow
 import com.taldro.app.ui.screens.PurchaseActions
 import com.taldro.app.ui.screens.PurchaseSection
@@ -103,7 +100,6 @@ import com.taldro.app.vm.HubUiState
 import com.taldro.app.vm.LabelsUiState
 import com.taldro.app.vm.MembersUiState
 import com.taldro.app.vm.PickMode
-import com.taldro.app.vm.PlanUiState
 import com.taldro.app.vm.ProposalCardState
 import com.taldro.app.vm.SendState
 import com.taldro.app.vm.SettingsUiState
@@ -153,7 +149,6 @@ class AccessibilityAuditTest(
             TaldroTheme(darkTheme = false) {
                 val density = LocalDensity.current
                 CompositionLocalProvider(
-                    LocalOpenPlan provides {},
                     LocalDensity provides Density(density.density, fontScale),
                 ) {
                     Column(
@@ -534,17 +529,6 @@ class AccessibilityAuditTest(
                 state = TokensUiState(creating = true),
                 actions = tokens,
                 clipboard = LocalClipboardManager.current,
-            )
-        }
-    }
-
-    @Test
-    fun plan() {
-        audit("plan", scroll = false) {
-            PlanScreen(
-                state = PlanUiState(plan = PlanSamples.teams()),
-                actions = PlanActions({}, {}),
-                now = PlanSamples.NOW,
             )
         }
     }

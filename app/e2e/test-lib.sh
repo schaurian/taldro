@@ -176,33 +176,6 @@ the_ai_flow_is_opt_in() {
   esac
 }
 
-# Flow 24 redeems a real plan key on the target instance, as a fixed account, so it runs only where the build
-# host's .env.e2e carries that account and its key (docs/superpowers/plans/2026-09-21-plans-android.md, decided
-# question 15). Without the three variables the default selection leaves 24 out and SAYS so; asked for by name it
-# is an error, because a silent skip would be a green run that never redeemed anything.
-#
-# Mutation: drop the `grep -vE '/24-'` line from `select_flows` -> the first assertion fails.
-the_plan_flow_is_opt_in() {
-  E2E_DIR="$PWD"
-  TALDRO_E2E_PLAN_EMAIL="" TALDRO_E2E_PLAN_PASSWORD="" TALDRO_E2E_PLAN_KEY="" \
-    select_flows "" 2>/dev/null | grep -q "/24-" && return 1
-  TALDRO_E2E_PLAN_EMAIL=plan@taldro.test TALDRO_E2E_PLAN_PASSWORD=secret TALDRO_E2E_PLAN_KEY=k \
-    select_flows "" 2>/dev/null | grep -q "/24-" || return 1
-
-  local status=0
-  ( TALDRO_E2E_PLAN_EMAIL="" TALDRO_E2E_PLAN_PASSWORD="" TALDRO_E2E_PLAN_KEY="" select_flows 24 >/dev/null 2>&1 ) ||
-    status=$?
-  [ "$status" -ne 0 ] || return 1
-
-  # The skip is LOUD, as the AI flows' is: `select_flows` logs to stderr, so the line is captured from there.
-  local said
-  said="$(TALDRO_E2E_PLAN_EMAIL="" TALDRO_E2E_PLAN_PASSWORD="" TALDRO_E2E_PLAN_KEY="" select_flows "" 2>&1 >/dev/null)"
-  case "$said" in
-    *"flow 24 SKIPPED"*) return 0 ;;
-    *) return 1 ;;
-  esac
-}
-
 # Review #6: flow 28 deletes the run's user a in the app, and pass 2, the export and import checks and the
 # teardown all sign in as user a after pass 1. So it is never in the default selection, it runs by name, and it
 # cannot be named with a flow that needs user a after it.
@@ -375,14 +348,14 @@ driver_lost_fixture() {
   <testcase id="01-login" name="01-login" status="SUCCESS"/>
   <testcase id="02 register with an invite" name="02 register with an invite" status="ERROR"><failure>Unknown error</failure></testcase>
   <testcase id="17-api-token" name="17-api-token" status="ERROR"><failure>Assertion is false: "Read-only" is visible</failure></testcase>
-  <testcase id="24-plan-key" name="24-plan-key" status="ERROR"><failure>Unknown error</failure></testcase>
+  <testcase id="26-receipt" name="26-receipt" status="ERROR"><failure>Unknown error</failure></testcase>
 </testsuite></testsuites>
 XML
   printf '[{"metadata":{"status":"FAILED","error":{"message":"Failed to connect to /127.0.0.1:7001"}}}]' \
     >"$t/commands-(02 register with an invite).json"
   printf '[{"metadata":{"status":"FAILED","error":{"message":"Assertion is false"}}}]' >"$t/commands-(17-api-token).json"
   printf '[{"metadata":{"status":"FAILED","error":{"message":"Failed to connect to /127.0.0.1:7001"}}}]' \
-    >"$t/commands-(24-plan-key).json"
+    >"$t/commands-(26-receipt).json"
 }
 
 # Only the flows whose own command log names the lost driver come back, and the exit says something else failed too.
@@ -393,10 +366,10 @@ ios_driver_lost_picks_only_the_connection() {
   dir="$(mktemp -d)"
   driver_lost_fixture "$dir"
   out="$(ios_driver_lost_flows "$dir/maestro-pass1.xml" "$dir/maestro-pass1" \
-    flows/01-login.yaml flows/02-register-invite.yaml flows/17-api-token.yaml flows/24-plan-key.yaml)" || result=$?
+    flows/01-login.yaml flows/02-register-invite.yaml flows/17-api-token.yaml flows/26-receipt.yaml)" || result=$?
   rm -rf "$dir"
   [ "$result" -eq 1 ] || return 1
-  [ "$out" = "$(printf 'flows/02-register-invite.yaml\nflows/24-plan-key.yaml')" ]
+  [ "$out" = "$(printf 'flows/02-register-invite.yaml\nflows/26-receipt.yaml')" ]
 }
 
 # The retry re-runs the lost flows alone, and clears the pass only when nothing else failed and the re-run passed.
@@ -407,27 +380,27 @@ ios_retry_clears_only_a_pure_driver_loss() {
   run_maestro() { ran="$1 ${*:3}"; return "$retry_status"; }
   OUT_DIR="$(mktemp -d)"
   driver_lost_fixture "$OUT_DIR"
-  # Mixed: 17 failed for real, so the pass stays failed even though the re-run of 02 and 24 passed.
-  ios_retry_driver_lost pass1 env 1 flows/02-register-invite.yaml flows/17-api-token.yaml flows/24-plan-key.yaml \
+  # Mixed: 17 failed for real, so the pass stays failed even though the re-run of 02 and 26 passed.
+  ios_retry_driver_lost pass1 env 1 flows/02-register-invite.yaml flows/17-api-token.yaml flows/26-receipt.yaml \
     2>/dev/null || result=$?
   [ "$result" -eq 1 ] || return 1
-  [ "$ran" = "pass1-retry flows/02-register-invite.yaml flows/24-plan-key.yaml" ] || return 1
+  [ "$ran" = "pass1-retry flows/02-register-invite.yaml flows/26-receipt.yaml" ] || return 1
   # Pure driver loss: the re-run decides.
   rm "$OUT_DIR/maestro-pass1/.maestro/tests/2026-10-02_140039/commands-(17-api-token).json"
   sed -i.bak '/17-api-token/d' "$OUT_DIR/maestro-pass1.xml"
   result=0
-  ios_retry_driver_lost pass1 env 1 flows/02-register-invite.yaml flows/24-plan-key.yaml 2>/dev/null || result=$?
+  ios_retry_driver_lost pass1 env 1 flows/02-register-invite.yaml flows/26-receipt.yaml 2>/dev/null || result=$?
   [ "$result" -eq 0 ] || return 1
   retry_status=1
   result=0
-  ios_retry_driver_lost pass1 env 1 flows/02-register-invite.yaml flows/24-plan-key.yaml 2>/dev/null || result=$?
+  ios_retry_driver_lost pass1 env 1 flows/02-register-invite.yaml flows/26-receipt.yaml 2>/dev/null || result=$?
   [ "$result" -eq 1 ] || return 1
   # Nothing lost: no re-run, the pass keeps its status.
   ran=""
-  printf '[]' >"$OUT_DIR/maestro-pass1/.maestro/tests/2026-10-02_140039/commands-(24-plan-key).json"
+  printf '[]' >"$OUT_DIR/maestro-pass1/.maestro/tests/2026-10-02_140039/commands-(26-receipt).json"
   printf '[]' >"$OUT_DIR/maestro-pass1/.maestro/tests/2026-10-02_140039/commands-(02 register with an invite).json"
   result=0
-  ios_retry_driver_lost pass1 env 1 flows/02-register-invite.yaml flows/24-plan-key.yaml 2>/dev/null || result=$?
+  ios_retry_driver_lost pass1 env 1 flows/02-register-invite.yaml flows/26-receipt.yaml 2>/dev/null || result=$?
   rm -rf "$OUT_DIR"
   [ "$result" -eq 1 ] && [ -z "$ran" ]
 }
@@ -484,7 +457,6 @@ run_case shutdown_escalates_when_adb_times_out
 run_case probe_time_counts_toward_boot_deadline
 run_case every_runflow_reference_resolves
 run_case the_ai_flow_is_opt_in
-run_case the_plan_flow_is_opt_in
 run_case the_delete_account_flow_runs_only_by_name
 run_case free_space_reads_device_df
 run_case low_storage_wipes_once

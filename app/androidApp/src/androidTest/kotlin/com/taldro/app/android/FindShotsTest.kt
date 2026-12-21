@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -17,7 +16,6 @@ import androidx.compose.ui.test.onRoot
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.taldro.app.ui.Tags
-import com.taldro.app.ui.nav.LocalOpenPlan
 import com.taldro.app.ui.screens.FindActions
 import com.taldro.app.ui.screens.FindPanel
 import com.taldro.app.ui.screens.LookupPanel
@@ -86,7 +84,7 @@ class FindShotsTest {
     @Test
     fun fp05None() = surface("FP05", FindSamples.none())
 
-    /** FP06: a refusal -- the plan's own sentence where the action is, with **See your plan**. */
+    /** FP06: a refusal -- the spent cap's own sentence, where the action is. */
     @Test
     fun fp06Refused() = surface("FP06", FindSamples.refused())
 
@@ -101,20 +99,16 @@ class FindShotsTest {
     private fun setSurface(fixed: FindUiState) {
         state.value = fixed
         compose.setContent {
-            // The signed-in graph provides this, and FP06 is a capture OF it: a plan refusal carries
-            // **See your plan** where the reader's own plan is the lever.
-            CompositionLocalProvider(LocalOpenPlan provides {}) {
-                TaldroTheme(darkTheme = dark.value) {
-                    Frame {
-                        state.value?.let {
-                            FindPanel(
-                                state = it,
-                                actions = FindActions(),
-                                imageSource = FindSamples.NO_CAMERA,
-                                codeScanner = null,
-                                onDirtyChanged = {},
-                            )
-                        }
+            TaldroTheme(darkTheme = dark.value) {
+                Frame {
+                    state.value?.let {
+                        FindPanel(
+                            state = it,
+                            actions = FindActions(),
+                            imageSource = FindSamples.NO_CAMERA,
+                            codeScanner = null,
+                            onDirtyChanged = {},
+                        )
                     }
                 }
             }

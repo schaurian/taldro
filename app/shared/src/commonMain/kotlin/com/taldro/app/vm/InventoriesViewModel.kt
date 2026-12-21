@@ -12,8 +12,6 @@ import com.taldro.app.auth.SessionNotice
 import com.taldro.app.net.ApiResult
 import com.taldro.app.net.ErrorParser
 import com.taldro.app.net.TaldroError
-import com.taldro.app.plan.PlanContext
-import com.taldro.app.plan.PlanCopy
 import com.taldro.app.platform.ArchiveReader
 import com.taldro.app.platform.ExportArchives
 import com.taldro.app.platform.FileHandle
@@ -246,7 +244,7 @@ class InventoriesViewModel(
                     _uiState.update { it.copy(joining = false, joinCode = "", preview = null) }
                     _events.emit(InventoriesEvent.Selected)
                 }
-                is ApiResult.Err -> _uiState.update { it.withError(result.error, PlanContext.JOIN) }
+                is ApiResult.Err -> _uiState.update { it.withError(result.error) }
             }
         }
 
@@ -539,17 +537,8 @@ class InventoriesViewModel(
             }
         }
 
-    /**
-     * [context] words a plan refusal by where it happened (#186): only **Join** passes one. Everything else keeps
-     * the error's own message, which for a plan refusal is already the plan's context-free sentence.
-     */
-    private fun InventoriesUiState.withError(
-        error: TaldroError,
-        context: PlanContext = PlanContext.NONE,
-    ) = copy(
-        error = error,
-        errorMessage = PlanCopy.planRefusalLine(error, context) ?: InviteCopy.line(error) ?: error.message,
-    )
+    private fun InventoriesUiState.withError(error: TaldroError) =
+        copy(error = error, errorMessage = InviteCopy.line(error) ?: error.message)
 
     /**
      * The client-side twin of the 404 the server would have answered: [InventoryGone] is raised without a request,

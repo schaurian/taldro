@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -19,13 +18,10 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.taldro.app.net.PlanReason
-import com.taldro.app.net.PlanRefusal
 import com.taldro.app.net.TaldroError
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.ErrorBanner
 import com.taldro.app.ui.components.ErrorLine
-import com.taldro.app.ui.nav.LocalOpenPlan
 import com.taldro.app.ui.theme.TaldroTheme
 import org.junit.Rule
 import org.junit.Test
@@ -63,7 +59,7 @@ class ErrorBannerShotsTest {
         save("$name-dark")
     }
 
-    /** The banner of Home, a Place, Item, the draft form, the Stow panel, the resolve sheet, Threads and Plan. */
+    /** The banner of Home, a Place, Item, the draft form, the Stow panel, the resolve sheet and Threads. */
     @Test
     fun the_banner_carries_the_request_id_in_both_themes() =
         shoot("android-error-banner-request-id") {
@@ -74,19 +70,17 @@ class ErrorBannerShotsTest {
                 retryTag = Tags.HOME_ERROR_RETRY,
                 onRetry = {},
             )
-            CompositionLocalProvider(LocalOpenPlan provides {}) {
-                ErrorBanner(
-                    error =
-                        TaldroError.PlanRefused(
-                            PlanRefusal(PlanReason.ITEMS_EXCEEDED, limit = 2000L, used = 2000L),
-                            403,
-                            "limit",
-                            "req_01JB8QF31M7H",
-                        ),
-                    tag = Tags.ITEM_ERROR,
-                    codeTag = Tags.ITEM_ERROR_CODE,
-                )
-            }
+            ErrorBanner(
+                error =
+                    TaldroError.Forbidden(
+                        403,
+                        "this demo inventory holds at most 60 items",
+                        "req_01JB8QF31M7H",
+                        reason = "demo_item_limit",
+                    ),
+                tag = Tags.ITEM_ERROR,
+                codeTag = Tags.ITEM_ERROR_CODE,
+            )
         }
 
     /** The error line of Trash, Members, Settings and the Hub. */
