@@ -249,7 +249,10 @@ mod tests {
             .iter()
             .map(|b| format!("{b:02x}"))
             .collect();
-        assert_eq!(hex, "09c6391c20153711800cc372c97f1caa390ad34d0989c66ee5c9dd94b6dc9106");
+        assert_eq!(
+            hex,
+            "09c6391c20153711800cc372c97f1caa390ad34d0989c66ee5c9dd94b6dc9106"
+        );
     }
 
     #[test]

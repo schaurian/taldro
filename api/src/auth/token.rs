@@ -50,6 +50,9 @@ mod tests {
             .iter()
             .map(|b| format!("{b:02x}"))
             .collect();
-        assert_eq!(hex, "b51d4a067904ac9ad212af294a2ec240055cffa7b1e4f1736e599d449921d7d1");
+        assert_eq!(
+            hex,
+            "b51d4a067904ac9ad212af294a2ec240055cffa7b1e4f1736e599d449921d7d1"
+        );
     }
 }
