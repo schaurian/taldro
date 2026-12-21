@@ -38,10 +38,7 @@ async fn without_a_provider_the_server_offers_no_ai(pool: PgPool) {
         consent.is_some_and(|c| c.is_string()),
         "bootstrap allowed AI"
     );
-    assert_eq!(
-        mine,
-        json!({ "access": "all", "taste_remaining": null })
-    );
+    assert_eq!(mine, json!({ "access": "all", "taste_remaining": null }));
 }
 
 /// With a provider: drafts on, ask on, and the generic label as configured.
@@ -162,10 +159,7 @@ async fn me_ai_counts_down_the_taste_allowance(pool: PgPool) {
         consent.is_some_and(|c| c.is_string()),
         "bootstrap allowed AI"
     );
-    assert_eq!(
-        mine,
-        json!({ "access": "taste", "taste_remaining": 3 })
-    );
+    assert_eq!(mine, json!({ "access": "taste", "taste_remaining": 3 }));
     app.post(
         &format!("/inventories/{}/ai/draft", s.inventory_id),
         &s.token,

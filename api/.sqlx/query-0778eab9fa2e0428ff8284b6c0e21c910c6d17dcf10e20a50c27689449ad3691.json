@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into ai_usage (id, action_id, user_id, inventory_id, kind, provider, model,\n                               input_tokens, output_tokens, cost_micro_usd, taste, outcome)\n         select $1, a.action_id, a.user_id, a.inventory_id, a.kind, $3, $4, $5, $6, $7,\n                a.taste, 'ok'\n           from ai_usage a where a.id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Int4",
+        "Int4",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0778eab9fa2e0428ff8284b6c0e21c910c6d17dcf10e20a50c27689449ad3691"
+}

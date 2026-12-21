@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "with gone as (\n             delete from ai_usage\n              where created_at < now() - make_interval(months => $1)\n             returning created_at, kind, provider, model, taste, outcome, input_tokens,\n                       output_tokens, cost_micro_usd, user_id, (id = action_id) as action\n           ),\n           monthly as (\n             insert into ai_usage_monthly (month, kind, provider, model, taste, outcome,\n                                           calls, actions, input_tokens, output_tokens,\n                                           cost_micro_usd, unpriced_calls)\n             select (date_trunc('month', created_at at time zone 'utc'))::date, kind, provider,\n                    model, taste, outcome,\n                    count(*), count(*) filter (where action),\n                    coalesce(sum(input_tokens), 0), coalesce(sum(output_tokens), 0),\n                    coalesce(sum(cost_micro_usd), 0)::bigint,\n                    count(*) filter (where cost_micro_usd is null)\n               from gone\n              group by 1, 2, 3, 4, 5, 6\n             on conflict (month, kind, provider, model, taste, outcome) do update\n                set calls = ai_usage_monthly.calls + excluded.calls,\n                    actions = ai_usage_monthly.actions + excluded.actions,\n                    input_tokens = ai_usage_monthly.input_tokens + excluded.input_tokens,\n                    output_tokens = ai_usage_monthly.output_tokens + excluded.output_tokens,\n                    cost_micro_usd = ai_usage_monthly.cost_micro_usd + excluded.cost_micro_usd,\n                    unpriced_calls = ai_usage_monthly.unpriced_calls + excluded.unpriced_calls\n           ),\n           taste as (\n             update users u set ai_taste_retired = u.ai_taste_retired + t.n\n               from (select user_id, count(*)::int as n\n                       from gone\n                      where action and taste and user_id is not null\n                      group by user_id) t\n              where u.id = t.user_id\n           )\n           select count(*) as \"n!\" from gone",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "4f6107dde6c3e51e9eac64106b5c3d64641b00cc26aca8a5341b5ed1be58c98c"
+}

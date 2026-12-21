@@ -1237,10 +1237,17 @@ mod warranty_tests {
     fn a_warranty_month_is_a_calendar_month_and_a_short_month_clamps() {
         let on = date!(2026 - 01 - 31);
         assert_eq!(warranty_end(on, 0), on);
-        assert_eq!(warranty_end(on, 1), date!(2026 - 02 - 28), "February has no 31st");
+        assert_eq!(
+            warranty_end(on, 1),
+            date!(2026 - 02 - 28),
+            "February has no 31st"
+        );
         assert_eq!(warranty_end(on, 2), date!(2026 - 03 - 31));
         assert_eq!(warranty_end(on, 13), date!(2027 - 02 - 28));
-        assert_eq!(warranty_end(date!(2028 - 01 - 31), 1), date!(2028 - 02 - 29));
+        assert_eq!(
+            warranty_end(date!(2028 - 01 - 31), 1),
+            date!(2028 - 02 - 29)
+        );
         assert_eq!(warranty_end(on, 24), date!(2028 - 01 - 31));
     }
 }

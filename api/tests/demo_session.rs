@@ -307,10 +307,7 @@ async fn the_item_limit_is_sixty(pool: PgPool) {
         .post(&items, &g.token, json!({ "name": "One too many" }))
         .await;
     assert_eq!(res.status, StatusCode::FORBIDDEN, "body: {}", res.text());
-    assert_eq!(
-        res.json()["error"]["details"]["reason"],
-        "demo_item_limit"
-    );
+    assert_eq!(res.json()["error"]["details"]["reason"], "demo_item_limit");
     assert_eq!(res.json()["error"]["details"]["limit"], 60);
 }
 

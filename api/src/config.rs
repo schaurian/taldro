@@ -2228,7 +2228,10 @@ mod tests {
         for key in RETIRED_PLAN_VARS {
             let err = Config::from_lookup(lookup(&[("DATABASE_URL", "postgres://x"), (key, "x")]))
                 .unwrap_err();
-            assert!(matches!(err, ConfigError::Invalid(k, _) if k == key), "{err}");
+            assert!(
+                matches!(err, ConfigError::Invalid(k, _) if k == key),
+                "{err}"
+            );
             assert!(err.to_string().contains("no paid plans"), "{err}");
             let blank =
                 Config::from_lookup(lookup(&[("DATABASE_URL", "postgres://x"), (key, "  ")]))

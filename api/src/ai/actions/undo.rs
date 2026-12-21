@@ -64,16 +64,7 @@ pub async fn undo(state: &AppState, m: &Member<Editor>, change: Uuid) -> AppResu
         let after = &r.after.0;
         let reason: Option<UndoLeft> = match write::state_of(&mut tx, inv, r.item_id).await? {
             Some((current, _)) if current.updated_at == after.updated_at => {
-                put_back(
-                    &mut tx,
-                    inv,
-                    &r.op,
-                    r.item_id,
-                    before,
-                    after,
-                    &mut restored,
-                )
-                .await?
+                put_back(&mut tx, inv, &r.op, r.item_id, before, after, &mut restored).await?
             }
             _ => Some(UndoLeft::ChangedSince),
         };
