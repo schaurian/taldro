@@ -233,6 +233,10 @@ pub struct AiConfig {
     /// Per user, in memory, per replica, on `POST /inventories/{inv}/ai/ask`. Its own counter and
     /// not the drafts', so a chat window cannot lock the camera button.
     pub asks_per_min: u32,
+    /// `TALDRO_AI_ACTIONS_PER_MIN`: confirms, cancels and undos per user per minute, in memory, per
+    /// replica. Defaults to [`crate::ai::actions::ACTIONS_PER_MIN`]; a knob only so the fuzz stack
+    /// (compose.test.yml) can raise it -- no deployment sets it.
+    pub actions_per_min: u32,
     pub access: AiAccess,
     pub taste_actions: u32,
     pub taste_daily_cap: u32,
@@ -257,6 +261,7 @@ impl AiConfig {
             actions: false,
             drafts_per_min: 20,
             asks_per_min: 10,
+            actions_per_min: crate::ai::actions::ACTIONS_PER_MIN,
             access: AiAccess::All,
             taste_actions: 25,
             taste_daily_cap: 500,
@@ -707,6 +712,10 @@ fn ai_config(get: &impl Fn(&str) -> Option<String>) -> Result<Option<AiConfig>, 
     };
     let drafts_per_min = positive("TALDRO_AI_DRAFTS_PER_MIN", 20)?;
     let asks_per_min = positive("TALDRO_AI_ASKS_PER_MIN", 10)?;
+    let actions_per_min = positive(
+        "TALDRO_AI_ACTIONS_PER_MIN",
+        crate::ai::actions::ACTIONS_PER_MIN,
+    )?;
     let taste_actions = positive("TALDRO_AI_TASTE_ACTIONS", 25)?;
     let taste_daily_cap = positive("TALDRO_AI_TASTE_DAILY_CAP", 500)?;
     let access = match get("TALDRO_AI_ACCESS").as_deref().map(str::trim) {
@@ -828,6 +837,7 @@ fn ai_config(get: &impl Fn(&str) -> Option<String>) -> Result<Option<AiConfig>, 
         actions: actions_set.unwrap_or(provider == AiProviderKind::Anthropic && !generic),
         drafts_per_min,
         asks_per_min,
+        actions_per_min,
         access,
         taste_actions,
         taste_daily_cap,
@@ -1847,6 +1857,21 @@ mod tests {
         );
     }
 
+    /// `TALDRO_AI_ACTIONS_PER_MIN` is read, so the fuzz stack's raised value reaches the limiter;
+    /// unset, it is the 30 the defaults test pins.
+    /// Mutation: parse a different variable name -> 500 reads back as 30.
+    #[test]
+    fn the_actions_per_minute_limit_is_read_from_its_variable() {
+        let c = Config::from_lookup(lookup(&[
+            ("DATABASE_URL", "postgres://x"),
+            ("TALDRO_AI_PROVIDER", "anthropic"),
+            ("TALDRO_AI_API_KEY", "k"),
+            ("TALDRO_AI_ACTIONS_PER_MIN", "500"),
+        ]))
+        .unwrap();
+        assert_eq!(c.ai.expect("a provider").actions_per_min, 500);
+    }
+
     /// Anthropic's defaults are the spec's: its own endpoint, `claude-sonnet-5`, not generic.
     /// A key is required, because a Messages call without one is a 401 nobody can act on.
     /// Mutation: drop the `api_key` requirement -> the last assertion fails.
@@ -1870,6 +1895,7 @@ mod tests {
         assert_eq!(ai.timeout, Duration::from_secs(25));
         assert_eq!(ai.drafts_per_min, 20);
         assert_eq!(ai.asks_per_min, 10);
+        assert_eq!(ai.actions_per_min, 30, "TALDRO_AI_ACTIONS_PER_MIN defaults to 30");
         assert_eq!(ai.access, AiAccess::All);
         assert_eq!(ai.taste_actions, 25);
         assert_eq!(ai.taste_daily_cap, 500);
@@ -2172,6 +2198,7 @@ mod tests {
         assert!(bad("TALDRO_AI_GENERIC", "sometimes"));
         assert!(bad("TALDRO_AI_DRAFTS_PER_MIN", "0"));
         assert!(bad("TALDRO_AI_ASKS_PER_MIN", "0"));
+        assert!(bad("TALDRO_AI_ACTIONS_PER_MIN", "0"));
         assert!(bad("TALDRO_AI_ACCESS", "free"));
         assert!(bad("TALDRO_AI_TASTE_ACTIONS", "0"));
         assert!(bad("TALDRO_AI_TASTE_DAILY_CAP", "0"));

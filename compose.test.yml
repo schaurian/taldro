@@ -134,6 +134,12 @@ services:
       TALDRO_AI_DRAFTS_PER_MIN: "100000"
       # The same reason, for the same stack: hundreds of questions from the one fuzzing account.
       TALDRO_AI_ASKS_PER_MIN: "100000"
+      # Confirm, cancel and undo share a per-user brake (default 30/min), and the fuzzing account
+      # sends far more than that in a minute. A 429 is documented, so negative_data_rejection then
+      # flags an invalid request the brake answered before validation could; the brake's own
+      # behaviour is covered by api/tests/ai_actions.rs, not by this stack. Test stacks only: no
+      # deployment sets this.
+      TALDRO_AI_ACTIONS_PER_MIN: "100000"
       # The fuzz sends thousands of redemptions from one address; at the default 10/1h all but ten
       # would be the 429, and the 400/403 paths behind it would go unexercised.
       TALDRO_PLAN_REDEEM_LIMIT: "100000/1h"

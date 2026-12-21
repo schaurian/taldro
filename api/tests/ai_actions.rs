@@ -944,6 +944,37 @@ async fn the_thirty_first_action_in_a_minute_is_429(pool: PgPool) {
     }
 }
 
+/// `TALDRO_AI_ACTIONS_PER_MIN` sizes the brake: at 2 the third action in the minute is the 429.
+/// Mutation: lib.rs sizes `ai_action_limiter` from `ACTIONS_PER_MIN` again -> the third is 404.
+#[sqlx::test]
+async fn the_actions_per_minute_knob_sizes_the_brake(pool: PgPool) {
+    let mut config = taldro::config::Config::for_tests_with_ai();
+    let ai = config.ai.as_mut().expect("AI on");
+    ai.actions = true;
+    ai.actions_per_min = 2;
+    let app = App::with_ai_config(pool.clone(), config);
+    let s = bootstrap(&app).await;
+    for i in 0..3 {
+        let res = app
+            .post(
+                &format!(
+                    "/inventories/{}/ai/proposals/{}/cancel",
+                    s.inventory_id,
+                    Uuid::now_v7()
+                ),
+                &s.token,
+                json!({}),
+            )
+            .await;
+        let want = if i < 2 {
+            StatusCode::NOT_FOUND
+        } else {
+            StatusCode::TOO_MANY_REQUESTS
+        };
+        assert_eq!(res.status, want, "call {i}");
+    }
+}
+
 /// The shared writes: the range guard writes nothing, and a trash round-trips through restore
 /// without bringing back a child trashed before it.
 mod write {
