@@ -56,6 +56,10 @@ describe('ItemRow', () => {
     const li = await row(item(1, { quantity: 3 }))
     expect(within(li).getByText(/3×/)).toBeInTheDocument()
     expect(within(li).queryByText(/inside/)).not.toBeInTheDocument()
+    // Without a caption the line is the count and nothing after it: no empty caption span.
+    // Mutation: `caption === undefined` -> `false` (:76) -> a `<span> </span>` follows the count.
+    expect(li.querySelector('p')!.textContent).toBe('3× ')
+    expect(li.querySelector('p')!.querySelectorAll('span')).toHaveLength(1)
   })
 
   /**

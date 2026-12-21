@@ -226,8 +226,11 @@ describe('EmailCard, at its edges', () => {
   })
 
   /**
-   * A wrong password is not a taken address.
-   * Mutation: `taken` -> `true` (:77) -> the address field claims it is taken.
+   * A wrong password is not a taken address, and it is said on the password field only, never
+   * again in the banner.
+   * Mutations: `taken` -> `true` (:77) -> the address field claims it is taken; the banner's
+   * `err !== null && !wrongPassword` -> `||`, and `... && !wrongPassword && !taken` ->
+   * `... && !wrongPassword || !taken` (:80) -> the API's "nope" shows in a banner as well.
    */
   it('does not call a wrong password a taken address', async () => {
     refuse('invalid_credentials', 'nope', 401)
@@ -235,6 +238,8 @@ describe('EmailCard, at its edges', () => {
     await change()
     await screen.findByText('That is not your current password.')
     expect(screen.queryByText('That address already belongs to another account.')).toBeNull()
+    expect(within(card()).queryByRole('alert')).toBeNull()
+    expect(screen.queryByText('nope')).toBeNull()
   })
 
   /**

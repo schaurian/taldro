@@ -145,6 +145,52 @@ describe('AppShell', () => {
   })
 
   /**
+   * On a wide screen the nav is a column only inside an inventory; outside one it is folded away,
+   * so the content does not sit beside an empty 240px gutter. Mantine says which in its inline
+   * `(min-width: 48em)` rule: a folded navbar sets its offset there to 0px.
+   * Mutations: `desktop: inv === undefined` -> `true` / `false` / `!==` (AppShell.tsx:117).
+   */
+  it('folds the desktop nav column away outside an inventory and keeps it inside one', async () => {
+    const desktopRules = () =>
+      [...document.querySelectorAll('style')]
+        .map((s) => s.textContent ?? '')
+        .join('\n')
+        .split('@media')
+        .filter((rule) => rule.includes('min-width: 48em'))
+        .join('\n')
+    const outside = await mountShell(null)
+    expect(desktopRules()).toMatch(/--app-shell-navbar-offset:\s*0px/)
+    outside.unmount()
+    cleanup()
+
+    await mountShell('viewer')
+    expect(inventoryNav()).toBeInTheDocument()
+    expect(desktopRules()).not.toMatch(/--app-shell-navbar-offset:\s*0px/)
+  })
+
+  /**
+   * On a phone the drawer is folded until the burger opens it: while folded, Mantine's
+   * `(max-width: …)` rule slides the navbar out of view, and once open it no longer does.
+   * Mutations: `mobile: !opened` -> `opened`, `collapsed` -> `{}`, `navbar` -> `{}`,
+   * `breakpoint: 'sm'` -> `''` (AppShell.tsx:114-117).
+   */
+  it('unfolds the phone drawer only when the burger opens it', async () => {
+    const phoneRules = () =>
+      [...document.querySelectorAll('style')]
+        .map((s) => s.textContent ?? '')
+        .join('\n')
+        .split('@media')
+        .filter((rule) => rule.includes('max-width'))
+        .join('\n')
+    const folded = /--app-shell-navbar-transform:\s*translateX/
+    await mountShell('viewer')
+    expect(phoneRules()).toMatch(folded)
+    await userEvent.click(screen.getByRole('button', { name: 'Inventory menu' }))
+    await waitFor(() => expect(phoneRules()).not.toMatch(folded))
+    expect(phoneRules()).toMatch(/--app-shell-navbar-width:\s*100%/)
+  })
+
+  /**
    * Review r1, #21: Account and Devices dropped the sidebar and blanked the switcher, so the
    * reader had to pick their inventory again to get anywhere. They keep the last one's nav.
    * Mutation: drop the `fallback` from `inv` in `AppShell` -> no Inventory nav on /account.
