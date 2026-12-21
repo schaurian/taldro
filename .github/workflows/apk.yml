@@ -43,6 +43,13 @@ on:
         description: Attach to the release. Off is a dry run that builds, signs and verifies both files only.
         type: boolean
         default: true
+      # Lets a dry run prove a change to this job (or to the app build) before any tag carries it;
+      # without it a dispatch can only ever rebuild an existing tag's tree. Ignored when attaching, so
+      # nothing built from a branch can reach a release.
+      ref:
+        description: Dry run only (attach off) -- build this branch or sha instead of the tag's tree
+        type: string
+        default: ""
 
 permissions: {}
 
@@ -66,7 +73,7 @@ jobs:
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "not a release tag: $TAG" >&2; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ (!inputs.attach && inputs.ref) || inputs.tag }}
           persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
