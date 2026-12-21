@@ -276,7 +276,9 @@ fi
 # scripts/schemathesis.toml. That is how the `print_item` holdout there sat inert until main's
 # api-fuzz went red on it (run 50723766725). The guard below loads the config with these same
 # flags and fails if any per-operation check holdout is not in effect in every phase.
-CHECK_ARGS=(--exclude-checks unsupported_method,positive_data_acceptance)
+# The one check the default leaves off is `max_response_time`; `--checks all` ran it at its 10 s
+# default, and `--max-response-time 10` keeps exactly that, so the set of checks is unchanged.
+CHECK_ARGS=(--exclude-checks unsupported_method,positive_data_acceptance --max-response-time 10)
 SCHEMATHESIS=(uvx --from schemathesis==4.26.1)
 "${SCHEMATHESIS[@]}" python scripts/fuzz-checks-guard.py scripts/schemathesis.toml "$SCHEMA" "${CHECK_ARGS[@]}"
 set +e
