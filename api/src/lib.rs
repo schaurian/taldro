@@ -205,7 +205,14 @@ impl AppState {
         let ai_ask_limiter = Arc::new(ai::limit::UserLimiter::new(
             config.ai.as_ref().map_or(1, |a| a.asks_per_min),
         ));
-        let ai_action_limiter = Arc::new(ai::limit::UserLimiter::new(ai::actions::ACTIONS_PER_MIN));
+        // Undo takes from it before looking at the AI configuration, so a server with no provider
+        // keeps the default rather than the "not in use" 1 above.
+        let ai_action_limiter = Arc::new(ai::limit::UserLimiter::new(
+            config
+                .ai
+                .as_ref()
+                .map_or(ai::actions::ACTIONS_PER_MIN, |a| a.actions_per_min),
+        ));
         let plans = Arc::new(plan::state::Plans::new(&config));
         let plan_redeem_limiter = mail::limit::IpLimiter::new(config.plan_redeem_limit);
         let signup_limiter = mail::limit::IpLimiter::new(config.signup_ip_limit);

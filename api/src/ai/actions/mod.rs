@@ -31,7 +31,8 @@ pub const PROPOSAL_TTL: time::Duration = time::Duration::minutes(30);
 pub const UNDO_WINDOW: time::Duration = time::Duration::hours(24);
 /// How long a confirmed change's rows are kept: undo needs 24 hours, the rest is the record.
 pub const CHANGE_RETENTION_DAYS: i32 = 90;
-/// Confirms, cancels and undos per user per minute (`AppState::ai_action_limiter`).
+/// Confirms, cancels and undos per user per minute (`AppState::ai_action_limiter`), unless
+/// `TALDRO_AI_ACTIONS_PER_MIN` says otherwise.
 pub const ACTIONS_PER_MIN: u32 = 30;
 pub const OVER_ITEMS: &str = "That is more than 100 things at once — try one box at a time.";
 pub const OVER_OPS: &str = "That is more than 20 changes at once — try fewer at a time.";
