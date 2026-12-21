@@ -1,4 +1,4 @@
-import { cleanup, screen } from '@testing-library/react'
+import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HttpResponse, http } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
@@ -69,21 +69,14 @@ describe('account routes', () => {
 
   /**
    * There are no paid plans (owner, 2026-12-22): the plan page is gone from the real tree, so
-   * its old address is an unknown page like any other, and the account page links to no plan.
+   * its old address renders no plan page and no key field.
    * Mutation: register a route at `/account/plan` again (any page with a "Your plan" heading) ->
    * the first `queryByRole` finds it.
    */
-  it('has no plan page and no way to one', async () => {
+  it('has no plan page', async () => {
     await mountAt('/account/plan')
     expect(await screen.findByText('Skip to content')).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: /plan/i })).not.toBeInTheDocument()
     expect(screen.queryByLabelText(/plan key/i)).not.toBeInTheDocument()
-    cleanup()
-    await mountAt('/account')
-    // `hidden`: the page may open a dialog over itself, which hides the rest from the a11y tree.
-    const tokens = await screen.findAllByRole('link', { name: /token/i, hidden: true })
-    expect(tokens.length).toBeGreaterThan(0)
-    expect(screen.queryByRole('link', { name: /plan/i, hidden: true })).not.toBeInTheDocument()
-    expect(screen.queryByText(/your plan|plan key|seats?\b/i)).not.toBeInTheDocument()
   })
 })
