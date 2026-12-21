@@ -12,7 +12,14 @@ python3 -m venv "$VENV"
 "$VENV/bin/pip" install --quiet ziglang==0.14.1
 ZIGDIR="$("$VENV/bin/python" -c 'import os, ziglang; print(os.path.dirname(ziglang.__file__))')"
 export PATH="$ZIGDIR:$PATH"
-command -v cargo-zigbuild >/dev/null || cargo install --locked cargo-zigbuild@0.20.1
+# 0.25.1, not 0.20.1: rustc 1.100 passes -Wl,--fix-cortex-a53-843419 when linking
+# aarch64-unknown-linux-musl, zig's linker rejects it ("unsupported linker arg"), and only
+# cargo-zigbuild 0.23.0 and later drop it before calling zig (rust-cross/cargo-zigbuild#452). That
+# failed v0.23.2's release. The version is checked, not just the binary's presence: an older
+# cargo-zigbuild already on PATH would otherwise be used and fail the same way.
+ZIGBUILD_VERSION=0.25.1
+[[ "$(cargo-zigbuild --version 2>/dev/null)" == "cargo-zigbuild $ZIGBUILD_VERSION" ]] \
+  || cargo install --locked --force "cargo-zigbuild@$ZIGBUILD_VERSION"
 rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl
 cd "$AGENT"
 export TALDRO_VERSION="$TAG"
