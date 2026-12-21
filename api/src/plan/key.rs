@@ -1306,7 +1306,7 @@ mod tests {
         // a space (which the normaliser removes, so the key becomes one character shorter), and a
         // byte outside the alphabet entirely.
         for position in 0..bytes.len() {
-            for replacement in [b'A', b'.', b' ', b'%'] {
+            for replacement in *b"A. %" {
                 if bytes[position] == replacement {
                     continue;
                 }

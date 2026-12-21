@@ -21,7 +21,7 @@ services:
       retries: 30
 
   mailpit:
-    image: axllent/mailpit:v1.31.3@sha256:ed9b00c609e77e99c79b93f1178255ebc271868920f2c69a8d166bd5634ed10d
+    image: axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
     ports:
       - "1025:1025"
       - "8025:8025"
@@ -35,7 +35,7 @@ services:
   # running the API locally with AI on without a key and without a bill. Pinned like every other
   # image here; the script is mounted read-only, so there is nothing to build.
   fake-ai:
-    image: python:3.14-alpine@sha256:2e740b2c28a426e74f11396c05e38afb3191acced75045b8d62df573c1dc8ce8
+    image: python:3.15-alpine@sha256:13776e2caf0d34b5e76aedb7cec8682d4912b694e2cfda15ec7391124c1d211b
     command: ["python3", "/srv/server.py"]
     volumes:
       - ./scripts/fake-ai:/srv:ro

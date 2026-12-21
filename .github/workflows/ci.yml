@@ -83,7 +83,7 @@ jobs:
           # shared-configuration change runs every other area, so a PR that edits ci.yml AND
           # app/shared still reaches the Mac; this is the whole pull-request path to it.
           ios_area() {
-            if echo "$files" | grep -Eq '^app/(iosApp/|shared/|build\.gradle\.kts$|settings\.gradle\.kts$|gradle\.properties$|gradle/)|^\.github/workflows/ios\.yml$'; then
+            if grep -Eq '^app/(iosApp/|shared/|build\.gradle\.kts$|settings\.gradle\.kts$|gradle\.properties$|gradle/)|^\.github/workflows/ios\.yml$' <<<"$files"; then
               on ios
             else
               off ios
@@ -127,7 +127,7 @@ jobs:
           echo "changed files:"; echo "${files//$'\n'/$'\n  '}"
 
           # Shared ground: CI itself, the pinned toolchain, the hooks. Any of these and everything runs.
-          if echo "$files" | grep -Eq '^(\.github/|\.mise\.toml$|mise\.lock$|lefthook\.yml$)'; then
+          if grep -Eq '^(\.github/|\.mise\.toml$|mise\.lock$|lefthook\.yml$)' <<<"$files"; then
             echo "shared configuration touched: running every area"
             everything; ios_area
             exit 0
@@ -136,14 +136,14 @@ jobs:
           # api: the crate, its offline query cache, the fuzz driver and the compose files it uses.
           # `^selfhost/` is here for api/tests/selfhost_config.rs, which reads selfhost/compose.yml
           # and boots Config::from_lookup on what compose would hand the container.
-          if echo "$files" | grep -Eq '^(api/|scripts/|compose|selfhost/)'; then on api; else off api; fi
+          if grep -Eq '^(api/|scripts/|compose|selfhost/)' <<<"$files"; then on api; else off api; fi
           # app: the Kotlin Multiplatform client, plus api/openapi.json -- the `app` job runs
           # scripts/app-client.sh check, which is the only gate proving the committed Kotlin client
           # still matches the document. Filtering on ^app/ alone let an api-only change edit
           # openapi.json, skip this job, and go green with a client that no longer matches the API.
-          if echo "$files" | grep -Eq '^app/|^api/openapi\.json$|^scripts/robolectric-prefetch\.sh$'; then on app; else off app; fi
+          if grep -Eq '^app/|^api/openapi\.json$|^scripts/robolectric-prefetch\.sh$' <<<"$files"; then on app; else off app; fi
           # chart: the Helm chart only.
-          if echo "$files" | grep -Eq '^deploy/'; then on chart; else off chart; fi
+          if grep -Eq '^deploy/' <<<"$files"; then on chart; else off chart; fi
           # ui: the SPA, the proxy crate, the schema generator, and the Dockerfile that assembles
           # them. api/openapi.json is here for the same reason it is on the app line: from task 2
           # the ui job runs scripts/ui-client.sh check, the only gate proving the committed
@@ -156,15 +156,15 @@ jobs:
           # are deliberately NOT on this line, because no Rust or npm test can fail on a YAML edit.
           # `^selfhost/` is here for ui/server/tests/selfhost_config.rs, the proxy's half of the
           # same pair.
-          if echo "$files" | grep -Eq '^(ui/|api/openapi\.json$|scripts/ui-client\.sh$|deploy/Dockerfile\.ui$|selfhost/)'; then on ui; else off ui; fi
+          if grep -Eq '^(ui/|api/openapi\.json$|scripts/ui-client\.sh$|deploy/Dockerfile\.ui$|selfhost/)' <<<"$files"; then on ui; else off ui; fi
           # ios: see `ios_area` above.
           ios_area
           # print-agent: the label printing agent, its own crate and image (label printers plan).
-          if echo "$files" | grep -Eq '^(print-agent/|deploy/Dockerfile\.print$)'; then on print_agent; else off print_agent; fi
+          if grep -Eq '^(print-agent/|deploy/Dockerfile\.print$)' <<<"$files"; then on print_agent; else off print_agent; fi
           # selfhost: the stack a stranger runs, the two Dockerfiles the images come out of, and
           # the two documents that tell them what to type. A broken quickstart is invisible to
           # every other job in this file.
-          if echo "$files" | grep -Eq '^(selfhost/|deploy/Dockerfile|README\.md$|docs/self-hosting\.md$)'; then on selfhost; else off selfhost; fi
+          if grep -Eq '^(selfhost/|deploy/Dockerfile|README\.md$|docs/self-hosting\.md$)' <<<"$files"; then on selfhost; else off selfhost; fi
 
   pr-title:
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
@@ -173,7 +173,7 @@ jobs:
     permissions:
       pull-requests: read
     steps:
-      - uses: amannn/action-semantic-pull-request@48f256284bd46cdaab1048c3721360e808335d50 # v6.1.1
+      - uses: amannn/action-semantic-pull-request@66e72920af32222769c386d81f89656ebcb6d6d5 # v6.1.4
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
@@ -260,7 +260,7 @@ jobs:
           --health-timeout 5s
           --health-retries 20
       mailpit:
-        image: axllent/mailpit:v1.31.3@sha256:ed9b00c609e77e99c79b93f1178255ebc271868920f2c69a8d166bd5634ed10d # v1.31.1
+        image: axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721 # v1.31.1
         ports:
           - 1025:1025
           - 8025:8025
@@ -292,21 +292,21 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@7e38f4b43b4db5c8dd498af069a4f6196df1d067 # master 2026-09-03
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master 2026-09-03
         with:
-          toolchain: "1.94"
+          toolchain: "1.100"
           components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: api
-      - uses: taiki-e/install-action@83ac0ad63c0167e6f06796fab0fce28db1bf3db0 # v2.87.22
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: cargo-nextest,cargo-deny,cargo-llvm-cov
       # The runner image ships no C toolchain; rustc needs cc to link, and sqlx-cli has no prebuilt binaries.
       - name: Install C toolchain
         run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends build-essential pkg-config
       - name: Install sqlx-cli
-        run: cargo sqlx --version 2>/dev/null | grep -q '0.8.6' || cargo install sqlx-cli@0.8.6 --no-default-features --features postgres,rustls --locked
+        run: grep -q '0.8.6' <<<"$(cargo sqlx --version 2>/dev/null)" || cargo install sqlx-cli@0.8.6 --no-default-features --features postgres,rustls --locked
       # Every byte this database holds is created and dropped by the test that made it, so there is
       # nothing here to make durable -- and paying for durability is what made the `api` job slow.
       # Measured in the service container's own log: on the #130 PR run one checkpoint spent
@@ -462,14 +462,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@7e38f4b43b4db5c8dd498af069a4f6196df1d067 # master 2026-09-03
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master 2026-09-03
         with:
-          toolchain: "1.94"
+          toolchain: "1.100"
           components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: print-agent
-      - uses: taiki-e/install-action@83ac0ad63c0167e6f06796fab0fce28db1bf3db0 # v2.87.22
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: cargo-nextest,cargo-deny
       # The runner image ships no C toolchain; rustc needs cc to link (the api job has the detail).
@@ -552,14 +552,14 @@ jobs:
         run: |
           npx playwright-core install --with-deps chromium-headless-shell
           npm run a11y
-      - uses: dtolnay/rust-toolchain@7e38f4b43b4db5c8dd498af069a4f6196df1d067 # master 2026-09-03
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master 2026-09-03
         with:
-          toolchain: "1.94"
+          toolchain: "1.100"
           components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: ui/server
-      - uses: taiki-e/install-action@83ac0ad63c0167e6f06796fab0fce28db1bf3db0 # v2.87.22
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: cargo-nextest,cargo-deny
       # The runner image ships no C toolchain; rustc needs cc to link.
@@ -593,7 +593,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: "21"
@@ -601,7 +601,7 @@ jobs:
         with:
           packages: "platforms;android-36 build-tools;36.0.0 platform-tools"
           log-accepted-android-sdk-licenses: false
-      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
       # The Kotlin/Native distribution and the iOS platform libraries for the leak check below live outside the Gradle cache.

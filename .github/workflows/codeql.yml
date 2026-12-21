@@ -81,20 +81,20 @@ jobs:
 
       # The Rust extractor loads each workspace through cargo metadata and the toolchain's sysroot,
       # even without building. Same pin and toolchain as ci.yml's api job.
-      - uses: dtolnay/rust-toolchain@7e38f4b43b4db5c8dd498af069a4f6196df1d067 # master 2026-09-03
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master 2026-09-03
         if: matrix.language == 'rust'
         with:
-          toolchain: "1.94"
+          toolchain: "1.100"
           components: rust-src
 
       # The default `code-scanning` query suite, not security-extended: low-precision findings are
       # alerts nobody triages.
-      - uses: github/codeql-action/init@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
 
-      - uses: github/codeql-action/analyze@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           # One category per leg, so the uploads register as distinct analyses.
           category: "/language:${{ matrix.language }}"

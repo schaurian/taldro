@@ -184,7 +184,8 @@ jobs:
       # instead of shipping an image that lies about its own version.
       - name: Smoke-test the published image
         run: |
-          docker run --rm "${IMAGE}:${TAG}" --version | grep -Fqx "taldro ${TAG}"
+          reported=$(docker run --rm "${IMAGE}:${TAG}" --version)
+          grep -Fqx "taldro ${TAG}" <<<"$reported"
           echo "published image reports ${TAG}"
           # The document carries the same version, from the same build arg by a different route:
           # `--version` reads clap's, `info.version` reads what utoipa baked into the document.
@@ -248,7 +249,9 @@ jobs:
       # its own release.
       - name: Smoke-test the published ui image
         run: |
-          docker run --rm "${UI_IMAGE}:${TAG}" --version | tee /dev/stderr | grep -Fq "${TAG}"
+          reported=$(docker run --rm "${UI_IMAGE}:${TAG}" --version)
+          echo "$reported" >&2
+          grep -Fq "${TAG}" <<<"$reported"
           echo "published ui image reports ${TAG}"
         env:
           TAG: ${{ needs.meta.outputs.tag }}

@@ -85,7 +85,7 @@ jobs:
           --health-timeout 5s
           --health-retries 20
       mailpit:
-        image: axllent/mailpit:v1.31.3@sha256:ed9b00c609e77e99c79b93f1178255ebc271868920f2c69a8d166bd5634ed10d # v1.31.1
+        image: axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721 # v1.31.1
         ports:
           - 1025:1025
           - 8025:8025
@@ -171,13 +171,13 @@ jobs:
           fi
           echo "changed=yes" >> "$GITHUB_OUTPUT"
           echo "diff: $(grep -c '^+++ ' "$DIFF") files, $(wc -l < "$DIFF") lines"
-      - uses: dtolnay/rust-toolchain@7e38f4b43b4db5c8dd498af069a4f6196df1d067 # master 2026-09-03
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master 2026-09-03
         if: steps.diff.outputs.changed == 'yes'
         with:
-          toolchain: "1.94"
+          toolchain: "1.100"
       # The same way the `api` job installs its cargo tools. No rust-cache: the baseline's one
       # cold build is about ten minutes of the 160, and every mutant after it builds incrementally.
-      - uses: taiki-e/install-action@83ac0ad63c0167e6f06796fab0fce28db1bf3db0 # v2.87.22
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         if: steps.diff.outputs.changed == 'yes'
         with:
           # cargo-mutants pinned: the timeout flags below are its 27.x semantics (no --timeout means
