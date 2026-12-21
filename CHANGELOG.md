@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.23.2](https://github.com/schaurian/taldro/compare/v0.23.1...v0.23.2) (2026-12-21)
+
+
+### Bug Fixes
+
+* **deps:** migrate the rust crates of [#125](https://github.com/schaurian/taldro/issues/125) and sqlx-cli 0.9 ([#129](https://github.com/schaurian/taldro/issues/129)) ([daee976](https://github.com/schaurian/taldro/commit/daee9761822dfcbda04aa856b97bd6f21e9feccb))
+* **deps:** migrate the rust crates of [#125](https://github.com/schaurian/taldro/issues/125) and sqlx-cli 0.9 ([#129](https://github.com/schaurian/taldro/issues/129)) ([7092df6](https://github.com/schaurian/taldro/commit/7092df65bd370372b7f53c235f4b09a711fba805))
+* **fuzz:** keep max_response_time at the 10 s --checks all ran it at ([93db8f4](https://github.com/schaurian/taldro/commit/93db8f47cd8e17c979a9943c090697e945ae7d0e))
+* **fuzz:** make the print_item check holdout effective ([0738e86](https://github.com/schaurian/taldro/commit/0738e8695a0335e896c62c1b923fea739156f15c))
+* **fuzz:** make the print_item check holdout effective (main api-fuzz red) ([ae8c710](https://github.com/schaurian/taldro/commit/ae8c710287f642e78bc2003afdda5a3d9ea930eb))
+
 ## [0.23.1](https://github.com/schaurian/taldro/compare/v0.23.0...v0.23.1) (2026-12-20)
 
 
