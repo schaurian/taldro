@@ -302,6 +302,11 @@ parameters = { "body.invite_code" = { dictionary = "register-invite", probabilit
 # created item having vanished (CI run 37040793941, job 110958370605). Only that check is off,
 # only here; without `printer_id` the same chain is the documented 409 `no_printer`, and every
 # other check still runs on this operation in every phase.
+#
+# This stanza was inert until main's run 50723766725 failed the same way: scripts/fuzz.sh passed
+# `--checks all`, and a check named on the command line is explicitly enabled, which beats an
+# `enabled = false` here. fuzz.sh no longer names the checks, and scripts/fuzz-checks-guard.py
+# fails the job before fuzzing if any `checks.<name>.enabled = false` below is not in effect.
 [[operations]]
 include-operation-id = "print_item"
 checks.ensure_resource_availability.enabled = false

@@ -270,12 +270,22 @@ fi
 # red with no change in this repository. It already diverged once: the first CI run of this job
 # reported "Coverage DISABLED" where the same command locally ran the coverage phase and generated
 # 183 more cases. Renovate bumps the pin like any other dependency.
+#
+# No `--checks all`: every check is on by default, and naming them on the command line makes each
+# one explicitly enabled, which Schemathesis lets win over a per-operation `enabled = false` in
+# scripts/schemathesis.toml. That is how the `print_item` holdout there sat inert until main's
+# api-fuzz went red on it (run 50723766725). The guard below loads the config with these same
+# flags and fails if any per-operation check holdout is not in effect in every phase.
+# The one check the default leaves off is `max_response_time`; `--checks all` ran it at its 10 s
+# default, and `--max-response-time 10` keeps exactly that, so the set of checks is unchanged.
+CHECK_ARGS=(--exclude-checks unsupported_method,positive_data_acceptance --max-response-time 10)
+SCHEMATHESIS=(uvx --from schemathesis==4.26.1)
+"${SCHEMATHESIS[@]}" python scripts/fuzz-checks-guard.py scripts/schemathesis.toml "$SCHEMA" "${CHECK_ARGS[@]}"
 set +e
-uvx --from schemathesis==4.26.1 schemathesis --config-file scripts/schemathesis.toml run "$BASE/openapi.json" \
+"${SCHEMATHESIS[@]}" schemathesis --config-file scripts/schemathesis.toml run "$BASE/openapi.json" \
   --url "$BASE" \
   --header "Authorization: Bearer $TOKEN" \
-  --checks all \
-  --exclude-checks unsupported_method,positive_data_acceptance \
+  "${CHECK_ARGS[@]}" \
   --max-examples 60 \
   --workers 4 \
   "${REPORT[@]}" \
