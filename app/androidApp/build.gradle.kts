@@ -34,6 +34,11 @@ android {
         libs.versions.android.compileSdk
             .get()
             .toInt()
+    // compose 1.13 (androidx) declares minCompileSdk 37.1 in its AAR metadata.
+    compileSdkMinor =
+        libs.versions.android.compileSdkMinor
+            .get()
+            .toInt()
 
     defaultConfig {
         applicationId = "com.taldro.app"
@@ -145,6 +150,13 @@ dependencies {
     // so it is not on a consumer's compile classpath.
     androidTestImplementation(libs.zxing.core)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
+
+    // AGP 9 resolves the instrumented-test classpath strictly against the app's runtime classpath. The app
+    // resolves concurrent-futures(-ktx) 1.1.0 transitively, androidx.test.ext:junit wants 1.2.0, and the
+    // conflict failed mergeDebugAndroidTestManifest; this lifts the app to 1.2.0 (-ktx pulls the Java half).
+    constraints {
+        implementation(libs.androidx.concurrent.futures.ktx)
+    }
 }
 
 /**
