@@ -314,6 +314,13 @@ describe('InvitesPage, at its edges', () => {
     await pick(/uses/i, '1 use')
     await send(2)
     expect(bodies[1]).toEqual({ role: 'viewer', expires_in_hours: 168, max_uses: 1 })
+
+    // The two options no send above ends on. Mutations: `'owner'` -> `''` (:127), `'720'` -> `''`
+    // (:138) -> the body carries `role: ''` / no `expires_in_hours` of 720.
+    await pick(/^role$/i, 'Owner')
+    await pick(/expires/i, 'In 30 days')
+    await send(3)
+    expect(bodies[2]).toEqual({ role: 'owner', expires_in_hours: 720, max_uses: 1 })
   })
 
   /** Mutation: `'Creating…'` -> `''` (:155) -> the button goes blank while it works. */

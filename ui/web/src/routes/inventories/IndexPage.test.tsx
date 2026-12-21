@@ -310,6 +310,14 @@ describe('IndexPage, at its edges', () => {
         return HttpResponse.json({ ...inventory, id: 'joined-id', name: 'Garage' })
       }),
     )
+    // Every accept that leaves, matched or not: the empty-code guard's mutants send
+    // `/invites//accept`, which the handler above never sees.
+    const accepts: string[] = []
+    const onRequest = ({ request }: { request: Request }) => {
+      const path = new URL(request.url).pathname
+      if (path.endsWith('/accept')) accepts.push(path)
+    }
+    server.events.on('request:start', onRequest)
     const { router } = await renderWithRouter(<IndexPage />)
     const box = await screen.findByLabelText('Invite code')
     const join = screen.getByRole('button', { name: 'Join' })
@@ -325,6 +333,10 @@ describe('IndexPage, at its edges', () => {
     await userEvent.click(join)
     await waitFor(() => expect(accepted).toBe(INVITE_CODE))
     await waitFor(() => expect(router.state.location.pathname).toBe('/inv/joined-id'))
+    server.events.removeListener('request:start', onRequest)
+    // The empty submit above sent nothing: the one accept is the real code's.
+    // Mutations: `typed === ''` -> `false`, `''` -> a word (:171).
+    expect(accepts).toEqual([`${new URL(base).pathname}/invites/${INVITE_CODE}/accept`])
   })
 
   /**
