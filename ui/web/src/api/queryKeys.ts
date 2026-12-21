@@ -86,10 +86,6 @@ function contentKeys(inv: string): QueryKey[] {
   const search: QueryKey = ['search', inv]
   const askThreads: QueryKey = ['askThreads', inv]
   const askThread: QueryKey = ['askThread', inv]
-  // What pays for AI in this inventory. An item write does not change it, and the invalidation
-  // it also gets is one refetch while an AI surface is mounted; it is here for the REMOVAL half,
-  // like the thread keys: after a leave or a delete the API answers 404 for it.
-  const myAiHere: QueryKey = ['myAi', inv]
   return [
     items,
     item,
@@ -97,7 +93,6 @@ function contentKeys(inv: string): QueryKey[] {
     search,
     askThreads,
     askThread,
-    myAiHere,
     // Label printers: here for the REMOVAL half -- after a leave or a delete the API answers 404 for them.
     ['printers', inv],
     ['printerJobs', inv],

@@ -30,7 +30,6 @@ import {
   placementAnswer,
   placementBox,
   serverWithAi,
-  soon,
 } from '../../../test/fixtures'
 import { base } from '../../../test/handlers'
 import { renderWithRouter } from '../../../test/renderWithRouter'

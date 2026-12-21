@@ -361,7 +361,7 @@ describe('useFindByPhoto', () => {
       ),
     )
     const { result } = renderHook(
-      () => ({ mine: useMyAi(true, inventory.id), find: useFindByPhoto(inventory.id) }),
+      () => ({ mine: useMyAi(true), find: useFindByPhoto(inventory.id) }),
       { wrapper },
     )
     await waitFor(() => expect(result.current.mine.isSuccess).toBe(true))
