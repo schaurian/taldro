@@ -243,7 +243,7 @@ privacy-policy URL is not reachable yet: `taldro.com` answers 401 (preview basic
 placeholder.
 
 1. Create the developer account (organisation, or personal plus the 12-tester closed test, see blocker 4) and the
-   app: name *taldro: Home Inventory*, default language English (US), app, free.
+   app: name *taldro*, default language English (US), app, free.
 2. Set up → App signing: enrol in Play App Signing with the existing release key (blocker 3); upload a `.aab` to
    Internal testing first.
 3. Grow → Store presence → Main store listing: paste `play/en-US/*`; add the translation German (Germany) and paste
@@ -257,7 +257,7 @@ placeholder.
 
 **App Store Connect**
 
-1. Apps → New App: iOS, name *taldro: Home Inventory* (fall back to *taldro – Home Inventory* if taken), primary
+1. Apps → New App: iOS, name *taldro*, primary
    language English (U.S.), bundle ID `com.taldro.app`, SKU `taldro-ios`. TestFlight builds already upload on every
    tag; pick the latest for the version.
 2. App Information: subtitle, category Productivity / Lifestyle, content rights (no third-party content), age
