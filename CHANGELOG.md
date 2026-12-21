@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.23.3](https://github.com/schaurian/taldro/compare/v0.23.2...v0.23.3) (2026-12-21)
+
+
+### Bug Fixes
+
+* **print-agent:** link aarch64 under rust 1.100 with cargo-zigbuild 0.25.1 ([9224622](https://github.com/schaurian/taldro/commit/9224622114e7ff14c800ae24c7178659f480305f))
+* **release:** print-agent aarch64 link under rust 1.100; dry-run dispatch for release jobs ([9c48d88](https://github.com/schaurian/taldro/commit/9c48d88cba1c5bac01507cda96fe18aa3c4f4b7f))
+
 ## [0.23.2](https://github.com/schaurian/taldro/compare/v0.23.1...v0.23.2) (2026-12-21)
 
 
