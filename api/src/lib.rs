@@ -14,7 +14,6 @@ pub mod mail;
 pub mod metrics;
 pub mod openapi;
 pub mod panic;
-pub mod plan;
 pub mod printing;
 pub mod receipts;
 pub mod search;
@@ -96,14 +95,8 @@ pub struct AppState {
     /// The mail a handler started without waiting for it -- `POST /auth/forgot` and nothing else
     /// today. Shared by every clone of the state, so a test holds the one list the server fills.
     pub mail_tasks: mail::Background,
-    /// The plan state: the trusted public keys, this server's own key in instance mode, and the
-    /// signature checks already done. One per process.
-    pub plans: Arc<plan::state::Plans>,
-    /// The per-address brake on `POST /me/plan/redeem`, `TALDRO_PLAN_REDEEM_LIMIT`. Its own
-    /// limiter, not the mail one: a person pasting a key twice must not spend a password reset.
-    pub plan_redeem_limiter: mail::limit::IpLimiter,
     /// Wrong pairing codes per address (label printers plan, decided question 14): its own
-    /// limiter, so a person pasting a plan key twice never costs a printer its pairing.
+    /// limiter, so a wrong code typed twice never costs anything else its quota.
     pub pairing_limiter: mail::limit::IpLimiter,
     /// `POST /auth/login` per network ([`config::IpLimit::LOGIN_NETWORK`]), hit before argon2.
     pub login_network_limiter: mail::limit::IpLimiter,
@@ -213,8 +206,6 @@ impl AppState {
                 .as_ref()
                 .map_or(ai::actions::ACTIONS_PER_MIN, |a| a.actions_per_min),
         ));
-        let plans = Arc::new(plan::state::Plans::new(&config));
-        let plan_redeem_limiter = mail::limit::IpLimiter::new(config.plan_redeem_limit);
         let signup_limiter = mail::limit::IpLimiter::new(config.signup_ip_limit);
         let pairing_limiter = mail::limit::IpLimiter::new(config::IpLimit {
             count: printing::pairing::ATTEMPTS,
@@ -235,8 +226,6 @@ impl AppState {
             import_slots: inventories::import::Slots::new(),
             export_slots: inventories::export::Slots::new(),
             mail_tasks: mail::Background::default(),
-            plans,
-            plan_redeem_limiter,
             pairing_limiter,
             login_network_limiter: mail::limit::IpLimiter::new(config::IpLimit::LOGIN_NETWORK),
             login_email_limiter: mail::limit::IpLimiter::new(config::IpLimit::LOGIN_EMAIL),
@@ -641,7 +630,6 @@ fn api_routes(image_body_limit: usize) -> OpenApiRouter<AppState> {
         .merge(ai::text_routes())
         .merge(ai::user_routes())
         .merge(receipts::routes(image_body_limit))
-        .merge(plan::handlers::routes())
         .merge(printing::routes())
         .merge(demo::routes())
 }

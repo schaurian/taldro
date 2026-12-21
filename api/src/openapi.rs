@@ -48,18 +48,9 @@ use utoipa::{Modify, OpenApi};
             and every id it cites is an item of that inventory that the caller may read; the \
             server drops any other. `GET /inventories/{inv}/search` is not an AI route: it dials \
             no provider, sends nothing anywhere and is billed to nobody.\n\n\
-            Plans (`GET /api/v1/me/plan`) add refusals with a reason in `details`. On inventory \
-            routes, all `403 forbidden`: `plan_items_exceeded` (with `limit` and `used`, and \
-            `adding` on an import) when a write would add an item past the covering plan's item \
-            limit, or when any write but a delete, the trash, members, invites and export is \
-            made while the inventory is over it; `plan_seats_used` (with `seats` and `used`) \
-            when a member who can write, or a person who uses AI, would take a seat the plan \
-            does not have; and on the AI routes `plan_allowance_used` (with `resets_at`), \
-            `plan_expired` (with `expired_at`) and `plan_no_ai`. Redeeming a key answers \
-            `400 bad_request` with `plan_key_malformed`, `403 forbidden` with \
-            `plan_key_signature`, `plan_key_unknown_version` or `plan_key_not_yet_valid`, and \
-            `409 conflict` with `plan_key_claimed`, `plan_key_superseded` or \
-            `plan_instance_key`.\n\n\
+            A demo instance caps each inventory at 60 items: a create, or a restore that would \
+            take it past the cap, answers `403 forbidden` with `demo_item_limit` (with `limit` \
+            and `used`). No other server limits how many items an inventory holds.\n\n\
             Label printers: an owner makes a pairing code (`POST /inventories/{inv}/printers/pairings`) \
             and a print agent exchanges it for a credential at `POST /api/v1/agent/pair`. The agent \
             credential is accepted on `/api/v1/agent/*` only (security scheme `agent`), and a user's \

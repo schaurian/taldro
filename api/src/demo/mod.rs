@@ -18,18 +18,19 @@ use crate::inventories::model::InventorySummary;
 use crate::mail::limit::ClientIp;
 
 pub mod block;
+pub mod items;
 pub mod session;
 pub mod sweep;
 pub mod template;
 
 /// A guest lives this long from creation (spec D4). The token's `expires_at` is the guest's.
 pub const GUEST_MINUTES: i32 = 30;
-/// The item limit of every inventory in demo mode (spec D9); replaces `plan::FREE_ITEMS` there.
+/// The item limit of every inventory in demo mode (spec D9), enforced by [`items::check`].
 pub const DEMO_ITEMS: u32 = 60;
 /// Start records are kept this long for the per-network window; the nightly reset deletes older ones.
 pub const START_RETENTION_DAYS: i32 = 2;
 /// `pg_advisory_xact_lock(DEMO_LOCK_CLASS, key)`: 1 = starts, 2 = templates. A class of its own,
-/// so it never meets `ledger::ADVISORY_CLASS` or `plan::PLAN_LOCK_CLASS`.
+/// so it never meets `ledger::ADVISORY_CLASS`.
 pub const DEMO_LOCK_CLASS: i32 = 0x0de0;
 pub const GUEST_DISPLAY_NAME: &str = "Demo guest";
 pub const GUEST_PASSWORD_HASH: &str = "!demo";

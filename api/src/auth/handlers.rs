@@ -226,7 +226,7 @@ async fn create_home(tx: &mut PgTransaction<'_>, user_id: Uuid) -> AppResult<Inv
 #[utoipa::path(post, path = "/auth/register", tag = "auth", request_body = RegisterRequest,
     responses((status = 201, description = "The account and its first token", body = RegisterResponse),
               (status = 400, description = "bad_request: the body is not valid JSON", body = ErrorBody),
-              (status = 403, description = "forbidden with details.reason registration_closed: this instance is invite-only and no invite_code was given; with email_disposable this instance is open and the address is at a disposable email domain (or a subdomain of one); with plan_seats_used the invite would take a seat the covering plan does not have, and no account was created", body = ErrorBody),
+              (status = 403, description = "forbidden with details.reason registration_closed: this instance is invite-only and no invite_code was given; with email_disposable this instance is open and the address is at a disposable email domain (or a subdomain of one)", body = ErrorBody),
               (status = 404, description = "not_found: no invite with that code", body = ErrorBody),
               (status = 409, description = "email_taken", body = ErrorBody),
               (status = 410, description = "invite_expired", body = ErrorBody),
@@ -364,7 +364,7 @@ pub async fn register(
     } else {
         match (invite_code, state.config.registration) {
             (Some(code), _) => {
-                invites::redeem(&mut tx, &state.plans, &state.config, &code, user_id).await?
+                invites::redeem(&mut tx, &state.config, &code, user_id).await?
             }
             // Self-service: a newcomer with no invite gets a `Home` of their own, the bootstrap
             // path generalised. Read literally, the design's "`open`: as today" would make the two

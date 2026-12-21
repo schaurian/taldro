@@ -48,7 +48,7 @@ pub async fn delete_item(
     responses((status = 200, description = "The restored item, reattached to its nearest live ancestor", body = ItemDto),
               (status = 400, description = "bad_request: a path segment is not a UUID", body = ErrorBody),
               (status = 401, description = "unauthorized", body = ErrorBody),
-              (status = 403, description = "forbidden: editor or owner required; with details.reason plan_items_exceeded the covering plan is at its item limit, or the restored items would take it past it (details.limit, details.used)", body = ErrorBody),
+              (status = 403, description = "forbidden: editor or owner required; with details.reason demo_item_limit the restored items would take this demo inventory past its maximum of items (details.limit, details.used)", body = ErrorBody),
               (status = 404, description = "not_found: no such inventory or item", body = ErrorBody),
               (status = 409, description = "not_trashed", body = ErrorBody)))]
 pub async fn restore_item(
@@ -69,20 +69,17 @@ pub async fn restore_item(
     let Some(deletion_id) = row.deletion_id else {
         return Err(AppError::NotTrashed);
     };
-    // The pool's lock before the rows come back, so a create or another restore in the same pool
-    // waits for this one to commit and counts what it restored (see the re-count below).
-    let limits = crate::plan::guard::lock(
+    crate::items::write::restore_deletion(&mut tx, m.inventory_id, p.id, deletion_id).await?;
+    // The demo's cap: a subtree can land past it -- a restore is the one write that adds more than
+    // one item -- so the inventory is counted here, under its lock, where the restored rows
+    // already count and a refusal rolls them back.
+    crate::demo::items::check(
         &mut tx,
-        &state.plans,
+        &state.config,
         m.inventory_id,
-        time::OffsetDateTime::now_utc(),
+        crate::demo::items::When::After,
     )
     .await?;
-    crate::items::write::restore_deletion(&mut tx, m.inventory_id, p.id, deletion_id).await?;
-    // The guard refused this at the limit; a subtree can still land past it -- a restore is the
-    // one write that adds more than one item -- so the pool is counted again here, inside this
-    // transaction, where the restored rows already count and a refusal rolls them back.
-    crate::plan::guard::check_limits(&mut tx, &limits, crate::plan::guard::Class::Write).await?;
     let item = queries::get_item(&mut *tx, m.inventory_id, p.id, false).await?;
     tx.commit().await?;
     Ok(Json(item))

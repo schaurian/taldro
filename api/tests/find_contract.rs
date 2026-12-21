@@ -93,21 +93,15 @@ async fn a_viewer_reaches_the_route(pool: PgPool) {
         .expect(StatusCode::OK);
 }
 
-/// THE rule the route's class in `plan::guard::ROUTES` exists for, held from the contract on:
-/// an inventory at its item limit can still be searched by photograph.
-///
-/// A find saves nothing, and somebody at their limit is exactly the person who most needs to see
-/// what they already own before buying a second one; the refusal belongs where the CREATE is,
-/// which is why `ai/draft` carries `plan_items_exceeded` and this route does not. The guard runs
-/// in `Member`, BEFORE the handler, so this held from the contract on -- and an `ai/find` absent
-/// from the table would default to `Class::Create` and answer 403 here.
-/// Mutation (MF8): `Class::Exit` -> `Class::Create` in `plan::guard::ROUTES` -> this fails with
-/// 403 plan_items_exceeded where the 200 is expected. `find_refusals.rs` holds the same rule
-/// against the real handler with embeddings on; this one is its twin on the word path.
+/// An inventory at the demo's item cap can still be searched by photograph: a find saves
+/// nothing, and the refusal belongs where the CREATE is.
+/// Mutation: call `demo::items::check(.., When::Before)` in the find handler -> this fails with
+/// 403 demo_item_limit where the 200 is expected. `find_refusals.rs` holds the same rule against
+/// the real handler with embeddings on; this one is its twin on the word path.
 #[sqlx::test]
 async fn a_full_inventory_can_still_be_searched_by_photograph(pool: PgPool) {
     let mut config = Config::for_tests_with_ai();
-    config.free_items = 1;
+    config.item_limit = Some(1);
     let app = App::with_ai_config(pool.clone(), config);
     let s = bootstrap(&app).await;
     sqlx::query(
@@ -129,7 +123,7 @@ async fn a_full_inventory_can_still_be_searched_by_photograph(pool: PgPool) {
     assert_eq!(res.status, StatusCode::FORBIDDEN, "{}", res.text());
     assert_eq!(
         res.json()["error"]["details"]["reason"],
-        json!("plan_items_exceeded")
+        json!("demo_item_limit")
     );
 
     // And the find answers.

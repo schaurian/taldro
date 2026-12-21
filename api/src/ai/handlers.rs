@@ -8,12 +8,9 @@ use crate::ai::ledger::{self, Kind};
 use crate::ai::provider::Photo;
 use crate::auth::extract::CurrentUser;
 use crate::config::AiAccess;
-use crate::error::{AppError, AppJson, AppQuery, AppResult, ErrorBody};
+use crate::error::{AppError, AppJson, AppResult, ErrorBody};
 use crate::inventories::extract::{Editor, Member};
 use crate::items::model::ImageWrite;
-use crate::plan::charge::{self, Charge};
-use crate::plan::dto::{AiSeatDto, AllowanceDto, MyAiQuery, PlanName, PlanStatus};
-use time::OffsetDateTime;
 
 /// One photograph. The same `image` object item create and update take, so a client that already
 /// compresses a JPEG for an item sends exactly that.
@@ -33,7 +30,7 @@ pub struct DraftRequest {
     responses((status = 200, description = "The drafted item; nothing is saved until the client writes it", body = AiDraft),
               (status = 400, description = "bad_request: the inventory id is not a UUID, the body is not valid JSON, or image.base64 is not base64", body = ErrorBody),
               (status = 401, description = "unauthorized", body = ErrorBody),
-              (status = 403, description = "forbidden: editor or owner required. details.reason: ai_consent_required, the account has not allowed AI (PUT /me/ai-consent); ai_allowance_used, the account has spent its free AI actions; email_unverified, the address is not confirmed and this server grants the taste to confirmed accounts only; plan_items_exceeded, the covering plan is at its item limit so the draft could not be saved; plan_allowance_used (details.resets_at), plan_seats_used (details.seats, details.used), plan_expired (details.expired_at) or plan_no_ai, from the plan that pays for AI in this inventory", body = ErrorBody),
+              (status = 403, description = "forbidden: editor or owner required. details.reason: ai_consent_required, the account has not allowed AI (PUT /me/ai-consent); ai_allowance_used, the account has spent its free AI actions; email_unverified, the address is not confirmed and this server grants the taste to confirmed accounts only", body = ErrorBody),
               (status = 404, description = "not_found: no such inventory, or the caller is not a member", body = ErrorBody),
               (status = 413, description = "payload_too_large: the body or the inline image exceeds the byte limit, or the image is over 8 000 000 pixels (width times height)", body = ErrorBody),
               (status = 415, description = "unsupported_media_type: the image is not a PNG or JPEG", body = ErrorBody),
@@ -128,30 +125,15 @@ pub async fn draft(
     }
 }
 
-/// What the caller's AI looks like: who pays, and what is left.
+/// What the caller's AI looks like: the operator's cap, and what is left of it.
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct MyAi {
-    /// `all`: this server pays its own provider and counts nothing. `taste`: an account no plan
-    /// covers gets a fixed number of AI actions for its lifetime; a plan's allowance is in
-    /// `allowance`.
+    /// `all`: this server pays its own provider and counts nothing. `taste`: the operator caps AI
+    /// at a fixed number of actions per account for its lifetime.
     pub access: AiAccess,
-    /// The taste actions left, or `null` when no taste applies: an `all` server, or AI a plan
-    /// pays for. `null` is "no counter", never "none left".
+    /// The taste actions left, or `null` when no taste applies: an `all` server. `null` is "no
+    /// counter", never "none left".
     pub taste_remaining: Option<i64>,
-    /// The plan that pays for this caller's AI -- with `?inventory=`, in that inventory -- or
-    /// `free`.
-    #[schema(required = false)]
-    pub plan: PlanName,
-    /// `lapsed`: the plan that paid for AI here expired, and AI answers `plan_expired`.
-    #[schema(required = false)]
-    pub plan_status: PlanStatus,
-    /// The plan's allowance for the caller's bucket; `null` when no plan pays, the plan sells no
-    /// AI, or this server counts nothing.
-    #[schema(required = false)]
-    pub allowance: Option<AllowanceDto>,
-    /// On a plan whose seats are the people who use AI: whether the caller holds one this period.
-    #[schema(required = false)]
-    pub seat: Option<AiSeatDto>,
     /// When this account allowed its photos, questions and receipts to be sent to the AI
     /// provider (`PUT /me/ai-consent`); `null` when it has not, and then every AI route answers
     /// `403 ai_consent_required`. A client asks before the first AI action, not after the 403.
@@ -160,21 +142,15 @@ pub struct MyAi {
     /// (and an app talking to an older server) need not name it.
     #[serde(with = "time::serde::rfc3339::option")]
     #[schema(required = false)]
-    pub ai_consent_at: Option<OffsetDateTime>,
+    pub ai_consent_at: Option<time::OffsetDateTime>,
 }
 
-/// The caller's AI allowance, so a client can show "12 free drafts left" before the person takes
-/// the photograph rather than after.
-#[utoipa::path(get, path = "/me/ai", tag = "ai", security(("bearer" = [])), params(MyAiQuery),
+/// The caller's AI access and what is left of it, so a client can show "12 AI actions left"
+/// before the person takes the photograph rather than after.
+#[utoipa::path(get, path = "/me/ai", tag = "ai", security(("bearer" = [])),
     responses((status = 200, description = "The caller's AI access and what is left of it", body = MyAi),
-              (status = 400, description = "bad_request: inventory is not a UUID", body = ErrorBody),
-              (status = 401, description = "unauthorized", body = ErrorBody),
-              (status = 404, description = "not_found: no such inventory, or the caller is not a member", body = ErrorBody)))]
-pub async fn my_ai(
-    State(state): State<AppState>,
-    user: CurrentUser,
-    AppQuery(q): AppQuery<MyAiQuery>,
-) -> AppResult<Json<MyAi>> {
+              (status = 401, description = "unauthorized", body = ErrorBody)))]
+pub async fn my_ai(State(state): State<AppState>, user: CurrentUser) -> AppResult<Json<MyAi>> {
     // Answered from the configuration even when no provider is configured: a client asking this
     // is deciding what to draw, and `GET /server` is where it learns whether AI exists at all.
     let access = state
@@ -182,76 +158,18 @@ pub async fn my_ai(
         .ai
         .as_ref()
         .map_or(AiAccess::All, |ai| ai.access);
-    let mut conn = state.pool.acquire().await?;
-    if let Some(inventory_id) = q.inventory {
-        // An inventory the caller is not a member of does not exist, as on every inventory route:
-        // this route must not become the way to learn which inventories exist or who pays there.
-        sqlx::query_scalar!(
-            r#"select 1 as "member!" from memberships where inventory_id = $1 and user_id = $2"#,
-            inventory_id,
-            user.id
-        )
-        .fetch_optional(&mut *conn)
-        .await?
-        .ok_or(AppError::NotFound("inventory"))?;
-    }
     let ai_consent_at =
         sqlx::query_scalar!("select ai_consent_at from users where id = $1", user.id)
-            .fetch_optional(&mut *conn)
+            .fetch_optional(&state.pool)
             .await?
             .ok_or(AppError::Unauthorized)?;
-    let now = OffsetDateTime::now_utc();
-    // What this server counts: nothing without a provider, and nothing under `all` -- the
-    // instance pays its own bill (decided question 32).
-    let counted = state
-        .config
-        .ai
-        .as_ref()
-        .filter(|ai| ai.access == AiAccess::Taste);
-    let mine = match charge::target(&mut conn, &state.plans, user.id, q.inventory, now).await? {
-        Charge::Free => MyAi {
-            access,
-            taste_remaining: match counted {
-                Some(ai) => ledger::taste_remaining(&state.pool, ai, user.id).await?,
-                None => None,
-            },
-            plan: PlanName::Free,
-            plan_status: PlanStatus::None,
-            allowance: None,
-            seat: None,
-            ai_consent_at,
-        },
-        // A lapsed plan answers `plan_expired`, not the taste: say so rather than draw a counter
-        // the next action would refuse. Under `all` AI still works, so there is nothing to say.
-        Charge::Expired { .. } => MyAi {
-            access,
-            taste_remaining: None,
-            plan: PlanName::Free,
-            plan_status: if counted.is_some() {
-                PlanStatus::Lapsed
-            } else {
-                PlanStatus::None
-            },
-            allowance: None,
-            seat: None,
-            ai_consent_at,
-        },
-        Charge::Plan(plan) => {
-            let (allowance, seat) = if counted.is_some() {
-                charge::allowance_view(&mut conn, &state.plans, &plan, user.id, now).await?
-            } else {
-                (None, None)
-            };
-            MyAi {
-                access,
-                taste_remaining: None,
-                plan: plan.claims.plan.into(),
-                plan_status: plan.status(now).into(),
-                allowance,
-                seat,
-                ai_consent_at,
-            }
-        }
+    let taste_remaining = match state.config.ai.as_ref() {
+        Some(ai) => ledger::taste_remaining(&state.pool, ai, user.id).await?,
+        None => None,
     };
-    Ok(Json(mine))
+    Ok(Json(MyAi {
+        access,
+        taste_remaining,
+        ai_consent_at,
+    }))
 }

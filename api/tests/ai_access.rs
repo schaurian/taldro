@@ -1,9 +1,9 @@
 //! Who may spend an AI action on a `taste` instance, and what happens when the answer is no.
 //!
-//! These are the money rules for an account no plan covers: a verified account gets a fixed
-//! number of AI actions for its lifetime, and the instance has a daily ceiling. Every one of them
-//! is decided BEFORE a provider is dialled, and the one that can be raced is proved against a
-//! lock rather than against a stopwatch. What a PLAN pays for is `plan_allowance.rs`.
+//! These are the operator's cost caps: a verified account gets a fixed number of AI actions for
+//! its lifetime, and the instance has a daily ceiling. Every one of them is decided BEFORE a
+//! provider is dialled, and the one that can be raced is proved against a lock rather than
+//! against a stopwatch.
 
 use crate::common;
 
@@ -245,7 +245,7 @@ async fn a_reservation_nobody_settled_becomes_abandoned_and_stays_counted(pool: 
     // Through the hourly task and not by calling the sweep directly: the wiring is half the
     // rule, and a sweep nobody runs is the bug this test exists for. The first `interval` tick
     // fires at once, so one pass happens immediately.
-    let hourly = taldro::tasks::spawn_hourly(pool.clone(), 0, 0, None);
+    let hourly = taldro::tasks::spawn_hourly(pool.clone(), 0, 0);
     let mut outcome = outcome_of(&pool, dropped.id).await;
     for _ in 0..100 {
         if outcome == "abandoned" {
@@ -352,8 +352,8 @@ async fn two_calls_cannot_both_spend_the_last_action(pool: PgPool) {
     sqlx::query(
         // `action_id = id`, the way `ledger::reserve` writes a reservation: this row is one
         // action, which is what the counter this test races is counting.
-        "insert into ai_usage (id, action_id, user_id, spender, kind, provider, model, taste)
-         values ($1, $1, $2, $2, 'draft', 'fake', 'fake-vision', true)",
+        "insert into ai_usage (id, action_id, user_id, kind, provider, model, taste)
+         values ($1, $1, $2, 'draft', 'fake', 'fake-vision', true)",
     )
     .bind(Uuid::now_v7())
     .bind(s.user_id)

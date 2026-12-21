@@ -31,8 +31,6 @@ async fn openapi_document_lists_every_route_with_security(pool: PgPool) {
         "/api/v1/me/tokens/{id}",
         "/api/v1/me/ai",
         "/api/v1/me/ai-consent",
-        "/api/v1/me/plan",
-        "/api/v1/me/plan/redeem",
         "/api/v1/lookup/{tag}",
         "/api/v1/inventories",
         "/api/v1/inventories/{inv}",
@@ -175,9 +173,6 @@ const RETURNS: [&str; 86] = [
     "GET    /me/ai                                bad_request unauthorized not_found",
     "PUT    /me/ai-consent                        unauthorized forbidden",
     "DELETE /me/ai-consent                        unauthorized forbidden",
-    "GET    /me/plan                              unauthorized",
-    "POST   /me/plan/redeem                       bad_request unauthorized forbidden conflict payload_too_large rate_limited",
-    "DELETE /me/plan                              bad_request unauthorized not_found conflict",
     "GET    /lookup/{tag}                         bad_request unauthorized validation_failed",
     "GET    /inventories                          unauthorized",
     "POST   /inventories                          bad_request unauthorized payload_too_large validation_failed",
@@ -411,38 +406,51 @@ async fn the_ai_reasons_are_stated_on_the_document(pool: PgPool) {
     }
 }
 
-/// The plan reasons a client cannot read from any one operation's responses, stated once on the
-/// document: every refusal plans add, on every route family they are added to.
-/// Mutation: delete the plan paragraph from `info.description` -> this fails on
-/// `plan_items_exceeded`.
+/// There are no paid plans (owner, 2026-12-22): the document has no plan route, no plan schema
+/// and no plan refusal anywhere in it. `plan_item_limit` is the one survivor, and it is the
+/// IMPORT plan's word for `TALDRO_IMPORT_ITEM_LIMIT`, not a price. The demo's own cap is stated.
+/// Mutation: put `.merge(plan::handlers::routes())` back (or any `plan_expired` description) ->
+/// the path or the word assertion fails.
 #[sqlx::test]
-async fn the_plan_reasons_are_stated_on_the_document(pool: PgPool) {
+async fn the_document_has_no_paid_plan_in_it(pool: PgPool) {
     let app = App::new(pool);
     let doc = app
         .req("GET", "/openapi.json", None, None)
         .await
         .expect(StatusCode::OK)
         .json();
-    let description = doc["info"]["description"].as_str().unwrap_or_default();
-    for reason in [
+    let paths = doc["paths"].as_object().expect("paths");
+    assert!(
+        paths.keys().all(|p| !p.contains("/plan")),
+        "a plan route is published"
+    );
+    let schemas = doc["components"]["schemas"].as_object().expect("schemas");
+    for name in schemas.keys() {
+        assert!(
+            !["Plan", "Seat", "Allowance", "HeldPlan"]
+                .iter()
+                .any(|prefix| name.starts_with(prefix)),
+            "schema {name} is a paid-plan schema"
+        );
+    }
+    let text = doc.to_string().replace("plan_item_limit", "");
+    for word in [
         "plan_items_exceeded",
         "plan_seats_used",
         "plan_allowance_used",
         "plan_expired",
         "plan_no_ai",
-        "plan_key_malformed",
-        "plan_key_signature",
-        "plan_key_unknown_version",
-        "plan_key_not_yet_valid",
-        "plan_key_claimed",
-        "plan_key_superseded",
+        "plan_no_receipts",
+        "plan_key",
         "plan_instance_key",
+        "plan_status",
+        "\"seat\"",
+        "\"allowance\"",
     ] {
-        assert!(
-            names(description, reason),
-            "info.description does not mention {reason}"
-        );
+        assert!(!text.contains(word), "the document still says {word}");
     }
+    let description = doc["info"]["description"].as_str().unwrap_or_default();
+    assert!(names(description, "demo_item_limit"));
 }
 
 #[sqlx::test]
@@ -784,7 +792,7 @@ async fn an_undeclared_query_parameter_is_ignored_and_the_document_says_so(pool:
     for path in [
         "/me".to_owned(),
         format!("/inventories/{inv}/items?limit=5"),
-        format!("/me/ai?inventory={inv}"),
+        "/me/ai".to_owned(),
     ] {
         let plain = app.get(&path, &s.token).await.expect(StatusCode::OK);
         let joiner = if path.contains('?') { '&' } else { '?' };

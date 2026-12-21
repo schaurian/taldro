@@ -14,7 +14,7 @@ pub fn demo_config() -> Config {
             starts_per_day: 200,
             live_guests: 25,
         }),
-        free_items: DEMO_ITEMS,
+        item_limit: Some(DEMO_ITEMS),
         ..Config::for_tests()
     }
 }
@@ -30,7 +30,7 @@ pub async fn start(app: &App, ip: &str, lang: &str) -> Resp {
 pub fn demo_ai_config(actions: u32, daily_cap: u32) -> Config {
     let mut config = Config {
         demo: demo_config().demo,
-        free_items: DEMO_ITEMS,
+        item_limit: Some(DEMO_ITEMS),
         ..Config::for_tests_with_ai()
     };
     let ai = config.ai.as_mut().expect("ai on");

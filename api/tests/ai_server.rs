@@ -40,8 +40,7 @@ async fn without_a_provider_the_server_offers_no_ai(pool: PgPool) {
     );
     assert_eq!(
         mine,
-        json!({ "access": "all", "taste_remaining": null,
-                "plan": "free", "plan_status": "none", "allowance": null, "seat": null })
+        json!({ "access": "all", "taste_remaining": null })
     );
 }
 
@@ -165,8 +164,7 @@ async fn me_ai_counts_down_the_taste_allowance(pool: PgPool) {
     );
     assert_eq!(
         mine,
-        json!({ "access": "taste", "taste_remaining": 3,
-                "plan": "free", "plan_status": "none", "allowance": null, "seat": null })
+        json!({ "access": "taste", "taste_remaining": 3 })
     );
     app.post(
         &format!("/inventories/{}/ai/draft", s.inventory_id),
@@ -212,8 +210,8 @@ async fn me_ai_needs_a_bearer(pool: PgPool) {
 /// `ai.find` is its own boolean, even though it equals `ai.drafts` today.
 ///
 /// The Look up screen draws its **AI photo** option from `find` and the create form draws its
-/// draft action from `drafts`; the day anything gates one and not the other -- a plan that sells
-/// drafts only, a provider whose model cannot see, an operator switch -- must be a change in one
+/// draft action from `drafts`; the day anything gates one and not the other -- a provider whose
+/// model cannot see, an operator switch -- must be a change in one
 /// server and not in three clients.
 /// Mutation (MF1, MUST-RUN): `find: true` in `AiInfo` -> the first assertion fails.
 #[sqlx::test]

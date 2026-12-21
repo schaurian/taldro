@@ -13,7 +13,6 @@ use crate::ai::actions::{OpKind, UNDO_WINDOW, view};
 use crate::error::{AppError, AppResult};
 use crate::inventories::extract::{Editor, Member};
 use crate::items::{queries, write};
-use crate::plan::guard;
 
 fn left_word(r: UndoLeft) -> &'static str {
     match r {
@@ -57,7 +56,7 @@ pub async fn undo(state: &AppState, m: &Member<Editor>, change: Uuid) -> AppResu
     {
         return Err(AppError::ProposalClosed);
     }
-    let mut limits = None;
+    let mut restored = false;
     let mut undone: Vec<Uuid> = Vec::new();
     let mut left: Vec<(Uuid, UndoLeft)> = Vec::new();
     for r in &rows {
@@ -67,13 +66,12 @@ pub async fn undo(state: &AppState, m: &Member<Editor>, change: Uuid) -> AppResu
             Some((current, _)) if current.updated_at == after.updated_at => {
                 put_back(
                     &mut tx,
-                    state,
                     inv,
                     &r.op,
                     r.item_id,
                     before,
                     after,
-                    &mut limits,
+                    &mut restored,
                 )
                 .await?
             }
@@ -92,8 +90,9 @@ pub async fn undo(state: &AppState, m: &Member<Editor>, change: Uuid) -> AppResu
         }
     }
     // A restore adds items: counted again here, where a refusal rolls back the whole undo.
-    if let Some(limits) = &limits {
-        guard::check_limits(&mut tx, limits, guard::Class::Write).await?;
+    if restored {
+        crate::demo::items::check(&mut tx, &state.config, inv, crate::demo::items::When::After)
+            .await?;
     }
     tx.commit().await?;
     if let Some(embeddings) = &state.embeddings {
@@ -127,13 +126,12 @@ pub async fn undo(state: &AppState, m: &Member<Editor>, change: Uuid) -> AppResu
 #[allow(clippy::too_many_arguments)]
 async fn put_back(
     tx: &mut sqlx::PgTransaction<'_>,
-    state: &AppState,
     inv: Uuid,
     op: &str,
     id: Uuid,
     before: &write::ItemState,
     after: &write::ItemState,
-    limits: &mut Option<Vec<crate::plan::cover::Limit>>,
+    restored: &mut bool,
 ) -> AppResult<Option<UndoLeft>> {
     let op = match op {
         "move" => OpKind::Move,
@@ -183,10 +181,7 @@ async fn put_back(
             let Some(deletion) = after.deletion_id else {
                 return Ok(Some(UndoLeft::ChangedSince));
             };
-            if limits.is_none() {
-                *limits =
-                    Some(guard::lock(tx, &state.plans, inv, OffsetDateTime::now_utc()).await?);
-            }
+            *restored = true;
             write::restore_deletion(tx, inv, id, deletion).await?;
         }
     }

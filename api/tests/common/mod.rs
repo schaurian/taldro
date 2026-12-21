@@ -2,7 +2,6 @@
 
 pub mod demo;
 pub mod mailpit;
-pub mod plan;
 pub mod printing;
 
 use axum::Router;

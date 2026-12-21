@@ -186,7 +186,7 @@ pub(crate) async fn get(conn: &mut PgConnection, inv: Uuid, id: Uuid) -> AppResu
     responses((status = 202, description = "The job, waiting for its agent", body = PrintQueued),
               (status = 400, description = "bad_request: a path segment is not a UUID, or the body is not valid JSON", body = ErrorBody),
               (status = 401, description = "unauthorized", body = ErrorBody),
-              (status = 403, description = "forbidden: editor or owner required; with details.reason plan_items_exceeded the inventory is over its plan's item limit", body = ErrorBody),
+              (status = 403, description = "forbidden: editor or owner required", body = ErrorBody),
               (status = 404, description = "not_found: no such inventory, item or printer", body = ErrorBody),
               (status = 409, description = "conflict: details.reason no_printer, media_unknown, label_too_small or print_queue_full", body = ErrorBody),
               (status = 413, description = "payload_too_large", body = ErrorBody),
