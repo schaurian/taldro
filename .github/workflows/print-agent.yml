@@ -17,6 +17,18 @@ on:
         description: Existing release tag to build and attach, e.g. v0.18.0
         type: string
         required: true
+      # A dry run builds both binaries and both images and publishes nothing: no release asset, no
+      # image push. It is how a change to this job gets proven without cutting a release, because
+      # the job otherwise only ever runs for a tag. release.yml calls through workflow_call, where
+      # neither input exists, so a release still publishes and always builds the tag.
+      dry_run:
+        description: Build only; attach nothing to the release and push no image
+        type: boolean
+        default: false
+      ref:
+        description: Dry run only -- build this branch or sha instead of the tag's tree (the tag still names the version)
+        type: string
+        default: ""
 
 permissions: {}
 
@@ -35,7 +47,7 @@ jobs:
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "not a release tag: $TAG" >&2; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ (inputs.dry_run && inputs.ref) || inputs.tag }}
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master 2026-09-03
         with:
@@ -46,6 +58,7 @@ jobs:
       - name: Build both binaries
         run: print-agent/dist/build-release.sh "$TAG"
       - name: Attach to the release
+        if: inputs.dry_run != true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
@@ -76,7 +89,7 @@ jobs:
         with:
           context: .
           file: deploy/Dockerfile.print
-          push: true
+          push: ${{ inputs.dry_run != true }}
           platforms: linux/amd64,linux/arm64
           tags: ghcr.io/schaurian/taldro-print:${{ inputs.tag }}
           provenance: false
