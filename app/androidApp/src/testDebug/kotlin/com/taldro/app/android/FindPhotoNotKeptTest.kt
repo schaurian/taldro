@@ -28,7 +28,7 @@ import java.io.File
  * Android half, and it looks in the two this platform has: the saved instance state, which Android may write
  * to disk when the process is killed in the background, and the app's own storage.
  *
- * `PlanKeyNotKeptTest` is the precedent (#327), and the rule is the same one: a promise that something is not
+ * The rule is the one #327 set: a promise that something is not
  * kept is worth exactly as much as the test that goes and looks.
  */
 @RunWith(RobolectricTestRunner::class)

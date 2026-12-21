@@ -284,7 +284,7 @@ private fun daysIn(
         else -> 31
     }
 
-/** [on] + [months], the day clamped to the target month's length -- `plan::period::add_months`'s rule. */
+/** [on] + [months], the day clamped to the target month's length -- the API's `warranty_end` rule. */
 fun warrantyEnd(
     on: LocalDate,
     months: Int,

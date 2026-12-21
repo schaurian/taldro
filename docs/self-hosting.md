@@ -4,7 +4,7 @@ The five-minute version is in [README.md](../README.md), under *Run taldro yours
 everything that did not fit in five steps: reaching it from a phone, what needs TLS and what does
 not, your own model, backups, upgrades, and the Helm chart.
 
-taldro self-hosted is the same code that runs the hosted service. There is no key, no licence check
+taldro is open source and self-hosted only; there are no paid plans. There is no key, no licence check
 and no crippled free path: a household running it at home gets every feature the code has, and if
 you plug in your own model you get the AI features too.
 
@@ -186,7 +186,10 @@ own URL. Which model, on what hardware, at what speed and with which settings: s
 but Anthropic a *generic model* (`TALDRO_AI_GENERIC`). The comments beside the `ollama` service in
 `selfhost/compose.yml` say what to add for an NVIDIA or an AMD card.
 
-`TALDRO_AI_ACCESS=all`, the self-hosted default, lets every account use AI. Saved conversations
+`TALDRO_AI_ACCESS=all`, the self-hosted default, lets every account use AI and counts nothing.
+`TALDRO_AI_ACCESS=taste` is a cost cap for a server open to people you do not know: each confirmed
+account gets `TALDRO_AI_TASTE_ACTIONS` actions (default 25) for its lifetime, and the whole server
+`TALDRO_AI_TASTE_DAILY_CAP` (default 500) per UTC day. Saved conversations
 are swept 30 days after their last turn; `TALDRO_AI_THREAD_RETENTION_DAYS=0` keeps them for ever.
 
 Ask taldro can also propose changes — "move the drill to the garage" — that happen only after the
@@ -286,33 +289,13 @@ Either way the database needs **pgvector** from migration `0007` on — the bund
 ships it, and a Postgres without it fails that migration at boot rather than quietly serving a
 schema it cannot hold.
 
-## Your plan
+## No plans, no keys
 
-A self-hosted taldro is **Free** with nothing configured: every feature but taldro's own AI, and
-up to **2 000 items** per account — every item row counts, boxes included, the trash does not. Above
-the limit an inventory becomes read-only until the count is back under: nothing is deleted, and
-deleting, emptying the trash, members and export keep working. There is no setting that raises the
-Free limit.
-
-A paid plan arrives as one line, a plan key, by mail. Put it in `.env`:
-
-```dotenv
-# in .env
-TALDRO_PLAN_KEY=taldro-plan-v1.eyJ2Ijox…
-```
-
-and restart. The server is then in **instance mode**: the key covers every account and every
-inventory here, and About says who it is licensed to. The key is checked offline against the public
-keys built into the image. A string that is not a taldro key refuses the start with a sentence; an
-expired key starts, runs as Free, and says so in the log every hour until the renewed key is set.
-
-Without `TALDRO_PLAN_KEY` the server is in **account mode**: each account enters its key in Settings →
-Plan, which is how taldro.com works. `TALDRO_PLAN_REDEEM_LIMIT` (default `10/1h`) bounds how often
-one address may try. `TALDRO_PLAN_PUBKEYS` exists for an emergency key rotation, and only when
-taldro tells you to set it.
-
-On Kubernetes the chart reads the key from the key `plan-key` of `existingSecret` when
-`config.planKeySecret: true`.
+taldro has no paid plans (2026-12-22): it is open source and self-hosted only. Every feature works
+with nothing configured, and no inventory has an item limit. Servers that still set
+`TALDRO_PLAN_KEY`, `TALDRO_PLAN_PUBKEYS` or `TALDRO_PLAN_REDEEM_LIMIT` refuse to start with a
+sentence naming the variable; unset it. AI is on or off by your own provider configuration, and
+whether it is capped is yours to decide (`TALDRO_AI_ACCESS`, above).
 
 ## Restoring a big archive
 
@@ -328,14 +311,10 @@ connection and a transaction until it is done, so a proxy in front of taldro mus
 take minutes even though the body was small — the chart's `proxy-read-timeout` and
 `proxy-send-timeout` are 620 s for that reason. And it has a limit:
 **`TALDRO_IMPORT_ITEM_LIMIT` defaults to 25 000 items**, and an archive above it is refused with
-`403 forbidden`, `details.reason = "plan_item_limit"`, before anything is read into the database.
+`403 forbidden`, `details.reason = "plan_item_limit"` (the import's plan of work, not a paid plan),
+before anything is read into the database.
 `inventory.json` itself may be at most 32 MiB once unzipped, which is what 25 000 generous items
 come to; a larger one is `422` and names the entry.
-
-An import also counts against your plan's item limit (see *Your plan*): the archive's live items
-must fit beside what you already have, or it is refused with `403 forbidden`,
-`details.reason = "plan_items_exceeded"`, before anything is written. Trashed items in the archive
-arrive trashed and do not count.
 
 Twenty-five thousand is more than any household has, but if your archive really is bigger — and
 it is your server and your core:
@@ -395,6 +374,10 @@ against the newer schema, which is why migrations stay additive. **The database 
 rolling back the image or the chart leaves the schema and everything written by the newer version
 where they are, and a restore from a dump is the only way to undo data. Roll the code back first, then decide about the data.
 
+**One exception:** migration `0027_drop_paid_plans` drops the paid-plan tables and columns. A
+release from before it writes those columns and fails against the newer schema, so rolling back
+past it needs the database restored from a dump taken before the upgrade.
+
 ## On Kubernetes
 
 The chart ships both workloads and its own PostgreSQL:
@@ -413,7 +396,7 @@ committed golden (`deploy/helm/goldens/selfhost.yaml`), so this mode cannot quie
 
 For anything you keep, put the secrets in a Secret of your own and set `existingSecret` to its name,
 with the keys `POSTGRES_PASSWORD`, `DATABASE_URL`, `TALDRO_UI_COOKIE_KEY` and, as needed,
-`smtp-user` and `smtp-password` (mail), `ai-api-key` (a hosted AI provider) and `plan-key`. A values file with a password in it lands in git, in a
+`smtp-user` and `smtp-password` (mail) and `ai-api-key` (a hosted AI provider). A values file with a password in it lands in git, in a
 backup and in `helm get values`.
 
 The values a self-hoster is most likely to touch, all in `deploy/helm/taldro/values.yaml` with a
@@ -431,7 +414,6 @@ comment each:
 | `config.ai.apiKeySecret` | `true` | reads `ai-api-key` from `existingSecret`; `false` for a local model with no key |
 | `config.ai.timeout`, `.extraBody` | `25s`, empty | `TALDRO_AI_TIMEOUT` (handed to the web UI too) and `TALDRO_AI_EXTRA_BODY`, as in *A model on your own graphics card* |
 | `config.embeddings` | `false` | smart search; raise `resources.limits.memory` to `1Gi` with it |
-| `config.planKeySecret` | `false` | reads `plan-key` from `existingSecret` (instance mode) |
 | `postgresql.persistence.size` | `5Gi` | the photographs live here too |
 | `existingSecret` | empty | your own Secret; keys below |
 

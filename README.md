@@ -31,9 +31,8 @@ The web and Android today, iOS from the same code to follow, all on one API you 
 - **Import and export.** The whole inventory, photographs included, as one archive you can take
   elsewhere or restore.
 - **Members and invites.** Share an inventory; each member is an owner, an editor or a viewer.
-- **Plans.** Self-hosted is Free with nothing configured (up to 2 000 items per account, every
-  feature but taldro's own AI); a plan key raises the limits. See
-  [docs/self-hosting.md](docs/self-hosting.md#your-plan).
+- **No paid plans.** taldro is open source and self-hosted: every feature, no item limit, no
+  licence key. AI uses your own provider or model, and you decide whether it is capped.
 
 The AI features run against Anthropic or any OpenAI-compatible endpoint, including a model on your
 own hardware; without one, everything else works.
