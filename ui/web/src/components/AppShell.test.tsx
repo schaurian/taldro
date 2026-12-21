@@ -169,8 +169,8 @@ describe('AppShell', () => {
   })
 
   /**
-   * On a phone the drawer is folded until the burger opens it: only then does Mantine's
-   * `(max-width: …)` rule give the navbar the whole width.
+   * On a phone the drawer is folded until the burger opens it: while folded, Mantine's
+   * `(max-width: …)` rule slides the navbar out of view, and once open it no longer does.
    * Mutations: `mobile: !opened` -> `opened`, `collapsed` -> `{}`, `navbar` -> `{}`,
    * `breakpoint: 'sm'` -> `''` (AppShell.tsx:114-117).
    */
@@ -182,10 +182,12 @@ describe('AppShell', () => {
         .split('@media')
         .filter((rule) => rule.includes('max-width'))
         .join('\n')
+    const folded = /--app-shell-navbar-transform:\s*translateX/
     await mountShell('viewer')
-    expect(phoneRules()).not.toMatch(/--app-shell-navbar-width:\s*100%/)
+    expect(phoneRules()).toMatch(folded)
     await userEvent.click(screen.getByRole('button', { name: 'Inventory menu' }))
-    await waitFor(() => expect(phoneRules()).toMatch(/--app-shell-navbar-width:\s*100%/))
+    await waitFor(() => expect(phoneRules()).not.toMatch(folded))
+    expect(phoneRules()).toMatch(/--app-shell-navbar-width:\s*100%/)
   })
 
   /**
