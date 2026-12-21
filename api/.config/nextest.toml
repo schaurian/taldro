@@ -2,13 +2,13 @@
 # the box's core count.
 #
 # Count what one test can hold. nextest runs every test in its own process, so each concurrent test
-# gets its own copy of everything below -- sqlx's master pool is a `static OnceCell`
-# (sqlx-postgres 0.8.6, `src/testing/mod.rs:21`), which is per process, not per run.
+# gets its own copy of everything below -- sqlx's master pool is a `static OnceLock`
+# (sqlx-postgres 0.9.1, `src/testing/mod.rs:21`), which is per process, not per run.
 #
 #   * sqlx's master pool, for `create database` and `drop database`: `max_connections(20)` (:104).
 #   * `#[sqlx::test]`'s own pool: `max_connections(5)` (:179) -- but built `.parent(master_pool)`
 #     (:182), and a parented pool gets a semaphore capacity of zero because "the child pool must
-#     steal permits from the parent" (sqlx-core 0.8.6, `src/pool/inner.rs:46-52`). Those five are
+#     steal permits from the parent" (sqlx-core 0.9.1, `src/pool/inner.rs:45-49`). Those five are
 #     five of the twenty, not five on top of them.
 #   * the app's own pool, which `App::with_config` builds separately at `db_max_connections` = 5
 #     (`Config::for_tests`, config.rs).

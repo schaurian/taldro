@@ -466,7 +466,7 @@ async fn without_a_provider_ask_is_503_and_writes_nothing(pool: PgPool) {
     );
     assert_eq!(res.json()["error"]["details"]["reason"], "ai_disabled");
     for table in ["ai_threads", "ai_messages", "ai_usage"] {
-        let rows: i64 = sqlx::query_scalar(&format!("select count(*) from {table}"))
+        let rows: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("select count(*) from {table}")))
             .fetch_one(&pool)
             .await
             .unwrap();
@@ -531,7 +531,7 @@ async fn a_bad_question_costs_nothing(pool: PgPool) {
         res.expect_invalid("question");
     }
     for table in ["ai_usage", "ai_threads"] {
-        let rows: i64 = sqlx::query_scalar(&format!("select count(*) from {table}"))
+        let rows: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("select count(*) from {table}")))
             .fetch_one(&pool)
             .await
             .unwrap();
@@ -574,7 +574,7 @@ async fn a_provider_failure_is_502_and_leaves_no_half_thread(pool: PgPool) {
     assert_eq!(res.status, StatusCode::BAD_GATEWAY, "{}", res.text());
 
     for table in ["ai_threads", "ai_messages"] {
-        let rows: i64 = sqlx::query_scalar(&format!("select count(*) from {table}"))
+        let rows: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("select count(*) from {table}")))
             .fetch_one(&pool)
             .await
             .unwrap();
@@ -670,7 +670,7 @@ async fn an_answer_with_no_words_is_never_shown_and_never_free(pool: PgPool) {
     assert_eq!(res.status, StatusCode::BAD_GATEWAY, "{}", res.text());
     assert_eq!(res.json()["error"]["details"]["reason"], "ai_provider");
     for table in ["ai_threads", "ai_messages"] {
-        let rows: i64 = sqlx::query_scalar(&format!("select count(*) from {table}"))
+        let rows: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("select count(*) from {table}")))
             .fetch_one(&pool)
             .await
             .unwrap();
@@ -742,7 +742,7 @@ async fn a_reply_that_is_not_an_answer_is_kept_counted_and_unparsed(pool: PgPool
         res.text()
     );
     for table in ["ai_threads", "ai_messages"] {
-        let rows: i64 = sqlx::query_scalar(&format!("select count(*) from {table}"))
+        let rows: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("select count(*) from {table}")))
             .fetch_one(&pool)
             .await
             .unwrap();

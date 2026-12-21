@@ -19,6 +19,7 @@ pub mod printing;
 pub mod receipts;
 pub mod search;
 pub mod tasks;
+pub mod tls;
 pub mod validate;
 
 /// Re-exported so the integration tests, a separate crate, can build image fixtures against the

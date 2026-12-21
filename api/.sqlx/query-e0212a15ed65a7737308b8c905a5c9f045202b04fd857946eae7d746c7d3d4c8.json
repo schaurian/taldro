@@ -6,22 +6,46 @@
       {
         "ordinal": 0,
         "name": "name",
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "inventories",
+            "name": "name"
+          }
+        }
       },
       {
         "ordinal": 1,
         "name": "numbering: Numbering",
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "inventories",
+            "name": "numbering"
+          }
+        }
       },
       {
         "ordinal": 2,
         "name": "next_number",
-        "type_info": "Int4"
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "inventories",
+            "name": "next_number"
+          }
+        }
       },
       {
         "ordinal": 3,
         "name": "reuse_numbers",
-        "type_info": "Bool"
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "inventories",
+            "name": "reuse_numbers"
+          }
+        }
       }
     ],
     "parameters": {

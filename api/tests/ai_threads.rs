@@ -381,7 +381,7 @@ async fn deleting_the_account_takes_the_threads(pool: PgPool) {
         .await
         .unwrap();
     for table in ["ai_threads", "ai_messages"] {
-        let rows: i64 = sqlx::query_scalar(&format!("select count(*) from {table}"))
+        let rows: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("select count(*) from {table}")))
             .fetch_one(&pool)
             .await
             .unwrap();

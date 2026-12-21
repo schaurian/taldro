@@ -2,7 +2,7 @@
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use rand::RngCore;
+use rand::TryRng;
 use sha2::{Digest, Sha256};
 use sqlx::{PgExecutor, PgTransaction};
 use time::OffsetDateTime;
@@ -38,7 +38,10 @@ pub struct LinkToken {
 /// in the database. No `tal_` prefix: this is not a bearer and must never pass as one.
 pub fn generate() -> LinkToken {
     let mut bytes = [0u8; 32];
-    rand::rngs::OsRng.fill_bytes(&mut bytes);
+    // The OS RNG directly, as before; a failing one panics rather than handing out zeroes.
+    rand::rngs::SysRng
+        .try_fill_bytes(&mut bytes)
+        .expect("the OS random number generator failed");
     let plain = URL_SAFE_NO_PAD.encode(bytes);
     let hash = hash_of(&plain);
     LinkToken { plain, hash }
@@ -235,6 +238,18 @@ mod tests {
         assert_eq!(a.hash.len(), 32);
         assert_eq!(a.hash, hash_of(&a.plain));
         assert!(!a.plain.starts_with("tal_"));
+    }
+
+    /// Reset, verification and email-change links are looked up by this digest, so a link mailed
+    /// before an upgrade must still find its row after it. Mutation: hash the bytes reversed -> the
+    /// digest differs.
+    #[test]
+    fn the_stored_digest_is_sha256_of_the_link_token() {
+        let hex: String = hash_of("known-answer-link")
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        assert_eq!(hex, "09c6391c20153711800cc372c97f1caa390ad34d0989c66ee5c9dd94b6dc9106");
     }
 
     #[test]

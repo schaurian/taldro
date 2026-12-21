@@ -13,15 +13,15 @@
 use std::path::PathBuf;
 
 /// sqlx's master pool, for `create database` and `drop database`: `max_connections(20)`
-/// (sqlx-postgres 0.8.6, `src/testing/mod.rs:104`).
+/// (sqlx-postgres 0.9.1, `src/testing/mod.rs:101`).
 ///
 /// This is the ceiling for a whole test *process*, not for a whole run, and it already contains
-/// `#[sqlx::test]`'s own pool. That pool is `max_connections(5)` (`src/testing/mod.rs:179`) but it
-/// is built `.parent(master_pool)` (`:182`), and a parented pool is created with a semaphore
-/// capacity of zero -- "the child pool must steal permits from the parent", sqlx-core 0.8.6
-/// `src/pool/inner.rs:46-52`. So the five are five of the twenty, not five on top of them.
+/// `#[sqlx::test]`'s own pool. That pool is `max_connections(5)` (`src/testing/mod.rs:176`) but it
+/// is built `.parent(master_pool)` (`:179`), and a parented pool is created with a semaphore
+/// capacity of zero -- "the child pool must steal permits from the parent", sqlx-core 0.9.1
+/// `src/pool/inner.rs:45-49`. So the five are five of the twenty, not five on top of them.
 ///
-/// The master pool is a `static OnceCell` (`src/testing/mod.rs:21`), and nextest runs every test
+/// The master pool is a `static OnceLock` (`src/testing/mod.rs:21`), and nextest runs every test
 /// in its own process, so there is one of these per concurrent test rather than one per run.
 /// Bumping sqlx means checking all of that again.
 const SQLX_MASTER_POOL_MAX: u32 = 20;

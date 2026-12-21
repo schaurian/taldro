@@ -306,7 +306,7 @@ jobs:
       - name: Install C toolchain
         run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends build-essential pkg-config
       - name: Install sqlx-cli
-        run: grep -q '0.8.6' <<<"$(cargo sqlx --version 2>/dev/null)" || cargo install sqlx-cli@0.8.6 --no-default-features --features postgres,rustls --locked
+        run: grep -q '0.9.1' <<<"$(cargo sqlx --version 2>/dev/null)" || cargo install sqlx-cli@0.9.1 --no-default-features --features postgres,rustls --locked
       # Every byte this database holds is created and dropped by the test that made it, so there is
       # nothing here to make durable -- and paying for durability is what made the `api` job slow.
       # Measured in the service container's own log: on the #130 PR run one checkpoint spent

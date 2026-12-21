@@ -749,7 +749,7 @@ const HANG: Duration = Duration::from_secs(120);
 /// handed to the pool in the meantime QUEUES instead of running.
 ///
 /// `#[sqlx::test]` runs the test on `tokio::runtime::Builder::new_current_thread().enable_all()`
-/// (sqlx-core 0.8 `rt::test_block_on`), whose blocking pool is capped at tokio's default
+/// (sqlx-core 0.9 `rt::test_block_on`), whose blocking pool is capped at tokio's default
 /// `max_blocking_threads`, 512 (`runtime/builder.rs`: "The default value is 512."). A queued
 /// closure still owns what was moved into it: dropping the request future drops only the
 /// `JoinHandle`, which detaches the task rather than cancelling it.

@@ -23,7 +23,7 @@ async fn demo_app(pool: &PgPool) -> App {
 }
 
 async fn count(pool: &PgPool, sql: &str, id: Uuid) -> i64 {
-    sqlx::query_scalar(sql)
+    sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
         .bind(id)
         .fetch_one(pool)
         .await
@@ -348,10 +348,10 @@ async fn the_reset_keeps_the_templates(pool: PgPool) {
 async fn the_reset_drops_old_starts(pool: PgPool) {
     let app = demo_app(&pool).await;
     for age in ["3 days", "1 hour"] {
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "insert into demo_starts (id, network, created_at)
              values ($1, '\\x00'::bytea, now() - interval '{age}')"
-        ))
+        )))
         .bind(Uuid::now_v7())
         .execute(&pool)
         .await

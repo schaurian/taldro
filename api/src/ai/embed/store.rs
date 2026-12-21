@@ -142,7 +142,7 @@ impl Embeddings {
             r#"select i.id as "id!", i.inventory_id as "inventory_id!", i.name as "name!",
                       i.description as "description!",
                       i.properties as "properties!: SqlJson<BTreeMap<String, String>>",
-                      i.tags as "tags!", e.text_hash, e.model
+                      i.tags as "tags!", e.text_hash as "text_hash?", e.model as "model?"
                  from items_view i
                  left join item_embeddings e on e.item_id = i.id
                 where i.id = any($1)"#,

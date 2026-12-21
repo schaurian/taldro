@@ -10,6 +10,7 @@ pub mod ipp;
 pub mod media;
 pub mod run;
 pub mod sysfs;
+pub mod tls;
 
 /// The version the binary reports: `TALDRO_VERSION` set by the release build, else the crate's.
 pub const VERSION: &str = match option_env!("TALDRO_VERSION") {

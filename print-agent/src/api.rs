@@ -104,7 +104,7 @@ impl Api {
         insecure: bool,
     ) -> anyhow::Result<Api> {
         check_url(base, insecure)?;
-        let http = reqwest::Client::builder()
+        let http = crate::tls::client_builder()
             .redirect(Policy::none())
             .connect_timeout(Duration::from_secs(10))
             .user_agent(format!("taldro-print/{}", crate::VERSION))

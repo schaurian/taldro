@@ -136,7 +136,8 @@ pub fn checksum(lang: DemoLang) -> String {
     for (_, bytes) in PHOTOS {
         hash.update(bytes);
     }
-    format!("{:x}", hash.finalize())
+    // By hand: sha2 0.11's output (a `hybrid_array::Array`) has no `LowerHex`, which 0.10's had.
+    hash.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
 
 fn photo(key: &str) -> AppResult<usize> {

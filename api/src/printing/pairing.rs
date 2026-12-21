@@ -5,7 +5,7 @@ use std::time::Duration;
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
-use rand::Rng;
+use rand::{Rng, RngExt};
 use sha2::{Digest, Sha256};
 use sqlx::PgConnection;
 use uuid::Uuid;
@@ -24,7 +24,7 @@ pub const ATTEMPT_WINDOW: Duration = Duration::from_secs(600);
 
 pub fn mint<R: Rng + ?Sized>(rng: &mut R) -> String {
     (0..CODE_LEN)
-        .map(|_| ALPHABET[rng.gen_range(0..ALPHABET.len())] as char)
+        .map(|_| ALPHABET[rng.random_range(0..ALPHABET.len())] as char)
         .collect()
 }
 
@@ -66,7 +66,7 @@ pub async fn create_pairing(
     State(state): State<AppState>,
     m: Member<Owner>,
 ) -> AppResult<(StatusCode, Json<Pairing>)> {
-    let code = mint(&mut rand::thread_rng());
+    let code = mint(&mut rand::rng());
     let expires_at = sqlx::query_scalar!(
         r#"insert into print_pairings (id, inventory_id, code_hash, created_by, expires_at)
            values ($1, $2, $3, $4, now() + interval '10 minutes')

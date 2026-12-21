@@ -400,7 +400,7 @@ async fn a_member_who_left_can_rejoin_on_the_same_invite(pool: PgPool) {
     .await
     .expect(StatusCode::NO_CONTENT);
     for table in ["member_removals", "member_removal_mailboxes"] {
-        let n: i64 = sqlx::query_scalar(&format!("select count(*) from {table}"))
+        let n: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("select count(*) from {table}")))
             .fetch_one(&pool)
             .await
             .unwrap();
