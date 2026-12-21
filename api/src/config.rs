@@ -1895,7 +1895,10 @@ mod tests {
         assert_eq!(ai.timeout, Duration::from_secs(25));
         assert_eq!(ai.drafts_per_min, 20);
         assert_eq!(ai.asks_per_min, 10);
-        assert_eq!(ai.actions_per_min, 30, "TALDRO_AI_ACTIONS_PER_MIN defaults to 30");
+        assert_eq!(
+            ai.actions_per_min, 30,
+            "TALDRO_AI_ACTIONS_PER_MIN defaults to 30"
+        );
         assert_eq!(ai.access, AiAccess::All);
         assert_eq!(ai.taste_actions, 25);
         assert_eq!(ai.taste_daily_cap, 500);
