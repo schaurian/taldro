@@ -6,137 +6,299 @@
       {
         "ordinal": 0,
         "name": "id!",
-        "type_info": "Uuid"
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "items_view",
+            "name": "id"
+          }
+        }
       },
       {
         "ordinal": 1,
         "name": "inventory_id!",
-        "type_info": "Uuid"
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "items_view",
+            "name": "inventory_id"
+          }
+        }
       },
       {
         "ordinal": 2,
         "name": "parent_id",
-        "type_info": "Uuid"
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "items_view",
+            "name": "parent_id"
+          }
+        }
       },
       {
         "ordinal": 3,
         "name": "name!",
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "items_view",
+            "name": "name"
+          }
+        }
       },
       {
         "ordinal": 4,
         "name": "description!",
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "items_view",
+            "name": "description"
+          }
+        }
       },
       {
         "ordinal": 5,
         "name": "quantity!",
-        "type_info": "Int4"
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "items_view",
+            "name": "quantity"
+          }
+        }
       },
       {
         "ordinal": 6,
         "name": "properties!: Json<BTreeMap<String, String>>",
-        "type_info": "Jsonb"
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "items_view",
+            "name": "properties"
+          }
+        }
       },
       {
         "ordinal": 7,
         "name": "deleted_at",
-        "type_info": "Timestamptz"
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "items_view",
+            "name": "deleted_at"
+          }
+        }
       },
       {
         "ordinal": 8,
         "name": "deletion_id",
-        "type_info": "Uuid"
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "items_view",
+            "name": "deletion_id"
+          }
+        }
       },
       {
         "ordinal": 9,
         "name": "created_at!",
-        "type_info": "Timestamptz"
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "items_view",
+            "name": "created_at"
+          }
+        }
       },
       {
         "ordinal": 10,
         "name": "updated_at!",
-        "type_info": "Timestamptz"
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "items_view",
+            "name": "updated_at"
+          }
+        }
       },
       {
         "ordinal": 11,
         "name": "tags!",
-        "type_info": "TextArray"
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "items_view",
+            "name": "tags"
+          }
+        }
       },
       {
         "ordinal": 12,
         "name": "child_count!",
-        "type_info": "Int8"
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "items_view",
+            "name": "child_count"
+          }
+        }
       },
       {
         "ordinal": 13,
         "name": "image_mime",
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "items_view",
+            "name": "image_mime"
+          }
+        }
       },
       {
         "ordinal": 14,
         "name": "image_size",
-        "type_info": "Int4"
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "items_view",
+            "name": "image_size"
+          }
+        }
       },
       {
         "ordinal": 15,
         "name": "image_width",
-        "type_info": "Int4"
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "items_view",
+            "name": "image_width"
+          }
+        }
       },
       {
         "ordinal": 16,
         "name": "image_height",
-        "type_info": "Int4"
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "items_view",
+            "name": "image_height"
+          }
+        }
       },
       {
         "ordinal": 17,
         "name": "image_updated_at",
-        "type_info": "Timestamptz"
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "items_view",
+            "name": "image_updated_at"
+          }
+        }
       },
       {
         "ordinal": 18,
         "name": "number",
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "items_view",
+            "name": "number"
+          }
+        }
       },
       {
         "ordinal": 19,
         "name": "has_purchase!",
-        "type_info": "Bool"
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "items_view",
+            "name": "has_purchase"
+          }
+        }
       },
       {
         "ordinal": 20,
         "name": "purchase_price_minor",
-        "type_info": "Int8"
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "items_view",
+            "name": "purchase_price_minor"
+          }
+        }
       },
       {
         "ordinal": 21,
         "name": "purchase_currency",
-        "type_info": "Bpchar"
+        "type_info": "Bpchar",
+        "origin": {
+          "Table": {
+            "table": "items_view",
+            "name": "purchase_currency"
+          }
+        }
       },
       {
         "ordinal": 22,
         "name": "purchase_purchased_on",
-        "type_info": "Date"
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "items_view",
+            "name": "purchase_purchased_on"
+          }
+        }
       },
       {
         "ordinal": 23,
         "name": "purchase_shop",
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "items_view",
+            "name": "purchase_shop"
+          }
+        }
       },
       {
         "ordinal": 24,
         "name": "purchase_warranty_until",
-        "type_info": "Date"
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "items_view",
+            "name": "purchase_warranty_until"
+          }
+        }
       },
       {
         "ordinal": 25,
         "name": "purchase_warranty_source",
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "items_view",
+            "name": "purchase_warranty_source"
+          }
+        }
       },
       {
         "ordinal": 26,
         "name": "purchase_receipt_id",
-        "type_info": "Uuid"
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "items_view",
+            "name": "purchase_receipt_id"
+          }
+        }
       }
     ],
     "parameters": {

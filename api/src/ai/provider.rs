@@ -147,7 +147,7 @@ pub fn build(cfg: &AiConfig) -> anyhow::Result<Arc<dyn AiProvider>> {
 /// The shared client settings. One `reqwest::Client` per provider, built once: it owns the
 /// connection pool, and building one per call would pay a TLS handshake on every photograph.
 pub(crate) fn http_client(timeout: Duration) -> reqwest::Result<reqwest::Client> {
-    reqwest::Client::builder()
+    crate::tls::client_builder()
         // The whole call, connect and body included. This is the deadline the configuration
         // names, and it is strictly below the request timeout so this is what fires first.
         .timeout(timeout)

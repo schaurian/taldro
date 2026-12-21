@@ -41,7 +41,10 @@ async fn draft(app: &App, s: &Session) -> Resp {
 }
 
 async fn count(pool: &PgPool, sql: &str) -> i64 {
-    sqlx::query_scalar(sql).fetch_one(pool).await.unwrap()
+    sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+        .fetch_one(pool)
+        .await
+        .unwrap()
 }
 
 /// One `ai_usage_monthly` row: month, kind, taste, on_plan, outcome, calls, actions, input and

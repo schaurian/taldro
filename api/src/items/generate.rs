@@ -3,7 +3,7 @@
 //! `tt-` marks a tag as one taldro issued, which is what lets a scanner recognise a printed label's link
 //! (`CodePayload`) and what makes `generate` idempotent without a column of its own.
 
-use rand::Rng;
+use rand::{Rng, RngExt};
 
 pub const PREFIX: &str = "tt-";
 /// 16 characters of base32 is 80 bits: a household would have to print more labels than there are

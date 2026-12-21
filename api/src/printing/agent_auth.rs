@@ -17,9 +17,11 @@ pub const PREFIX: &str = "tpa_";
 pub fn generate() -> (String, Vec<u8>) {
     use base64::Engine;
     use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-    use rand::RngCore;
+    use rand::TryRng;
     let mut bytes = [0u8; 32];
-    rand::rngs::OsRng.fill_bytes(&mut bytes);
+    rand::rngs::SysRng
+        .try_fill_bytes(&mut bytes)
+        .expect("the OS random number generator failed");
     let plain = format!("{PREFIX}{}", URL_SAFE_NO_PAD.encode(bytes));
     let hash = crate::auth::token::hash_of(&plain);
     (plain, hash)

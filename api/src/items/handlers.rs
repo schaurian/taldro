@@ -205,7 +205,7 @@ pub(crate) async fn ensure_generated_tag(
         ));
     }
     for attempt in 1..=GENERATE_ATTEMPTS {
-        let candidate = generate::mint(&mut rand::thread_rng());
+        let candidate = generate::mint(&mut rand::rng());
         match tags::claim(
             &mut *tx,
             inventory_id,

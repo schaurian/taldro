@@ -145,7 +145,10 @@ fn texts(v: &[Value]) -> Vec<String> {
 impl Cups {
     pub fn new(base: &str) -> Cups {
         Cups {
-            http: reqwest::Client::new(),
+            // Not `Client::new()`: reqwest 0.13 without a provider panics there (see `tls`).
+            http: crate::tls::client_builder()
+                .build()
+                .expect("the preconfigured TLS client builds"),
             base: base.trim_end_matches('/').to_owned(),
         }
     }

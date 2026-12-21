@@ -790,8 +790,8 @@ pub const LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(120);
 /// How long [`acquire`] waits for a connection from `#[sqlx::test]`'s pool.
 ///
 /// `#[sqlx::test]` builds that pool with sqlx's own defaults -- five connections, `idle_timeout` of
-/// one second, and `acquire_timeout` left at sqlx's thirty (sqlx-postgres 0.8.6,
-/// `src/testing/mod.rs:175-181`). Both halves bite on a loaded machine, and they compound: the
+/// one second, and `acquire_timeout` left at sqlx's thirty (sqlx-postgres 0.9.1,
+/// `src/testing/mod.rs:172-179`). Both halves bite on a loaded machine, and they compound: the
 /// reaper closes a helper's connection a second after it goes idle, so the *next* helper call does
 /// not wait for a free connection, it opens one -- and thirty seconds is not a generous budget for
 /// a fork on a box running four CI jobs. What comes out is a `PoolTimedOut` from the setup of a

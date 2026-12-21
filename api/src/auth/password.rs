@@ -1,15 +1,14 @@
-use argon2::password_hash::SaltString;
-use argon2::password_hash::rand_core::OsRng;
 use argon2::{Argon2, PasswordHash, PasswordHasher, PasswordVerifier};
 use std::sync::LazyLock;
 
 use crate::capacity::{ARGON2_MIB, Budget};
 use crate::error::{AppError, AppResult};
 
+/// Argon2id, v19, m=19456 t=2 p=1 (the crate defaults), with a 16-byte salt from the OS RNG
+/// (`getrandom`, argon2's default feature) -- the same hash argon2 0.5 wrote with `SaltString`.
 pub fn hash(password: &str) -> AppResult<String> {
-    let salt = SaltString::generate(&mut OsRng);
     Argon2::default()
-        .hash_password(password.as_bytes(), &salt)
+        .hash_password(password.as_bytes())
         .map(|h| h.to_string())
         .map_err(|e| AppError::Internal(anyhow::anyhow!("hashing password: {e}")))
 }
@@ -79,5 +78,31 @@ mod tests {
         assert!(!verify("hunter23", &h));
         assert!(!verify("hunter22", "not a hash"));
         assert!(!verify("anything", &DUMMY_HASH));
+    }
+
+    /// Written by argon2 0.5.3 (`SaltString::generate(&mut OsRng)` + `hash_password`, the code this
+    /// module had before 0.6) for "correct horse battery staple". Every password in the database
+    /// was hashed that way, so a crate upgrade that stopped verifying this locks every user out.
+    /// Mutation: change one character of the stored hash -> the first assertion fails.
+    const ARGON2_0_5_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$YQjFKgsDKcqZi9y1mO35Dw$YsMSVjN6jWnaiJdcPzuAkyGHp+3L40nfX37YiJFissk";
+
+    #[test]
+    fn a_hash_from_argon2_0_5_still_verifies() {
+        assert!(verify("correct horse battery staple", ARGON2_0_5_HASH));
+        assert!(!verify("correct horse battery stapler", ARGON2_0_5_HASH));
+    }
+
+    /// The parameters and salt length of a fresh hash are the ones 0.5 wrote, so old and new rows
+    /// cost the same to check. Mutation: `Argon2::new(.., Params::new(8192, 2, 1, None))` -> the
+    /// prefix differs.
+    #[test]
+    fn a_fresh_hash_keeps_the_old_parameters_and_salt_length() {
+        let h = hash("hunter22").unwrap();
+        assert!(h.starts_with("$argon2id$v=19$m=19456,t=2,p=1$"), "{h}");
+        let parsed = PasswordHash::new(&h).unwrap();
+        assert_eq!(parsed.salt.unwrap().len(), 16);
+        let old = PasswordHash::new(ARGON2_0_5_HASH).unwrap();
+        assert_eq!(old.salt.unwrap().len(), 16);
+        assert_ne!(hash("hunter22").unwrap(), h, "a fresh salt every time");
     }
 }

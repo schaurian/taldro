@@ -6,12 +6,24 @@
       {
         "ordinal": 0,
         "name": "owner!",
-        "type_info": "Uuid"
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "memberships",
+            "name": "user_id"
+          }
+        }
       },
       {
         "ordinal": 1,
         "name": "key?",
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "plan_claims",
+            "name": "key"
+          }
+        }
       }
     ],
     "parameters": {
@@ -21,7 +33,7 @@
     },
     "nullable": [
       false,
-      false
+      true
     ]
   },
   "hash": "c5c5adea08d4f4890b71605d0629057640cb8a39102851b61d54b0824fee23bb"

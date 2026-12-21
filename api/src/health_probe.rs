@@ -30,7 +30,7 @@ pub fn probe_url(bind: SocketAddr) -> String {
 /// failure, is an error whose message names what happened: it is printed by the command, and
 /// `docker inspect` keeps the last few outputs of a failing healthcheck.
 pub async fn probe(url: &str, timeout: Duration) -> anyhow::Result<()> {
-    let response = reqwest::Client::builder()
+    let response = crate::tls::client_builder()
         .timeout(timeout)
         .build()?
         .get(url)

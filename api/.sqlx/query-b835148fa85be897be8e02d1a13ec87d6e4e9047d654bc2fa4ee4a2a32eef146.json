@@ -6,22 +6,41 @@
       {
         "ordinal": 0,
         "name": "id",
-        "type_info": "Uuid"
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ai_proposals",
+            "name": "id"
+          }
+        }
       },
       {
         "ordinal": 1,
         "name": "ops!: Json<Vec<StoredOp>>",
-        "type_info": "Jsonb"
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "ai_proposals",
+            "name": "ops"
+          }
+        }
       },
       {
         "ordinal": 2,
         "name": "expires_at",
-        "type_info": "Timestamptz"
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "ai_proposals",
+            "name": "expires_at"
+          }
+        }
       },
       {
         "ordinal": 3,
         "name": "state!",
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": "Expression"
       }
     ],
     "parameters": {

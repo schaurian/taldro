@@ -94,7 +94,11 @@ async fn while_holding(
 ) -> (bool, Resp) {
     let mut conn = acquire(pool).await;
     let mut hold = conn.begin().await.unwrap();
-    sqlx::query(sql).bind(id).execute(&mut *hold).await.unwrap();
+    sqlx::query(sqlx::AssertSqlSafe(sql))
+        .bind(id)
+        .execute(&mut *hold)
+        .await
+        .unwrap();
     let task = writer();
     wait_until_lock_blocked(pool, LOCK_WAIT).await;
     let free = customer_lock_is_free(pool, sub).await;

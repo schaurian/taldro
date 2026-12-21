@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use rand::rngs::StdRng;
-use rand::{Rng, SeedableRng};
+use rand::{RngExt, SeedableRng};
 use taldro::receipts::pdf::{TEXT_MAX_CHARS, extract, extract_text};
 
 fn fixture(name: &str) -> Vec<u8> {
@@ -86,23 +86,23 @@ async fn the_async_wrapper_answers_the_same() {
 
 fn mutate(rng: &mut StdRng, src: &[u8]) -> Vec<u8> {
     let mut b = src.to_vec();
-    match rng.gen_range(0..5) {
+    match rng.random_range(0..5) {
         0 => {
-            for _ in 0..rng.gen_range(1..20) {
-                let i = rng.gen_range(0..b.len());
-                b[i] = rng.r#gen();
+            for _ in 0..rng.random_range(1..20) {
+                let i = rng.random_range(0..b.len());
+                b[i] = rng.random();
             }
         }
-        1 => b.truncate(rng.gen_range(5..b.len())),
+        1 => b.truncate(rng.random_range(5..b.len())),
         2 => {
-            let (s, l) = (rng.gen_range(0..b.len()), rng.gen_range(1..512));
+            let (s, l) = (rng.random_range(0..b.len()), rng.random_range(1..512));
             let e = (s + l).min(b.len());
             let chunk = b[s..e].to_vec();
-            let at = rng.gen_range(0..b.len());
+            let at = rng.random_range(0..b.len());
             b.splice(at..at, chunk);
         }
         3 => {
-            let (s, l) = (rng.gen_range(0..b.len()), rng.gen_range(1..512));
+            let (s, l) = (rng.random_range(0..b.len()), rng.random_range(1..512));
             let e = (s + l).min(b.len());
             b.drain(s..e);
         }

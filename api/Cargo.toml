@@ -31,7 +31,7 @@ path = "tests/it.rs"
 
 [dependencies]
 anyhow = "1"
-argon2 = "0.5"
+argon2 = "0.6"
 # The only zip writer in the ecosystem that streams: `write_entry_stream` emits a data descriptor
 # after the entry instead of seeking back to patch its local header, which is what lets an entry of
 # unknown size (inventory.json, built from row pages) go straight out to the client. The `zip` crate
@@ -40,7 +40,7 @@ argon2 = "0.5"
 # below as a dev dependency, to READ the archives these tests produce. MIT, pinned: 0.0.19 (2026-08-22).
 async_zip = { version = "0.0.19", default-features = false, features = ["deflate", "tokio"] }
 axum = { version = "0.8", features = ["macros"] }
-base64 = "0.22"
+base64 = "0.23"
 # Text embeddings in this process, on the CPU. Pure Rust: candle needs no ONNX Runtime, no
 # libtorch, no system library and nothing downloaded at run time, so the distroless runtime image
 # keeps having no shell and nothing to copy in but the weights. The alternative measured against
@@ -77,8 +77,8 @@ libc = "0.2"
 # parsed once and its streams defused before any text is read (receipts::pdf). No default
 # features: no chrono, jiff, rayon or time. MIT.
 lopdf = { version = "0.42", default-features = false }
-metrics = "0.24"
-metrics-exporter-prometheus = { version = "0.18", default-features = false }
+metrics = "0.25"
+metrics-exporter-prometheus = { version = "0.19", default-features = false }
 # Only so `error::json_content_type` can be the exact copy of axum's private one that it is: the
 # rule is "a mime whose type is application and whose subtype or suffix is json", and approximating
 # it by hand would let `AppJson` and `axum::Json` disagree about a header. axum already depends on
@@ -86,20 +86,28 @@ metrics-exporter-prometheus = { version = "0.18", default-features = false }
 mime = "0.3"
 # One PDF page per label (label printers plan, decided question 7): rectangles and filled paths,
 # nothing else. typst's low-level writer; MIT OR Apache-2.0, no dependencies of note.
-pdf-writer = "0.13"
+pdf-writer = "0.16"
 # The text layer of a receipt PDF (#377). Pure Rust; MIT.
 pdf-extract = "0.12"
 # The label's QR code. No default features: without `image` and `svg` it depends on nothing.
 # MIT OR Apache-2.0.
-qrcode = { version = "0.14", default-features = false }
-rand = "0.8"
+qrcode = { version = "0.15", default-features = false }
+rand = "0.10"
 # The HTTP client the two AI providers speak. No SDK: both wire shapes are a request object and a
 # response object, and serde types for them are shorter and more auditable than a dependency that
 # carries a client, a retry policy and an opinion about streaming. `default-features = false`
 # keeps native-tls (and openssl) out; the rustls stack, hyper, hyper-util, http-body-util,
 # webpki-roots and sync_wrapper are all already in the lock file from sqlx, axum and lettre, so
 # the new packages are reqwest, hyper-rustls and ipnet -- all MIT/Apache-2.0.
-reqwest = { version = "0.12", default-features = false, features = ["json", "charset", "http2", "rustls-tls-webpki-roots"] }
+# reqwest 0.13 dropped `rustls-tls-webpki-roots`: its `rustls` feature means aws-lc-rs (a C build)
+# and the platform verifier (the system CA store, which the distroless image does not carry).
+# `rustls-no-provider` keeps both out of use: every client is handed a ready `rustls::ClientConfig`
+# -- ring and the webpki roots, exactly what 0.12 built -- by `crate::tls::client_config`.
+reqwest = { version = "0.13", default-features = false, features = ["json", "charset", "http2", "rustls-no-provider"] }
+# The two halves of that config, both already in the lock file (sqlx and lettre use the same
+# rustls with ring, and webpki-roots 1). No default features: rustls's default is aws-lc-rs.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+webpki-roots = "1"
 # Ed25519 for the plan key: `signature::ED25519` verifies in the API, `Ed25519KeyPair` signs in the
 # `plan_key` tool, `rand::SystemRandom` generates the pair. Already in Cargo.lock as rustls's crypto
 # provider -- `cargo tree -i ring` shows rustls, rustls-webpki and quinn-proto reaching it -- so this
@@ -111,8 +119,8 @@ serde = { version = "1", features = ["derive"] }
 # `raw_value` for `prompt::schema()`: the provider schema is sent as a `RawValue` so its key order
 # survives serialisation, which is worth 150 output tokens per draft. The feature adds no package.
 serde_json = { version = "1", features = ["raw_value"] }
-sha2 = "0.10"
-sqlx = { version = "0.8", features = ["runtime-tokio", "tls-rustls", "postgres", "uuid", "time", "json", "migrate"] }
+sha2 = "0.11"
+sqlx = { version = "0.9", features = ["runtime-tokio", "tls-rustls", "postgres", "uuid", "time", "json", "migrate"] }
 thiserror = "2"
 time = { version = "0.3", features = ["serde-well-known", "macros"] }
 # The XLM-R tokenizer the embedding model ships. `default-features = false` drops `onig` and with
@@ -126,7 +134,7 @@ tower = { version = "0.5", features = ["util"] }
 # reasons its doc comment gives, so `tower_http::timeout` would be dead weight in the build.
 # "catch-panic": `CatchPanicLayer` (lib.rs::build, panic.rs), which turns a panicking handler into a
 # 500 instead of a reset connection. Part of tower-http itself, so it adds no package.
-tower-http = { version = "0.6", features = ["trace", "compression-gzip", "request-id", "limit", "util", "catch-panic"] }
+tower-http = { version = "0.7", features = ["trace", "compression-gzip", "request-id", "limit", "util", "catch-panic"] }
 # `ReaderStream`, and only that: it turns the read half of a `tokio::io::duplex` pipe into the
 # `Stream` `axum::body::Body::from_stream` wants. tower-http already depends on it, so it is in the
 # lock file and adds no package.
@@ -147,7 +155,7 @@ utoipa-swagger-ui = { version = "10", features = ["axum", "vendored"] }
 uuid = { version = "1", features = ["v7", "serde"] }
 
 [dev-dependencies]
-base64 = "0.22"
+base64 = "0.23"
 # Only to read mails back out of Mailpit in `tests/mailpit.rs` and `tests/common/mailpit.rs`.
 # axum already depends on hyper-util, and these three features add no package: `client-legacy`
 # wants socket2, libc, futures-channel, futures-util, tower-service and tracing, every one of
@@ -158,7 +166,7 @@ bytes = "1"
 # promises and the document it writes cannot drift. Dev only: nothing in the binary reads it.
 # `default-features = false` keeps the HTTP and file reference resolvers -- and reqwest with them --
 # out of the build; the schema has no external `$ref`.
-jsonschema = { version = "0.56", default-features = false }
+jsonschema = { version = "0.67", default-features = false }
 # Reads back what `async_zip` wrote, so the round-trip test is checked by an independent
 # implementation rather than by the one under test. 9, the same copy utoipa-swagger-ui 10 builds
 # with and candle-core 0.11 reads with: every zip before 9.0.0 carries RUSTSEC-2026-0367/0368/0369,

@@ -162,7 +162,7 @@ async fn migrations_create_every_table_and_the_view(pool: sqlx::PgPool) {
         "items_view",
     ] {
         let sql = format!("select count(*) from {table}");
-        sqlx::query(&sql)
+        sqlx::query(sqlx::AssertSqlSafe(sql))
             .execute(&pool)
             .await
             .unwrap_or_else(|e| panic!("{table}: {e}"));

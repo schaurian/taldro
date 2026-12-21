@@ -6,12 +6,24 @@
       {
         "ordinal": 0,
         "name": "numbering: Numbering",
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "inventories",
+            "name": "numbering"
+          }
+        }
       },
       {
         "ordinal": 1,
         "name": "next_number",
-        "type_info": "Int4"
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "inventories",
+            "name": "next_number"
+          }
+        }
       }
     ],
     "parameters": {

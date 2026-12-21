@@ -21,7 +21,7 @@ async fn template_of(pool: &PgPool, lang: &str) -> Uuid {
 }
 
 async fn count(pool: &PgPool, sql: &str, inv: Uuid) -> i64 {
-    sqlx::query_scalar(sql)
+    sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
         .bind(inv)
         .fetch_one(pool)
         .await
