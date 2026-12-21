@@ -22,8 +22,9 @@ import kotlin.time.ExperimentalTime
  * screen that ties a failure somebody is looking at to a line in the pod log.
  *
  * Asserted through the TWO shared composables and never per screen. `ErrorBanner` is the banner of Home, a
- * Place, Item, the draft form, the Stow panel, the resolve sheet and Threads. `ErrorLine` is the error line of Trash, Members, Settings and the Hub. A screen that composes
- * either gets the node; one that does not could not be given it by a test.
+ * Place, Item, the draft form, the Stow panel, the resolve sheet and Threads. `ErrorLine` is the error line of
+ * Trash, Members, Settings and the Hub. A screen that composes either gets the node; one that does not could not
+ * be given it by a test.
  */
 @OptIn(ExperimentalTime::class)
 @RunWith(RobolectricTestRunner::class)

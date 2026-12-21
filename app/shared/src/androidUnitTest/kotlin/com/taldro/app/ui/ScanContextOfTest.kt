@@ -132,5 +132,4 @@ class ScanContextOfTest {
         nav.navigate(DraftRoute(parentId = "itm_1"))
         assertEquals(ScanHost.Inert, contextOnTop().host)
     }
-
 }

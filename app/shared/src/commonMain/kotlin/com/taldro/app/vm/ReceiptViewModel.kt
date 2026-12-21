@@ -755,8 +755,7 @@ class ReceiptViewModel(
         private val json = Json { ignoreUnknownKeys = true }
 
         /** The demo's item cap (`demo_item_limit`): every later create would be refused the same way. */
-        fun isItemLimit(error: TaldroError): Boolean =
-            error is TaldroError.Forbidden && error.reason == DEMO_ITEM_LIMIT
+        fun isItemLimit(error: TaldroError): Boolean = error is TaldroError.Forbidden && error.reason == DEMO_ITEM_LIMIT
 
         const val DEMO_ITEM_LIMIT = "demo_item_limit"
     }

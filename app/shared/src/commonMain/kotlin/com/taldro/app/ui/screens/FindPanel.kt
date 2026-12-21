@@ -329,7 +329,7 @@ private fun FindAnswerBody(
                 }
                 TryAnother(actions, Modifier.weight(1f))
             }
-        } else if (state.notice != null || state.refusal != null) {
+        } else if (state.notice != null) {
             Row(modifier = Modifier.fillMaxWidth().padding(bottom = FIND_GUTTER_DP.dp)) {
                 TryAnother(actions, Modifier.weight(1f))
             }

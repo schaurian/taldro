@@ -617,5 +617,4 @@ class SignInViewModelTest {
             )
             g.close()
         }
-
 }

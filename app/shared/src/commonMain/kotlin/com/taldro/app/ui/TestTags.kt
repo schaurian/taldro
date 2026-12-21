@@ -1431,8 +1431,6 @@ object Tags {
             FIND_AGAIN,
             FIND_NOTICE,
             FIND_NOTICE_CODE,
-            FIND_REFUSAL,
-            FIND_REFUSAL_CODE,
             HOME_VERIFY_BANNER,
             HOME_VERIFY_RESEND,
             HOME_VERIFY_NOTICE,

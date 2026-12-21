@@ -353,5 +353,4 @@ class InventoriesViewModelTest {
             )
             g.close()
         }
-
 }

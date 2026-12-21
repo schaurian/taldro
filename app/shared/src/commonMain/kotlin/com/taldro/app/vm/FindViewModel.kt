@@ -129,7 +129,7 @@ class FindViewModel(
     fun captured(bytes: ByteArray?) {
         if (bytes == null) return
         viewModelScope.launch {
-            mutable.update { it.copy(busy = true, notice = null, noticeCode = null, refusal = null) }
+            mutable.update { it.copy(busy = true, notice = null, noticeCode = null) }
             val jpeg = runCatching { compress(bytes, MAX_EDGE, QUALITY) }.getOrNull()
             if (jpeg == null) {
                 captureFailed(IllegalArgumentException("the capture could not be decoded"))
@@ -159,7 +159,7 @@ class FindViewModel(
     fun findNow() {
         val photo = mutable.value.photo ?: return
         if (mutable.value.working) return
-        mutable.update { it.copy(working = true, notice = null, noticeCode = null, refusal = null, answer = null) }
+        mutable.update { it.copy(working = true, notice = null, noticeCode = null, answer = null) }
         viewModelScope.launch {
             val result = find.find(photo)
             // **Not now** (App Store 5.1.2(i)): nothing was sent; the photograph stays, nothing else is said.
