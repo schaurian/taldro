@@ -1,6 +1,6 @@
 # Versions are pinned here and moved by Renovate; no build file names a version. `taldro` is bumped by release-please.
 [versions]
-taldro = "0.23.1" # x-release-please-version
+taldro = "0.23.2" # x-release-please-version
 kotlin = "2.5.0"
 agp = "9.5.3"
 compose-multiplatform = "1.13.0"
