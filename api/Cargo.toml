@@ -108,6 +108,10 @@ reqwest = { version = "0.13", default-features = false, features = ["json", "cha
 # rustls with ring, and webpki-roots 1). No default features: rustls's default is aws-lc-rs.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 webpki-roots = "1"
+# HMAC-SHA256 for the mailbox hashes a member removal keeps (`inventories::mailbox`). Already in
+# Cargo.lock as rustls's crypto provider -- `cargo tree -i ring` shows rustls, rustls-webpki and
+# quinn-proto reaching it -- so this adds no package and nothing for `cargo deny` to rule on.
+ring = "0.17"
 serde = { version = "1", features = ["derive"] }
 # `raw_value` for `prompt::schema()`: the provider schema is sent as a `RawValue` so its key order
 # survives serialisation, which is worth 150 output tokens per draft. The feature adds no package.
