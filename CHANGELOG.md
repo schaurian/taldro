@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.24.0](https://github.com/schaurian/taldro/compare/v0.23.3...v0.24.0) (2026-12-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* **app:** remove the plan screen, plan copy, plan refusals and the plan e2e flow
+* **web:** remove the plan page, plan copy and plan refusals
+* **api:** remove paid plans
+
+### Features
+
+* **api:** remove paid plans ([c938241](https://github.com/schaurian/taldro/commit/c9382418f4d604b4630448533f4c04c3d8880f4b))
+* **app:** remove the plan screen, plan copy, plan refusals and the plan e2e flow ([1b1682e](https://github.com/schaurian/taldro/commit/1b1682e1dbb081208d6ac837380658c7db0650d7))
+* **web:** remove the plan page, plan copy and plan refusals ([3a09338](https://github.com/schaurian/taldro/commit/3a09338d078526d5c0d028762edab331d4f96d6d))
+
+
+### Bug Fixes
+
+* **api:** keep ring for the mailbox HMAC ([a09fef0](https://github.com/schaurian/taldro/commit/a09fef0c2e3cf0695e62ef3bfc8d74988999a953))
+* **api:** TALDRO_AI_ACTIONS_PER_MIN knob so the fuzz stack stops tripping the action brake ([fe0060a](https://github.com/schaurian/taldro/commit/fe0060a21ca6ade6b0ffd78727b88d723085b804))
+* **app:** the find surface has no refusal slot; ktlint ([aca72a0](https://github.com/schaurian/taldro/commit/aca72a0d4d2d510194e9f8d7e6994b1bb9209d49))
+
 ## [0.23.3](https://github.com/schaurian/taldro/compare/v0.23.2...v0.23.3) (2026-12-21)
 
 
