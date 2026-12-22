@@ -8,9 +8,6 @@ import com.taldro.app.api.generated.models.FindCandidate
 import com.taldro.app.api.generated.models.FindMatch
 import com.taldro.app.api.generated.models.MyAi
 import com.taldro.app.api.generated.models.PathEntry
-import com.taldro.app.net.PlanReason
-import com.taldro.app.net.PlanRefusal
-import com.taldro.app.net.TaldroError
 import com.taldro.app.platform.ImageSource
 import com.taldro.app.vm.FindUiState
 import kotlin.time.ExperimentalTime
@@ -85,14 +82,12 @@ object FindSamples {
         working: Boolean = false,
         notice: String? = null,
         noticeCode: String? = null,
-        refusal: TaldroError.PlanRefused? = null,
     ) = FindUiState(
         photo = PHOTO,
         working = working,
         answer = answer,
         notice = notice,
         noticeCode = noticeCode,
-        refusal = refusal,
         myAi = taste(remaining),
         generic = false,
         canWrite = canWrite,
@@ -153,12 +148,8 @@ object FindSamples {
     /** FP02: the photograph on screen and the action saying what it is doing. */
     fun working(): FindUiState = state(answer = null, working = true)
 
-    /** FP06: the plan's own refusal, where the action is. */
-    fun refused(): FindUiState =
-        state(
-            answer = null,
-            refusal = TaldroError.PlanRefused(PlanRefusal(PlanReason.NO_AI), 403, "the API said this", "req-find-1"),
-        )
+    /** FP06: the operator's AI cap is spent -- its own sentence, where the action is. */
+    fun refused(): FindUiState = state(answer = null, notice = AiCopy.EXHAUSTED, noticeCode = "forbidden")
 
     /** Every other failure, the `501` window included: one line, with its wire code beside it. */
     fun failed(): FindUiState = state(answer = null, notice = AiCopy.FIND_FAILED, noticeCode = "bad_gateway")

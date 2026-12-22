@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.taldro.app.ai.AiCopy
 import com.taldro.app.ai.AiRepository
-import com.taldro.app.ai.AiWhere
 import com.taldro.app.ai.autoDraftEnabled
 import com.taldro.app.api.generated.models.MyAi
 import com.taldro.app.api.generated.models.Numbering
@@ -134,7 +133,7 @@ data class SettingsUiState(
     val autoDraft: Boolean = false,
     /** `Speak answers` (slice 2). Off until turned on, independent of every capability: the phone speaks. */
     val speakAnswers: Boolean = false,
-    /** `GET /me/ai`, whole (#186): the counter is decided from all of it, not from the taste alone. */
+    /** `GET /me/ai`: the operator's cap and what is left of it. */
     val myAi: MyAi? = null,
     /** **Allow AI features** (App Store 5.1.2(i)); null until `GET /me/ai` has said, and then no switch is drawn. */
     val aiConsent: Boolean? = null,
@@ -147,8 +146,8 @@ data class SettingsUiState(
     /** Both boxes filled: the API needs the password on every change, so one without the other sends nothing. */
     val emailDirty: Boolean get() = newEmail.isNotBlank() && emailPassword.isNotEmpty()
 
-    /** The account's strongest plan, not this inventory's (#186). Null renders no line at all. */
-    val aiCounter: String? get() = AiCopy.aiCounter(myAi, AiWhere.ACCOUNT).text
+    /** The operator's taste cap, counted down. Null renders no line at all. */
+    val aiCounter: String? get() = AiCopy.aiCounter(myAi).text
 
     val aiPrivacy: String get() = AiCopy.privacy(aiGeneric)
     val passwordDirty: Boolean get() = currentPassword.isNotEmpty() || newPassword.isNotEmpty()

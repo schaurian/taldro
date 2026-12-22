@@ -65,7 +65,6 @@ const SERVER = {
     receipts: true,
     receipt_inputs: { photo: 'off', pdf: true, text: true, max_lines: 40 },
   },
-  plans: { mode: 'account' },
 }
 const inventory = {
   id: INV,
@@ -292,21 +291,6 @@ const thread = {
     },
   ],
 }
-const PLAN = {
-  plan: 'free',
-  source: 'none',
-  status: 'none',
-  licensee: null,
-  starts_at: null,
-  expires_at: null,
-  grace_until: null,
-  key_id: null,
-  redeemable: true,
-  seats: null,
-  items: { limit: 2000, used: 3, read_only: false },
-  ai: null,
-  held: [],
-}
 const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
   'base64',
@@ -323,7 +307,6 @@ const API = [
     /^\/api\/v1\/me\/ai$/,
     { access: 'all', taste_remaining: null, ai_consent_at: '2026-10-01T09:00:00Z' },
   ],
-  ['GET', /^\/api\/v1\/me\/plan$/, PLAN],
   [
     'GET',
     /^\/api\/v1\/me\/tokens$/,
@@ -540,7 +523,6 @@ const SCREENS = [
   { at: `/inv/${INV}/ask/${THREAD}` },
   { at: '/account' },
   { at: '/account/tokens' },
-  { at: '/account/plan' },
 ]
 
 /**

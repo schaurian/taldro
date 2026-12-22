@@ -15,7 +15,7 @@ import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { EmptyState } from '@/components/EmptyState'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { useToast } from '@/components/Toasts'
-import { Eye, KeyRound, LogOut, Monitor, Trash2 } from '@/plan/icons'
+import { Eye, KeyRound, LogOut, Monitor, Trash2 } from '@/components/icons'
 
 import { CreateTokenDialog } from './CreateTokenDialog'
 import { useRevokeToken, useTokens } from './useAccount'

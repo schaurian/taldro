@@ -33,7 +33,6 @@ import com.taldro.app.ui.screens.ItemScreen
 import com.taldro.app.ui.screens.LabelsScreen
 import com.taldro.app.ui.screens.MembersScreen
 import com.taldro.app.ui.screens.PhotoScreen
-import com.taldro.app.ui.screens.PlanDestination
 import com.taldro.app.ui.screens.PrintersScreen
 import com.taldro.app.ui.screens.ReceiptScreen
 import com.taldro.app.ui.screens.ScanScreen
@@ -261,12 +260,9 @@ fun MainNavHost(
             composable<SettingsRoute> { entry ->
                 val settings = viewModel { graph.settingsViewModel() }
                 val tokens = viewModel { graph.tokensViewModel() }
-                val plan = viewModel { graph.planViewModel() }
                 SettingsScreen(
                     vm = settings,
                     tokens = tokens,
-                    plan = plan,
-                    onPlan = { navigator.openPlan() },
                     section = entry.toRoute<SettingsRoute>().section,
                     onBack = { navigator.back() },
                     onMembers = { navigator.openMembers() },
@@ -305,10 +301,6 @@ fun MainNavHost(
                     onOpen = { id -> navigator.openAsk(id) },
                     retentionDays = retention?.askDays,
                 )
-            }
-            composable<PlanRoute> {
-                val plan = viewModel { graph.planViewModel() }
-                PlanDestination(vm = plan, onBack = { navigator.back() })
             }
             composable<HubRoute> {
                 val hub = viewModel { graph.hubViewModel() }

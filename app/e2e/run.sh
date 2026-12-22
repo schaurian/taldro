@@ -98,12 +98,9 @@ usage: app/e2e/run.sh [--platform android|ios] [--flows LIST] [--skip-build] [--
   --skip-build   reuse the installed debug app: skip the build, the install and the instrumented tests
   --fake-printer pair a fake print agent with the run's inventory (flows 04, 13, 27; label printers #420)
 Environment: TALDRO_E2E_BASE_URL, TALDRO_E2E_SEED_TOKEN, and optionally TALDRO_E2E_OWNER_EMAIL /
-             TALDRO_E2E_OWNER_PASSWORD (the staging owner, which flows 21, 22 and 25 sign in as because
-             that account holds an Enterprise plan key on staging). Without them flows 21, 22 and 25 are
-             left out of the DEFAULT selection with one loud line, and an explicit --flows 21, 22 or 25 fails.
-             TALDRO_E2E_PLAN_EMAIL / TALDRO_E2E_PLAN_PASSWORD / TALDRO_E2E_PLAN_KEY (the staging e2e
-             plan account and its key, for flow 24; without them 24 is left out of the default selection
-             and an explicit --flows 24 fails).
+             TALDRO_E2E_OWNER_PASSWORD (the staging owner, which flows 21, 22 and 25 sign in as). Without
+             them flows 21, 22 and 25 are left out of the DEFAULT selection with one loud line, and an
+             explicit --flows 21, 22 or 25 fails.
              Flows 21 (ask taldro), 22 (draft from a photo) and 25 (find by photo) call the CONFIGURED AI PROVIDER against
              the target instance and cost about one cent per run. (from .env.e2e; required from task 3),
              RUN_ID (default: UTC timestamp). Output: app/e2e/out/<RUN_ID>/

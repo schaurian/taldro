@@ -1,5 +1,8 @@
 # taldro — pricing and licence model
 
+> **Superseded 2026-12-22: no paid plans; open source, self-hosted only.** (Owner: "There should be no paid
+> plans. It's open source and self hosted only.") Kept as history.
+
 *2026-09-18. Decided by the owner in conversation; this replaces the "How it earns money" section of `2026-09-17-plan.md`; the
 licence question is parked (see "Licence"). Every number marked **working** is a placeholder that is easy to change;
 the rules around the numbers are the decision.*

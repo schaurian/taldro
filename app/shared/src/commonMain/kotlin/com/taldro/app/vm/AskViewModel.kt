@@ -6,7 +6,6 @@ import com.taldro.app.ai.AiConsent
 import com.taldro.app.ai.AiCopy
 import com.taldro.app.ai.AiCounter
 import com.taldro.app.ai.AiRepository
-import com.taldro.app.ai.AiWhere
 import com.taldro.app.ai.AskTurn
 import com.taldro.app.ai.ProposalLines
 import com.taldro.app.ai.questionTurn
@@ -68,7 +67,7 @@ data class AskUiState(
     val notice: String? = null,
     /** The API `code` beside it, so flows assert on codes and never on copy (spec 6.7, 9.3). */
     val noticeCode: String? = null,
-    /** `GET /me/ai`, whole (#186): the counter is decided from all of it, not from the taste alone. */
+    /** `GET /me/ai`: the operator's cap and what is left of it. */
     val myAi: MyAi? = null,
     /** A conversation opened from the list is being read back. */
     val loading: Boolean = false,
@@ -85,7 +84,7 @@ data class AskUiState(
     val sendLabel: String get() = if (sending) AiCopy.ASK_SENDING else AiCopy.ASK_SEND
 
     /** The web's `aiCounter`: `text` null renders no line at all. **Ask** stays enabled either way. */
-    val counter: AiCounter get() = AiCopy.aiCounter(myAi, AiWhere.INVENTORY)
+    val counter: AiCounter get() = AiCopy.aiCounter(myAi)
 
     val empty: Boolean get() = turns.isEmpty() && pending == null
 
@@ -346,8 +345,7 @@ class AskViewModel(
 
     /** A failed read leaves the last number alone: it is decoration beside a control that works without it. */
     private suspend fun refreshAllowance() {
-        // `allowanceHere`, not `allowance` (#186): a question is charged to the plan covering THIS inventory.
-        when (val result = ai.allowanceHere()) {
+        when (val result = ai.allowance()) {
             is ApiResult.Ok -> mutable.update { it.copy(myAi = result.value) }
             is ApiResult.Err -> Unit
         }

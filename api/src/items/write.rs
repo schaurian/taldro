@@ -215,7 +215,7 @@ pub async fn trash_subtree(
 }
 
 /// Restores `deletion` from `id` down, and reattaches `id` to its nearest live ancestor. The
-/// caller holds the plan guard's lock and counts afterwards (a restore adds items).
+/// caller holds the inventory's lock and, on a demo, counts afterwards (a restore adds items).
 pub async fn restore_deletion(
     tx: &mut PgTransaction<'_>,
     inv: Uuid,

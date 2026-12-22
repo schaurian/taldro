@@ -23,7 +23,6 @@ import { FindByPhoto } from '@/ai/FindByPhoto'
 import { dropPhoto, peekPhoto } from '@/ai/photoHandoff'
 import type { FindAnswer, ImageWrite } from '@/api/types'
 import * as imageWrite from '@/lib/imageWrite'
-import { PLAN_LINK } from '@/plan/copy'
 
 import { aiDraft, envelope, findAnswer, findCandidate, inventory } from '../../test/fixtures'
 import { base } from '../../test/handlers'
@@ -211,27 +210,25 @@ describe('FindByPhoto', () => {
   })
 
   /**
-   * A plan's refusal is an EXPLANATION, not a failure: the plan's own sentence and the way to
-   * the plan, where the action is (#186). Everything else -- a provider that broke, a timeout,
-   * and the `501` this route answers until the API lands -- is one line that makes nobody read
-   * a status code.
-   * Mutation: drop the `PlanNotice` branch and hand the error to `AiAction` -> the sentence is
-   * still right and the link assertion fails.
+   * The operator's cap is a sentence the person can act on, in the action's own slot; everything
+   * else -- a provider that broke, a timeout, and a `501` -- is one line that makes nobody read a
+   * status code. There is no plan and no link to one (2026-12-22).
+   * Mutation: drop the `ai_allowance_used` arm of `answerableRefusal` -> the first alert reads
+   * the generic failure line.
    */
-  it('words a refusal in the plan’s own words, and everything else in one line', async () => {
-    server.use(findFailing(403, 'forbidden', { reason: 'plan_allowance_used', resets_at: null }))
+  it('words the spent cap in its own sentence, and everything else in one line', async () => {
+    server.use(findFailing(403, 'forbidden', { reason: 'ai_allowance_used' }))
     await renderWithRouter(<FindByPhoto {...props()} />)
     await choosePhoto()
 
     const notice = await screen.findByRole('alert')
-    expect(notice).toHaveTextContent(/no ai actions left/i)
-    expect(within(notice).getByRole('link', { name: PLAN_LINK })).toBeVisible()
+    expect(notice).toHaveTextContent('Your AI actions are used up.')
+    expect(within(notice).queryByRole('link')).not.toBeInTheDocument()
 
     server.use(findFailing(501, 'not_implemented', null))
     await userEvent.click(screen.getByRole('button', { name: FIND_AGAIN }))
     await choosePhoto()
     expect(await screen.findByRole('alert')).toHaveTextContent(FIND_FAILED)
-    expect(screen.queryByRole('link', { name: PLAN_LINK })).not.toBeInTheDocument()
   })
 
   /**

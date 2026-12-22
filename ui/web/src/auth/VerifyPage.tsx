@@ -5,7 +5,7 @@ import { useEffect, useRef } from 'react'
 import { toApiError } from '@/api/errors'
 import { AuthPanel } from '@/components/AuthPanel'
 import { AnchorLink } from '@/components/links'
-import { CircleAlert, inline } from '@/plan/icons'
+import { CircleAlert, inline } from '@/components/icons'
 
 import {
   ASK_AGAIN_VERIFY,

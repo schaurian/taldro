@@ -633,10 +633,16 @@ pub fn parse_date(s: &str, today: Date) -> Option<Date> {
     (earliest..=today).contains(&date).then_some(date)
 }
 
-/// The same calendar date `months` later, the day clamped to the target month's length
-/// (`plan::period::add_months`'s rule).
+/// The same calendar date `months` later, the day clamped to the target month's length: a
+/// warranty bought on 31 January for one month ends on 28 (or 29) February, never in March.
 pub fn warranty_end(on: Date, months: u32) -> Date {
-    crate::plan::period::add_months(on.midnight().assume_utc(), months).date()
+    let zero_based = u32::from(u8::from(on.month()))
+        .saturating_sub(1)
+        .saturating_add(months);
+    let year = on.year().saturating_add((zero_based / 12) as i32);
+    let month = Month::try_from((zero_based % 12) as u8 + 1).unwrap_or(Month::January);
+    let day = on.day().min(time::util::days_in_month(month, year));
+    Date::from_calendar_date(year, month, day).unwrap_or(Date::MAX)
 }
 
 /// The term the document states, only for an `item` line and only 1..=120 months.
@@ -970,7 +976,7 @@ pub struct ReceiptAnswer {
     responses((status = 200, description = "The receipt's header and lines; nothing is saved until the client writes it", body = ReceiptAnswer),
               (status = 400, description = "bad_request: the inventory id is not a UUID, the body is not valid JSON, or a base64 is not base64", body = ErrorBody),
               (status = 401, description = "unauthorized", body = ErrorBody),
-              (status = 403, description = "forbidden: editor or owner required. details.reason: ai_consent_required, ai_allowance_used, email_unverified, plan_allowance_used (details.resets_at), plan_seats_used (details.seats, details.used), plan_expired (details.expired_at) or plan_no_ai, as on ai/draft; plan_no_receipts is reserved for a plan sold without the AI extras and is not answered today", body = ErrorBody),
+              (status = 403, description = "forbidden: editor or owner required. details.reason: ai_consent_required, ai_allowance_used or email_unverified, as on ai/draft", body = ErrorBody),
               (status = 404, description = "not_found: no such inventory or item_id, or the caller is not a member", body = ErrorBody),
               (status = 413, description = "payload_too_large: the body, the image or the PDF exceeds its byte limit, or the image is over 8 000 000 pixels (width times height)", body = ErrorBody),
               (status = 415, description = "unsupported_media_type: the image is not a PNG or JPEG", body = ErrorBody),
@@ -1216,5 +1222,32 @@ async fn prepare_source(
                 source: "text",
             })
         }
+    }
+}
+
+#[cfg(test)]
+mod warranty_tests {
+    use super::warranty_end;
+    use time::macros::date;
+
+    /// A month is a calendar month, and a day the target month lacks clamps to its last day
+    /// rather than rolling into the next one.
+    /// Mutation: add thirty days per month instead -> the February assertion fails.
+    #[test]
+    fn a_warranty_month_is_a_calendar_month_and_a_short_month_clamps() {
+        let on = date!(2026 - 01 - 31);
+        assert_eq!(warranty_end(on, 0), on);
+        assert_eq!(
+            warranty_end(on, 1),
+            date!(2026 - 02 - 28),
+            "February has no 31st"
+        );
+        assert_eq!(warranty_end(on, 2), date!(2026 - 03 - 31));
+        assert_eq!(warranty_end(on, 13), date!(2027 - 02 - 28));
+        assert_eq!(
+            warranty_end(date!(2028 - 01 - 31), 1),
+            date!(2028 - 02 - 29)
+        );
+        assert_eq!(warranty_end(on, 24), date!(2028 - 01 - 31));
     }
 }

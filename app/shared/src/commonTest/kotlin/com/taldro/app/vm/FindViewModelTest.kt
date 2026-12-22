@@ -6,10 +6,8 @@ import com.taldro.app.fake.TestGraph
 import com.taldro.app.fake.findAnswerBody
 import com.taldro.app.fake.findCandidateBody
 import com.taldro.app.fake.myAiBody
-import com.taldro.app.fake.planRefusalDetails
 import com.taldro.app.fake.seedInventory
 import com.taldro.app.fake.serverBody
-import com.taldro.app.plan.PlanCopy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -237,7 +235,6 @@ class FindViewModelTest {
             // The WIRE code, so a flow asserts on a code and never on copy: a 502 is the provider being
             // down, which `TaldroError.Server.code` deliberately words apart from a taldro fault.
             assertEquals("bad_gateway", vm.state.value.noticeCode)
-            assertNull(vm.state.value.refusal)
             g.close()
         }
 
@@ -259,56 +256,22 @@ class FindViewModelTest {
             advanceUntilIdle()
 
             assertEquals(AiCopy.FIND_FAILED, vm.state.value.notice)
-            assertNull(vm.state.value.refusal)
             g.close()
         }
 
     /**
-     * **The plan's own words, where the action is.** A plan refusal is an explanation and not a fault, so it
-     * is carried as the refusal itself -- which is what the screen draws as the plan banner, with **See your
-     * plan** and the request id -- and NOT as the one-line notice, or the surface would say it twice in two
-     * voices.
-     * Mutation (PLAN): drop the `refusal` field and word it through `notice` -> the `refusal` assertions fail.
+     * The counter beside the action is the operator's cap (`GET /me/ai`, no inventory: there is nothing an
+     * inventory could change about it), re-read after EVERY attempt -- a failed find may still have been counted.
+     * Mutation: drop `refreshAllowance()` after the find -> the counter stays at 12.
      */
     @Test
-    fun a_plan_refusal_is_worded_by_the_plan_where_the_action_is() =
-        runTest(dispatcher) {
-            val g = TestGraph(scheduler = testScheduler)
-            val vm = ready(g)
-            g.server.fail(
-                "POST",
-                findPath(g),
-                403,
-                "forbidden",
-                details = planRefusalDetails("plan_no_ai"),
-            )
-
-            vm.captured(shot)
-            advanceUntilIdle()
-            vm.findNow()
-            advanceUntilIdle()
-
-            val refusal = assertNotNull(vm.state.value.refusal, "the plan's refusal reaches the plan banner")
-            assertEquals(PlanCopy.AI_NOT_INCLUDED, refusal.message)
-            assertNull(vm.state.value.notice, "and not the one-line notice as well")
-            assertEquals("forbidden", vm.state.value.noticeCode)
-            g.close()
-        }
-
-    /**
-     * A find is charged to the plan covering THIS inventory (#186), which may be somebody else's, and the
-     * counter is re-read after EVERY attempt -- a failed find may still have been charged for.
-     * Mutation: `ai.allowance()` instead of `ai.allowanceHere()` -> the query has no `inventory` and the
-     * first assertion fails.
-     */
-    @Test
-    fun the_counter_beside_the_action_is_what_pays_here() =
+    fun the_counter_beside_the_action_is_re_read_after_every_attempt() =
         runTest(dispatcher) {
             val g = TestGraph(scheduler = testScheduler)
             val vm = ready(g, remaining = 12)
             advanceUntilIdle()
 
-            assertEquals(g.active.id, g.server.lastRequest("GET", "/me/ai").query["inventory"])
+            assertNull(g.server.lastRequest("GET", "/me/ai").query["inventory"])
             assertEquals("12 AI actions left", vm.state.value.counter.text)
 
             g.server.respond("GET", "/me/ai", 200, myAiBody(tasteRemaining = 0))

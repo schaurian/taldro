@@ -16,49 +16,29 @@
 package com.taldro.app.api.generated.models
 
 import com.taldro.app.api.generated.models.AiAccess
-import com.taldro.app.api.generated.models.AiSeatDto
-import com.taldro.app.api.generated.models.AllowanceDto
-import com.taldro.app.api.generated.models.PlanName
-import com.taldro.app.api.generated.models.PlanStatus
 
 import kotlinx.serialization.*
 import kotlinx.serialization.descriptors.*
 import kotlinx.serialization.encoding.*
 
 /**
- * What the caller's AI looks like: who pays, and what is left.
+ * What the caller's AI looks like: the operator's cap, and what is left of it.
  *
- * @param access `all`: this server pays its own provider and counts nothing. `taste`: an account no plan covers gets a fixed number of AI actions for its lifetime; a plan's allowance is in `allowance`.
+ * @param access `all`: this server pays its own provider and counts nothing. `taste`: the operator caps AI at a fixed number of actions per account for its lifetime.
  * @param aiConsentAt When this account allowed its photos, questions and receipts to be sent to the AI provider (`PUT /me/ai-consent`); `null` when it has not, and then every AI route answers `403 ai_consent_required`. A client asks before the first AI action, not after the 403.  Always sent; optional in the document only so the generated clients' hand-built fixtures (and an app talking to an older server) need not name it.
- * @param allowance The plan's allowance for the caller's bucket; `null` when no plan pays, the plan sells no AI, or this server counts nothing.
- * @param plan The plan that pays for this caller's AI -- with `?inventory=`, in that inventory -- or `free`.
- * @param planStatus `lapsed`: the plan that paid for AI here expired, and AI answers `plan_expired`.
- * @param seat On a plan whose seats are the people who use AI: whether the caller holds one this period.
- * @param tasteRemaining The taste actions left, or `null` when no taste applies: an `all` server, or AI a plan pays for. `null` is \"no counter\", never \"none left\".
+ * @param tasteRemaining The taste actions left, or `null` when no taste applies: an `all` server. `null` is \"no counter\", never \"none left\".
  */
 @Serializable
 
 data class MyAi (
 
-    /* `all`: this server pays its own provider and counts nothing. `taste`: an account no plan covers gets a fixed number of AI actions for its lifetime; a plan's allowance is in `allowance`. */
+    /* `all`: this server pays its own provider and counts nothing. `taste`: the operator caps AI at a fixed number of actions per account for its lifetime. */
     @SerialName(value = "access") @Required val access: AiAccess,
 
     /* When this account allowed its photos, questions and receipts to be sent to the AI provider (`PUT /me/ai-consent`); `null` when it has not, and then every AI route answers `403 ai_consent_required`. A client asks before the first AI action, not after the 403.  Always sent; optional in the document only so the generated clients' hand-built fixtures (and an app talking to an older server) need not name it. */
     @SerialName(value = "ai_consent_at") val aiConsentAt: kotlinx.datetime.Instant? = null,
 
-    /* The plan's allowance for the caller's bucket; `null` when no plan pays, the plan sells no AI, or this server counts nothing. */
-    @SerialName(value = "allowance") val allowance: AllowanceDto? = null,
-
-    /* The plan that pays for this caller's AI -- with `?inventory=`, in that inventory -- or `free`. */
-    @SerialName(value = "plan") val plan: PlanName? = null,
-
-    /* `lapsed`: the plan that paid for AI here expired, and AI answers `plan_expired`. */
-    @SerialName(value = "plan_status") val planStatus: PlanStatus? = null,
-
-    /* On a plan whose seats are the people who use AI: whether the caller holds one this period. */
-    @SerialName(value = "seat") val seat: AiSeatDto? = null,
-
-    /* The taste actions left, or `null` when no taste applies: an `all` server, or AI a plan pays for. `null` is \"no counter\", never \"none left\". */
+    /* The taste actions left, or `null` when no taste applies: an `all` server. `null` is \"no counter\", never \"none left\". */
     @SerialName(value = "taste_remaining") val tasteRemaining: kotlin.Long? = null
 
 ) {

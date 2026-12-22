@@ -1,5 +1,7 @@
 # Plans, plan keys, item limits and AI allowances
 
+> **Superseded 2026-12-22: no paid plans; open source, self-hosted only.**
+
 Design, 2026-09-18. Issue #186 ("AI slice 3"). The rules this serves are
 `docs/strategy/2026-09-18-pricing-and-licence.md` in full; where this document and the strategy disagree, the
 strategy wins and this document is wrong. Owner decisions recorded inline as **Decision**; what only the owner can

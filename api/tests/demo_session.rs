@@ -292,7 +292,7 @@ async fn a_guest_has_three_ai_actions(pool: PgPool) {
 }
 
 /// A guest's copy can grow to 60 items, the demo's limit (spec D9), and no further.
-/// Mutation: `free_items` stays `plan::FREE_ITEMS` on demo -> the 23rd create is 201.
+/// Mutation: drop the `demo::items::check` call from the item create -> the 23rd create is 201.
 #[sqlx::test]
 async fn the_item_limit_is_sixty(pool: PgPool) {
     let app = demo_app(&pool, demo_config()).await;
@@ -307,10 +307,7 @@ async fn the_item_limit_is_sixty(pool: PgPool) {
         .post(&items, &g.token, json!({ "name": "One too many" }))
         .await;
     assert_eq!(res.status, StatusCode::FORBIDDEN, "body: {}", res.text());
-    assert_eq!(
-        res.json()["error"]["details"]["reason"],
-        "plan_items_exceeded"
-    );
+    assert_eq!(res.json()["error"]["details"]["reason"], "demo_item_limit");
     assert_eq!(res.json()["error"]["details"]["limit"], 60);
 }
 

@@ -16,7 +16,6 @@ import com.taldro.app.auth.ActiveInventory
 import com.taldro.app.auth.role
 import com.taldro.app.net.ApiResult
 import com.taldro.app.net.ErrorParser
-import com.taldro.app.net.PlanReason
 import com.taldro.app.net.ServerCapabilities
 import com.taldro.app.net.TaldroError
 import com.taldro.app.platform.ReceiptCache
@@ -755,8 +754,10 @@ class ReceiptViewModel(
 
         private val json = Json { ignoreUnknownKeys = true }
 
-        fun isItemLimit(error: TaldroError): Boolean =
-            error is TaldroError.PlanRefused && error.refusal.reason == PlanReason.ITEMS_EXCEEDED
+        /** The demo's item cap (`demo_item_limit`): every later create would be refused the same way. */
+        fun isItemLimit(error: TaldroError): Boolean = error is TaldroError.Forbidden && error.reason == DEMO_ITEM_LIMIT
+
+        const val DEMO_ITEM_LIMIT = "demo_item_limit"
     }
 }
 

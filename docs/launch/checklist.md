@@ -25,8 +25,8 @@ decision; everything else is prepared and needs only to be done.*
 
 - [ ] **Merge k8s MR !483**: copy matching 0.18.0 (large-import line and "Plans and keys" gone from Planned;
   find by photo, placement, duplicate hints and label printers described; find by photo counted as an AI action)
-  and the og:image. Prices are unchanged: they match the pricing doc's working numbers. If the numbers change
-  before launch, change both the pricing doc and `site/index.html`'s `#prices` section.
+  and the og:image. There are no prices: taldro has no paid plans since 2026-12-22 (open source, self-hosted
+  only), and the site must not show any.
 - [ ] **Add `/privacy` to the site** from the filled-in policy, as a plain page in the site's style (no script,
   no external request; the nginx CSP allows nothing else), and link it from the footer of `index.html` and
   `404.html`. Add the page to the `taldro-site-pages` ConfigMap in `kustomization.yaml`.

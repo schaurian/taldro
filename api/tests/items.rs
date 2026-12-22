@@ -884,3 +884,44 @@ async fn an_item_and_its_path_are_read_from_one_snapshot(pool: PgPool) {
     stop.store(true, std::sync::atomic::Ordering::Relaxed);
     mover.await.unwrap();
 }
+
+/// There are no paid plans and so no item limit off the demo: an inventory past the old Free
+/// limit of 2 000 items still takes a new one, and a restore from its trash still works.
+/// Mutation: in `demo::items::check`, `config.item_limit` -> `config.item_limit.or(Some(2000))`
+/// -> the create is a 403 `demo_item_limit`.
+#[sqlx::test]
+async fn an_inventory_past_two_thousand_items_takes_another(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    sqlx::query(
+        "insert into items (id, inventory_id, name)
+         select gen_random_uuid(), $1, 'Item ' || n from generate_series(1, 2001) n",
+    )
+    .bind(s.inventory_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let created = app
+        .post(
+            &format!("/inventories/{}/items", s.inventory_id),
+            &s.token,
+            json!({ "name": "Two thousand and second" }),
+        )
+        .await
+        .expect(StatusCode::CREATED)
+        .json();
+    let id = created["id"].as_str().expect("an id").to_owned();
+    app.delete(
+        &format!("/inventories/{}/items/{id}", s.inventory_id),
+        &s.token,
+    )
+    .await
+    .expect(StatusCode::NO_CONTENT);
+    app.post(
+        &format!("/inventories/{}/items/{id}/restore", s.inventory_id),
+        &s.token,
+        json!({}),
+    )
+    .await
+    .expect(StatusCode::OK);
+}

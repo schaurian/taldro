@@ -19,7 +19,7 @@ package com.taldro.app.api.generated.models
 import kotlinx.serialization.*
 
 /**
- * Who pays for AI that no plan pays for. `All`: the instance pays its own provider bill, so nothing is counted -- the self-hosted case. `Taste`: an account no plan covers gets a fixed number of AI actions for its lifetime, and the instance has a daily ceiling on them -- the taldro.com case. A plan's own allowance is counted in either mode except `All`.
+ * The operator's AI cost cap. `All`: the instance pays its own provider bill and counts nothing -- the usual self-hosted case. `Taste`: every account gets a fixed number of AI actions for its lifetime, and the instance has a daily ceiling on them -- for a server open to people the operator does not know, such as the demo. There are no paid plans: nothing else meters AI.
  *
  * Values: ALL,TASTE
  */

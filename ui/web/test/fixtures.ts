@@ -1,7 +1,6 @@
 import type {
   AiDraft,
   AiInfo,
-  AllowanceDto,
   AskAnswer,
   AskItem,
   CreatedTokenDto,
@@ -10,7 +9,6 @@ import type {
   ErrorBody,
   FindAnswer,
   FindCandidate,
-  HeldPlanDto,
   ImageInfo,
   InventorySummary,
   InviteDto,
@@ -27,8 +25,6 @@ import type {
   Placement,
   PlacementAnswer,
   PlacementBox,
-  PlanAiDto,
-  PlanDto,
   Printer,
   PrintersView,
   PrintJob,
@@ -455,17 +451,7 @@ export function thread(over: Partial<Thread> = {}): Thread {
   }
 }
 
-// --- Plans and capacity (#186) ---
-
-export const KEY_ID = '01K6M3F0RS5T7V9XZB2D4G6H8J'
-export const HOME_KEY_ID = '01K6M3F0RS5T7V9XZB2D4G6H9K'
-
-/**
- * A plan key's SHAPE and nothing more: the payload decodes to `{"jti":"web-test"}` and the
- * "signature" is words. A fixture that looked like a real key is a fixture somebody eventually
- * pastes somewhere -- the same reason `createdToken` says EXAMPLE_ONLY.
- */
-export const PLAN_KEY = 'taldro-plan-v1.eyJqdGkiOiJ3ZWItdGVzdCJ9.bm90LWEtcmVhbC1zaWduYXR1cmU'
+// --- dates ---
 
 /**
  * An instant `days` from today at 12:00 UTC. Noon, so `formatDate` prints the same day in every
@@ -476,87 +462,6 @@ export function soon(days: number): string {
   const d = new Date(Date.now() + days * 86_400_000)
   d.setUTCHours(12, 0, 0, 0)
   return d.toISOString()
-}
-
-/** Free, nothing held, on a server that redeems keys: the default every screen starts from. */
-export function freePlan(over: Partial<PlanDto> = {}): PlanDto {
-  return {
-    plan: 'free',
-    source: 'none',
-    status: 'none',
-    licensee: null,
-    starts_at: null,
-    expires_at: null,
-    grace_until: null,
-    key_id: null,
-    redeemable: true,
-    seats: null,
-    items: { limit: 2000, used: 1204, read_only: false },
-    ai: null,
-    held: [],
-    ...over,
-  }
-}
-
-export function heldPlan(over: Partial<HeldPlanDto> = {}): HeldPlanDto {
-  return {
-    key_id: KEY_ID,
-    plan: 'teams',
-    licensee: 'Acme GmbH',
-    status: 'active',
-    expires_at: soon(355),
-    ...over,
-  }
-}
-
-/** The spec's own example: 2 400 this month, 300 carried over, 1 741 left. */
-export function planAi(over: Partial<PlanAiDto> = {}): PlanAiDto {
-  return {
-    pooled: true,
-    per_seat: 300,
-    period: 'month',
-    period_start: soon(-10),
-    period_end: soon(20),
-    resets_at: soon(20),
-    granted: 2400,
-    rolled_over: 300,
-    remaining: 1741,
-    ...over,
-  }
-}
-
-/** The spec's `GET /me/plan` example, a Teams key redeemed by this account. */
-export function teamsPlan(over: Partial<PlanDto> = {}): PlanDto {
-  return {
-    plan: 'teams',
-    source: 'account',
-    status: 'active',
-    licensee: 'Acme GmbH',
-    starts_at: soon(-10),
-    expires_at: soon(355),
-    grace_until: soon(369),
-    key_id: KEY_ID,
-    redeemable: true,
-    seats: { of: 8, used: 6, counts: 'members' },
-    items: { limit: 20000, used: 18432, read_only: false },
-    ai: planAi(),
-    held: [heldPlan()],
-    ...over,
-  }
-}
-
-/** `GET /me/ai`'s `allowance`, the same numbers as `planAi`. */
-export function allowance(over: Partial<AllowanceDto> = {}): AllowanceDto {
-  return {
-    remaining: 1741,
-    granted: 2400,
-    rolled_over: 300,
-    pooled: true,
-    period_start: soon(-10),
-    period_end: soon(20),
-    resets_at: soon(20),
-    ...over,
-  }
 }
 
 // --- find by photo (#342) ---

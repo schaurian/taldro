@@ -1,5 +1,7 @@
 # Hosted signup and billing: anyone can sign up, and paying gives you a plan key
 
+> **Superseded 2026-12-22: no paid plans; open source, self-hosted only.**
+
 Design, 2026-10-02. Issue #187. Architectural: open registration on taldro.com with its abuse controls, a new
 service (`taldro-billing`, the only holder of an online signing key), a merchant of record behind a hosted
 checkout, plan keys issued and delivered automatically, two new databases' worth of tables, and billing pages on the

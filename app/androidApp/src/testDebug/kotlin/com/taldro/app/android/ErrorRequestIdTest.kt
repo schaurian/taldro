@@ -6,8 +6,6 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import com.taldro.app.net.PlanReason
-import com.taldro.app.net.PlanRefusal
 import com.taldro.app.net.TaldroError
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.ErrorBanner
@@ -24,10 +22,9 @@ import kotlin.time.ExperimentalTime
  * screen that ties a failure somebody is looking at to a line in the pod log.
  *
  * Asserted through the TWO shared composables and never per screen. `ErrorBanner` is the banner of Home, a
- * Place, Item, the draft form, the Stow panel, the resolve sheet, Threads and Plan -- and of a plan refusal,
- * which the web renders through `PlanNotice` with the id on it, so both halves of the web's pair keep the id
- * here too. `ErrorLine` is the error line of Trash, Members, Settings and the Hub. A screen that composes
- * either gets the node; one that does not could not be given it by a test.
+ * Place, Item, the draft form, the Stow panel, the resolve sheet and Threads. `ErrorLine` is the error line of
+ * Trash, Members, Settings and the Hub. A screen that composes either gets the node; one that does not could not
+ * be given it by a test.
  */
 @OptIn(ExperimentalTime::class)
 @RunWith(RobolectricTestRunner::class)
@@ -79,24 +76,6 @@ class ErrorRequestIdTest {
 
         compose.onNodeWithTag(Tags.HOME_ERROR_CODE).assertTextEquals("overflow")
         compose.onNodeWithTag(Tags.requestIdOf(Tags.HOME_ERROR)).assertDoesNotExist()
-    }
-
-    /**
-     * A plan refusal is an explanation rather than a fault, and still an ops handle: the web renders it through
-     * `PlanNotice`, with the id on it. Both halves of the web's pair keep it here.
-     */
-    @Test
-    fun a_plan_refusal_carries_its_request_id_too() {
-        banner(
-            TaldroError.PlanRefused(
-                PlanRefusal(PlanReason.ITEMS_EXCEEDED, limit = 2000, used = 2000, seats = null),
-                403,
-                "the API said this",
-                "req_plan_7",
-            ),
-        )
-
-        compose.onNodeWithTag(Tags.requestIdOf(Tags.HOME_ERROR)).assertTextEquals("req_plan_7").assertIsDisplayed()
     }
 
     /**

@@ -14,12 +14,11 @@ import { codeError, fieldError, useFieldErrors } from '@/components/FieldErrors'
 import { LegalLinks } from '@/components/LegalLinks'
 import { useToast } from '@/components/Toasts'
 import { AnchorLink } from '@/components/links'
-import { PlanCard } from '@/plan/PlanCard'
 import { AppearanceCard } from '@/routes/account/AppearanceCard'
 import { EmailCard } from '@/routes/account/EmailCard'
 import { DemoLock } from '@/demo/DemoLock'
 import { useInventories } from '@/routes/inventories/useInventories'
-import { CircleAlert, Trash2, inline } from '@/plan/icons'
+import { CircleAlert, Trash2, inline } from '@/components/icons'
 
 import { useChangePassword, useDeleteMe, useUpdateMe } from './useAccount'
 
@@ -313,12 +312,10 @@ export function AccountPage({ onDeleted }: { onDeleted: () => void }) {
         </form>
       </Paper>
 
-      <PlanCard />
-
       <AiSettings />
 
       {/* After the account's own cards, as on the app's Account screen (review r2): name, email,
-          password, plan, AI, appearance, then the danger zone -- one order on both clients. */}
+          password, AI, appearance, then the danger zone -- one order on both clients. */}
       <AppearanceCard />
 
       <DangerZone title="Delete your account">

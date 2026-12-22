@@ -1,7 +1,6 @@
 package com.taldro.app.net
 
 import com.taldro.app.api.generated.models.ProposalView
-import com.taldro.app.plan.PlanCopy
 
 /** One failing field of a 422 `validation_failed`; `field` is what `<screen>.fieldError.<field>` is keyed by. */
 data class FieldError(
@@ -204,9 +203,8 @@ sealed interface TaldroError {
         override val message: String,
         override val requestId: String?,
         /**
-         * `details.reason`, which the plans contract gives one 400: `plan_key_malformed` (#186), the only thing
-         * that tells a pasted string that is not a plan key from any other malformed request. Last, with a
-         * default, so every existing positional construction still reads.
+         * `details.reason`, when the 400 carries one (`pairing_invalid`). Last, with a default, so every
+         * existing positional construction still reads.
          */
         val reason: String? = null,
     ) : TaldroError {
@@ -214,11 +212,9 @@ sealed interface TaldroError {
     }
 
     /**
-     * `409 conflict` (#186): a good plan key that cannot be redeemed HERE -- claimed by another account
-     * (`plan_key_claimed`), older than the key this account already holds for the same customer
-     * (`plan_key_superseded`), or on a server whose plan its operator sets (`plan_instance_key`). The API's
-     * first GENERIC 409; its other 409s are specific codes with variants of their own above. No status is mapped
-     * to it: a 409 without the envelope is an ingress, not the API (plans plan, decided question 7).
+     * `409 conflict` with a `details.reason` (label printing: `no_printer`, `print_queue_full`, ...). The API's
+     * GENERIC 409; its other 409s are specific codes with variants of their own above. No status is mapped to
+     * it: a 409 without the envelope is an ingress, not the API.
      */
     data class Conflict(
         val reason: String?,
@@ -227,31 +223,6 @@ sealed interface TaldroError {
         override val requestId: String?,
     ) : TaldroError {
         override val code: String get() = "conflict"
-    }
-
-    /**
-     * `403 forbidden` with one of the plan's five reasons (#186), on a route that existed before plans: an item
-     * write over the limit, an invite with no seat left, an AI action with nothing left to spend.
-     *
-     * Its own variant and NOT a [Forbidden], on purpose. Three screens map every `Forbidden` to a sentence of
-     * their own -- "You can only view this inventory" on Trash and Settings, "Only an owner can do that" on
-     * Members -- and every one of those sentences is false for a plan refusal. A separate variant cannot fall
-     * into those arms; it falls through to `message`, which is where the plan's words are. The API's own words
-     * stay on [apiMessage] and are shown nowhere. [code] is still the wire's `forbidden`, so every `*.errorCode`
-     * node and every flow go on asserting what the API said.
-     *
-     * [message] is `PlanCopy.refusalSentence` with no screen context: the one place the `net` package reads a
-     * copy object, on purpose -- it is what makes a write surface added later speak the plan's words without
-     * knowing plans exist (plans plan, decided question 6).
-     */
-    data class PlanRefused(
-        val refusal: PlanRefusal,
-        override val status: Int?,
-        val apiMessage: String,
-        override val requestId: String?,
-    ) : TaldroError {
-        override val code: String get() = "forbidden"
-        override val message: String get() = PlanCopy.refusalSentence(refusal)
     }
 
     /**

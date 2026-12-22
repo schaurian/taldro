@@ -6,7 +6,7 @@ import { useAi, useRetention } from '@/api/useServerInfo'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { AnchorLink } from '@/components/links'
-import { Trash2 } from '@/plan/icons'
+import { Trash2 } from '@/components/icons'
 
 import {
   THREADS_DELETE_ALL,

@@ -136,7 +136,6 @@ async fn the_server_route_reports_version_registration_email_and_ai(pool: PgPool
             "version": taldro::version(),
             "registration": "open",
             "email": false,
-            "plans": { "mode": "account" },
             "demo": null,
             "retention": { "trash_days": 30, "ask_thread_days": 30 },
             "ai": { "drafts": false, "find": false, "ask": false,

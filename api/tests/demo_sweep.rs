@@ -198,8 +198,7 @@ async fn only_guests_are_deleted(pool: PgPool) {
 /// MS5 (must-run): a deleted guest's AI actions still fill the instance's day, so deleting guests
 /// cannot reopen the cap; and no account id stays on the ledger (privacy: `forget_account`).
 /// Mutation: add `delete from ai_usage where user_id = $1` to `delete_guest` -> the day's count
-/// empties and B's draft is 200. (Removing the `forget_account` call instead leaves A's id in
-/// `spender` and the last assertion fails.)
+/// empties and B's draft is 200.
 #[sqlx::test]
 async fn a_deleted_guest_still_counts_toward_the_ai_day(pool: PgPool) {
     let app = App::with_ai_config(pool.clone(), demo_ai_config(3, 2));
@@ -228,13 +227,12 @@ async fn a_deleted_guest_still_counts_toward_the_ai_day(pool: PgPool) {
         res.text()
     );
     assert_eq!(res.json()["error"]["details"]["reason"], "ai_busy");
-    let (rows, named): (i64, i64) = sqlx::query_as(
-        "select count(*), count(*) filter (where user_id = $1 or spender = $1) from ai_usage",
-    )
-    .bind(a.user_id)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
+    let (rows, named): (i64, i64) =
+        sqlx::query_as("select count(*), count(*) filter (where user_id = $1) from ai_usage")
+            .bind(a.user_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     assert_eq!(rows, 2, "the spend record is kept");
     assert_eq!(named, 0, "and no longer names the deleted guest");
 }

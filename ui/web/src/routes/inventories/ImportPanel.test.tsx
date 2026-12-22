@@ -339,35 +339,6 @@ describe('ImportPanel', () => {
   })
 
   /**
-   * The plan's own refusal is the one failure here a person can act on, and the action is on
-   * another screen -- so it carries the way there, exactly as every other plan refusal in this app
-   * does (#186 finding 6, #357). The sentence does not move: the import's own words, its numbers,
-   * and the all-or-nothing promise.
-   * Mutation: render the plain `Alert` for a plan refusal too (drop the `PlanNotice` branch from
-   * `ImportPanel`) -> `getByRole('link', …)` throws.
-   */
-  it('offers the way to the plan when the plan refused the import', async () => {
-    fails(403, 'forbidden', {
-      reason: 'plan_items_exceeded',
-      limit: 2000,
-      used: 1204,
-      adding: 1500,
-    })
-    await renderWithRouter(<ImportPanel />)
-    await importIt()
-
-    const alert = await screen.findByRole('alert')
-    expect(alert).toHaveTextContent(
-      'This archive holds 1 500 items, and your plan allows 2 000 with 1 204 already in use.',
-    )
-    expect(alert).toHaveTextContent(copy.NOTHING_KEPT)
-    expect(within(alert).getByRole('link', { name: 'See your plan' })).toHaveAttribute(
-      'href',
-      '/account/plan',
-    )
-  })
-
-  /**
    * This server's cap on one import is not a plan and no plan changes it, so there is nothing at
    * `/account/plan` to do about it: that refusal stays the panel's own alert.
    * Mutation: link whenever the code is `forbidden` -> the link is found and this fails.

@@ -5,15 +5,13 @@
 //! failed halfway, and it is what makes the taste allowance race-safe -- the reservation exists
 //! before anything slow happens, so a second request counting the allowance sees it.
 //!
-//! **Who pays** (plans design, *The taste and the unlimited list*): `all` counts nothing, because
-//! the instance pays its own bill. Otherwise the plan covering the inventory pays from its
-//! allowance (`plan::charge`), a plan that lapsed stops AI with `plan_expired`, and where no plan
-//! covers, a confirmed account gets the taste. A plan's reservation serialises on its customer's
-//! lock (`plan::PLAN_LOCK_CLASS`); the taste's on [`ADVISORY_KEY`].
+//! **The operator's cap** (`TALDRO_AI_ACCESS`): `all` counts nothing, because the instance pays
+//! its own bill. Under `taste` a confirmed account gets a fixed number of actions for its
+//! lifetime and the instance a daily ceiling, both counted under [`ADVISORY_KEY`]. There are no
+//! paid plans (2026-12-22): nothing else decides whether a call happens.
 //!
-//! **What a failed call does to its row** (hardening review before 0.12.0, and the money rules of
-//! `docs/strategy/2026-09-18-pricing-and-licence.md`: every AI call is covered by a payment
-//! already received):
+//! **What a failed call does to its row** (hardening review before 0.12.0: an operator's capped
+//! instance must not hand out calls the provider billed for free):
 //!
 //! - The row is **released** -- deleted -- only when the provider demonstrably never accepted the
 //!   request: a connect, DNS or TLS failure before any response, or a status it refused the
@@ -28,19 +26,13 @@
 //! read EVERY row that was not deleted, whatever its outcome -- filtering them by `outcome = 'ok'`
 //! would put the release's costliest case back where this review found it.
 
-use std::sync::Arc;
-
 use sqlx::PgPool;
-use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::AppState;
 use crate::ai::provider::{AiError, Usage};
 use crate::config::{AiAccess, AiConfig};
 use crate::error::{AppError, AppResult};
-use crate::plan::allowance;
-use crate::plan::charge::{self, Charge};
-use crate::plan::key::Verified;
 
 /// Which AI action a row records. `Ask` has no endpoint in this slice; it is here because the
 /// table's check constraint admits it and a ledger with one kind would have to be migrated the
@@ -58,7 +50,7 @@ pub enum Kind {
     /// answers `501` before it reserves anything.
     Find,
     /// Reading a receipt, an invoice or an order confirmation (#377): one action per document,
-    /// whatever its length. An AI extra ([`Kind::is_extra`]).
+    /// whatever its length.
     Receipt,
 }
 
@@ -70,11 +62,6 @@ impl Kind {
             Kind::Find => "find",
             Kind::Receipt => "receipt",
         }
-    }
-
-    /// An AI extra: sold with a plan only where `plan::extras::extras_allowed` says so (D10).
-    pub fn is_extra(self) -> bool {
-        matches!(self, Kind::Receipt)
     }
 }
 
@@ -173,10 +160,6 @@ pub const ADVISORY_CLASS: i32 = 2;
 /// the daily cap is a count over the WHOLE instance, so a per-user lock would serialise the
 /// allowance and leave the cap racing. One lock held for three short statements against a handler
 /// that is about to spend a second on a network round trip is a queue nobody can measure.
-///
-/// It is the TASTE's lock: a plan's allowance is a count over one customer and serialises on that
-/// customer's key in `plan::PLAN_LOCK_CLASS`, so taldro.com does not queue every paid AI call
-/// behind one lock.
 pub const ADVISORY_KEY: i32 = 0;
 
 /// Decides whether this caller may spend an AI action and, when they may, writes the row that
@@ -185,9 +168,7 @@ pub const ADVISORY_KEY: i32 = 0;
 /// Under `all` that is one insert: the instance is somebody's own and their own key pays for it,
 /// so there is no allowance to count and nothing to serialise.
 ///
-/// Otherwise the precedence of the plans design applies: the plan covering the inventory pays
-/// from its allowance ([`reserve_on_plan`]), a plan that lapsed refuses with `plan_expired`, and
-/// where no plan covers, the taste ([`reserve_taste`]).
+/// Under `taste`, [`reserve_taste`] counts the account's lifetime actions and the instance's day.
 pub async fn reserve(
     state: &AppState,
     user_id: Uuid,
@@ -201,12 +182,9 @@ pub async fn reserve(
     crate::ai::consent::require(&state.pool, user_id).await?;
     let id = Uuid::now_v7();
     if ai.access == AiAccess::All {
-        if kind.is_extra() && !crate::plan::extras::extras_allowed(None) {
-            return Err(AppError::PlanNoReceipts);
-        }
         let mut tx = state.pool.begin().await?;
         // No row is an account deleted between the extractor and here: there is no session any
-        // more, so the answer is `401` as in `reserve_on_plan` and `reserve_taste` -- not the `500`
+        // more, so the answer is `401` as in `reserve_taste` -- not the `500`
         // the insert's foreign key would turn it into. FOR KEY SHARE, the strength the insert takes
         // anyway, so the row cannot go between this check and the insert.
         sqlx::query!(
@@ -221,9 +199,9 @@ pub async fn reserve(
             // NULL, so it is written here from the first day the column exists -- the counters
             // that read it, and `attach` for a second provider call of the same action, arrive
             // with the rest of the accounting.
-            "insert into ai_usage (id, action_id, user_id, spender, inventory_id, kind, provider,
-                                   model, taste, outcome)
-             values ($1, $1, $2, $2, $3, $4, $5, $6, false, 'reserved')",
+            "insert into ai_usage (id, action_id, user_id, inventory_id, kind, provider, model,
+                                   taste, outcome)
+             values ($1, $1, $2, $3, $4, $5, $6, false, 'reserved')",
             id,
             user_id,
             inventory_id,
@@ -240,140 +218,10 @@ pub async fn reserve(
             taste: false,
         });
     }
-    let now = OffsetDateTime::now_utc();
-    let charge = {
-        let mut conn = state.pool.acquire().await?;
-        charge::target(&mut conn, &state.plans, user_id, inventory_id, now).await?
-    };
-    // The extras switch (D10), before any row: a plan sold without them is refused here.
-    let covering = match &charge {
-        Charge::Plan(plan) => Some(plan.claims.plan),
-        _ => None,
-    };
-    if kind.is_extra() && !crate::plan::extras::extras_allowed(covering) {
-        return Err(AppError::PlanNoReceipts);
-    }
-    match charge {
-        Charge::Expired { expired_at } => Err(AppError::PlanExpired { expired_at }),
-        Charge::Plan(plan) => {
-            reserve_on_plan(state, id, user_id, inventory_id, kind, &plan, now).await
-        }
-        Charge::Free => reserve_taste(state, id, user_id, inventory_id, kind).await,
-    }
+    reserve_taste(state, id, user_id, inventory_id, kind).await
 }
 
-/// A plan pays: under its customer's lock, the Home seat rule, then the allowance, then the row
-/// -- attributed to the customer, the key and the period, before the provider is dialled.
-async fn reserve_on_plan(
-    state: &AppState,
-    id: Uuid,
-    user_id: Uuid,
-    inventory_id: Option<Uuid>,
-    kind: Kind,
-    plan: &Arc<Verified>,
-    now: OffsetDateTime,
-) -> AppResult<Reservation> {
-    let (_, provider) = state.ai().ok_or(AppError::AiDisabled)?;
-    let claims = &plan.claims;
-    let plan_ai = claims.ai.ok_or(AppError::PlanNoAi)?;
-    let mut tx = state.pool.begin().await?;
-    // Per customer, not per instance: a plan's allowance is a count over one plan, so this lock is
-    // exact where the taste's instance-wide one would be a queue (decided question 20).
-    //
-    // **The lock order** (`plan::claims` keeps the whole list): account row -> inventory row ->
-    // class 3 -> class 4. The `ai_usage` insert below takes FOR KEY SHARE on its `users` row and its
-    // `inventories` row through the two foreign keys, and `DELETE /me` holds the first FOR UPDATE
-    // while `members::last_owner_guard` holds the second FOR UPDATE and then waits for class 3
-    // (`seats::before`). Taken only by the insert, both waits would happen UNDER the customer's
-    // lock, and a members PATCH, a `DELETE /me` and this reservation closed a three-way cycle that
-    // Postgres broke with 40P01 (#352). So both rows are taken here, first, and the customer's lock
-    // is never held while this transaction waits for a row. Locking only the account row would
-    // have left the inventory edge, which the same PATCH holds: a two-way cycle for a three-way.
-    // FOR KEY SHARE on both, exactly the strength the insert takes: taking them early adds no wait
-    // this transaction did not already have, it only moves it in front of the customer's lock.
-    //
-    // No row is an account deleted between the extractor and here: there is no session any more,
-    // so the answer is `401` as in `reserve_taste` -- not the `500` the insert's foreign key would
-    // turn it into further down.
-    sqlx::query!(
-        "select 1 as one from users where id = $1 for key share",
-        user_id
-    )
-    .fetch_optional(&mut *tx)
-    .await?
-    .ok_or(AppError::Unauthorized)?;
-    if let Some(inventory_id) = inventory_id {
-        sqlx::query!(
-            "select 1 as one from inventories where id = $1 for key share",
-            inventory_id
-        )
-        .fetch_optional(&mut *tx)
-        .await?;
-    }
-    crate::plan::lock_subject(&mut tx, &claims.sub).await?;
-    let acct = charge::account(&mut tx, &state.plans, plan, now)
-        .await?
-        .ok_or_else(|| {
-            AppError::Internal(anyhow::anyhow!("a plan in force with no current period"))
-        })?;
-    // Home: a seat is taken by spending, first come in the seat's window -- the month, on every
-    // key (plans design, *Seats*).
-    if !plan_ai.pooled && claims.seats > 0 {
-        let holders = allowance::seat_holders(&acct.slots, acct.k, &acct.spends, now);
-        let used = u64::try_from(holders.len()).unwrap_or(u64::MAX);
-        if !holders.contains(&user_id) && used >= u64::from(claims.seats) {
-            return Err(AppError::PlanSeatsUsed {
-                seats: claims.seats,
-                used,
-            });
-        }
-    }
-    // An unbounded pool (Enterprise, pooled, `seats: 0`) has nothing to count.
-    if crate::plan::period::grant(claims).is_some() {
-        let balance =
-            allowance::balance(&acct.slots, acct.k, &acct.spends, plan_ai.pooled, user_id)
-                .ok_or_else(|| {
-                    AppError::Internal(anyhow::anyhow!("no balance for the current period"))
-                })?;
-        if balance.remaining == 0 {
-            return Err(AppError::PlanAllowanceUsed {
-                resets_at: balance.resets_at,
-            });
-        }
-    }
-    // The seat window's start: the slot's own start, except in a yearly Home slot, where it is the
-    // month's -- which is what lets the seat free when the month ends. The row still maps to the
-    // yearly slot (`allowance::slot_of`), so the allowance sees one year.
-    let period_start = allowance::seat_window(&acct.slots[acct.k], now).0;
-    sqlx::query!(
-        // `spender` is `user_id` again, and the column the per-person bucket and the Home seat
-        // are counted by (migration 0015): `user_id` goes null when the account is deleted, and
-        // a seat that vanished with its holder would hand the next account on the same key a
-        // fresh month (#349).
-        "insert into ai_usage (id, action_id, user_id, spender, inventory_id, kind, provider,
-                               model, taste, outcome, plan_subject, plan_key_id, plan_period_start)
-         values ($1, $1, $2, $2, $3, $4, $5, $6, false, 'reserved', $7, $8, $9)",
-        id,
-        user_id,
-        inventory_id,
-        kind.as_str(),
-        provider.name(),
-        provider.model(),
-        claims.sub,
-        claims.jti,
-        period_start,
-    )
-    .execute(&mut *tx)
-    .await?;
-    tx.commit().await?;
-    Ok(Reservation {
-        id,
-        action_id: id,
-        taste: false,
-    })
-}
-
-/// No plan pays: the taste. One transaction holding [`ADVISORY_KEY`] -- read the account, refuse
+/// The taste. One transaction holding [`ADVISORY_KEY`] -- read the account, refuse
 /// an unconfirmed address, count this account's taste actions and the instance's for this UTC
 /// day, insert. Every read and the insert are inside the lock, so two calls arriving together
 /// cannot both see the last action free.
@@ -402,8 +250,7 @@ async fn reserve_taste(
     // The account was deleted between the extractor and here: there is no session any more, which
     // is what every other route says when a bearer names nobody.
     .ok_or(AppError::Unauthorized)?;
-    // Verification is what stops one person collecting tastes by the dozen. A plan's allowance is
-    // paid for and does not ask (decided question 23).
+    // Verification is what stops one person collecting tastes by the dozen.
     if !verified {
         return Err(AppError::EmailUnverified);
     }
@@ -441,9 +288,9 @@ async fn reserve_taste(
     }
     sqlx::query!(
         // The reservation row names itself as its own action; see the comment above.
-        "insert into ai_usage (id, action_id, user_id, spender, inventory_id, kind, provider,
-                               model, taste, outcome)
-         values ($1, $1, $2, $2, $3, $4, $5, $6, true, 'reserved')",
+        "insert into ai_usage (id, action_id, user_id, inventory_id, kind, provider, model,
+                               taste, outcome)
+         values ($1, $1, $2, $3, $4, $5, $6, true, 'reserved')",
         id,
         user_id,
         inventory_id,
@@ -462,8 +309,7 @@ async fn reserve_taste(
 }
 
 /// How many taste actions this account has left, or `None` when no taste applies: an `all`
-/// instance. `None` is what a client shows as no counter at all, rather than as a zero. Whether a
-/// plan pays instead is `GET /me/ai`'s question, not this one's.
+/// instance. `None` is what a client shows as no counter at all, rather than as a zero.
 pub async fn taste_remaining(
     pool: &PgPool,
     ai: &AiConfig,
@@ -658,7 +504,7 @@ pub async fn sweep_abandoned(pool: &PgPool) -> AppResult<u64> {
 /// This release makes exactly one provider call per action. The function exists, and is tested,
 /// because the accounting has to be right before the second call is added rather than after.
 ///
-/// The action's own `user_id`, `spender`, `inventory_id`, `kind` and `taste` are COPIED from the
+/// The action's own `user_id`, `inventory_id`, `kind` and `taste` are COPIED from the
 /// reservation row rather than taken as arguments, deliberately: an attached row that disagreed
 /// with its action about whether it counted against the allowance would be a row that quietly
 /// changed what somebody spent.
@@ -673,11 +519,10 @@ pub async fn attach(
     sqlx::query!(
         // `outcome` is written explicitly rather than left to the column default: this row is
         // inserted AFTER its call, so it is settled the moment it exists.
-        "insert into ai_usage (id, action_id, user_id, spender, inventory_id, kind, provider, model,
-                               input_tokens, output_tokens, cost_micro_usd, taste, outcome,
-                               plan_subject, plan_key_id, plan_period_start)
-         select $1, a.action_id, a.user_id, a.spender, a.inventory_id, a.kind, $3, $4, $5, $6, $7,
-                a.taste, 'ok', a.plan_subject, a.plan_key_id, a.plan_period_start
+        "insert into ai_usage (id, action_id, user_id, inventory_id, kind, provider, model,
+                               input_tokens, output_tokens, cost_micro_usd, taste, outcome)
+         select $1, a.action_id, a.user_id, a.inventory_id, a.kind, $3, $4, $5, $6, $7,
+                a.taste, 'ok'
            from ai_usage a where a.id = $2",
         id,
         reservation.id,

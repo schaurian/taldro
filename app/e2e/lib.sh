@@ -63,12 +63,6 @@ owner_credentials_present() {
   [ -n "${TALDRO_E2E_OWNER_EMAIL:-}" ] && [ -n "${TALDRO_E2E_OWNER_PASSWORD:-}" ]
 }
 
-# True when .env.e2e carries the plan account and its key, which is what flow 24 signs in as and redeems
-# (docs/superpowers/plans/2026-09-21-plans-android.md, decided question 15; the coordinator's gate GA).
-plan_account_present() {
-  [ -n "${TALDRO_E2E_PLAN_EMAIL:-}" ] && [ -n "${TALDRO_E2E_PLAN_PASSWORD:-}" ] && [ -n "${TALDRO_E2E_PLAN_KEY:-}" ]
-}
-
 # select_flows <csv|""> -> the pass 1 flow files, in file-name order.
 #
 # Here rather than in run.sh because `test-lib.sh` exercises the selection device-free, and sourcing run.sh
@@ -86,11 +80,6 @@ select_flows() {
     if ! owner_credentials_present; then
       log "flows 21, 22, 25, 26 and 27 SKIPPED: no owner credentials in .env.e2e (TALDRO_E2E_OWNER_EMAIL/PASSWORD)"
       all="$(printf '%s\n' "$all" | grep -vE '/(21|22|25|26|27)-')"
-    fi
-    # Flow 24 redeems a real plan key as a fixed account (#186); without that account there is nothing to redeem.
-    if ! plan_account_present; then
-      log "flow 24 SKIPPED: no plan account in .env.e2e (TALDRO_E2E_PLAN_EMAIL/PASSWORD/KEY)"
-      all="$(printf '%s\n' "$all" | grep -vE '/24-')"
     fi
     # Flow 28 deletes user a, and pass 2 (07, 08), the export check (18), the import check (23) and the teardown
     # all sign in as user a after pass 1. It is never in the default selection; asked for by name it runs, and
@@ -115,9 +104,6 @@ select_flows() {
     if { [ "$number" = "21" ] || [ "$number" = "22" ] || [ "$number" = "25" ] || [ "$number" = "26" ] || [ "$number" = "27" ]; } &&
       ! owner_credentials_present; then
       die "flow $number needs TALDRO_E2E_OWNER_EMAIL and TALDRO_E2E_OWNER_PASSWORD in .env.e2e (Bitwarden: taldro staging seed owner)"
-    fi
-    if [ "$number" = "24" ] && ! plan_account_present; then
-      die "flow 24 needs TALDRO_E2E_PLAN_EMAIL, TALDRO_E2E_PLAN_PASSWORD and TALDRO_E2E_PLAN_KEY in .env.e2e (Bitwarden: taldro staging e2e plan account)"
     fi
     matches=("$E2E_DIR"/flows/"$number"-*.yaml)
     [ -e "${matches[0]}" ] || die "no flow file matches '$number' in $E2E_DIR/flows"

@@ -8,7 +8,7 @@ import { AuthPanel } from '@/components/AuthPanel'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { fieldError, useFieldErrors } from '@/components/FieldErrors'
 import { AnchorLink } from '@/components/links'
-import { CircleAlert, inline } from '@/plan/icons'
+import { CircleAlert, inline } from '@/components/icons'
 
 import {
   FORGOT_BODY,

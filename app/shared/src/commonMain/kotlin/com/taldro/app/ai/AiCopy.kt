@@ -1,21 +1,10 @@
 package com.taldro.app.ai
 
-import com.taldro.app.api.generated.models.AiAccess
-import com.taldro.app.api.generated.models.AiSeatDto
 import com.taldro.app.api.generated.models.MyAi
 import com.taldro.app.api.generated.models.OpKind
 import com.taldro.app.api.generated.models.PathEntry
-import com.taldro.app.api.generated.models.PlanName
-import com.taldro.app.api.generated.models.PlanStatus
 import com.taldro.app.net.TaldroError
-import com.taldro.app.plan.PlanContext
-import com.taldro.app.plan.PlanCopy
 import com.taldro.app.vm.ReceiptCopy
-import kotlin.time.Clock
-import kotlin.time.Instant
-
-/** Which answer a counter stands for: the account's strongest plan (Settings) or the plan paying here. */
-enum class AiWhere { ACCOUNT, INVENTORY }
 
 /**
  * The line beside an AI action, and whether the action is worth offering. [text] null is "no counter", never
@@ -101,52 +90,17 @@ object AiCopy {
      */
     fun aiActionsLeft(left: Long): String = if (left == 1L) "1 AI action left" else "$left AI actions left"
 
-    // --- Plans and capacity (#186): what stands where the taste counter stood ---
+    // --- the counter beside an AI action ---
 
     val NO_COUNTER: AiCounter = AiCounter(text = null, exhausted = false)
 
-    private fun blocked(text: String): AiCounter = AiCounter(text, exhausted = true)
-
     /**
-     * An AI seat this reader does not hold, on a plan whose AI seats are all taken by other people -- the web's
-     * four terms, in one named predicate. `of > 0` matters: a plan that sells no seats at all is not a plan
-     * whose seats are taken, and it is worded by `AI_NOT_INCLUDED` further down.
+     * `GET /me/ai` as the line beside an AI action: `ui/web/src/ai/copy.ts`'s `aiCounter`. Under `all` nothing is
+     * counted and nothing is said; under `taste` -- the operator's per-account cap -- the count of what is left.
+     * There are no paid plans (2026-12-22).
      */
-    private fun seatTakenByOthers(seat: AiSeatDto?): Boolean =
-        seat != null && !seat.held && seat.of > 0 && seat.used >= seat.of
-
-    /**
-     * `GET /me/ai` as the line beside an AI action: `ui/web/src/ai/copy.ts`'s `aiCounter`, branch for branch.
-     *
-     * In order: a lapsed plan (it answers `plan_expired`, so a taste counter would offer an action the API
-     * refuses) -> an AI seat taken by others -> the plan's allowance -> a plan in force with no allowance on a
-     * counting server, which sold no AI (the contract has no flag for it; this is the one case of the three
-     * `allowance: null` means under `taste`) -> the taste, as slice 1 wrote it. Under `all` nothing is counted.
-     */
-    @Suppress("CyclomaticComplexMethod") // The web's `aiCounter`, branch for branch: one per case it words.
-    fun aiCounter(
-        mine: MyAi?,
-        where: AiWhere,
-        now: Instant = Clock.System.now(),
-    ): AiCounter {
-        if (mine == null) return NO_COUNTER
-        val status = mine.planStatus ?: PlanStatus.NONE
-        if (status == PlanStatus.LAPSED) {
-            return blocked(if (where == AiWhere.ACCOUNT) PlanCopy.AI_LAPSED_ACCOUNT else PlanCopy.AI_LAPSED)
-        }
-        if (seatTakenByOthers(mine.seat)) return blocked(PlanCopy.AI_SEATS_TAKEN)
-        val allowance = mine.allowance
-        if (allowance != null) {
-            val remaining = allowance.remaining ?: return NO_COUNTER
-            if (remaining == 0L) return blocked(PlanCopy.noActionsLeft(allowance.resetsAt, now))
-            return AiCounter(PlanCopy.actionsLeft(remaining, allowance.resetsAt, now), exhausted = false)
-        }
-        val plan = mine.plan ?: PlanName.FREE
-        val inForce = status == PlanStatus.ACTIVE || status == PlanStatus.GRACE
-        if (mine.access == AiAccess.TASTE && plan != PlanName.FREE && inForce) {
-            return blocked(if (where == AiWhere.ACCOUNT) PlanCopy.AI_NOT_INCLUDED_ACCOUNT else PlanCopy.AI_NOT_INCLUDED)
-        }
-        val n = mine.tasteRemaining ?: return NO_COUNTER
+    fun aiCounter(mine: MyAi?): AiCounter {
+        val n = mine?.tasteRemaining ?: return NO_COUNTER
         return AiCounter(aiActionsLeft(n), exhausted = n == 0L)
     }
 
@@ -236,15 +190,12 @@ object AiCopy {
      * again. Five different sentences for it would be five different guesses about what to try next.
      */
     fun noticeFor(error: TaldroError): String =
-        // A plan's refusal first (#186): the allowance paused until a date, a seat, a lapse, a plan without AI,
-        // or a draft at the item limit -- each the plan's own sentence.
-        PlanCopy.planRefusalLine(error, PlanContext.AI)
-            ?: when {
-                error is TaldroError.Forbidden && error.reason == REASON_ALLOWANCE_USED -> EXHAUSTED
-                error is TaldroError.Forbidden && error.reason == REASON_EMAIL_UNVERIFIED -> UNVERIFIED
-                AiConsent.isConsentRefusal(error) -> CONSENT_NEEDED
-                else -> FAILED
-            }
+        when {
+            error is TaldroError.Forbidden && error.reason == REASON_ALLOWANCE_USED -> EXHAUSTED
+            error is TaldroError.Forbidden && error.reason == REASON_EMAIL_UNVERIFIED -> UNVERIFIED
+            AiConsent.isConsentRefusal(error) -> CONSENT_NEEDED
+            else -> FAILED
+        }
 
     // --- ask taldro ---
 
@@ -348,14 +299,12 @@ object AiCopy {
      * the two into one function with a parameter would have put the decision at every call site.
      */
     fun noticeForAsk(error: TaldroError): String =
-        // The plan's refusal first (#186), exactly as [noticeFor]: one wording table for both notices.
-        PlanCopy.planRefusalLine(error, PlanContext.AI)
-            ?: when {
-                error is TaldroError.Forbidden && error.reason == REASON_ALLOWANCE_USED -> EXHAUSTED
-                error is TaldroError.Forbidden && error.reason == REASON_EMAIL_UNVERIFIED -> UNVERIFIED
-                AiConsent.isConsentRefusal(error) -> CONSENT_NEEDED
-                else -> ASK_FAILED
-            }
+        when {
+            error is TaldroError.Forbidden && error.reason == REASON_ALLOWANCE_USED -> EXHAUSTED
+            error is TaldroError.Forbidden && error.reason == REASON_EMAIL_UNVERIFIED -> UNVERIFIED
+            AiConsent.isConsentRefusal(error) -> CONSENT_NEEDED
+            else -> ASK_FAILED
+        }
 
     // --- find by photo (#342) ---
 
@@ -416,18 +365,16 @@ object AiCopy {
     /**
      * The find's line. The same two answerable refusals a draft has, and its own fall-through.
      *
-     * Not a second function for the refusals: [PlanCopy.planRefusalLine] already answers every plan refusal,
-     * and the `501` this route answers between the contract and the implementation falls through here like
-     * every other failure -- nobody is shown "not implemented" (plan, decided question 11).
+     * The `501` this route answers between the contract and the implementation falls through here like every
+     * other failure -- nobody is shown "not implemented" (plan, decided question 11).
      */
     fun noticeForFind(error: TaldroError): String =
-        PlanCopy.planRefusalLine(error, PlanContext.AI)
-            ?: when {
-                error is TaldroError.Forbidden && error.reason == REASON_ALLOWANCE_USED -> EXHAUSTED
-                error is TaldroError.Forbidden && error.reason == REASON_EMAIL_UNVERIFIED -> UNVERIFIED
-                AiConsent.isConsentRefusal(error) -> CONSENT_NEEDED
-                else -> FIND_FAILED
-            }
+        when {
+            error is TaldroError.Forbidden && error.reason == REASON_ALLOWANCE_USED -> EXHAUSTED
+            error is TaldroError.Forbidden && error.reason == REASON_EMAIL_UNVERIFIED -> UNVERIFIED
+            AiConsent.isConsentRefusal(error) -> CONSENT_NEEDED
+            else -> FIND_FAILED
+        }
 
     // --- Ask actions (#460): the card under an answer that carries a proposal ---
     //

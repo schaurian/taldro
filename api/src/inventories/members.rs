@@ -126,7 +126,7 @@ pub async fn list_members(
     responses((status = 200, description = "The updated membership", body = MemberDto),
               (status = 400, description = "bad_request: a path segment is not a UUID, or the body is not valid JSON", body = ErrorBody),
               (status = 401, description = "unauthorized", body = ErrorBody),
-              (status = 403, description = "forbidden: owner required; with details.reason plan_seats_used the promotion would take a seat the covering plan does not have (details.seats, details.used)", body = ErrorBody),
+              (status = 403, description = "forbidden: owner required", body = ErrorBody),
               (status = 404, description = "not_found: no such inventory or member", body = ErrorBody),
               (status = 409, description = "last_owner: details lists the inventory that would be left without an owner", body = ErrorBody),
               (status = 413, description = "payload_too_large", body = ErrorBody)))]
@@ -137,18 +137,11 @@ pub async fn update_member(
     AppJson(req): AppJson<RoleWrite>,
 ) -> AppResult<Json<MemberDto>> {
     let mut tx = state.pool.begin().await?;
-    let current = fetch_member(&mut *tx, m.inventory_id, p.user).await?;
+    // A 404 for somebody who is not a member, before anything is written.
+    fetch_member(&mut *tx, m.inventory_id, p.user).await?;
     if req.role < Role::Owner {
         last_owner_guard(&mut tx, m.inventory_id, p.user, state.config.lock_timeout).await?;
     }
-    // A promotion is growth, and may bring the inventory under the member's own plan; a demotion
-    // only ever frees a seat (plans design, *Seats*).
-    let now = OffsetDateTime::now_utc();
-    let seats = if req.role > current.role {
-        Some(crate::plan::seats::before(&mut tx, &state.plans, m.inventory_id, p.user, now).await?)
-    } else {
-        None
-    };
     sqlx::query!(
         "update memberships set role = $3 where inventory_id = $1 and user_id = $2",
         m.inventory_id,
@@ -157,9 +150,6 @@ pub async fn update_member(
     )
     .execute(&mut *tx)
     .await?;
-    if let Some(seats) = &seats {
-        crate::plan::seats::after(&mut tx, &state.plans, m.inventory_id, seats, now).await?;
-    }
     let out = fetch_member(&mut *tx, m.inventory_id, p.user).await?;
     tx.commit().await?;
     Ok(Json(out))

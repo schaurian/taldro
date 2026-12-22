@@ -135,10 +135,10 @@ impl AiProviderKind {
     }
 }
 
-/// Who pays for AI that no plan pays for. `All`: the instance pays its own provider bill, so
-/// nothing is counted -- the self-hosted case. `Taste`: an account no plan covers gets a fixed
-/// number of AI actions for its lifetime, and the instance has a daily ceiling on them -- the
-/// taldro.com case. A plan's own allowance is counted in either mode except `All`.
+/// The operator's AI cost cap. `All`: the instance pays its own provider bill and counts
+/// nothing -- the usual self-hosted case. `Taste`: every account gets a fixed number of AI actions
+/// for its lifetime, and the instance has a daily ceiling on them -- for a server open to people
+/// the operator does not know, such as the demo. There are no paid plans: nothing else meters AI.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum AiAccess {
@@ -286,8 +286,7 @@ pub struct Config {
     ///
     /// [`DEFAULT_IMPORT_ITEM_LIMIT`] unless `TALDRO_IMPORT_ITEM_LIMIT` says otherwise. Read by
     /// `inventories::import::plan::check_items` before an import orders anything and before it
-    /// opens a transaction. A plan's item limit is checked beside it (`plan::guard::check_import`),
-    /// never instead of it: this bounds one request's work, the plan bounds what a customer bought.
+    /// opens a transaction. It bounds one request's work; the demo's item cap is separate.
     pub import_item_limit: Option<u32>,
     /// Whether this server computes and uses text embeddings. `false` leaves ask and search
     /// working on word matches alone -- a narrower retrieval, not a missing feature.
@@ -353,16 +352,10 @@ pub struct Config {
     pub mail: Option<MailConfig>,
     /// `Some` exactly when `TALDRO_AI_PROVIDER` is set. See [`AiConfig`].
     pub ai: Option<AiConfig>,
-    /// `TALDRO_PLAN_KEY`, verified at boot: `Some` is instance mode -- one customer, one key for
-    /// every account and inventory here, nothing to redeem. See `plan_config`.
-    pub plan_key: Option<crate::plan::state::InstanceKey>,
-    /// `TALDRO_PLAN_PUBKEYS`: public keys trusted IN ADDITION to the built-in list.
-    pub plan_pubkeys: Vec<crate::plan::key::PublicKey>,
-    /// `TALDRO_PLAN_REDEEM_LIMIT`: redemptions per client address, `10/1h` by default.
-    pub plan_redeem_limit: IpLimit,
-    /// The Free item limit. Not configurable: [`crate::plan::FREE_ITEMS`] in every real process;
-    /// a field only so a test can meet the limit without writing two thousand rows.
-    pub free_items: u32,
+    /// The most items one inventory may hold: `Some(`[`crate::demo::DEMO_ITEMS`]`)` on a demo
+    /// instance (demo spec D9), `None` -- no limit -- everywhere else. Not configurable; a field
+    /// only so a test can meet the cap without writing sixty rows.
+    pub item_limit: Option<u32>,
     /// `TALDRO_MAILBOX_HMAC_KEY` (base64, at least 32 bytes): the key of the mailbox hashes a
     /// removal keeps (`inventories::mailbox`). Unset, the database's own key is used.
     pub mailbox_hmac_key: Option<SecretBytes>,
@@ -680,13 +673,13 @@ fn ai_config(get: &impl Fn(&str) -> Option<String>) -> Result<Option<AiConfig>, 
         Ok(n)
     };
 
-    // Retired with plan keys (#186; plans design, *Configuration*). Its accounts hold plan keys
-    // now. A variable silently ignored would be a trap in a codebase whose configuration story is
-    // "refuse to start on anything you do not understand"; blank grants nothing, so blank passes.
+    // Retired (#186). A variable silently ignored would be a trap in a codebase whose
+    // configuration story is "refuse to start on anything you do not understand"; blank grants
+    // nothing, so blank passes.
     if non_empty("TALDRO_AI_UNLIMITED_EMAILS").is_some() {
         return Err(ConfigError::Invalid(
             "TALDRO_AI_UNLIMITED_EMAILS",
-            "was removed with plan keys: give each of these accounts a plan key instead -- redeemed in the app, or TALDRO_PLAN_KEY on a server with one customer".to_owned(),
+            "was removed: there are no per-account exemptions -- unset it, and set TALDRO_AI_ACCESS=all for AI without a cap".to_owned(),
         ));
     }
 
@@ -862,62 +855,34 @@ fn parse_extra_body(raw: &str) -> Result<serde_json::Map<String, serde_json::Val
     Ok(map)
 }
 
-/// The `TALDRO_PLAN_*` block (plans design, *Configuration*; issue #186).
-///
-/// `TALDRO_PLAN_KEY` is verified HERE, at boot: a malformed key, an unknown version or a
-/// signature that does not hold refuses the start like every other malformed setting. Its TERM is
-/// not checked -- an expired key must still boot, so a server comes up Free after a lapse rather
-/// than not at all, and `plan::state::instance_warning` says so every hour.
-struct PlanSettings {
-    pubkeys: Vec<crate::plan::key::PublicKey>,
-    key: Option<crate::plan::state::InstanceKey>,
-    redeem_limit: IpLimit,
+/// The `TALDRO_PLAN_*` block was removed with paid plans (2026-12-22): taldro is open source and
+/// self-hosted only. Set, any of them refuses the start rather than being ignored in silence, for
+/// the reason `TALDRO_AI_UNLIMITED_EMAILS` does; blank passes.
+pub const RETIRED_PLAN_VARS: [&str; 3] = [
+    "TALDRO_PLAN_KEY",
+    "TALDRO_PLAN_PUBKEYS",
+    "TALDRO_PLAN_REDEEM_LIMIT",
+];
+
+fn refuse_retired_plan_vars(get: &impl Fn(&str) -> Option<String>) -> Result<(), ConfigError> {
+    for key in RETIRED_PLAN_VARS {
+        if get(key).is_some_and(|v| !v.trim().is_empty()) {
+            return Err(ConfigError::Invalid(
+                key,
+                "was removed: taldro has no paid plans -- unset it".to_owned(),
+            ));
+        }
+    }
+    Ok(())
 }
 
-fn plan_config(get: &impl Fn(&str) -> Option<String>) -> Result<PlanSettings, ConfigError> {
-    use crate::plan::key::{Verifier, parse_pubkeys, verify};
-    use crate::plan::state::InstanceKey;
-    let non_empty = |key: &str| {
-        get(key)
-            .map(|v| v.trim().to_owned())
-            .filter(|v| !v.is_empty())
-    };
-    let pubkeys = match non_empty("TALDRO_PLAN_PUBKEYS") {
-        None => Vec::new(),
-        Some(raw) => parse_pubkeys(&raw)
-            .map_err(|e| ConfigError::Invalid("TALDRO_PLAN_PUBKEYS", e.to_string()))?,
-    };
-    let key = match non_empty("TALDRO_PLAN_KEY") {
-        None => None,
-        Some(raw) => {
-            let verifier = Verifier::builtin().extended(pubkeys.clone());
-            // `KeyError`'s message names what is wrong and never repeats the key.
-            let verified = verify(&raw, &verifier)
-                .map_err(|e| ConfigError::Invalid("TALDRO_PLAN_KEY", e.to_string()))?;
-            Some(InstanceKey::new(verified))
-        }
-    };
-    let redeem_limit = match non_empty("TALDRO_PLAN_REDEEM_LIMIT") {
-        None => IpLimit::DEFAULT,
-        Some(raw) => {
-            parse_ip_limit(&raw).map_err(|e| ConfigError::Invalid("TALDRO_PLAN_REDEEM_LIMIT", e))?
-        }
-    };
-    Ok(PlanSettings {
-        pubkeys,
-        key,
-        redeem_limit,
-    })
-}
-
-/// `TALDRO_DEMO` and its three limits (demo spec D2, D8). Read after mail, AI and plans, because
-/// a demo refuses to boot beside any of the three that would let an anonymous guest send mail
-/// (`TALDRO_SMTP_HOST`), hold a paid plan's allowance (`TALDRO_PLAN_KEY`) or spend AI without a
-/// per-account cap (any `TALDRO_AI_ACCESS` but `taste`). Unset or `off` is no demo.
+/// `TALDRO_DEMO` and its three limits (demo spec D2, D8). Read after mail and AI, because a demo
+/// refuses to boot beside either setting that would let an anonymous guest send mail
+/// (`TALDRO_SMTP_HOST`) or spend AI without a per-account cap (any `TALDRO_AI_ACCESS` but
+/// `taste`). Unset or `off` is no demo.
 fn demo_config(
     get: &impl Fn(&str) -> Option<String>,
     smtp_set: bool,
-    plan_key_set: bool,
     ai: Option<&AiConfig>,
 ) -> Result<Option<DemoConfig>, ConfigError> {
     match get("TALDRO_DEMO").as_deref().map(str::trim) {
@@ -946,12 +911,6 @@ fn demo_config(
         return Err(ConfigError::Invalid(
             "TALDRO_DEMO",
             "a demo instance sends no mail: unset TALDRO_SMTP_HOST".into(),
-        ));
-    }
-    if plan_key_set {
-        return Err(ConfigError::Invalid(
-            "TALDRO_DEMO",
-            "a demo instance takes no plan key: unset TALDRO_PLAN_KEY".into(),
         ));
     }
     if let Some(ai) = ai
@@ -1076,9 +1035,9 @@ impl Config {
         let public_api_url = public_url(&get, "TALDRO_PUBLIC_API_URL")?;
         let mail = mail_config(&get, public_ui_url.as_deref())?;
         let ai = ai_config(&get)?;
-        let plans = plan_config(&get)?;
+        refuse_retired_plan_vars(&get)?;
         let mailbox_hmac_key = mailbox_hmac_key(&get)?;
-        let demo = demo_config(&get, mail.is_some(), plans.key.is_some(), ai.as_ref())?;
+        let demo = demo_config(&get, mail.is_some(), ai.as_ref())?;
         Ok(Config {
             database_url,
             bind: parse(
@@ -1118,16 +1077,8 @@ impl Config {
             print_recheck: PRINT_RECHECK,
             mail,
             ai,
-            plan_key: plans.key,
-            plan_pubkeys: plans.pubkeys,
-            plan_redeem_limit: plans.redeem_limit,
-            // A guest's inventory holds at most sixty items (demo spec D9), through the plan
-            // guard's existing refusal.
-            free_items: if demo.is_some() {
-                crate::demo::DEMO_ITEMS
-            } else {
-                crate::plan::FREE_ITEMS
-            },
+            // A guest's inventory holds at most sixty items (demo spec D9); nothing else has a cap.
+            item_limit: demo.is_some().then_some(crate::demo::DEMO_ITEMS),
             mailbox_hmac_key,
             demo,
         })
@@ -1169,7 +1120,7 @@ impl Config {
             docs: true,
             log_format: LogFormat::Text,
             // An hour, and absurd on purpose: under tests this layer must never fire by
-            // accident, so the default is put where no honest request can reach it. The plan
+            // accident, so the default is put where no honest request can reach it. The design
             // asked for 1 s and that timed out nine auth tests -- one argon2id hash costs
             // ~0.4 s in an unoptimized build, and a registration under a parallel run costs
             // several times that. Any finite replacement is a calibration against one machine:
@@ -1213,12 +1164,8 @@ impl Config {
             // No provider: `App::new` is a server with AI switched off, which is what most of the
             // suite is about. `Config::for_tests_with_ai` is the other half.
             ai: None,
-            // Account mode, trusting nothing but the built-in keys: `common::plan::trusting` adds
-            // a test signer, `common::plan::instance` sets a key.
-            plan_key: None,
-            plan_pubkeys: Vec::new(),
-            plan_redeem_limit: IpLimit::DEFAULT,
-            free_items: crate::plan::FREE_ITEMS,
+            // No cap, as on every server but the demo.
+            item_limit: None,
             // The database's own key, as on a server that never set one.
             mailbox_hmac_key: None,
             // Not a demo: `tests/common/demo.rs` builds the demo configuration.
@@ -1236,7 +1183,7 @@ impl Config {
     }
 
     /// `for_tests` with the import item limit set, so a test can drive the whole handler through
-    /// the plan hook rather than calling the pure check and hoping the handler calls it.
+    /// the import hook rather than calling the pure check and hoping the handler calls it.
     pub fn for_tests_with_import_limit(limit: u32) -> Config {
         Config {
             import_item_limit: Some(limit),
@@ -1289,7 +1236,7 @@ pub const SMALL_BODY_LIMIT: usize = 16 * 1024;
 
 /// The item limit an import respects when nobody configured one: twenty-five thousand.
 ///
-/// Not a price and not a plan -- a plan's item limit is a separate check. It is the number that
+/// Not a price and not a quota on what anyone may own. It is the number that
 /// keeps the server upright. An import holds the single import slot, a database transaction and a
 /// worker for as long as it takes, and before the hardening review of 0.12.0 nothing bounded it at
 /// all: a legal 1.36 MiB body declaring 239 000 items was hours of one pegged core. Twenty-five
@@ -2140,8 +2087,8 @@ mod tests {
         assert!(half("TALDRO_AI_PRICE_OUTPUT_PER_MTOK").is_err());
     }
 
-    /// `TALDRO_AI_UNLIMITED_EMAILS` is retired with plan keys: set, it refuses the start with a
-    /// sentence naming what replaces it, whether or not a provider is configured -- a variable
+    /// `TALDRO_AI_UNLIMITED_EMAILS` is retired: set, it refuses the start with a sentence naming
+    /// what to do instead, whether or not a provider is configured -- a variable
     /// silently ignored would be a trap in a codebase that refuses anything it does not
     /// understand. Blank grants nothing and is ignored.
     /// MUST-RUN mutation: delete the refusal in `ai_config` -> the first `unwrap_err` panics. With
@@ -2166,7 +2113,7 @@ mod tests {
                 matches!(err, ConfigError::Invalid("TALDRO_AI_UNLIMITED_EMAILS", _)),
                 "{err}"
             );
-            assert!(err.to_string().contains("plan key"), "{err}");
+            assert!(err.to_string().contains("TALDRO_AI_ACCESS=all"), "{err}");
         }
         assert!(
             Config::from_lookup(lookup(&[
@@ -2270,103 +2217,26 @@ mod tests {
         );
     }
 
-    /// `TALDRO_PLAN_KEY` is verified at boot, against the built-in keys plus
-    /// `TALDRO_PLAN_PUBKEYS`: a key this build cannot verify refuses the start like every
-    /// malformed setting, and the refusal never carries the key. An EXPIRED key boots -- a server
-    /// must come up after a lapse -- and runs as Free. Blank is unset.
-    /// MUST-RUN mutation: in `plan_config`, turn the refusal into silence
-    /// (`verify(&raw, &verifier).ok().map(InstanceKey::new)`) -> the tampered key boots in account
-    /// mode and `boot(&tampered).expect_err(...)` panics. Nothing else looks at the key before the
-    /// server serves: `Plans::new` takes whatever the configuration verified.
+    /// Paid plans are gone (2026-12-22): each retired `TALDRO_PLAN_*` variable, set, refuses the
+    /// start and names itself, so an operator upgrading with a plan key learns it does nothing
+    /// rather than believing it still grants something. Blank is unset and boots. Off demo there
+    /// is no item cap at all -- the old Free limit of 2 000 is gone with the plans.
+    /// MUST-RUN mutation: make `refuse_retired_plan_vars` return `Ok(())` at once -> the first
+    /// `unwrap_err` panics.
     #[test]
-    fn a_plan_key_is_verified_at_boot_and_an_expired_one_still_boots() {
-        use crate::plan::key::Plan;
-        use crate::plan::testing::TestSigner;
-        let signer = TestSigner::new();
-        let trusted = signer.pubkeys_env();
-        let good = signer.sign(&signer.claims(Plan::Teams));
-        let boot = |key: &str| {
-            Config::from_lookup(lookup(&[
-                ("DATABASE_URL", "postgres://x"),
-                ("TALDRO_PLAN_PUBKEYS", &trusted),
-                ("TALDRO_PLAN_KEY", key),
-            ]))
-        };
-        let config = boot(&good).expect("a good key boots");
-        let key = config.plan_key.expect("a key set is instance mode");
-        assert_eq!(key.verified().claims.plan, Plan::Teams);
-
-        // The first character of the signature, whose six bits all count.
-        let at = good.rfind('.').expect("two dots") + 1;
-        let mut bytes = good.clone().into_bytes();
-        bytes[at] = if bytes[at] == b'A' { b'B' } else { b'A' };
-        let tampered = String::from_utf8(bytes).expect("ascii");
-        let err =
-            boot(&tampered).expect_err("a key whose signature does not hold refuses the boot");
-        assert!(
-            matches!(err, ConfigError::Invalid("TALDRO_PLAN_KEY", _)),
-            "{err}"
-        );
-        assert!(
-            !err.to_string().contains(&tampered[15..]),
-            "the key is never in the message: {err}"
-        );
-        assert!(matches!(
-            boot("taldro-plan-v2.e30.AA").unwrap_err(),
-            ConfigError::Invalid("TALDRO_PLAN_KEY", _)
-        ));
-        assert!(
-            Config::from_lookup(lookup(&[
-                ("DATABASE_URL", "postgres://x"),
-                ("TALDRO_PLAN_KEY", &good),
-            ]))
-            .is_err(),
-            "a key signed by a pair this build does not trust refuses the boot"
-        );
-
-        let mut lapsed = signer.claims(Plan::Teams);
-        lapsed.nbf -= time::Duration::days(800);
-        lapsed.exp = lapsed.nbf + time::Duration::days(365);
-        boot(&signer.sign(&lapsed)).expect("an expired key boots, and the server runs as Free");
-
-        let blank = Config::from_lookup(lookup(&[
-            ("DATABASE_URL", "postgres://x"),
-            ("TALDRO_PLAN_KEY", "  "),
-        ]))
-        .expect("blank is unset");
-        assert!(blank.plan_key.is_none());
-    }
-
-    /// The redemption limit defaults to ten an hour per address and is parsed like the mail
-    /// limit. The Free limit is a constant: no variable reads it (owner, 2026-09-19).
-    /// Mutation: parse `TALDRO_FREE_ITEMS` into `free_items` -> the Free assertion fails.
-    #[test]
-    fn the_plan_settings_default_and_the_free_limit_is_not_configurable() {
-        let c = Config::from_lookup(lookup(&[("DATABASE_URL", "postgres://x")])).unwrap();
-        assert_eq!(c.plan_redeem_limit, IpLimit::DEFAULT);
-        assert!(c.plan_key.is_none() && c.plan_pubkeys.is_empty());
-        assert_eq!(crate::plan::FREE_ITEMS, 2_000);
-        let tried = Config::from_lookup(lookup(&[
-            ("DATABASE_URL", "postgres://x"),
-            ("TALDRO_FREE_ITEMS", "99999"),
-        ]))
-        .unwrap();
-        assert_eq!(tried.free_items, crate::plan::FREE_ITEMS);
-        let limited = Config::from_lookup(lookup(&[
-            ("DATABASE_URL", "postgres://x"),
-            ("TALDRO_PLAN_REDEEM_LIMIT", "3/10m"),
-        ]))
-        .unwrap();
-        assert_eq!(limited.plan_redeem_limit.count, 3);
-        for (key, value) in [
-            ("TALDRO_PLAN_REDEEM_LIMIT", "lots"),
-            ("TALDRO_PLAN_PUBKEYS", "nope"),
-        ] {
+    fn the_plan_variables_are_retired_and_nothing_caps_items() {
+        for key in RETIRED_PLAN_VARS {
+            let err = Config::from_lookup(lookup(&[("DATABASE_URL", "postgres://x"), (key, "x")]))
+                .unwrap_err();
             assert!(
-                Config::from_lookup(lookup(&[("DATABASE_URL", "postgres://x"), (key, value)]))
-                    .is_err(),
-                "{key}={value}"
+                matches!(err, ConfigError::Invalid(k, _) if k == key),
+                "{err}"
             );
+            assert!(err.to_string().contains("no paid plans"), "{err}");
+            let blank =
+                Config::from_lookup(lookup(&[("DATABASE_URL", "postgres://x"), (key, "  ")]))
+                    .expect("blank is unset");
+            assert_eq!(blank.item_limit, None);
         }
     }
 
@@ -2378,7 +2248,7 @@ mod tests {
     fn demo_is_off_by_default() {
         let c = Config::from_lookup(lookup(&[DB])).unwrap();
         assert_eq!(c.demo, None);
-        assert_eq!(c.free_items, crate::plan::FREE_ITEMS);
+        assert_eq!(c.item_limit, None);
         let off = Config::from_lookup(lookup(&[DB, ("TALDRO_DEMO", "off")])).unwrap();
         assert_eq!(off.demo, None);
     }
@@ -2421,26 +2291,6 @@ mod tests {
             ("TALDRO_SMTP_HOST", "smtp.example.com"),
             ("TALDRO_SMTP_FROM", "taldro <noreply@example.com>"),
             ("TALDRO_PUBLIC_UI_URL", "https://demo.example.com"),
-        ]))
-        .unwrap_err();
-        assert!(
-            matches!(err, ConfigError::Invalid("TALDRO_DEMO", _)),
-            "{err}"
-        );
-    }
-
-    #[test]
-    fn demo_refuses_a_plan_key() {
-        use crate::plan::key::Plan;
-        use crate::plan::testing::TestSigner;
-        let signer = TestSigner::new();
-        let trusted = signer.pubkeys_env();
-        let key = signer.sign(&signer.claims(Plan::Teams));
-        let err = Config::from_lookup(lookup(&[
-            DB,
-            ("TALDRO_DEMO", "on"),
-            ("TALDRO_PLAN_PUBKEYS", &trusted),
-            ("TALDRO_PLAN_KEY", &key),
         ]))
         .unwrap_err();
         assert!(
@@ -2497,11 +2347,11 @@ mod tests {
         );
     }
 
-    /// MC4. Mutation: `free_items: crate::plan::FREE_ITEMS` in the demo branch -> 2000, not 60.
+    /// MC4. Mutation: `item_limit: None` in the demo branch -> no cap, not 60.
     #[test]
     fn demo_sets_the_item_limit() {
         let c = Config::from_lookup(lookup(&[DB, ("TALDRO_DEMO", "on")])).unwrap();
-        assert_eq!(c.free_items, 60);
-        assert_eq!(c.free_items, crate::demo::DEMO_ITEMS);
+        assert_eq!(c.item_limit, Some(60));
+        assert_eq!(c.item_limit, Some(crate::demo::DEMO_ITEMS));
     }
 }

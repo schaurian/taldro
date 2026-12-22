@@ -27,19 +27,14 @@ async fn a_server_without_ai_refuses_a_find_the_way_it_refuses_a_draft(pool: PgP
     assert_eq!(e["error"]["details"]["reason"], json!("ai_disabled"));
 }
 
-/// THE rule this test exists for: a covering plan at its item limit still answers a find.
-///
-/// Finding what you already have is exactly what somebody at their limit needs most, and the
-/// route saves nothing -- the refusal belongs where the CREATE is, and `ai/draft` already
-/// carries it because a draft ends in a save. `ai/find` is in the item-limit guard's route
-/// table as a `Class::Exit`, beside `ai/ask`, and absent from it would default to `Class::Create`
-/// and answer 403 here.
-/// Mutation (MF8): `Class::Exit` -> `Class::Create` for `ai/find` in `plan::guard::ROUTES` ->
-/// this fails with a 403 where the 200 is expected.
+/// An inventory at the demo's item cap still answers a find: the route saves nothing, so the
+/// refusal belongs where the CREATE is.
+/// Mutation: call `demo::items::check(.., When::Before)` in the find handler -> this fails with a
+/// 403 where the 200 is expected.
 #[sqlx::test]
-async fn a_full_plan_can_still_look_something_up(pool: PgPool) {
+async fn a_full_inventory_can_still_look_something_up(pool: PgPool) {
     let mut config = Config::for_tests_with_ai();
-    config.free_items = 1;
+    config.item_limit = Some(1);
     let (app, _embedder) = App::with_ai_and_embeddings_config(
         pool,
         config,
@@ -67,7 +62,7 @@ async fn a_full_plan_can_still_look_something_up(pool: PgPool) {
     assert_eq!(res.status, StatusCode::FORBIDDEN, "{}", res.text());
     assert_eq!(
         res.json()["error"]["details"]["reason"],
-        json!("plan_items_exceeded")
+        json!("demo_item_limit")
     );
 
     // And the find still works.

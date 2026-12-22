@@ -6,7 +6,6 @@ use crate::AppState;
 use crate::ai::receipt::{self, ReceiptInputs};
 use crate::config::Registration;
 use crate::demo::DemoInfo;
-use crate::plan::dto::PlansInfo;
 
 /// What a client needs before it has an account: which actions to offer at all.
 #[derive(Debug, Serialize, utoipa::ToSchema)]
@@ -27,11 +26,6 @@ pub struct ServerInfo {
     /// no provider is configured, which is the mode a client shows no AI at all in;
     /// `smart_search` is independent of a provider and may be true beside them.
     pub ai: AiInfo,
-    /// How this server gets its plan: `instance` (its operator set one key for everything, and
-    /// there is nothing to redeem) or `account` (accounts redeem keys). A property of the
-    /// deployment, and the only plan fact a client may know before login.
-    #[schema(required = false)]
-    pub plans: PlansInfo,
     /// `null` unless this is a demo instance (`TALDRO_DEMO=on`), where it says how long a demo
     /// lives and how many AI actions it has. Always sent; declared optional so the apps' own
     /// fixtures keep compiling (they ignore it).
@@ -69,7 +63,7 @@ pub struct AiInfo {
     /// The same value as `drafts` today -- both are "a provider is configured" -- and a field of
     /// its own so the two can be gated apart without a client change. The Look up screen depends
     /// on `find` and the create form on `drafts`: the day anything gates one and not the other --
-    /// a plan that sells drafts only, a provider whose model cannot see, an operator switch --
+    /// a provider whose model cannot see, an operator switch --
     /// must be a change in one server and not in three clients.
     pub find: bool,
     /// Whether "ask taldro" exists on this server: true exactly when a provider is configured.
@@ -116,9 +110,6 @@ pub async fn server_info(State(state): State<AppState>) -> Json<ServerInfo> {
             receipts: state.ai.is_some() && receipt::INPUTS.ships_something(),
             receipt_inputs: receipt::INPUTS,
             actions: state.config.ai.as_ref().is_some_and(|a| a.actions),
-        },
-        plans: PlansInfo {
-            mode: state.plans.mode(),
         },
         demo: DemoInfo::of(&state.config),
         retention: RetentionInfo {

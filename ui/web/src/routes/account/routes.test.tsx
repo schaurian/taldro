@@ -67,9 +67,16 @@ describe('account routes', () => {
     await vi.waitFor(() => expect(queryClient.getQueryData(qk.me())).toBeNull())
   })
 
-  /** The route is registered on the real tree, behind the same session guard as the other two. */
-  it('mounts the plan page at /account/plan', async () => {
+  /**
+   * There are no paid plans (owner, 2026-12-22): the plan page is gone from the real tree, so
+   * its old address renders no plan page and no key field.
+   * Mutation: register a route at `/account/plan` again (any page with a "Your plan" heading) ->
+   * the first `queryByRole` finds it.
+   */
+  it('has no plan page', async () => {
     await mountAt('/account/plan')
-    expect(await screen.findByRole('heading', { level: 1, name: 'Your plan' })).toBeInTheDocument()
+    expect(await screen.findByText('Skip to content')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: /plan/i })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText(/plan key/i)).not.toBeInTheDocument()
   })
 })

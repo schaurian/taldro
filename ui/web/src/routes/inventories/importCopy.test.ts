@@ -87,23 +87,6 @@ function forbidden(detail: Record<string, unknown>): ApiError {
 }
 
 describe('importFailure and the plan', () => {
-  /**
-   * An import is refused for what it would ADD (API decided question 16), so it says how much
-   * that is and how much room there is -- and keeps the import's own promise that nothing was
-   * created.
-   * Mutation: leave the `forbidden` branch as it was -> the sentence reads "The import did not
-   * finish. …".
-   */
-  it('says how much the archive would add and how much room the plan has', () => {
-    expect(
-      copy.importFailure(
-        forbidden({ reason: 'plan_items_exceeded', limit: 2000, used: 1500, adding: 600 }),
-      ),
-    ).toBe(
-      'This archive holds 600 items, and your plan allows 2 000 with 1 500 already in use. Nothing was created — an import is all or nothing.',
-    )
-  })
-
   it('keeps the server’s own cap and a read-only token as they were', () => {
     expect(
       copy.importFailure(forbidden({ reason: 'plan_item_limit', limit: 50000, items: 60000 })),

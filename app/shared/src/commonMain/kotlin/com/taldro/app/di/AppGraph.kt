@@ -22,7 +22,6 @@ import com.taldro.app.job.ControllerFactory
 import com.taldro.app.net.BaseUrl
 import com.taldro.app.net.ServerCapabilities
 import com.taldro.app.net.TaldroClient
-import com.taldro.app.plan.PlanRepository
 import com.taldro.app.platform.AiPreference
 import com.taldro.app.platform.AppClock
 import com.taldro.app.platform.Haptics
@@ -74,7 +73,6 @@ import com.taldro.app.vm.InventoriesViewModel
 import com.taldro.app.vm.ItemViewModel
 import com.taldro.app.vm.LabelsViewModel
 import com.taldro.app.vm.MembersViewModel
-import com.taldro.app.vm.PlanViewModel
 import com.taldro.app.vm.PrintersViewModel
 import com.taldro.app.vm.ReceiptInbox
 import com.taldro.app.vm.ReceiptViewModel
@@ -192,9 +190,6 @@ class AppGraph(
      * [findHandoff] it lives exactly as long as the graph and never reaches disk or a route argument.
      */
     val receiptInbox: ReceiptInbox = ReceiptInbox()
-
-    /** `GET/POST/DELETE /me/plan[/redeem]` (#186): shared by Settings' Plan group and the plan screen. */
-    val plans: PlanRepository = PlanRepository(client)
 
     val itemCache: ItemCache = ItemCache(stateDispatcher)
 
@@ -409,9 +404,6 @@ class AppGraph(
 
     /** Settings › *Devices and tokens*, in its own view model (see [TokensViewModel]'s own KDoc). */
     fun tokensViewModel(): TokensViewModel = TokensViewModel(account = account, session = session)
-
-    /** Settings' Plan group and the plan screen, one each: both read the plan as they are shown. */
-    fun planViewModel(): PlanViewModel = PlanViewModel(plans = plans, clock = clock)
 
     /** Settings (4.8). The version is read here, so the view model itself stays buildable in `commonTest`. */
     fun settingsViewModel(): SettingsViewModel =

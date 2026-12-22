@@ -176,7 +176,7 @@ describe('the receipt page', () => {
   })
 
   /**
-   * MW3: the item limit refuses the first create; the rest are not tried, and the page says so.
+   * MW3: the demo's item cap refuses the first create; the rest are not tried, and the page says so.
    * Mutation (MW3): `continue` instead of `break` on the stop -> a second POST /items goes out.
    */
   it('the item limit stops the save', async () => {
@@ -186,9 +186,9 @@ describe('the receipt page', () => {
       http.post(`${base}/inventories/:inv/items`, () =>
         HttpResponse.json(
           envelope('forbidden', 'limit', {
-            reason: 'plan_items_exceeded',
-            limit: 2000,
-            used: 2000,
+            reason: 'demo_item_limit',
+            limit: 60,
+            used: 60,
           }),
           { status: 403 },
         ),

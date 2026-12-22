@@ -582,7 +582,7 @@ fun DraftAiBlock(
                     .testTag(tags.action),
         ) { Text(if (drafting) runningLabel else label) }
         if (counter.text != null || generic) {
-            // A `FlowRow`, not a `Row`: a plan's counter sentence can be long, and an unweighted sibling in a
+            // A `FlowRow`, not a `Row`: a counter sentence can be long, and an unweighted sibling in a
             // `Row` is measured against the whole remaining width first -- the wrap that took a property row
             // from its words in 0.13.0 (`ROW_ACTION_MAX_DP`). Here the second span moves to its own line
             // instead. The two spans keep their own tags rather than being one joined string, so every flow

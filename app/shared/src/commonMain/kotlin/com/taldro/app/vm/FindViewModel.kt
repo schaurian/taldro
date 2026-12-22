@@ -6,7 +6,6 @@ import com.taldro.app.ai.AiConsent
 import com.taldro.app.ai.AiCopy
 import com.taldro.app.ai.AiCounter
 import com.taldro.app.ai.AiRepository
-import com.taldro.app.ai.AiWhere
 import com.taldro.app.ai.FindHandoff
 import com.taldro.app.ai.FindState
 import com.taldro.app.ai.findState
@@ -38,17 +37,11 @@ data class FindUiState(
     val photo: ByteArray? = null,
     val working: Boolean = false,
     val answer: FindAnswer? = null,
-    /** One plain sentence from [AiCopy.noticeForFind] for every failure that is not a plan's own refusal. */
+    /** One plain sentence from [AiCopy.noticeForFind] for every failure. */
     val notice: String? = null,
     /** The API `code` beside [notice], so a flow asserts on a code and never on copy (global testTag rule). */
     val noticeCode: String? = null,
-    /**
-     * A plan refusal, which is an explanation and not a fault: it is rendered as the plan's own banner where
-     * the action is -- the plan's sentence, **See your plan**, the request id, and no Retry (#186). Everything
-     * else is [notice], one line.
-     */
-    val refusal: TaldroError.PlanRefused? = null,
-    /** `GET /me/ai`, whole (#186): the counter is decided from all of it, not from the taste alone. */
+    /** `GET /me/ai`: the operator's cap and what is left of it. */
     val myAi: MyAi? = null,
     val generic: Boolean = false,
     /** Editor or above. **Create it from this photo** is composed for nobody else (plan, decided question 8). */
@@ -57,15 +50,15 @@ data class FindUiState(
     val busy: Boolean = false,
 ) {
     /** The web's `aiCounter`: `text` null renders no line and is "no counter applies to you", never "none left". */
-    val counter: AiCounter get() = AiCopy.aiCounter(myAi, AiWhere.INVENTORY)
+    val counter: AiCounter get() = AiCopy.aiCounter(myAi)
 
     /** Which of the three answers is on screen, or null before there is one. */
     val state: FindState? get() = answer?.let { findState(it) }
 
     /**
      * A find needs a photograph, no call already in flight, and an allowance that is not spent --
-     * `counter.exhausted`, which a spent taste, a spent plan allowance, a lapsed plan, a seat taken by others
-     * and a plan without AI all set. A counter with no line at all is the unlimited case and never disables.
+     * `counter.exhausted`, which a spent taste sets. A counter with no line at all is the unlimited case and never
+     * disables.
      */
     val canFindNow: Boolean get() = photo != null && !working && !busy && !counter.exhausted
 
@@ -112,7 +105,7 @@ class FindViewModel(
          * false, and **Create it from this photo** is then missing for an OWNER, for the whole life of the
          * screen. The same is true of the capability: `GET /server` may not have answered yet. Collecting
          * also makes the two right after a switch, where a find in somebody else's inventory may be
-         * view-only and the counter is a different plan's.
+         * view-only.
          */
         viewModelScope.launch {
             capabilities.ai.collect { capability -> mutable.update { it.copy(generic = capability.generic) } }
@@ -136,7 +129,7 @@ class FindViewModel(
     fun captured(bytes: ByteArray?) {
         if (bytes == null) return
         viewModelScope.launch {
-            mutable.update { it.copy(busy = true, notice = null, noticeCode = null, refusal = null) }
+            mutable.update { it.copy(busy = true, notice = null, noticeCode = null) }
             val jpeg = runCatching { compress(bytes, MAX_EDGE, QUALITY) }.getOrNull()
             if (jpeg == null) {
                 captureFailed(IllegalArgumentException("the capture could not be decoded"))
@@ -166,7 +159,7 @@ class FindViewModel(
     fun findNow() {
         val photo = mutable.value.photo ?: return
         if (mutable.value.working) return
-        mutable.update { it.copy(working = true, notice = null, noticeCode = null, refusal = null, answer = null) }
+        mutable.update { it.copy(working = true, notice = null, noticeCode = null, answer = null) }
         viewModelScope.launch {
             val result = find.find(photo)
             // **Not now** (App Store 5.1.2(i)): nothing was sent; the photograph stays, nothing else is said.
@@ -185,16 +178,8 @@ class FindViewModel(
                     mutable.update {
                         it.copy(
                             working = false,
-                            // The plan's refusal is drawn as the plan's own banner; handing it to the line as
-                            // well would say the same thing twice in two voices.
-                            notice =
-                                if (result.error is TaldroError.PlanRefused) {
-                                    null
-                                } else {
-                                    AiCopy.noticeForFind(result.error)
-                                },
+                            notice = AiCopy.noticeForFind(result.error),
                             noticeCode = result.error.code,
-                            refusal = result.error as? TaldroError.PlanRefused,
                         )
                     }
                     if (aiDisabled(result.error)) capabilities.refresh(force = true)
@@ -245,11 +230,10 @@ class FindViewModel(
         error is TaldroError.Server && error.status == SERVICE_UNAVAILABLE && error.reason == AI_DISABLED
 
     /**
-     * `GET /me/ai?inventory=<active>` (#186): a find is charged to the plan covering THIS inventory, which may
-     * be somebody else's. A failed read leaves the last number alone rather than putting a wrong one on screen.
+     * `GET /me/ai`. A failed read leaves the last number alone rather than putting a wrong one on screen.
      */
     private suspend fun refreshAllowance() {
-        when (val result = ai.allowanceHere()) {
+        when (val result = ai.allowance()) {
             is ApiResult.Ok -> mutable.update { it.copy(myAi = result.value) }
             is ApiResult.Err -> Unit
         }

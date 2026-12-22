@@ -13,7 +13,6 @@ use crate::config::Config;
 use crate::error::{AppError, AppJson, AppPath, AppResult, ErrorBody};
 use crate::inventories::extract::{Member, Owner};
 use crate::inventories::model::{InventorySummary, Role, summaries, summary};
-use crate::plan::state::Plans;
 use crate::validate::Validator;
 
 /// No I, O, 0, 1: codes are read aloud and typed.
@@ -95,21 +94,13 @@ async fn removed_since(
 /// use counter is not incremented, and an expired or exhausted invite still answers rather than
 /// 410. Locks the invite row so a use cap cannot be overrun.
 ///
-/// A join as an editor or an owner is growth of whatever plan ends up covering the inventory, so
-/// it passes the Teams seat gate (`plan::seats`) inside the caller's transaction: refused, the
-/// membership rolls back with it -- and in `auth::handlers::register`, so does the account.
-///
-/// **The lock order** (`plan::claims` keeps the whole list): account row -> inventory row -> invite
-/// row -> class 3. The `memberships` insert takes FOR KEY SHARE on the account and the inventory
-/// through its foreign keys, and `seats::before` takes the customer's lock (class 3) before it; a
-/// `DELETE /me` holds the account row and then the inventory rows FOR UPDATE, and a members PATCH
-/// holds the inventory row and then waits for class 3. Waiting for either row under class 3 closed
-/// a cycle (#352), and waiting for the inventory row while holding the invite row closed another
-/// with an inventory or account deletion that cascades into `invites`. So both rows come first, at
-/// the strength the insert takes, then the invite row, then the seat gate.
+/// **The lock order**: account row -> inventory row -> invite row. The `memberships` insert takes
+/// FOR KEY SHARE on the account and the inventory through its foreign keys; a `DELETE /me` holds
+/// the account row and then the inventory rows FOR UPDATE. Waiting for the inventory row while
+/// holding the invite row closed a cycle with an inventory or account deletion that cascades into
+/// `invites` (#352). So both rows come first, at the strength the insert takes, then the invite.
 pub async fn redeem(
     tx: &mut PgTransaction<'_>,
-    plans: &Plans,
     config: &Config,
     code: &str,
     user_id: Uuid,
@@ -165,14 +156,6 @@ pub async fn redeem(
         return Err(AppError::InviteExpired);
     }
 
-    // A member who can write takes a Teams seat; a viewer never does (plans design, *Seats*).
-    let now = OffsetDateTime::now_utc();
-    let seats = if invite.role >= Role::Editor {
-        Some(crate::plan::seats::before(tx, plans, invite.inventory_id, user_id, now).await?)
-    } else {
-        None
-    };
-
     let inserted = sqlx::query!(
         "insert into memberships (inventory_id, user_id, role) values ($1, $2, $3)
          on conflict (inventory_id, user_id) do nothing",
@@ -189,9 +172,6 @@ pub async fn redeem(
         )
         .execute(&mut **tx)
         .await?;
-    }
-    if let Some(seats) = &seats {
-        crate::plan::seats::after(tx, plans, invite.inventory_id, seats, now).await?;
     }
     summary(&mut **tx, invite.inventory_id, user_id).await
 }
@@ -433,7 +413,6 @@ pub async fn preview_invite(
     responses((status = 200, description = "The inventory the caller just joined", body = InventorySummary),
               (status = 400, description = "bad_request: the code does not percent-decode to UTF-8", body = ErrorBody),
               (status = 401, description = "unauthorized", body = ErrorBody),
-              (status = 403, description = "forbidden with details.reason plan_seats_used: joining as an editor or owner would take a seat the covering plan does not have (details.seats, details.used)", body = ErrorBody),
               (status = 404, description = "not_found: no invite with that code", body = ErrorBody),
               (status = 410, description = "invite_expired", body = ErrorBody),
               (status = 422, description = "validation_failed: the code carries a character no code can hold", body = ErrorBody)))]
@@ -446,7 +425,7 @@ pub async fn accept_invite(
     let code = normalize_code(&mut v, "code", &p.code);
     v.finish()?;
     let mut tx = state.pool.begin().await?;
-    let out = redeem(&mut tx, &state.plans, &state.config, &code, current.id).await?;
+    let out = redeem(&mut tx, &state.config, &code, current.id).await?;
     tx.commit().await?;
     Ok(Json(out))
 }

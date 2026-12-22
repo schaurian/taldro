@@ -40,7 +40,7 @@ import { ErrorBanner } from '@/components/ErrorBanner'
 import { codeError, fieldError, useFieldErrors } from '@/components/FieldErrors'
 import { useToast } from '@/components/Toasts'
 import { copyToClipboard } from '@/lib/clipboard'
-import { CircleAlert, TriangleAlert, inline } from '@/plan/icons'
+import { CircleAlert, TriangleAlert, inline } from '@/components/icons'
 
 import { CREATE_TOKEN_MUTATION, useCreateToken } from './useAccount'
 

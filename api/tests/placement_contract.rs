@@ -66,16 +66,15 @@ async fn a_stranger_is_told_nothing(pool: PgPool) {
         .expect(StatusCode::NOT_FOUND);
 }
 
-/// An inventory at its item limit is still told where a new item would go: the route reads and
-/// writes nothing, so the item-limit guard classes it an `Exit` and the refusal stays on the
-/// create. Asserted on the 200 and its `suggestion`, which only the handler answers, so the guard
-/// let it through.
-/// Mutation: `Class::Exit` -> `Class::Create` for `/placement` in `plan::guard::ROUTES` -> this
-/// gets a 403 `plan_items_exceeded` where the 200 is expected.
+/// An inventory at the demo's item cap is still told where a new item would go: the route reads
+/// and writes nothing, so the refusal stays on the create. Asserted on the 200 and its
+/// `suggestion`, which only the handler answers.
+/// Mutation: call `demo::items::check(.., When::Before)` in the placement handler -> this gets a
+/// 403 `demo_item_limit` where the 200 is expected.
 #[sqlx::test]
 async fn a_full_inventory_is_still_answered(pool: PgPool) {
     let mut config = Config::for_tests();
-    config.free_items = 1;
+    config.item_limit = Some(1);
     let app = App::with_config(pool, config);
     let s = bootstrap(&app).await;
     let inv = create_inventory(&app, &s, "Haushalt").await;
@@ -93,7 +92,7 @@ async fn a_full_inventory_is_still_answered(pool: PgPool) {
         .json();
     assert_eq!(
         refused["error"]["details"]["reason"],
-        json!("plan_items_exceeded")
+        json!("demo_item_limit")
     );
 
     let got = app

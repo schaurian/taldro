@@ -7,7 +7,7 @@ import { AuthPanel } from '@/components/AuthPanel'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { codeError, fieldError, useFieldErrors } from '@/components/FieldErrors'
 import { AnchorLink } from '@/components/links'
-import { CircleAlert, inline } from '@/plan/icons'
+import { CircleAlert, inline } from '@/components/icons'
 
 import {
   ASK_AGAIN_RESET,

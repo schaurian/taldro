@@ -56,7 +56,6 @@ import com.taldro.app.scan.CodeScanner
 import com.taldro.app.scan.CodeScannerState
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.EmptyState
-import com.taldro.app.ui.components.ErrorBanner
 import com.taldro.app.ui.components.LocateRow
 import com.taldro.app.ui.components.PRIMARY_TARGET_DP
 import com.taldro.app.ui.components.SECONDARY_TARGET_DP
@@ -281,12 +280,6 @@ private fun FindAnswerBody(
                     disclosure = Tags.FIND_DISCLOSURE,
                 ),
         )
-        // A plan's refusal is an explanation and not a fault, so it is the plan's OWN banner where the action
-        // is (#186): the plan's sentence, the wire code, **See your plan**, the request id, and no Retry --
-        // the same request would be refused again. Everything else, the `501` window included, is one line.
-        state.refusal?.let {
-            ErrorBanner(error = it, tag = Tags.FIND_REFUSAL, codeTag = Tags.FIND_REFUSAL_CODE)
-        }
         state.notice?.let { line ->
             Text(
                 line,
@@ -336,7 +329,7 @@ private fun FindAnswerBody(
                 }
                 TryAnother(actions, Modifier.weight(1f))
             }
-        } else if (state.notice != null || state.refusal != null) {
+        } else if (state.notice != null) {
             Row(modifier = Modifier.fillMaxWidth().padding(bottom = FIND_GUTTER_DP.dp)) {
                 TryAnother(actions, Modifier.weight(1f))
             }

@@ -18,7 +18,6 @@ import { ErrorBanner } from '@/components/ErrorBanner'
 import { ItemPicker } from '@/components/ItemPicker'
 import { blobToBase64 } from '@/lib/base64'
 import { toImageWrite } from '@/lib/imageWrite'
-import { planRefusalLine } from '@/plan/copy'
 import { useItemQuery } from '@/routes/items/useItem'
 import { choose, initialPlace } from '@/routes/items/place'
 import { PLACE_PICK_CONFIRM, PLACE_PICK_TITLE } from '@/routes/items/placeCopy'
@@ -70,9 +69,9 @@ function isFailedRead(e: ApiError): boolean {
   return ['bad_gateway', 'timeout', 'network', 'unavailable', 'internal'].includes(e.code)
 }
 
-/** `{reason}` in `receipt.notSaved`: the plan's sentence when it is the plan, else the API's. */
+/** `{reason}` in `receipt.notSaved`: the API's own sentence. */
 function reasonText(e: ApiError): string {
-  return planRefusalLine(e, null) ?? e.message
+  return e.message
 }
 
 /**
@@ -279,15 +278,14 @@ function ReceiptFlow({
         }
       } catch (thrown) {
         const e = toApiError(thrown)
-        const stop =
-          e.code === 'forbidden' && e.objectDetail()?.['reason'] === 'plan_items_exceeded'
+        const stop = e.code === 'forbidden' && e.objectDetail()?.['reason'] === 'demo_item_limit'
         result = { ok: false, error: reasonText(e), stop }
       }
       r = applyResult(r, step, result)
       setReview(r)
       // Without the receipt there is nothing to point the purchases at: stop and say so.
       if (!result.ok && step.kind === 'upload') break
-      // The item limit: every later create would be refused the same way.
+      // The demo's item cap: every later create would be refused the same way.
       if (!result.ok && result.stop) break
     }
     setSaving(false)
@@ -367,7 +365,7 @@ function ReceiptFlow({
         ) : failed ? (
           <ErrorNote>{RECEIPT_FAILED}</ErrorNote>
         ) : (
-          <ErrorBanner error={e} planContext="ai" />
+          <ErrorBanner error={e} />
         )}
         <Group>
           {failed && source !== null ? (

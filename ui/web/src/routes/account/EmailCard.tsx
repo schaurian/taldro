@@ -36,7 +36,7 @@ import { useChangeEmail, useResendVerification } from '@/auth/useMail'
 import { useSession } from '@/auth/useSession'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { codeError, fieldError, useFieldErrors } from '@/components/FieldErrors'
-import { CircleAlert, CircleCheck, TriangleAlert, inline } from '@/plan/icons'
+import { CircleAlert, CircleCheck, TriangleAlert, inline } from '@/components/icons'
 
 /**
  * Everything about the account's address that is not the address itself.

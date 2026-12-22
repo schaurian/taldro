@@ -196,8 +196,7 @@ done
 # shape of failure this whole guard exists to prevent: red on a commit that changed nothing, on a
 # job that only runs when `api/`, `scripts/` or a compose file moves. Checked here rather than
 # trusted, for the same reason the exclusions above are.
-for op in restore_item draft ask find delete_threads forgot resend_verification change_email \
-          redeem_plan release_plan; do
+for op in restore_item draft ask find delete_threads forgot resend_verification change_email; do
   if ! python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); ids={o.get("operationId") for p in d["paths"].values() for o in p.values() if isinstance(o, dict)}; sys.exit(0 if sys.argv[2] in ids else 1)' "$SCHEMA" "$op"; then
     echo "operationId '$op' not found in /openapi.json; scripts/schemathesis.toml holds it out of the stateful phase by that name and would now be inert" >&2
     python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(sorted({o.get("operationId") for p in d["paths"].values() for o in p.values() if isinstance(o, dict)}))' "$SCHEMA" >&2

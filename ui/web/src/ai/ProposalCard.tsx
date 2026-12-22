@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 import type { ApiError } from '@/api/errors'
 import type { AskItem, LeftItem, ProposalView } from '@/api/types'
 import { AnchorLink } from '@/components/links'
-import { Trash2 } from '@/plan/icons'
+import { Trash2 } from '@/components/icons'
 
 import {
   ACTION_CANCEL,

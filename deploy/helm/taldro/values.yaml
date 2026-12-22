@@ -63,7 +63,7 @@ config:
   publicApiUrl: ""
   # Demo mode (spec D2 of docs/superpowers/specs/2026-10-13-demo-instance-design.md): true renders
   # TALDRO_DEMO=on, a public instance of anonymous 30-minute guests. The binary then refuses to
-  # boot with smtp.host, a plan key, or AI on any access but `taste`. The other three TALDRO_DEMO_*
+  # boot with smtp.host, or AI on any access but `taste`. The other three TALDRO_DEMO_*
   # values keep the binary's defaults (5 starts per network per hour, 200 per day, 25 live guests)
   # unless set through demoLimits; each is rendered only when set, and only with demo on.
   demo: false
@@ -110,8 +110,9 @@ config:
     # Empty leaves the binary's per-provider default: false for anthropic, true otherwise.
     generic: ""
     draftsPerMin: 20
-    # all: everyone on this instance may use AI (the self-hosted case).
-    # taste: each confirmed account gets tasteActions AI actions for its lifetime.
+    # The operator's AI cost cap. all: everyone on this instance may use AI, nothing counted.
+    # taste: each confirmed account gets tasteActions AI actions for its lifetime, and the whole
+    # instance tasteDailyCap per UTC day -- for a server open to people the operator does not know.
     access: all
     tasteActions: 25
     tasteDailyCap: 500
@@ -119,9 +120,9 @@ config:
     # cost -- "unknown", which is not the same statement as "free".
     priceInputPerMtok: ""
     priceOutputPerMtok: ""
-    # unlimitedEmails was removed with plan keys (#186): the API refuses to start while
-    # TALDRO_AI_UNLIMITED_EMAILS is set, and this chart no longer renders it, so a value left in an
-    # environment's values is inert. Give those accounts a plan key instead.
+    # unlimitedEmails was removed (#186): the API refuses to start while TALDRO_AI_UNLIMITED_EMAILS
+    # is set, and this chart no longer renders it, so a value left in an environment's values is
+    # inert. Use access: all for AI without a cap.
     # Read TALDRO_AI_API_KEY from key `ai-api-key` of existingSecret. Switch off for a local model
     # that takes no key -- with it on and no such key in the Secret, the pod sits in
     # CreateContainerConfigError and nothing in the render says why.
@@ -148,10 +149,8 @@ config:
   # How long a saved "ask taldro" conversation is kept after its last turn, swept by the hourly job.
   # 0 keeps them for ever. Only threads: the ledger (`ai_usage`) is a cost record and is not swept.
   aiThreadRetentionDays: 30
-  # Instance mode (#186): read TALDRO_PLAN_KEY from key `plan-key` of existingSecret. Off by
-  # default -- taldro.com and a Free self-hosted home set nothing, and accounts redeem keys. The
-  # key names a customer, so it rides in the Secret rather than in values; it is not a credential.
-  planKeySecret: false
+  # planKeySecret was removed with paid plans (2026-12-22): taldro is open source and self-hosted
+  # only. The chart renders no TALDRO_PLAN_KEY, and the API refuses to start with one set.
 
 serviceAccount:
   create: true

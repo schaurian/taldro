@@ -2,7 +2,6 @@ import type { AnyRoute } from '@tanstack/react-router'
 import { createRoute, useNavigate } from '@tanstack/react-router'
 
 import { useSignOut } from '@/auth/useSession'
-import { PlanPage } from '@/plan/PlanPage'
 import { AccountPage } from '@/routes/account/AccountPage'
 import { DemoGate } from '@/demo/DemoLock'
 import { TokensPage } from '@/routes/account/TokensPage'
@@ -23,11 +22,6 @@ export function accountRoutes<TParent extends AnyRoute>(parent: TParent) {
       getParentRoute: () => parent,
       path: '/account/tokens',
       component: Tokens,
-    }),
-    createRoute({
-      getParentRoute: () => parent,
-      path: '/account/plan',
-      component: PlanPage,
     }),
   ] as const
 }

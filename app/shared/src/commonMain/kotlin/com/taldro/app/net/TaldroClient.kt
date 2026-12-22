@@ -8,7 +8,6 @@ import com.taldro.app.api.generated.apis.InvitesApi
 import com.taldro.app.api.generated.apis.ItemsApi
 import com.taldro.app.api.generated.apis.LookupApi
 import com.taldro.app.api.generated.apis.MembersApi
-import com.taldro.app.api.generated.apis.PlanApi
 import com.taldro.app.api.generated.apis.PrintersApi
 import com.taldro.app.api.generated.apis.ReceiptsApi
 import com.taldro.app.api.generated.apis.ServerApi
@@ -64,8 +63,8 @@ class TaldroClient(
     engine: HttpClientEngine,
     debug: Boolean,
     /**
-     * Where the debug build's `Logging` writes. A parameter so `PlanKeyLogTest` can read every line and prove the
-     * plan key is in none of them (#186); every production caller keeps the default.
+     * Where the debug build's `Logging` writes. A parameter so a test can read every line; every production caller
+     * keeps the default.
      */
     private val logger: Logger = Logger.DEFAULT,
     /**
@@ -134,8 +133,7 @@ class TaldroClient(
                 accept(ContentType.Application.Json)
                 token()?.let { bearerAuth(it) }
             }
-            // `INFO` and never a body level: a body level would log the plan key of every redemption (#186;
-            // `PlanKeyLogTest`).
+            // `INFO` and never a body level: a body level would log every password and token a request carries.
             if (debug) {
                 install(Logging) {
                     level = LogLevel.INFO
@@ -421,9 +419,6 @@ class GeneratedApis(
 
     /** `POST/GET/DELETE …/receipts[/{id}]` (#377); `ReceiptRepository` is its only caller. */
     val receipts: ReceiptsApi get() = ReceiptsApi(baseUrl(), http)
-
-    /** `GET/POST/DELETE /me/plan[/redeem]` (#186); `PlanRepository` is its only caller. */
-    val plan: PlanApi get() = PlanApi(baseUrl(), http)
 
     /**
      * **Do not use for a scanned payload.** `LookupApi` substitutes the tag into `"/api/v1/lookup/{tag}"` with a

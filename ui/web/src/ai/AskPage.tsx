@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 
 import { useAi } from '@/api/useServerInfo'
 import { AnchorLink } from '@/components/links'
-import { CircleAlert, inline } from '@/plan/icons'
+import { CircleAlert, inline } from '@/components/icons'
 
 import { AiDisclosure } from './AiDisclosure'
 import { Conversation } from './Conversation'
@@ -54,8 +54,7 @@ export function AskPage({ inv, threadId }: { inv: string; threadId: string | nul
   const [shown, setShown] = useState<string | null>(null)
 
   const stored = useThread(inv, threadId)
-  // With the inventory: a question is charged to the plan covering THIS inventory (#186).
-  const mine = useMyAi(ai.ask, inv)
+  const mine = useMyAi(ai.ask)
   const asking = useAskTaldro(inv)
   const consent = useAiConsent()
 
@@ -98,7 +97,7 @@ export function AskPage({ inv, threadId }: { inv: string; threadId: string | nul
     })
   }
 
-  const counter = aiCounter(mine.data, 'inventory')
+  const counter = aiCounter(mine.data)
 
   return (
     <Stack gap="md">
