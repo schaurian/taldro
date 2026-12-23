@@ -1,7 +1,7 @@
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HttpResponse, http } from 'msw'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { AiSettings } from '@/ai/AiSettings'
 import { AI_CONSENT_LABEL, AUTO_DRAFT_LABEL } from '@/ai/copy'
@@ -125,5 +125,42 @@ describe('AiSettings', () => {
     // The draft switch is about photographs; the AI permission switch is about everything.
     expect(screen.queryByRole('switch', { name: AUTO_DRAFT_LABEL })).not.toBeInTheDocument()
     expect(screen.getByRole('switch', { name: AI_CONSENT_LABEL })).toBeChecked()
+  })
+
+  /**
+   * The nightly Stryker survivors of #196 in this file. The test above waits one tick, which is
+   * before `GET /server` has answered, so it held for a card that was drawn after all.
+   * Mutations: `if (!ai.drafts && !ai.ask) return null` -> `false` -> the heading and the privacy
+   * paragraph are drawn; `useMyAi(ai.drafts || ai.ask)` -> `useMyAi(true)` -> `GET /me/ai` is
+   * asked on a server with no AI.
+   */
+  it('draws nothing and asks for no allowance once the server has said it has no AI', async () => {
+    const asked: string[] = []
+    server.use(
+      http.get(`${base}/server`, () => {
+        asked.push('server')
+        return HttpResponse.json(serverWithAi({ drafts: false, find: false, ask: false }))
+      }),
+      http.get(`${base}/me/ai`, () => {
+        asked.push('me/ai')
+        return HttpResponse.json(myAi())
+      }),
+    )
+    await renderWithRouter(<AiSettings />)
+    await vi.waitFor(() => expect(asked).toContain('server'))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByRole('heading', { name: 'AI' })).not.toBeInTheDocument()
+    expect(asked).toEqual(['server'])
+  })
+
+  /** Mutation: `counter.text === null ? null : ...` -> `false` -> an empty line under the switch. */
+  it('draws no empty line where there is no counter', async () => {
+    withAi()
+    server.use(http.get(`${base}/me/ai`, () => HttpResponse.json(myAi())))
+    await renderWithRouter(<AiSettings />)
+    await screen.findByRole('switch', { name: AI_CONSENT_LABEL })
+    const lines = [...document.querySelectorAll('p')].map((p) => p.textContent)
+    expect(lines.length).toBeGreaterThan(0)
+    expect(lines).not.toContain('')
   })
 })

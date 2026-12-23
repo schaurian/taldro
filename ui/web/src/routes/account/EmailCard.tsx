@@ -76,8 +76,8 @@ export function EmailCard(): ReactNode {
   const wrongPassword = err?.code === 'invalid_credentials'
   const taken = err?.code === 'email_taken'
   const ours = err === null || taken ? null : mailFailure(err)
-  const banner =
-    err !== null && !wrongPassword && !taken && ours === null && fieldErrors.size === 0 ? err : null
+  // No `err !== null` in front: with no error the banner is `err`, which is null anyway.
+  const banner = !wrongPassword && !taken && ours === null && fieldErrors.size === 0 ? err : null
 
   const resendErr = resend.error === null ? null : toApiError(resend.error)
   const resendRefusal = resendErr === null ? null : (mailFailure(resendErr) ?? resendErr.message)

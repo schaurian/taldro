@@ -4,7 +4,6 @@ import { useState } from 'react'
 
 import { toApiError } from '@/api/errors'
 import { AuthPanel } from '@/components/AuthPanel'
-import { ErrorBanner } from '@/components/ErrorBanner'
 import { codeError, fieldError, useFieldErrors } from '@/components/FieldErrors'
 import { AnchorLink } from '@/components/links'
 import { CircleAlert, inline } from '@/components/icons'
@@ -58,10 +57,10 @@ export function ResetPage({ token: raw }: { token: string | undefined }): ReactN
 
   const errors = useFieldErrors(reset.error)
   const err = reset.error === null ? null : toApiError(reset.error)
+  // `linkFailure` always answers -- a code it has no sentence for falls through to the API's own
+  // words -- so every failure is either this line or a field's. There is no banner: one wired
+  // here could never be reached (the nightly Stryker run of #196 said so, eleven times).
   const ours = err === null || errors.size > 0 ? null : linkFailure(err)
-  // `linkFailure` always answers, so the banner is only for a failure with field errors on it --
-  // which is none. It stays wired so a future code with no sentence still shows its request id.
-  const banner = err !== null && ours === null && errors.size === 0 ? err : null
   const expired = err?.code === 'gone' || err?.code === 'not_found'
 
   if (token === undefined) {
@@ -123,7 +122,6 @@ export function ResetPage({ token: raw }: { token: string | undefined }): ReactN
         }}
       >
         <Stack gap="md">
-          <ErrorBanner error={banner} />
           {ours === null ? null : (
             <Stack gap={4}>
               <Text size="sm" c="danger" role="alert">

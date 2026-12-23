@@ -46,6 +46,8 @@ describe('AiAction', () => {
     const notes = screen.getByTestId('new.aiAction-notes')
     expect(notes.textContent).toContain('12 AI actions left')
     expect(notes.textContent).toContain(GENERIC_MODEL)
+    // One line, the two notes apart (#196: the `' · '` -> `''` survived the nightly).
+    expect(notes.textContent).toBe(`12 AI actions left · ${GENERIC_MODEL}`)
   })
 
   /**

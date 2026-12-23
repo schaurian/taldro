@@ -1,7 +1,7 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { HttpResponse, http } from 'msw'
-import { describe, expect, it } from 'vitest'
+import { HttpResponse, delay, http } from 'msw'
+import { describe, expect, it, vi } from 'vitest'
 
 import { ACTION_HEADER, ASK_SEND } from '@/ai/copy'
 import { AskPage } from '@/ai/AskPage'
@@ -388,5 +388,145 @@ describe('AskPage', () => {
     await renderWithRouter(<AskPage inv={inv} threadId={null} />)
     const line = await screen.findByTestId('ask.disclosure')
     expect(line.textContent).toContain('Anthropic')
+  })
+
+  /** The nightly Stryker survivors of #196 in this file. */
+  describe('the rest of the page', () => {
+    function counting(answer = askAnswer()) {
+      const bodies: unknown[] = []
+      server.use(
+        http.post(`${base}/inventories/:inv/ai/ask`, async ({ request }) => {
+          bodies.push(await request.json())
+          return HttpResponse.json(answer)
+        }),
+      )
+      return bodies
+    }
+
+    /**
+     * Mutations: `typed.trim()` -> `typed` -> blanks are a question and the spaces go with it;
+     * the send guard `question === ''` -> `false` or `'Stryker was here!'`, or `||` -> `&&` ->
+     * Enter in an empty box sends a blank question.
+     */
+    it('sends the question trimmed, and nothing for a box of blanks', async () => {
+      withAsk()
+      const bodies = counting()
+      await renderWithRouter(<AskPage inv={inv} threadId={withOpenThread()} />)
+      const box = await screen.findByLabelText('Your question')
+      await userEvent.type(box, '   {Enter}')
+      expect(screen.getByRole('button', { name: ASK_SEND })).toBeDisabled()
+      await userEvent.clear(box)
+      await userEvent.type(box, '  where is the drill?  {Enter}')
+      await vi.waitFor(() => expect(bodies).toHaveLength(1))
+      expect(bodies[0]).toEqual({ question: 'where is the drill?', thread_id: thread().id })
+    })
+
+    /** Mutation: the send guard's `asking.isPending` dropped (`||` -> `&&`) -> Enter twice, two asks. */
+    it('sends once while an answer is on its way', async () => {
+      withAsk()
+      let calls = 0
+      server.use(
+        http.post(`${base}/inventories/:inv/ai/ask`, async () => {
+          calls += 1
+          await delay('infinite')
+          return HttpResponse.json(askAnswer())
+        }),
+      )
+      await renderWithRouter(<AskPage inv={inv} threadId={withOpenThread()} />)
+      const box = await screen.findByLabelText('Your question')
+      await userEvent.type(box, 'where?{Enter}')
+      await vi.waitFor(() => expect(calls).toBe(1))
+      await userEvent.type(box, '{Enter}')
+      await new Promise((r) => setTimeout(r, 20))
+      expect(calls).toBe(1)
+    })
+
+    /**
+     * Mutations: `threadId === null ? { question } : ...` -> `false`, or `{ question }` -> `{}`
+     * -> a first question carries `thread_id: null`, or nothing at all.
+     */
+    it('asks a first question without a thread', async () => {
+      withAsk()
+      const bodies = counting()
+      await renderWithRouter(<AskPage inv={inv} threadId={null} />)
+      await ask('where is the drill?')
+      await vi.waitFor(() => expect(bodies).toHaveLength(1))
+      expect(bodies[0]).toEqual({ question: 'where is the drill?' })
+    })
+
+    /** Mutation: `setTyped('')` -> `setTyped('Stryker was here!')` after an answer. */
+    it('empties the box once the answer is in', async () => {
+      withAsk()
+      await renderWithRouter(<AskPage inv={inv} threadId={withOpenThread()} />)
+      const box = await ask('where is the drill?')
+      await screen.findByText('The cordless drill is in the Garage, on the second shelf.')
+      expect(box).toHaveValue('')
+    })
+
+    /**
+     * Mutation: drop `setSeq(n)` -> the second question and answer reuse the first one's keys,
+     * which React reports and may draw wrongly.
+     */
+    it('keeps every turn of two questions apart', async () => {
+      withAsk()
+      const errors = vi.spyOn(console, 'error')
+      server.use(
+        http.post(`${base}/inventories/:inv/ai/ask`, async ({ request }) => {
+          const { question } = (await request.json()) as { question: string }
+          return HttpResponse.json(askAnswer({ answer: `About ${question}.` }))
+        }),
+      )
+      await renderWithRouter(<AskPage inv={inv} threadId={withOpenThread()} />)
+      await ask('drill')
+      await screen.findByText('About drill.')
+      await ask('saw')
+      await screen.findByText('About saw.')
+      const log = screen.getByRole('log')
+      expect(within(log).getByText('drill')).toBeInTheDocument()
+      expect(within(log).getByText('About drill.')).toBeInTheDocument()
+      expect(errors.mock.calls.flat().join(' ')).not.toMatch(/same key/)
+    })
+
+    /** Mutation: `replace: true` -> `false` -> Back walks through every question asked. */
+    it('replaces the history entry when the conversation gets its URL', async () => {
+      withAsk()
+      const { router } = await renderWithRouter(<AskPage inv={inv} threadId={null} />)
+      const before = router.history.length
+      await ask('where is the drill?')
+      await waitFor(() => expect(router.state.location.pathname).toContain('/ask/'))
+      expect(router.history.length).toBe(before)
+    })
+
+    /**
+     * Mutations: `tabIndex={-1}` -> `+1`; `threadId === null ? null : link` -> `false` -> a
+     * "New conversation" link on the page that is already a new conversation.
+     */
+    it('lets the router focus its heading, and offers no new conversation from a new one', async () => {
+      withAsk()
+      await renderWithRouter(<AskPage inv={inv} threadId={null} />)
+      expect(await screen.findByRole('heading', { level: 1 })).toHaveAttribute('tabindex', '-1')
+      expect(screen.queryByRole('link', { name: 'New conversation' })).not.toBeInTheDocument()
+    })
+
+    /** Mutation: drop `e.preventDefault()` on Enter -> the newline lands in the box as well. */
+    it('sends on Enter without leaving a newline behind', async () => {
+      withAsk()
+      refuse(502, 'bad_gateway', { reason: 'ai_provider' })
+      await renderWithRouter(<AskPage inv={inv} threadId={null} />)
+      const box = await screen.findByLabelText('Your question')
+      await userEvent.type(box, 'where is the drill?{Enter}')
+      await screen.findByRole('alert')
+      expect(box).toHaveValue('where is the drill?')
+    })
+
+    /** Mutation: `counter.text === null ? null :` -> `false` -> an empty line beside Send. */
+    it('draws no empty line beside Send when there is no counter', async () => {
+      withAsk()
+      server.use(http.get(`${base}/me/ai`, () => HttpResponse.json(myAi())))
+      await renderWithRouter(<AskPage inv={inv} threadId={null} />)
+      const send = await screen.findByRole('button', { name: ASK_SEND })
+      await new Promise((r) => setTimeout(r, 20))
+      expect(send.parentElement?.querySelector('p')).toBeNull()
+    })
   })
 })

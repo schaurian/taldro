@@ -77,17 +77,6 @@ export function TriangleAlert(p: IconProps): ReactNode {
   )
 }
 
-/** Info (§5): in `--muted-foreground`. */
-export function Info(p: IconProps): ReactNode {
-  return (
-    <Svg name="info" {...p}>
-      <circle cx="12" cy="12" r="10" />
-      <path d="M12 16v-4" />
-      <path d="M12 8h.01" />
-    </Svg>
-  )
-}
-
 /** Destructive inline (§3): a ghost button in `--destructive` text, never red alone. */
 export function Trash2(p: IconProps): ReactNode {
   return (

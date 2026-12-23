@@ -66,7 +66,9 @@ export type ApiErrorCode = (typeof ERROR_CODES)[number]
 export type ErrorCode = ApiErrorCode | 'network'
 
 function isApiErrorCode(v: unknown): v is ApiErrorCode {
-  return typeof v === 'string' && (ERROR_CODES as readonly string[]).includes(v)
+  // `includes` already answers false for anything that is not one of the strings; a `typeof`
+  // guard in front of it was a condition no test could tell from `true`.
+  return (ERROR_CODES as readonly unknown[]).includes(v)
 }
 
 export interface ApiErrorInit {
@@ -113,17 +115,15 @@ export class ApiError extends Error {
    * otherwise.
    */
   objectDetail(): Record<string, unknown> | null {
-    if (typeof this.detail !== 'object' || this.detail === null || Array.isArray(this.detail)) {
-      return null
-    }
-    return this.detail as Record<string, unknown>
+    // `typeof null` is 'object', and null is the answer for it anyway.
+    const d = this.detail
+    return typeof d === 'object' && !Array.isArray(d) ? (d as Record<string, unknown> | null) : null
   }
 }
 
 function retryAfterOf(res: Response): number | null {
-  const raw = res.headers.get('retry-after')
-  if (raw === null) return null
-  const n = Number.parseInt(raw, 10)
+  // No header reads as `String(null)`, which parses as NaN like any other malformed value.
+  const n = Number.parseInt(String(res.headers.get('retry-after')), 10)
   return Number.isFinite(n) ? n : null
 }
 

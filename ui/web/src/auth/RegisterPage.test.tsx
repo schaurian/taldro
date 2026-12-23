@@ -1,9 +1,11 @@
-import { screen, within } from '@testing-library/react'
+import { fireEvent, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { HttpResponse, http } from 'msw'
+import { HttpResponse, delay, http } from 'msw'
+import type { JsonBodyType } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
 
-import { EMAIL_DISPOSABLE, SIGNUPS_PAUSED } from '@/auth/copy'
+import { EMAIL_DISPOSABLE, REGISTRATION_CLOSED, SIGNUPS_PAUSED } from '@/auth/copy'
+import { defaultTokenName } from '@/auth/useSession'
 import { RegisterPage } from '@/auth/RegisterPage'
 import { INVITE_CODE, envelope, inventory, serverInfo, user } from '../../test/fixtures'
 import { base } from '../../test/handlers'
@@ -288,5 +290,200 @@ describe('RegisterPage', () => {
   it('links the privacy policy', async () => {
     await renderWithRouter(<RegisterPage onRegistered={() => {}} />)
     expectLegalLinks()
+  })
+
+  /**
+   * The nightly Stryker survivors of #196 in this file: which refusal lands where -- the banner,
+   * a field, or the one sentence -- and the parts of the form no test had typed into.
+   */
+  describe('the rest of the form', () => {
+    function answer(status: number, body: JsonBodyType) {
+      server.use(http.post(`${base}/auth/register`, () => HttpResponse.json(body, { status })))
+    }
+
+    async function submit() {
+      await userEvent.type(screen.getByLabelText(/^email/i), 'a@b.c')
+      await userEvent.type(screen.getByLabelText(/^password/i), 'hunter2hunter2')
+      await userEvent.type(screen.getByLabelText(/display name/i), 'X')
+      await userEvent.click(screen.getByRole('button', { name: /create account/i }))
+    }
+
+    /**
+     * Mutations: `useState(() => defaultTokenName())` -> `() => undefined`; `register.error ===
+     * null ? null : ...` -> `false` (a network banner on a fresh form); `limited === null ? null`
+     * -> `false` (an empty alert).
+     */
+    it('starts with the device named and nothing alerted', async () => {
+      await renderWithRouter(<RegisterPage onRegistered={vi.fn()} />)
+      expect(screen.getByLabelText(/name for this device/i)).toHaveValue(defaultTokenName())
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    /** Mutations: `err !== null` in `banner` -> `false` or `err === null`; `limited !== null`. */
+    it('banners a failure it has no place for', async () => {
+      answer(500, envelope('internal', 'the database is down'))
+      await renderWithRouter(<RegisterPage onRegistered={vi.fn()} />)
+      await submit()
+      expect(await screen.findByRole('alert')).toHaveTextContent('the database is down')
+    })
+
+    /**
+     * Mutations: either `?.['reason']` -> `['reason']` -> a 403 or a 503 with no details throws;
+     * the `registration_closed`, `email_disposable` or `signups_paused_today` comparison -> `true`
+     * -> a refusal with no reason lands on a field or in the paused sentence.
+     */
+    it('banners a 403 and a 503 with no reason of their own', async () => {
+      for (const [status, code, details] of [
+        [403, 'forbidden', null],
+        [503, 'unavailable', null],
+        // A reason under the wrong code is no reason: the code half of each rule decides.
+        [503, 'unavailable', { reason: 'email_disposable' }],
+        [403, 'forbidden', { reason: 'signups_paused_today' }],
+      ] as const) {
+        answer(status, envelope(code, `plain ${code}`, details))
+        const page = await renderWithRouter(<RegisterPage onRegistered={vi.fn()} />)
+        await submit()
+        expect(await screen.findByRole('alert')).toHaveTextContent(`plain ${code}`)
+        expect(screen.getByLabelText(/^email/i)).not.toHaveAttribute('aria-invalid', 'true')
+        expect(screen.getByLabelText(/invite code/i)).not.toHaveAttribute('aria-invalid', 'true')
+        expect(screen.queryByText(SIGNUPS_PAUSED)).not.toBeInTheDocument()
+        page.unmount()
+      }
+    })
+
+    /**
+     * Mutations: `err?.code === 'not_found'` -> `false` or `''`; `!inviteBad`, `!closed`,
+     * `!disposable` -> `inviteBad`, `closed`, `disposable`; `limited === null` -> `true`;
+     * `fieldErrors.size === 0` -> `true` -> each of these refusals is said twice, once in the
+     * banner in the API's words.
+     */
+    it.each([
+      [404, envelope('not_found', 'no such invite'), /invite code/i, 'no such invite'],
+      [
+        403,
+        envelope('forbidden', 'closed', { reason: 'registration_closed' }),
+        /invite code/i,
+        REGISTRATION_CLOSED,
+      ],
+      [
+        403,
+        envelope('forbidden', 'throwaway', { reason: 'email_disposable' }),
+        /^email/i,
+        EMAIL_DISPOSABLE,
+      ],
+      [
+        422,
+        envelope('validation_failed', 'check the fields', [
+          { field: 'email', message: 'not an address' },
+        ]),
+        /^email/i,
+        'not an address',
+      ],
+      [
+        422,
+        envelope('validation_failed', 'check the fields', [
+          { field: 'invite_code', message: 'too long' },
+        ]),
+        /invite code/i,
+        'too long',
+      ],
+      [
+        422,
+        envelope('validation_failed', 'check the fields', [
+          { field: 'token_name', message: 'too long for a name' },
+        ]),
+        /name for this device/i,
+        'too long for a name',
+      ],
+    ])('puts a %i on its field and not in the banner', async (status, body, label, said) => {
+      answer(status, body)
+      await renderWithRouter(<RegisterPage onRegistered={vi.fn()} />)
+      await submit()
+      const box = screen.getByLabelText(label)
+      await vi.waitFor(() => expect(box).toHaveAttribute('aria-invalid', 'true'))
+      expect(box).toHaveAccessibleDescription(said)
+      // The banner is the page's one `role="alert"` here; a field's message is not one.
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    /** Mutation: `limited === null` -> `true` in `banner` -> a rate limit is bannered too. */
+    it('says a rate limit once', async () => {
+      answer(429, envelope('rate_limited', 'slow down', { retry_after_seconds: 30 }))
+      await renderWithRouter(<RegisterPage onRegistered={vi.fn()} />)
+      await submit()
+      await screen.findByText(/Too many requests from here/)
+      expect(screen.queryByText('slow down')).not.toBeInTheDocument()
+    })
+
+    /**
+     * Mutations: `registration === 'open' ? INVITE_OPTIONAL : null` -> `true` -> "optional"
+     * before the server said so; `inviteHint === null ? null` -> `false` -> an empty line.
+     */
+    it('says nothing under the code before the server has said which mode it is in', async () => {
+      server.use(
+        http.get(`${base}/server`, async () => {
+          await delay('infinite')
+          return HttpResponse.json(serverInfo())
+        }),
+      )
+      await renderWithRouter(<RegisterPage onRegistered={vi.fn()} />)
+      const box = screen.getByLabelText(/invite code/i)
+      const block = box.closest('.mantine-InputWrapper-root')?.parentElement
+      expect(block?.querySelector(':scope > p')).toBeNull()
+      expect(screen.queryByText(/Leave this empty/)).not.toBeInTheDocument()
+    })
+
+    /** Mutations: the code's and the device name's `onChange` -> `() => undefined`. */
+    it('takes a typed code and a typed device name', async () => {
+      await renderWithRouter(<RegisterPage onRegistered={vi.fn()} />)
+      const code = screen.getByLabelText(/invite code/i)
+      await userEvent.type(code, 'ABC')
+      expect(code).toHaveValue('ABC')
+      const device = screen.getByLabelText(/name for this device/i)
+      await userEvent.clear(device)
+      await userEvent.type(device, 'Kitchen tablet')
+      expect(device).toHaveValue('Kitchen tablet')
+    })
+
+    /** Mutation: the reveal button's `aria-label` -> `''` or its props -> `{}`. */
+    it('names the reveal button without the word password', async () => {
+      await renderWithRouter(<RegisterPage onRegistered={vi.fn()} />)
+      expect(screen.getByRole('button', { name: 'Reveal what is typed' })).toBeInTheDocument()
+    })
+
+    /** Mutation: `'Creating…'` -> `''`. */
+    it('says it is creating while it waits', async () => {
+      server.use(
+        http.post(`${base}/auth/register`, async () => {
+          await delay('infinite')
+          return HttpResponse.json(null)
+        }),
+      )
+      await renderWithRouter(<RegisterPage onRegistered={vi.fn()} />)
+      await submit()
+      expect(await screen.findByRole('button', { name: 'Creating…' })).toBeDisabled()
+    })
+
+    /** Mutations: the three `{' '}` -> `''` -> words run into the links. */
+    it('keeps the spaces around its sign-in links', async () => {
+      answer(409, envelope('email_taken', 'That email already has an account.'))
+      await renderWithRouter(<RegisterPage onRegistered={vi.fn()} />)
+      expect(screen.getByText(/Already have an account\?/)).toHaveTextContent(
+        'Already have an account? Sign in.',
+        { normalizeWhitespace: false },
+      )
+      await submit()
+      expect(await screen.findByText(/already has an account/i)).toHaveTextContent(
+        'That email already has an account. Sign in instead.',
+        { normalizeWhitespace: false },
+      )
+    })
+
+    /** Mutation: drop `e.preventDefault()` -> the browser submits the form and leaves the page. */
+    it('keeps the submit in the page', async () => {
+      await renderWithRouter(<RegisterPage onRegistered={vi.fn()} />)
+      const form = screen.getByLabelText(/^email/i).closest('form') as HTMLFormElement
+      expect(fireEvent.submit(form)).toBe(false)
+    })
   })
 })

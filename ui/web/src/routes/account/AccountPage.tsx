@@ -2,7 +2,6 @@ import { Button, Group, PasswordInput, Paper, Stack, Text, TextInput, Title } fr
 import { Fragment, useState } from 'react'
 
 import { AiSettings } from '@/ai/AiSettings'
-import { toApiError } from '@/api/errors'
 import type { ApiError } from '@/api/errors'
 import type { InventorySummary } from '@/api/types'
 import { useSession } from '@/auth/useSession'
@@ -127,13 +126,12 @@ export function AccountPage({ onDeleted }: { onDeleted: () => void }) {
   const passwordDirty = current !== '' || next !== '' || confirm !== ''
   const nameErrors = useFieldErrors(updateMe.error)
   const pwErrors = useFieldErrors(changePassword.error)
-  const pwErr = changePassword.error === null ? null : toApiError(changePassword.error)
   /**
    * A wrong current password is a **401 invalid_credentials**, and 401 is the code this app
    * treats everywhere else as signed out. Here that would mean mistyping your own password logs
    * you out -- so this one code is answered on the field rather than as a failure of the page.
    */
-  const wrongCurrent = pwErr?.code === 'invalid_credentials'
+  const wrongCurrent = changePassword.error?.code === 'invalid_credentials'
   // `DELETE /me` checks the password the same way `POST /me/password` does and answers the same
   // 401 invalid_credentials (verified against staging). It belongs on the field for the same
   // reason: a mistyped password is a typo, not a failure of the account.

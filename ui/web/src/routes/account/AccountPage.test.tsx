@@ -696,4 +696,37 @@ describe('AccountPage, at its edges', () => {
     await waitFor(() => expect(onDeleted).toHaveBeenCalled())
     expect(screen.getByLabelText(/^your password$/i)).toHaveValue('')
   })
+
+  /**
+   * The nightly Stryker survivors of #196 in this file.
+   * Mutation: `tabIndex={-1}` -> `+1` -> the heading joins the tab order, ahead of the form.
+   */
+  it('lets the router focus its heading without putting it in the tab order', async () => {
+    await mountAccount()
+    expect(await screen.findByRole('heading', { name: 'Your account', level: 1 })).toHaveAttribute(
+      'tabindex',
+      '-1',
+    )
+  })
+
+  /** Mutation: `fieldError(pwErrors, 'new_password')` -> `fieldError(pwErrors, '')`. */
+  it('binds a validation_failed on new_password to the new password box', async () => {
+    server.use(
+      http.post(`${base}/me/password`, () =>
+        HttpResponse.json(
+          envelope('validation_failed', 'invalid request', [
+            { field: 'new_password', message: 'is on a list of breached passwords' },
+          ]),
+          { status: 422 },
+        ),
+      ),
+    )
+    await mountAccount()
+    await typePassword(NEW)
+    const box = screen.getByLabelText(/^new password$/i)
+    await vi.waitFor(() =>
+      expect(box).toHaveAccessibleDescription(/is on a list of breached passwords/),
+    )
+    expect(box).toHaveAttribute('aria-invalid', 'true')
+  })
 })

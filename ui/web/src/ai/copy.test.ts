@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  AI_CONSENT_NEEDED,
   AI_SPENDING_CONTROLS,
   AI_FREE_ENDPOINTS,
   AI_SPENDING_ENDPOINTS,
@@ -32,9 +33,15 @@ import {
   NO_COUNTER,
   THREAD_PRIVACY,
   threadPrivacy,
+  actionAdd,
+  actionSet,
+  actionTake,
+  actionWhich,
   aiActionsLeft,
   aiCounter,
   askFailureLine,
+  consentWhat,
+  consentWho,
   failureLine,
   findFailureLine,
   findNoneBody,
@@ -401,6 +408,13 @@ describe('the naming rule: call AI if it is AI', () => {
  * of its own modules as text. `?raw` through Vite's own glob rather than `node:fs`: this package
  * types itself against `vite/client` alone and has no node types. A `query` glob is typed
  * `unknown`, so the values are narrowed here rather than asserted.
+ *
+ * The route need not be the call's first token. Under the nightly Stryker run the module being
+ * mutated is read back INSTRUMENTED -- `api.POST(stryMutAct_x("12") ? "" : (stryCov_x("12"),
+ * '/api/v1/…'), …)` -- and a pattern that wanted the quote straight after the parenthesis found
+ * no route at all in `useAi.ts`: its dry run failed this suite, Stryker refused the file, and
+ * every night went red on it (#196). So: the first route literal after `api.POST(`, without
+ * running on into the next `api.` call.
  */
 function aiPosts(): Set<string> {
   const sources = import.meta.glob('../**/*.{ts,tsx}', {
@@ -412,7 +426,7 @@ function aiPosts(): Set<string> {
   const posted = new Set<string>()
   for (const src of Object.values(sources)) {
     if (typeof src !== 'string') continue
-    for (const m of src.matchAll(/api\.POST\(\s*'([^']+)'/g)) {
+    for (const m of src.matchAll(/api\.POST\((?:(?!api\.)[^'])*'([^']+)'/g)) {
       const route = /\/inventories\/\{inv\}\/(ai\/[^']+)$/.exec(m[1] ?? '')
       if (route !== null) posted.add(route[1] as string)
     }
@@ -542,5 +556,89 @@ describe('the ask actions wording (#460)', () => {
     for (const id of ['ask.action.doIt', 'ask.action.cancel', 'ask.action.undo']) {
       expect(ASK_ACTION_COPY[id]).not.toMatch(/\bAI\b/)
     }
+  })
+})
+
+/**
+ * The nightly Stryker survivors of #196 in this file: the consent dialog's sentences for the
+ * actions and the endpoint nobody had opened it for, the third answerable refusal, and the
+ * proposal lines for an op whose current quantity is unknown.
+ */
+describe('the consent sentences', () => {
+  /** Mutations: the `find` or `receipt` arm -> `case '':` or its sentence -> `` ` `` . */
+  it('names what each action sends', () => {
+    expect(consentWhat('draft', false)).toBe(
+      'To draft this item, taldro sends the photo to Anthropic.',
+    )
+    expect(consentWhat('find', false)).toBe(
+      'To look for it, taldro sends the photo and the names of some of your items to Anthropic.',
+    )
+    expect(consentWhat('ask', false)).toBe(
+      'To answer, taldro sends your question and the items it may be about to Anthropic.',
+    )
+    expect(consentWhat('receipt', false)).toBe('To read the receipt, taldro sends it to Anthropic.')
+  })
+
+  /** Mutation: `'your own AI endpoint'` -> `''` -> the generic dialog names nobody. */
+  it('names the operator endpoint, not Anthropic, on a generic server', () => {
+    expect(consentWhat('draft', true)).toBe(
+      'To draft this item, taldro sends the photo to your own AI endpoint.',
+    )
+  })
+
+  /** Mutations: any of the four string pieces of `consentWho` -> `''`. */
+  it('says who that is, and that it covers every AI feature', () => {
+    const rest =
+      'The same applies to every AI feature: drafts from photos, finding by photo, Ask taldro ' +
+      'and reading receipts. Nothing is sent until you allow it, and you can turn it off again ' +
+      'under Account.'
+    expect(consentWho(false)).toBe(
+      'Anthropic is an AI provider in the USA. It deletes what it receives within 30 days and ' +
+        `does not train on it. ${rest}`,
+    )
+    expect(consentWho(true)).toBe(
+      'This server is set up with its own AI endpoint; what it keeps depends on that endpoint. ' +
+        rest,
+    )
+  })
+})
+
+describe('the answerable refusals', () => {
+  /** Mutations: the `ai_consent_required` arm -> `false`, or its reason -> `''`. */
+  it('answers a consent taken back elsewhere', () => {
+    expect(failureLine(forbidden('ai_consent_required'))).toBe(AI_CONSENT_NEEDED)
+  })
+
+  /**
+   * Mutations: `error.code === 'forbidden'` -> `true` -> a busy server with the same reason reads
+   * as a refusal; `objectDetail()?.[...]` -> `objectDetail()[...]` -> a 403 with no details throws.
+   */
+  it('reads the reason only on a forbidden, and survives one without details', () => {
+    const busy = new ApiError({
+      status: 503,
+      code: 'unavailable',
+      message: 'busy',
+      detail: { reason: 'ai_allowance_used' },
+    })
+    expect(failureLine(busy)).toBe(DRAFT_FAILED)
+    expect(failureLine(new ApiError({ status: 403, code: 'forbidden', message: 'no' }))).toBe(
+      DRAFT_FAILED,
+    )
+  })
+})
+
+describe('the proposal lines with no quantity to show', () => {
+  /** Mutations: each `now === null` -> `false` -> "(now null ...)" in the line. */
+  it('leaves the now-part out when there is no single item to count', () => {
+    expect(actionSet('Screws', 'Garage', 4, null)).toBe('Set Screws (Garage) to 4')
+    expect(actionTake(2, 'Screws', null)).toBe('Take 2 from Screws')
+    expect(actionAdd(2, 'Screws', null)).toBe('Add 2 to Screws')
+  })
+
+  /** Mutation: `n < 0` -> `n <= 0` -> a change of nothing reads "Take 0". */
+  it('reads a change of zero as an add', () => {
+    expect(actionWhich({ op: 'change_quantity', amount: 0, value: '' }, '')).toBe(
+      'Add 0 to which one?',
+    )
   })
 })

@@ -103,6 +103,7 @@ mod reset;
 mod search_calibrate;
 mod search_floor;
 mod selfhost_config;
+mod serve_cli;
 mod set_password_cli;
 mod tags_generate;
 mod term_identifiers;

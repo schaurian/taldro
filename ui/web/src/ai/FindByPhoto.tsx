@@ -125,8 +125,8 @@ export function FindByPhoto({
     if (photo === null) return
     // The permission first (App Store 5.1.2(i)): on Not now the photo stays here and goes nowhere.
     if (!(await consent.ask('find'))) return
-    // A previous failure's line belongs to a previous attempt, and so does a previous answer.
-    find.reset()
+    // A previous failure's line belongs to a previous attempt, and so does a previous answer:
+    // `mutate` starts a fresh one with neither, so no `reset` is needed in front of it.
     setShowOthers(false)
     find.mutate(photo)
   }
@@ -140,10 +140,11 @@ export function FindByPhoto({
         current={null}
         value={photo}
         note={null}
+        // No `setShowOthers(false)` here: the reset takes the answer away, and `run` folds the
+        // others before the next one arrives.
         onPicked={(w) => {
           setPhoto(w)
           find.reset()
-          setShowOthers(false)
         }}
         onRemoved={() => {
           setPhoto(null)

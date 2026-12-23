@@ -41,7 +41,6 @@ export function draftedChip(
         leftSection={<Sparkles size={12} />}
         tt="none"
         pr={2}
-        data-testid={`drafted-${field}`}
         rightSection={
           <CloseButton
             size="xs"

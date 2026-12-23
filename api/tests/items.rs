@@ -925,3 +925,61 @@ async fn an_inventory_past_two_thousand_items_takes_another(pool: PgPool) {
     .await
     .expect(StatusCode::OK);
 }
+
+/// The demo's cap after a restore (`When::After`): a subtree may land exactly ON the cap, and is
+/// refused, with the restored rows rolled back, only when it lands past it.
+/// Mutations: in `demo::items::check`, `used > limit` -> `used >= limit` or `used == limit` -> the
+/// restore onto the cap is a 403; -> `used < limit` (or `==`) -> the restore past it is a 200.
+#[sqlx::test]
+async fn a_restore_may_land_on_the_demo_cap_but_not_past_it(pool: PgPool) {
+    let mut config = taldro::config::Config::for_tests();
+    config.item_limit = Some(3);
+    let app = App::with_config(pool.clone(), config);
+    let s = bootstrap(&app).await;
+    let items = format!("/inventories/{}/items", s.inventory_id);
+    let create = |body: Value| {
+        let (app, items, token) = (&app, &items, &s.token);
+        async move {
+            app.post(items, token, body)
+                .await
+                .expect(StatusCode::CREATED)
+                .json()["id"]
+                .as_str()
+                .expect("an id")
+                .to_owned()
+        }
+    };
+    let holder = create(json!({ "name": "Box" })).await;
+    create(json!({ "name": "Drill", "parent_id": holder })).await;
+    create(json!({ "name": "Lamp" })).await;
+    let trash = |id: String| {
+        let (app, inv, token) = (&app, s.inventory_id, &s.token);
+        async move {
+            app.delete(&format!("/inventories/{inv}/items/{id}"), token)
+                .await
+                .expect(StatusCode::NO_CONTENT);
+        }
+    };
+    let restore = format!("/inventories/{}/items/{holder}/restore", s.inventory_id);
+
+    // 3 live; the box and its drill go to the trash (1 live) and come back: 3, the cap itself.
+    trash(holder.clone()).await;
+    app.post(&restore, &s.token, json!({}))
+        .await
+        .expect(StatusCode::OK);
+
+    // Out again (1 live), a second lamp takes a slot (2), and the restore would make it 4.
+    trash(holder.clone()).await;
+    create(json!({ "name": "Second lamp" })).await;
+    let res = app.post(&restore, &s.token, json!({})).await;
+    assert_eq!(res.status, StatusCode::FORBIDDEN, "body: {}", res.text());
+    assert_eq!(res.json()["error"]["details"]["reason"], "demo_item_limit");
+    let live: i64 = sqlx::query_scalar(
+        "select count(*) from items where inventory_id = $1 and deleted_at is null",
+    )
+    .bind(s.inventory_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(live, 2, "the refused restore was rolled back");
+}

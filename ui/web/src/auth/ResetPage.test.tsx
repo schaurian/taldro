@@ -1,7 +1,8 @@
-import { screen } from '@testing-library/react'
+import { fireEvent, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HttpResponse, http } from 'msw'
-import { afterEach, describe, expect, it } from 'vitest'
+import type { JsonBodyType } from 'msw'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { ResetPage } from '@/auth/ResetPage'
 
@@ -138,5 +139,83 @@ describe('ResetPage', () => {
       ),
     ).toBeInTheDocument()
     expect(screen.queryByLabelText(/^new password$/i)).not.toBeInTheDocument()
+  })
+
+  /** The nightly Stryker survivors of #196 in this file. */
+  describe('the rest of the page', () => {
+    function answer(status: number, body: JsonBodyType) {
+      server.use(http.post(`${base}/auth/reset`, () => HttpResponse.json(body, { status })))
+    }
+
+    /**
+     * Mutations: `useState(false)` for the mismatch -> `true`; `reset.error === null ? null :`
+     * -> `false` (the network line on a fresh form); `ours === null ? null :` -> `false` (an
+     * empty alert).
+     */
+    it('starts with nothing wrong', async () => {
+      await renderWithRouter(<ResetPage token={TOKEN} />)
+      const repeat = await screen.findByLabelText(/^repeat the new password$/i)
+      expect(repeat).not.toHaveAttribute('aria-invalid', 'true')
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    /** Mutation: `errors.size > 0 ? null :` -> `false` -> the field's failure said twice. */
+    it('says a field failure on the field only', async () => {
+      answer(422, envelope('validation_failed', 'no', [{ field: 'new_password', message: 'weak' }]))
+      await renderWithRouter(<ResetPage token={TOKEN} />)
+      await type('hunter2hunter2')
+      const field = screen.getByLabelText(/^new password$/i)
+      await vi.waitFor(() => expect(field).toHaveAccessibleDescription(/weak/))
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    /**
+     * Mutations: `err?.code === 'not_found'` -> `false`, `!==` or `''` -> an unknown link offers
+     * no new one; `expired` -> `true` -> a broken server offers one it cannot send.
+     */
+    it('offers a new link for an unknown link, and not for a broken server', async () => {
+      answer(404, envelope('not_found', 'what link'))
+      const first = await renderWithRouter(<ResetPage token={TOKEN} />)
+      await type('hunter2hunter2')
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'We do not know that link. Check that you copied the whole of it.',
+      )
+      expect(screen.getByRole('link', { name: 'Ask for a new link.' })).toBeInTheDocument()
+      first.unmount()
+
+      answer(500, envelope('internal', 'the server broke'))
+      await renderWithRouter(<ResetPage token={TOKEN} />)
+      await type('hunter2hunter2')
+      expect(await screen.findByRole('alert')).toHaveTextContent('the server broke')
+      expect(screen.queryByRole('link', { name: 'Ask for a new link.' })).not.toBeInTheDocument()
+    })
+
+    /** Mutation: `setMismatch(false)` -> `setMismatch(true)` -> the mismatch outlives its fix. */
+    it('forgets a mismatch once the two agree', async () => {
+      answer(410, envelope('gone', 'spent', { reason: 'token_used' }))
+      await renderWithRouter(<ResetPage token={TOKEN} />)
+      await type('hunter2hunter2', 'hunter2hunter3')
+      const repeat = screen.getByLabelText(/^repeat the new password$/i)
+      expect(repeat).toHaveAttribute('aria-invalid', 'true')
+      await userEvent.clear(repeat)
+      await userEvent.type(repeat, 'hunter2hunter2')
+      await userEvent.click(screen.getByRole('button', { name: 'Set the password' }))
+      await screen.findByText('That link has already been used.')
+      expect(repeat).not.toHaveAttribute('aria-invalid', 'true')
+    })
+
+    /** Mutations: either reveal button's `aria-label` -> `''` or its props -> `{}`. */
+    it('names both reveal buttons without the word password', async () => {
+      await renderWithRouter(<ResetPage token={TOKEN} />)
+      await screen.findByLabelText(/^new password$/i)
+      expect(screen.getAllByRole('button', { name: 'Reveal what is typed' })).toHaveLength(2)
+    })
+
+    /** Mutation: drop `e.preventDefault()` -> the browser submits the form and leaves the page. */
+    it('keeps the submit in the page', async () => {
+      await renderWithRouter(<ResetPage token={TOKEN} />)
+      const box = await screen.findByLabelText(/^new password$/i)
+      expect(fireEvent.submit(box.closest('form') as HTMLFormElement)).toBe(false)
+    })
   })
 })

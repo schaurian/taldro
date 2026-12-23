@@ -32,6 +32,11 @@ describe('account routes', () => {
 
     await vi.waitFor(() => expect(router.state.location.pathname).toBe('/signin'))
     expect(logouts()).toBe(1)
+    // Mutations (#196): the navigate -> `{}`, `to: ''` or `replace: false` -> the session guard's
+    // own redirect lands instead, carrying a `next` back to a page this browser cannot open, or
+    // Back returns to it.
+    expect(router.state.location.search).toEqual({})
+    expect(router.history.length).toBe(1)
   })
 
   it('clears the cookie and lands on /signin after deleting the account', async () => {
@@ -63,6 +68,8 @@ describe('account routes', () => {
     // Coordinator 2026-12-09: Sign in says the account is gone, not that a token was revoked.
     // Mutation: navigate with `search: {}` -> red.
     expect(await screen.findByText('Your account was deleted.')).toBeInTheDocument()
+    // Mutation (#196): `replace: true` -> `false` -> Back returns to the deleted account's page.
+    expect(router.history.length).toBe(1)
     // And nothing cached belongs to the account that no longer exists.
     await vi.waitFor(() => expect(queryClient.getQueryData(qk.me())).toBeNull())
   })
