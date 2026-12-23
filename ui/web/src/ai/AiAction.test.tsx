@@ -46,6 +46,8 @@ describe('AiAction', () => {
     const notes = screen.getByTestId('new.aiAction-notes')
     expect(notes.textContent).toContain('12 AI actions left')
     expect(notes.textContent).toContain(GENERIC_MODEL)
+    // Quiet, under the one filled control (#196: `c="dimmed"` -> `c=""` survived the nightly).
+    expect(notes.getAttribute('style') ?? '').toContain('dimmed')
   })
 
   /**

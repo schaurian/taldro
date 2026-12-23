@@ -109,8 +109,9 @@ export function ResetPage({ token: raw }: { token: string | undefined }): ReactN
           reset.mutate(
             { token, newPassword: next },
             {
-              // No clearing of the two boxes: `done` unmounts the form for good, and they go with it.
               onSuccess: () => {
+                setNext('')
+                setConfirm('')
                 setDone(true)
                 // See the note above: the cookie, if there is one, is now stale. `onSettled` is
                 // not needed -- nothing here waits for the answer.

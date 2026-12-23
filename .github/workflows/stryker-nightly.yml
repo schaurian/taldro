@@ -60,8 +60,9 @@ jobs:
     # because every screen imports them and so every screen's tests are related -- and 12 never
     # started. A partial night goes red and does not move scripts/nightly-base.py's base, so the
     # next night started over from the same first file and ran out at about the same place: two
-    # nights in a row, and it would have gone on so for good. 300 minutes fits that night with an
-    # hour to spare; it still runs at night, after mutants-nightly.yml (same concurrency group).
+    # nights in a row, and it would have gone on so for good. 300 minutes is two and a half times
+    # what fitted 20 of those 32 files -- the 12 left are of the same size -- and it still runs at
+    # night, after mutants-nightly.yml (same concurrency group).
     timeout-minutes: 315
     permissions:
       actions: read # scripts/nightly-base.py: the last successful run
