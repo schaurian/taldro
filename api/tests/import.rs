@@ -1316,7 +1316,7 @@ async fn a_custom_number_at_the_end_of_the_space_does_not_exhaust_the_restored_c
     app.patch(
         &format!("/inventories/{new_inv}"),
         &s.token,
-        json!({ "next_number": 0 }),
+        json!({ "name": made["inventory"]["name"], "next_number": 0 }),
     )
     .await
     .expect(StatusCode::OK);
@@ -1343,10 +1343,11 @@ async fn the_warranty_default_survives_the_round_trip_and_old_archives_still_imp
     let app = App::new(pool.clone());
     let s = bootstrap(&app).await;
     let inv = s.inventory_id;
+    let name = app.get(&format!("/inventories/{inv}"), &s.token).await.json()["name"].clone();
     app.patch(
         &format!("/inventories/{inv}"),
         &s.token,
-        json!({ "default_warranty_months": 36 }),
+        json!({ "name": name, "default_warranty_months": 36 }),
     )
     .await
     .expect(StatusCode::OK);
