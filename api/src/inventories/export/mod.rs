@@ -26,7 +26,7 @@ use crate::AppState;
 use crate::error::{AppError, AppResult, ErrorBody};
 use crate::inventories::extract::{Member, Viewer};
 
-/// One export per inventory per minute (export design, "Cooldown"). Seconds, as a float, because
+/// One export per member per inventory per minute (export design, "Cooldown"). Seconds, as a float, because
 /// that is what `make_interval(secs => …)` takes; a test passes 0.0 to disarm it.
 pub const COOLDOWN_SECONDS: f64 = 60.0;
 
@@ -197,20 +197,32 @@ impl<W: AsyncWrite + Unpin> AsyncWrite for Stalled<W> {
     }
 }
 
-/// Takes this inventory's export slot, or says how long is left.
+/// Takes this member's export slot for this inventory, or says how long is left.
 ///
-/// One statement for the common case. The `update` takes the inventory's row lock, so two exports
-/// starting together do not both pass: the second waits for the first to commit and then
-/// re-evaluates its `where` against the new row, which by then holds `now()`. The refused caller
-/// pays one extra round trip to read the number it has to report, and only the refused caller.
-pub async fn claim(pool: &PgPool, inventory_id: Uuid, cooldown_seconds: f64) -> AppResult<()> {
+/// Keyed on (inventory, user), not on the inventory: a cooldown every member shares is one a
+/// viewer -- or a read-only token -- spends for the owner, and one that exports every minute
+/// keeps the owner out for good.
+///
+/// One statement for the common case. The upsert takes the row's lock, so two exports by the same
+/// member starting together do not both pass: the second waits for the first to commit, and its
+/// `do update ... where` is then judged against the row that holds `now()`, which refuses it and
+/// returns nothing. The refused caller pays one extra round trip to read the number it has to
+/// report, and only the refused caller.
+pub async fn claim(
+    pool: &PgPool,
+    inventory_id: Uuid,
+    user_id: Uuid,
+    cooldown_seconds: f64,
+) -> AppResult<()> {
     let taken = sqlx::query_scalar!(
-        r#"update inventories set last_export_at = now()
-           where id = $1
-             and (last_export_at is null
-                  or last_export_at <= now() - make_interval(secs => $2::double precision))
-           returning id as "id!""#,
+        r#"insert into export_cooldowns (inventory_id, user_id, last_export_at)
+           values ($1, $2, now())
+           on conflict (inventory_id, user_id) do update set last_export_at = now()
+           where export_cooldowns.last_export_at
+                 <= now() - make_interval(secs => $3::double precision)
+           returning inventory_id as "id!""#,
         inventory_id,
+        user_id,
         cooldown_seconds
     )
     .fetch_optional(pool)
@@ -218,20 +230,22 @@ pub async fn claim(pool: &PgPool, inventory_id: Uuid, cooldown_seconds: f64) -> 
     if taken.is_some() {
         return Ok(());
     }
-    // `greatest(1, …)`: the row can tick past the cooldown between the update above and this read,
+    // `greatest(1, …)`: the row can tick past the cooldown between the upsert above and this read,
     // and 0 seconds is not an instruction a client can follow.
     let retry_after_seconds = sqlx::query_scalar!(
         r#"select greatest(1, ceil(extract(epoch from
-               (last_export_at + make_interval(secs => $2::double precision) - now()))))::int
+               (last_export_at + make_interval(secs => $3::double precision) - now()))))::int
              as "retry_after!"
-           from inventories where id = $1"#,
+           from export_cooldowns where inventory_id = $1 and user_id = $2"#,
         inventory_id,
+        user_id,
         cooldown_seconds
     )
     .fetch_optional(pool)
     .await?
-    // The inventory was deleted between the two statements; the membership check already passed,
-    // so the honest answer is the one every other route gives for a vanished inventory.
+    // The inventory (or the user) was deleted between the two statements, taking the row with it;
+    // the membership check already passed, so the honest answer is the one every other route
+    // gives for a vanished inventory.
     .ok_or(AppError::NotFound("inventory"))?;
     Err(AppError::RateLimited {
         // The `greatest(1, …)` above already rules out zero and anything below it; this is the
@@ -247,7 +261,7 @@ pub async fn claim(pool: &PgPool, inventory_id: Uuid, cooldown_seconds: f64) -> 
               (status = 400, description = "bad_request: the inventory id is not a UUID", body = ErrorBody),
               (status = 401, description = "unauthorized", body = ErrorBody),
               (status = 404, description = "not_found: no such inventory, or the caller is not a member", body = ErrorBody),
-              (status = 429, description = "rate_limited: one export per inventory per 60 seconds; details.retry_after_seconds says how long is left", body = ErrorBody),
+              (status = 429, description = "rate_limited: one export per member per inventory per 60 seconds; details.retry_after_seconds says how long is left", body = ErrorBody),
               (status = 503, description = "unavailable: details.reason export_busy, as many exports as this server runs at once are running; Retry-After says when to come back", body = ErrorBody,
                   headers(("Retry-After" = String, description = "Seconds to wait")))))]
 pub async fn export_inventory(
@@ -255,14 +269,14 @@ pub async fn export_inventory(
     m: Member<Viewer>,
 ) -> AppResult<Response> {
     // Before the cooldown is spent: a head that cannot be read is a failure this route can still
-    // answer with a document, and spending the cooldown on it would lock the inventory out for a
+    // answer with a document, and spending the cooldown on it would lock the member out for a
     // minute for nothing.
     //
     // The slot before both: a caller refused because the server is busy must not have spent the
-    // inventory's minute on it either.
+    // member's minute on it either.
     let slot = state.export_slots.take()?;
     let head = model::head(&state.pool, m.inventory_id, m.user.id).await?;
-    claim(&state.pool, m.inventory_id, COOLDOWN_SECONDS).await?;
+    claim(&state.pool, m.inventory_id, m.user.id, COOLDOWN_SECONDS).await?;
     let file_name = model::file_name(&head.inventory.name, head.exported_at);
 
     let body = stream(state.pool.clone(), m.inventory_id, head, slot, STALL_LIMIT);

@@ -32,16 +32,24 @@ images/<item id>.<jpg|png|webp>      one per item that has a photo; extension fr
 Trashed items are included with `deleted_at` set. Retired numbers (numbers whose item was purged) are included as
 `"retired_numbers": ["000-012", …]` so the numbering state is complete. Emails of members are not exported.
 
-Cooldown: one export per inventory per 60 s → `429 rate_limited` with `details.retry_after_seconds`.
+Cooldown: one export per member per inventory per 60 s → `429 rate_limited` with `details.retry_after_seconds`.
+Per member, not per inventory (2026-12-23): keyed on the inventory alone, a viewer or a read-only token exporting
+once a minute kept the owner out with 429 for as long as it kept going.
 
 Bounds (adversarial review, 2026-09-25): at most 3 exports stream at once per process — the fourth is
 `503 unavailable` with `details.reason: export_busy` and `Retry-After`, and spends no cooldown; a write the client
 does not drain for 60 s ends the export. An export that fails after its head has gone out ends its body with an
 error (the connection is cut), never a clean end, so no client saves a truncated zip as a finished file.
 
-An export is not a snapshot: an item deleted or moved while the archive is written can leave a child whose parent
-the archive does not carry. Import places such an item at the top level and counts it in the summary's `detached`;
-a loop is still refused.
+`inventory.json` is read from one REPEATABLE READ snapshot (2026-12-23): a box trashed and restored while the pages
+were being read used to produce a live item inside a trashed box, which the trash cannot hold. An archive that still
+says so (an older export, or a hand edit) imports that item into the trash with its box, in the box's deletion group.
+The photos and receipts after the document are read row by row outside the snapshot, so a photo can be missing for an
+item deleted meanwhile. An archive whose child names a parent the archive does not carry (an older export, or a hand
+edit) imports that item at the top level and counts it in the summary's `detached`; a loop is still refused.
+
+`inventory.default_warranty_months` (0–120) is exported from 2026-12-23 on, inside version 2 as an optional field:
+an archive without it imports with the default, 24.
 
 ## Clients
 - Web: Settings → *Export inventory* → the browser downloads the file (a plain link, no JS blob).

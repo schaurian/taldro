@@ -454,3 +454,142 @@ async fn the_largest_accepted_retention_is_one_postgres_can_subtract(pool: PgPoo
             .expect("the largest configurable retention must reach Postgres intact");
     assert_eq!(removed, 0, "nothing in a fresh database is a century old");
 }
+
+/// The state spec section 3's invariant 3 forbids -- a live item inside a trashed one -- written
+/// by hand, because nothing in the API produces it any more (an import used to, sweep 2026-12-23
+/// #1). Box is trashed with Inner and Leaf, then Inner and Leaf are made live again behind the
+/// API's back. Returns Inner's number, which a purge must not retire.
+async fn live_inside_trash(app: &App, s: &Session, pool: &PgPool) -> (Uuid, Uuid, Uuid, String) {
+    let inv = s.inventory_id;
+    let (box_id, inner, leaf, _) = tree(app, s).await;
+    app.delete(&format!("/inventories/{inv}/items/{box_id}"), &s.token)
+        .await
+        .expect(StatusCode::NO_CONTENT);
+    sqlx::query("update items set deleted_at = null, deletion_id = null where id = any($1)")
+        .bind(vec![inner, leaf])
+        .execute(pool)
+        .await
+        .unwrap();
+    let number: String =
+        sqlx::query_scalar("select tag from item_tags where item_id = $1 and kind = 'number'")
+            .bind(inner)
+            .fetch_one(pool)
+            .await
+            .expect("Inner was numbered on create");
+    (box_id, inner, leaf, number)
+}
+
+/// After any purge of Box: Inner and Leaf are still there, live, Inner at the top level with Leaf
+/// still inside it, and Inner still holds its number -- not retired, not deleted.
+async fn assert_live_survived(pool: &PgPool, box_id: Uuid, inner: Uuid, leaf: Uuid, number: &str) {
+    let gone: bool = sqlx::query_scalar("select not exists(select 1 from items where id = $1)")
+        .bind(box_id)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    assert!(gone, "the trashed box is purged");
+    let rows: Vec<(Uuid, Option<Uuid>, bool)> = sqlx::query_as(
+        "select id, parent_id, deleted_at is null from items where id = any($1) order by id",
+    )
+    .bind(vec![inner, leaf])
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    let mut want = vec![(inner, None, true), (leaf, Some(inner), true)];
+    want.sort_by_key(|r| r.0);
+    assert_eq!(
+        rows, want,
+        "the live items survive the purge, lifted out of it"
+    );
+    let holder: Option<Uuid> =
+        sqlx::query_scalar("select item_id from item_tags where tag = $1 and kind = 'number'")
+            .bind(number)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+    assert_eq!(holder, Some(inner), "a live item's number is never retired");
+}
+
+/// **MUST-RUN (data).** Mutation: drop `lift_live_children` from `purge_item` -> the cascade
+/// deletes Inner and Leaf and `rows` comes back empty.
+#[sqlx::test]
+async fn purging_one_never_deletes_a_live_item_inside_it(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let (box_id, inner, leaf, number) = live_inside_trash(&app, &s, &pool).await;
+    app.delete(
+        &format!("/inventories/{}/trash/{box_id}", s.inventory_id),
+        &s.token,
+    )
+    .await
+    .expect(StatusCode::NO_CONTENT);
+    assert_live_survived(&pool, box_id, inner, leaf, &number).await;
+}
+
+/// **MUST-RUN (data).** Mutation: drop `lift_live_children` from `purge_all` -> as above.
+#[sqlx::test]
+async fn emptying_the_trash_never_deletes_a_live_item_inside_it(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let (box_id, inner, leaf, number) = live_inside_trash(&app, &s, &pool).await;
+    app.delete(&format!("/inventories/{}/trash", s.inventory_id), &s.token)
+        .await
+        .expect(StatusCode::NO_CONTENT);
+    assert_live_survived(&pool, box_id, inner, leaf, &number).await;
+}
+
+/// **MUST-RUN (data).** The hourly sweep, which nobody watches. Mutation: drop
+/// `lift_live_children` from `purge_older_than` -> as above.
+#[sqlx::test]
+async fn the_retention_sweep_never_deletes_a_live_item_inside_expired_trash(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let (box_id, inner, leaf, number) = live_inside_trash(&app, &s, &pool).await;
+    sqlx::query("update items set deleted_at = now() - interval '31 days' where id = $1")
+        .bind(box_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let removed = taldro::items::trash::purge_older_than(&pool, 30)
+        .await
+        .unwrap();
+    assert_eq!(removed, 1, "the box, and nothing live");
+    assert_live_survived(&pool, box_id, inner, leaf, &number).await;
+}
+
+/// Migration 0029 repairs what an import left before the fix: a live item inside a trashed one is
+/// lifted to the top level and stays live; a trashed item inside a trashed one, and a live item
+/// inside a live one, are untouched. Run as SQL on a seeded database, because a `#[sqlx::test]`
+/// database is migrated while still empty.
+/// Mutation: drop `and p.deleted_at is not null` from 0029 -> Leaf, whose parent is live, is
+/// lifted too.
+#[sqlx::test]
+async fn migration_0029_lifts_live_items_out_of_the_trash(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let (box_id, inner, leaf, _) = live_inside_trash(&app, &s, &pool).await;
+    sqlx::raw_sql(include_str!(
+        "../migrations/0029_lift_live_items_out_of_trash.sql"
+    ))
+    .execute(&pool)
+    .await
+    .unwrap();
+    let rows: Vec<(Uuid, Option<Uuid>, bool)> =
+        sqlx::query_as("select id, parent_id, deleted_at is null from items where id = any($1)")
+            .bind(vec![box_id, inner, leaf])
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    let row = |id: Uuid| *rows.iter().find(|r| r.0 == id).unwrap();
+    assert_eq!(
+        row(box_id),
+        (box_id, None, false),
+        "the box stays in the trash"
+    );
+    assert_eq!(row(inner), (inner, None, true), "lifted, and still live");
+    assert_eq!(
+        row(leaf),
+        (leaf, Some(inner), true),
+        "inside a live item: untouched"
+    );
+}

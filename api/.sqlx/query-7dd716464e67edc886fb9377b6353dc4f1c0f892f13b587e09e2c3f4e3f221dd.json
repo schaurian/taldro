@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into export_cooldowns (inventory_id, user_id, last_export_at)\n           values ($1, $2, now())\n           on conflict (inventory_id, user_id) do update set last_export_at = now()\n           where export_cooldowns.last_export_at\n                 <= now() - make_interval(secs => $3::double precision)\n           returning inventory_id as \"id!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "export_cooldowns",
+            "name": "inventory_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Float8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "7dd716464e67edc886fb9377b6353dc4f1c0f892f13b587e09e2c3f4e3f221dd"
+}

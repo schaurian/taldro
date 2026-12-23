@@ -461,3 +461,47 @@ async fn the_old_release_insert_still_works(pool: PgPool) {
             .unwrap();
     assert_eq!(months, 24);
 }
+
+/// Sweep 2026-12-23 #7: `purchase: {}` -- or every field null, or a shop of only spaces -- stored
+/// an all-null purchase row, and the item read back with a purchase of nulls. It is the same as
+/// `null` now: on create nothing is stored, on PATCH the purchase it had is removed.
+/// Mutation: drop the `Patch::Value(p) if p.is_empty()` arm of `purchase::write` -> a row is
+/// stored and `purchase` reads back as an object.
+#[sqlx::test]
+async fn an_empty_purchase_is_no_purchase(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    for empty in [
+        json!({}),
+        json!({ "price_minor": null, "currency": null, "shop": "   " }),
+    ] {
+        let created = app
+            .post(
+                &format!("/inventories/{inv}/items"),
+                &s.token,
+                json!({ "name": "Bohrer", "purchase": empty.clone() }),
+            )
+            .await
+            .expect(StatusCode::CREATED)
+            .json();
+        assert_eq!(created["purchase"], Value::Null, "{empty}");
+    }
+    assert_eq!(purchase_rows(&pool).await, 0, "nothing stored on create");
+
+    let id = create_item(
+        &app,
+        &s,
+        inv,
+        json!({ "name": "Säge", "purchase": purchase() }),
+    )
+    .await;
+    assert_eq!(purchase_rows(&pool).await, 1);
+    let got = app
+        .patch(&item_path(inv, id), &s.token, json!({ "purchase": {} }))
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    assert_eq!(got["purchase"], Value::Null);
+    assert_eq!(purchase_rows(&pool).await, 0, "an empty PATCH removes it");
+}

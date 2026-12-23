@@ -52,6 +52,16 @@ pub struct ImportInventory {
     pub reuse_numbers: bool,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
+    /// Optional inside version 2: an archive written before the field was exported has none, and
+    /// gets the column's default. Wider than the column on purpose, so an out-of-range value is a
+    /// 422 from `replay` naming the field rather than a serde error about an integer type.
+    #[serde(default = "default_warranty_months")]
+    pub default_warranty_months: i64,
+}
+
+/// The `inventories.default_warranty_months` column default (migration 0021).
+fn default_warranty_months() -> i64 {
+    24
 }
 
 #[derive(Debug, Deserialize)]

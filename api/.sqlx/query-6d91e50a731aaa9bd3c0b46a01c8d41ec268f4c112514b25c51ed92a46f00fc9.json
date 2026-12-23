@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "with recursive sub as (\n               select id from items where id = any($1) and deleted_at is not null\n               union all\n               select c.id from items c join sub on c.parent_id = sub.id\n               where c.deleted_at is not null\n           )\n           update items set parent_id = null\n           where deleted_at is null and parent_id in (select id from sub)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6d91e50a731aaa9bd3c0b46a01c8d41ec268f4c112514b25c51ed92a46f00fc9"
+}

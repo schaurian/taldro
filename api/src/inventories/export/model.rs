@@ -1,8 +1,8 @@
 //! The shape of `inventory.json` and the paged readers that fill it.
 
 use serde::Serialize;
-use sqlx::PgPool;
 use sqlx::types::Json;
+use sqlx::{PgExecutor, PgPool};
 use std::collections::BTreeMap;
 use time::OffsetDateTime;
 use time::format_description::FormatItem;
@@ -45,6 +45,10 @@ pub struct ExportInventory {
     pub reuse_numbers: bool,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
+    /// The months a warranty runs when a receipt does not say (#377). Added inside version 2 as an
+    /// optional field: an importer reads its absence as the default, 24, so an archive written
+    /// before it was exported still imports, and a client that reads version 2 is not refused.
+    pub default_warranty_months: i16,
 }
 
 /// A member, by the name the inventory knows them under. `email` is deliberately absent.
@@ -216,7 +220,8 @@ pub struct ImageRow {
 
 pub async fn head(pool: &PgPool, inventory_id: Uuid, user_id: Uuid) -> AppResult<ExportHead> {
     let inv = sqlx::query!(
-        r#"select id, name, numbering as "numbering: Numbering", next_number, reuse_numbers, created_at
+        r#"select id, name, numbering as "numbering: Numbering", next_number, reuse_numbers, created_at,
+                  default_warranty_months
            from inventories where id = $1"#,
         inventory_id
     )
@@ -260,6 +265,7 @@ pub async fn head(pool: &PgPool, inventory_id: Uuid, user_id: Uuid) -> AppResult
             next_number: inv.next_number,
             reuse_numbers: inv.reuse_numbers,
             created_at: inv.created_at,
+            default_warranty_months: inv.default_warranty_months,
         },
         members,
         receipts: role.is_some_and(|r| r >= Role::Editor),
@@ -270,7 +276,7 @@ pub async fn head(pool: &PgPool, inventory_id: Uuid, user_id: Uuid) -> AppResult
 /// first). `items_view` is the single projection every other read goes through, so the export
 /// cannot disagree with the list about what an item's tags or number are.
 pub async fn item_page(
-    pool: &PgPool,
+    pool: impl PgExecutor<'_>,
     inventory_id: Uuid,
     after: Uuid,
 ) -> AppResult<Vec<ExportItem>> {
@@ -301,7 +307,7 @@ pub async fn item_page(
 /// One page of retired numbers: `item_tags` rows of kind `number` whose item was purged, so the
 /// string stays taken in the inventory and belongs to nobody (migration 0002).
 pub async fn retired_number_page(
-    pool: &PgPool,
+    pool: impl PgExecutor<'_>,
     inventory_id: Uuid,
     after: &str,
 ) -> AppResult<Vec<String>> {

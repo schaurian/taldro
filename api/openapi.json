@@ -3013,7 +3013,7 @@
             }
           },
           "429": {
-            "description": "rate_limited: one export per inventory per 60 seconds; details.retry_after_seconds says how long is left",
+            "description": "rate_limited: one export per member per inventory per 60 seconds; details.retry_after_seconds says how long is left",
             "content": {
               "application/json": {
                 "schema": {
