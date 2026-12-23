@@ -5071,7 +5071,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description rate_limited: one export per inventory per 60 seconds; details.retry_after_seconds says how long is left */
+            /** @description rate_limited: one export per member per inventory per 60 seconds; details.retry_after_seconds says how long is left */
             429: {
                 headers: {
                     [name: string]: unknown;

@@ -1204,7 +1204,13 @@ async fn a_live_item_inside_a_trashed_box_arrives_in_the_trash_with_the_box(pool
     let s = bootstrap(&app).await;
     let inv = s.inventory_id;
     let box_id = create_item(&app, &s, inv, json!({ "name": "Box" })).await;
-    let inner = create_item(&app, &s, inv, json!({ "name": "Inner", "parent_id": box_id })).await;
+    let inner = create_item(
+        &app,
+        &s,
+        inv,
+        json!({ "name": "Inner", "parent_id": box_id }),
+    )
+    .await;
     let leaf = create_item(&app, &s, inv, json!({ "name": "Leaf", "parent_id": inner })).await;
     app.delete(&format!("/inventories/{inv}/items/{box_id}"), &s.token)
         .await
@@ -1232,13 +1238,12 @@ async fn a_live_item_inside_a_trashed_box_arrives_in_the_trash_with_the_box(pool
             .parse::<uuid::Uuid>()
             .unwrap()
     };
-    let rows: Vec<(Option<uuid::Uuid>,)> = sqlx::query_as(
-        "select deletion_id from items where id = any($1)",
-    )
-    .bind(vec![new(box_id), new(inner), new(leaf)])
-    .fetch_all(&pool)
-    .await
-    .unwrap();
+    let rows: Vec<(Option<uuid::Uuid>,)> =
+        sqlx::query_as("select deletion_id from items where id = any($1)")
+            .bind(vec![new(box_id), new(inner), new(leaf)])
+            .fetch_all(&pool)
+            .await
+            .unwrap();
     assert_eq!(rows.len(), 3);
     assert!(rows[0].0.is_some(), "trashed");
     assert!(
@@ -1252,7 +1257,10 @@ async fn a_live_item_inside_a_trashed_box_arrives_in_the_trash_with_the_box(pool
         .expect(StatusCode::OK)
         .json();
     assert_eq!(trash.as_array().unwrap().len(), 1, "one root: the box");
-    assert_eq!(trash[0]["contains"], 2, "and the trash says what purging it takes");
+    assert_eq!(
+        trash[0]["contains"], 2,
+        "and the trash says what purging it takes"
+    );
 }
 
 /// **MUST-RUN (data), sweep 2026-12-23 #2.** A custom number that looks like the counter's last
@@ -1269,9 +1277,21 @@ async fn a_custom_number_at_the_end_of_the_space_does_not_exhaust_the_restored_c
     let s = bootstrap(&app).await;
     let inv = s.inventory_id;
     create_item(&app, &s, inv, json!({ "name": "Counted" })).await;
-    create_item(&app, &s, inv, json!({ "name": "Typed", "number": "999-999" })).await;
-    let before = app.get(&format!("/inventories/{inv}"), &s.token).await.json();
-    assert_eq!(before["next_number"], 1, "the source keeps numbering normally");
+    create_item(
+        &app,
+        &s,
+        inv,
+        json!({ "name": "Typed", "number": "999-999" }),
+    )
+    .await;
+    let before = app
+        .get(&format!("/inventories/{inv}"), &s.token)
+        .await
+        .json();
+    assert_eq!(
+        before["next_number"], 1,
+        "the source keeps numbering normally"
+    );
 
     let archive = export_archive(&app, &s, inv).await;
     let made = app
@@ -1319,9 +1339,7 @@ async fn a_custom_number_at_the_end_of_the_space_does_not_exhaust_the_restored_c
 /// Mutation: drop `default_warranty_months = $3` from the `update inventories` in
 /// `replay::inventory_and_items` -> the restored inventory says 24, not 36.
 #[sqlx::test]
-async fn the_warranty_default_survives_the_round_trip_and_old_archives_still_import(
-    pool: PgPool,
-) {
+async fn the_warranty_default_survives_the_round_trip_and_old_archives_still_import(pool: PgPool) {
     let app = App::new(pool.clone());
     let s = bootstrap(&app).await;
     let inv = s.inventory_id;
@@ -1339,7 +1357,12 @@ async fn the_warranty_default_survives_the_round_trip_and_old_archives_still_imp
     assert_eq!(doc["inventory"]["default_warranty_months"], 36);
 
     let made = app
-        .post_bytes("/inventories/import", &s.token, "application/zip", archive.clone())
+        .post_bytes(
+            "/inventories/import",
+            &s.token,
+            "application/zip",
+            archive.clone(),
+        )
         .await
         .expect(StatusCode::CREATED)
         .json();

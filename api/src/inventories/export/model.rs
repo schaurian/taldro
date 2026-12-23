@@ -1,8 +1,8 @@
 //! The shape of `inventory.json` and the paged readers that fill it.
 
 use serde::Serialize;
-use sqlx::{PgExecutor, PgPool};
 use sqlx::types::Json;
+use sqlx::{PgExecutor, PgPool};
 use std::collections::BTreeMap;
 use time::OffsetDateTime;
 use time::format_description::FormatItem;

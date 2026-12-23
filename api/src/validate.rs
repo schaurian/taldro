@@ -530,7 +530,12 @@ mod tests {
             };
             assert_eq!(fields[0].message, NO_INVISIBLE, "{bad:?}");
         }
-        for blank in ["\u{3164}", "\u{2800}\u{2800}", "\u{FE0F}", "\u{115F}\u{1160}"] {
+        for blank in [
+            "\u{3164}",
+            "\u{2800}\u{2800}",
+            "\u{FE0F}",
+            "\u{115F}\u{1160}",
+        ] {
             let mut v = Validator::new();
             v.text("name", blank, 1, 100);
             let AppError::Validation(fields) = v.finish().unwrap_err() else {

@@ -465,20 +465,17 @@ async fn live_inside_trash(app: &App, s: &Session, pool: &PgPool) -> (Uuid, Uuid
     app.delete(&format!("/inventories/{inv}/items/{box_id}"), &s.token)
         .await
         .expect(StatusCode::NO_CONTENT);
-    sqlx::query(
-        "update items set deleted_at = null, deletion_id = null where id = any($1)",
-    )
-    .bind(vec![inner, leaf])
-    .execute(pool)
-    .await
-    .unwrap();
-    let number: String = sqlx::query_scalar(
-        "select tag from item_tags where item_id = $1 and kind = 'number'",
-    )
-    .bind(inner)
-    .fetch_one(pool)
-    .await
-    .expect("Inner was numbered on create");
+    sqlx::query("update items set deleted_at = null, deletion_id = null where id = any($1)")
+        .bind(vec![inner, leaf])
+        .execute(pool)
+        .await
+        .unwrap();
+    let number: String =
+        sqlx::query_scalar("select tag from item_tags where item_id = $1 and kind = 'number'")
+            .bind(inner)
+            .fetch_one(pool)
+            .await
+            .expect("Inner was numbered on create");
     (box_id, inner, leaf, number)
 }
 
@@ -500,14 +497,16 @@ async fn assert_live_survived(pool: &PgPool, box_id: Uuid, inner: Uuid, leaf: Uu
     .unwrap();
     let mut want = vec![(inner, None, true), (leaf, Some(inner), true)];
     want.sort_by_key(|r| r.0);
-    assert_eq!(rows, want, "the live items survive the purge, lifted out of it");
-    let holder: Option<Uuid> = sqlx::query_scalar(
-        "select item_id from item_tags where tag = $1 and kind = 'number'",
-    )
-    .bind(number)
-    .fetch_one(pool)
-    .await
-    .unwrap();
+    assert_eq!(
+        rows, want,
+        "the live items survive the purge, lifted out of it"
+    );
+    let holder: Option<Uuid> =
+        sqlx::query_scalar("select item_id from item_tags where tag = $1 and kind = 'number'")
+            .bind(number)
+            .fetch_one(pool)
+            .await
+            .unwrap();
     assert_eq!(holder, Some(inner), "a live item's number is never retired");
 }
 
@@ -569,19 +568,28 @@ async fn migration_0029_lifts_live_items_out_of_the_trash(pool: PgPool) {
     let app = App::new(pool.clone());
     let s = bootstrap(&app).await;
     let (box_id, inner, leaf, _) = live_inside_trash(&app, &s, &pool).await;
-    sqlx::raw_sql(include_str!("../migrations/0029_lift_live_items_out_of_trash.sql"))
-        .execute(&pool)
-        .await
-        .unwrap();
-    let rows: Vec<(Uuid, Option<Uuid>, bool)> = sqlx::query_as(
-        "select id, parent_id, deleted_at is null from items where id = any($1)",
-    )
-    .bind(vec![box_id, inner, leaf])
-    .fetch_all(&pool)
+    sqlx::raw_sql(include_str!(
+        "../migrations/0029_lift_live_items_out_of_trash.sql"
+    ))
+    .execute(&pool)
     .await
     .unwrap();
+    let rows: Vec<(Uuid, Option<Uuid>, bool)> =
+        sqlx::query_as("select id, parent_id, deleted_at is null from items where id = any($1)")
+            .bind(vec![box_id, inner, leaf])
+            .fetch_all(&pool)
+            .await
+            .unwrap();
     let row = |id: Uuid| *rows.iter().find(|r| r.0 == id).unwrap();
-    assert_eq!(row(box_id), (box_id, None, false), "the box stays in the trash");
+    assert_eq!(
+        row(box_id),
+        (box_id, None, false),
+        "the box stays in the trash"
+    );
     assert_eq!(row(inner), (inner, None, true), "lifted, and still live");
-    assert_eq!(row(leaf), (leaf, Some(inner), true), "inside a live item: untouched");
+    assert_eq!(
+        row(leaf),
+        (leaf, Some(inner), true),
+        "inside a live item: untouched"
+    );
 }

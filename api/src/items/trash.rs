@@ -2,8 +2,8 @@ use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use serde::Serialize;
-use sqlx::{PgPool, PgTransaction};
 use sqlx::types::Json as SqlJson;
+use sqlx::{PgPool, PgTransaction};
 use std::collections::{BTreeMap, HashMap};
 use uuid::Uuid;
 

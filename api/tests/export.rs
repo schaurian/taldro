@@ -27,7 +27,7 @@ async fn the_cooldown_admits_one_claim_and_then_says_how_long_is_left(pool: PgPo
         export::COOLDOWN_SECONDS,
     )
     .await
-        .expect_err("the second claim inside the cooldown is refused");
+    .expect_err("the second claim inside the cooldown is refused");
     match err {
         taldro::error::AppError::RateLimited {
             retry_after_seconds,
@@ -74,9 +74,7 @@ async fn a_viewer_exporting_does_not_spend_the_owners_cooldown(pool: PgPool) {
         "rate_limited",
         "the viewer's own minute is spent, by any of its tokens"
     );
-    app.get(&path, &s.token)
-        .await
-        .expect(StatusCode::OK);
+    app.get(&path, &s.token).await.expect(StatusCode::OK);
     assert_eq!(
         app.get(&path, &s.token).await.code(),
         "rate_limited",
@@ -814,7 +812,10 @@ async fn the_document_is_one_snapshot_however_many_pages_it_takes(pool: PgPool) 
     let task = tokio::spawn(async move { export::archive::write(writer, p, inv, head).await });
     let mut bytes = vec![0u8; 16 * 1024];
     reader.read_exact(&mut bytes).await.unwrap();
-    assert!(!task.is_finished(), "the export is waiting on the pipe, inside page 1");
+    assert!(
+        !task.is_finished(),
+        "the export is waiting on the pipe, inside page 1"
+    );
 
     sqlx::query(
         "insert into items (id, inventory_id, name)
@@ -835,7 +836,11 @@ async fn the_document_is_one_snapshot_however_many_pages_it_takes(pool: PgPool) 
         .iter()
         .map(|i| i["name"].as_str().unwrap())
         .collect();
-    assert_eq!(names.len() as i64, n, "every item that existed when it began");
+    assert_eq!(
+        names.len() as i64,
+        n,
+        "every item that existed when it began"
+    );
     assert!(
         !names.contains(&"Late"),
         "an item written while the export was between pages is not in it"
