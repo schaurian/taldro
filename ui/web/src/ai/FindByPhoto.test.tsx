@@ -366,7 +366,9 @@ describe('FindByPhoto', () => {
 
     /** Mutation: `state.note === null ? null :` -> `false` -> an empty line under the heading. */
     it('draws no note line when the match was not on words alone', async () => {
-      server.use(findHandler(findAnswer({ candidates: [findCandidate({}, 1), findCandidate({}, 2)] })))
+      server.use(
+        findHandler(findAnswer({ candidates: [findCandidate({}, 1), findCandidate({}, 2)] })),
+      )
       await renderWithRouter(<FindByPhoto {...props()} />)
       await choosePhoto()
       const answer = await screen.findByTestId('find.answer')

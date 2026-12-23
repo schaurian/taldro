@@ -27,12 +27,7 @@ export default {
   // passes --mutate with one file.
   // Not src/screenshots/: the store-screenshot harness, which no test imports; the nightly skips
   // it too.
-  mutate: [
-    'src/**/*.{ts,tsx}',
-    '!src/**/*.test.{ts,tsx}',
-    '!src/**/*.d.ts',
-    '!src/screenshots/**',
-  ],
+  mutate: ['src/**/*.{ts,tsx}', '!src/**/*.test.{ts,tsx}', '!src/**/*.d.ts', '!src/screenshots/**'],
   reporters: ['clear-text', 'progress', 'json', 'html'],
   jsonReporter: { fileName: 'reports/mutation/mutation.json' },
   htmlReporter: { fileName: 'reports/mutation/mutation.html' },

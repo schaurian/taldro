@@ -375,7 +375,10 @@ describe('the rest of the error model', () => {
       demoMessage(fromResponse(envelope('forbidden', { reason: 'demo_busy' }), res(403))),
     ).toBeNull()
     expect(
-      demoMessage(fromResponse(envelope('forbidden', { reason: 'ai_allowance_used' }), res(403)), true),
+      demoMessage(
+        fromResponse(envelope('forbidden', { reason: 'ai_allowance_used' }), res(403)),
+        true,
+      ),
     ).toBeNull()
   })
 })

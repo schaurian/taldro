@@ -276,10 +276,7 @@ describe('ProposalCard', () => {
     // The first button is Do it, whatever its label says about the ops.
     const primary = () => screen.getAllByRole('button')[0] as HTMLElement
     const fail = (status: number, code: string, details: unknown = null) =>
-      HttpResponse.json(
-        { error: { code, message: 'x', details, request_id: 'r' } },
-        { status },
-      )
+      HttpResponse.json({ error: { code, message: 'x', details, request_id: 'r' } }, { status })
     const hang = async () => {
       await delay('infinite')
       return HttpResponse.json(null)
@@ -304,9 +301,13 @@ describe('ProposalCard', () => {
       await render(proposalView({ state: 'confirmed', change: change() }))
       await userEvent.click(await screen.findByRole('button', { name: 'Undo' }))
       expect(
-        await screen.findByRole('link', { name: 'Cordless drill — its tag is on another item now' }),
+        await screen.findByRole('link', {
+          name: 'Cordless drill — its tag is on another item now',
+        }),
       ).toHaveAttribute('href', `/inv/${inv}/items/${drill.id}`)
-      expect(screen.getByRole('link', { name: 'Old router — its old place is gone' })).toBeInTheDocument()
+      expect(
+        screen.getByRole('link', { name: 'Old router — its old place is gone' }),
+      ).toBeInTheDocument()
     })
 
     /**
@@ -380,8 +381,9 @@ describe('ProposalCard', () => {
      */
     it('puts the focus on the outcome line, which says only the outcome', async () => {
       server.use(
-        http.post(`${base}/inventories/:inv/ai/proposals/:id/cancel`, () =>
-          new HttpResponse(null, { status: 204 }),
+        http.post(
+          `${base}/inventories/:inv/ai/proposals/:id/cancel`,
+          () => new HttpResponse(null, { status: 204 }),
         ),
       )
       await render(proposalView())
@@ -442,7 +444,9 @@ describe('ProposalCard', () => {
         HttpResponse.json(proposalView({ state: 'confirmed', change: change() })),
       )
       await render(
-        proposalView({ ops: [opView(), opView({ index: 1, op: 'trash', items: [router], to: null })] }),
+        proposalView({
+          ops: [opView(), opView({ index: 1, op: 'trash', items: [router], to: null })],
+        }),
       )
       const box = await screen.findByRole('checkbox', { name: 'Trash Old router (Office)' })
       await userEvent.click(box)

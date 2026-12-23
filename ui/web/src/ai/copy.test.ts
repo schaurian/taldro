@@ -560,7 +560,9 @@ describe('the ask actions wording (#460)', () => {
 describe('the consent sentences', () => {
   /** Mutations: the `find` or `receipt` arm -> `case '':` or its sentence -> `` ` `` . */
   it('names what each action sends', () => {
-    expect(consentWhat('draft', false)).toBe('To draft this item, taldro sends the photo to Anthropic.')
+    expect(consentWhat('draft', false)).toBe(
+      'To draft this item, taldro sends the photo to Anthropic.',
+    )
     expect(consentWhat('find', false)).toBe(
       'To look for it, taldro sends the photo and the names of some of your items to Anthropic.',
     )

@@ -156,7 +156,12 @@ describe('ForgotPage', () => {
      * `fieldError(errors, 'email')` -> `fieldError(errors, '')` -> on no field at all.
      */
     it('puts a validation failure on the email field and nowhere else', async () => {
-      answer(422, envelope('validation_failed', 'invalid body', [{ field: 'email', message: 'not an address' }]))
+      answer(
+        422,
+        envelope('validation_failed', 'invalid body', [
+          { field: 'email', message: 'not an address' },
+        ]),
+      )
       await renderWithRouter(<ForgotPage />)
       await ask('nope')
       const box = screen.getByLabelText(/^email$/i)
