@@ -1343,7 +1343,11 @@ async fn the_warranty_default_survives_the_round_trip_and_old_archives_still_imp
     let app = App::new(pool.clone());
     let s = bootstrap(&app).await;
     let inv = s.inventory_id;
-    let name = app.get(&format!("/inventories/{inv}"), &s.token).await.json()["name"].clone();
+    let inventory = app
+        .get(&format!("/inventories/{inv}"), &s.token)
+        .await
+        .json();
+    let name = inventory["name"].clone();
     app.patch(
         &format!("/inventories/{inv}"),
         &s.token,
