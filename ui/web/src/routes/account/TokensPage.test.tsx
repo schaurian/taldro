@@ -329,4 +329,136 @@ describe('parity with the Android devices block', () => {
     await mountTokens()
     expect(await screen.findByRole('heading', { level: 1, name: 'Devices' })).toBeInTheDocument()
   })
+
+  /** The nightly Stryker survivors of #196 in this file. */
+  describe('the rest of the page', () => {
+    /**
+     * Mutations: `a.current !== b.current` -> `true`; `b.last_used_at ?? ''` -> `&& ''`, or its
+     * `''` -> `'Stryker was here!'` -> the most recently used is no longer first, or a device
+     * never used is not last.
+     */
+    it('sorts the other devices by when they were last used, never-used last', async () => {
+      server.use(
+        http.get(`${base}/me/tokens`, () =>
+          HttpResponse.json([
+            token(2, { name: 'January', last_used_at: '2026-01-01T00:00:00Z' }),
+            token(3, { name: 'Never', last_used_at: null }),
+            token(4, { name: 'March', last_used_at: '2026-03-01T00:00:00Z' }),
+            token(5, { name: 'February', last_used_at: '2026-02-01T00:00:00Z' }),
+          ]),
+        ),
+      )
+      await mountTokens()
+      const rows = await screen.findAllByRole('listitem')
+      for (const [i, name] of ['March', 'February', 'January', 'Never'].entries()) {
+        expect(rows[i]).toHaveTextContent(name)
+      }
+      expect(screen.getByRole('list', { name: 'Devices' })).toHaveStyle({ listStyle: 'none' })
+    })
+
+    /** Mutation: `tabIndex={-1}` -> `+1`. */
+    it('lets the router focus its heading without putting it in the tab order', async () => {
+      await mountTokens()
+      expect(await screen.findByRole('heading', { level: 1 })).toHaveAttribute('tabindex', '-1')
+    })
+
+    /**
+     * Mutations: the banner's `onRetry` -> `() => undefined`; `tokens.isSuccess && list.length
+     * === 0` -> `true`, `false`, `||`, or `!==` -> "No devices" under a failure, over a list, or
+     * never.
+     */
+    it('retries a list that failed, and says No devices only of an empty list', async () => {
+      let fail = true
+      server.use(
+        http.get(`${base}/me/tokens`, () =>
+          fail
+            ? // Not retried by react-query on its own (a 4xx), so the banner's Retry is the way.
+              HttpResponse.json(envelope('bad_request', 'the list broke'), { status: 400 })
+            : HttpResponse.json([]),
+        ),
+      )
+      await mountTokens()
+      await screen.findByRole('button', { name: 'Retry' })
+      expect(screen.queryByText('No devices')).not.toBeInTheDocument()
+      fail = false
+      await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
+      expect(await screen.findByText('No devices')).toBeInTheDocument()
+    })
+
+    it('says nothing about no devices over a list that has some', async () => {
+      await mountTokens()
+      await screen.findAllByRole('listitem')
+      expect(screen.queryByText('No devices')).not.toBeInTheDocument()
+    })
+
+    /**
+     * Mutations: the dialog's title -> its other arm, `''` or `` ` ``, or `target?.name ?? ''`
+     * -> `&& ''`; the body's `target?.current === true` -> `true`, or its template -> `` ` ``
+     * or `target?.name && 'That device'`; `onCancel` -> `{}` -> Cancel leaves it open.
+     */
+    it('names the device in the revoke dialog, and Cancel closes it', async () => {
+      await mountTokens()
+      await userEvent.click(await screen.findByRole('button', { name: `Revoke ${OTHER}` }))
+      const dialog = openDialog()
+      expect(within(dialog).getByRole('heading', { name: `Revoke ${OTHER}` })).toBeInTheDocument()
+      expect(
+        within(dialog).getByText(
+          `${OTHER} is signed out immediately and has to sign in again to get back.`,
+        ),
+      ).toBeInTheDocument()
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+      await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull())
+
+      await userEvent.click(screen.getByRole('button', { name: `Sign out ${CURRENT}` }))
+      expect(
+        within(openDialog()).getByRole('heading', { name: 'Sign this browser out' }),
+      ).toBeInTheDocument()
+    })
+
+    /**
+     * Mutations: `setTarget(null)` on success dropped -> the dialog stays over a revoked row;
+     * the success toast's block -> `{}` or its words -> `` ` ``.
+     */
+    it('closes the dialog and says so once another device is revoked', async () => {
+      server.use(http.delete(`${base}/me/tokens/:id`, () => new HttpResponse(null, { status: 204 })))
+      await mountTokens()
+      await userEvent.click(await screen.findByRole('button', { name: `Revoke ${OTHER}` }))
+      await userEvent.click(screen.getByRole('button', { name: /^revoke$/i }))
+      expect(await screen.findByText(`${OTHER} signed out.`)).toBeInTheDocument()
+      await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull())
+    })
+
+    /**
+     * Mutation: the row's `revoke.reset()` dropped -> the "already signed out" line of a stale
+     * revoke outlives the next dialog it has nothing to do with.
+     */
+    it('forgets a stale revoke when the next dialog opens', async () => {
+      server.use(
+        http.get(`${base}/me/tokens`, () =>
+          HttpResponse.json([
+            token(1, { name: CURRENT, current: true }),
+            token(2, { name: OTHER }),
+            token(3, { name: 'Old laptop' }),
+          ]),
+        ),
+        http.delete(`${base}/me/tokens/:id`, () =>
+          HttpResponse.json(envelope('not_found', 'gone'), { status: 404 }),
+        ),
+      )
+      await mountTokens()
+      await userEvent.click(await screen.findByRole('button', { name: `Revoke ${OTHER}` }))
+      await userEvent.click(screen.getByRole('button', { name: /^revoke$/i }))
+      expect(await screen.findByText(/already signed out/)).toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: 'Revoke Old laptop' }))
+      expect(screen.queryByText(/already signed out/)).not.toBeInTheDocument()
+    })
+
+    /** Mutation: the create dialog's `onClose` -> `() => undefined` or `setCreating(true)`. */
+    it('closes the create dialog', async () => {
+      await mountTokens()
+      await userEvent.click(await screen.findByRole('button', { name: 'Create script key' }))
+      await userEvent.click(within(openDialog()).getByRole('button', { name: 'Cancel' }))
+      await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull())
+    })
+  })
 })

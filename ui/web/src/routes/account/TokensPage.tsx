@@ -154,10 +154,9 @@ export function TokensPage({ onSignedOut }: { onSignedOut: () => void }) {
         destructive
         busy={revoke.isPending}
         error={stale ? null : revoke.error}
-        onCancel={() => {
-          setTarget(null)
-          revoke.reset()
-        }}
+        // No `revoke.reset()` here: the dialog shows the error only while it is open, and opening
+        // it again goes through the row's own `reset` first.
+        onCancel={() => setTarget(null)}
         onConfirm={() => {
           const t = target
           if (t === null) return
