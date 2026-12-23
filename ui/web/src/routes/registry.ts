@@ -27,10 +27,12 @@ export interface RouterContext {
 }
 
 /**
- * `notFoundComponent` only here, on the root: a URL that matches no route, or only part of one,
- * renders `NotFoundPage` inside `App` (the default `notFoundMode`, fuzzy, falls back to the nearest
- * route that has one, which is this). Not `defaultNotFoundComponent` on the router, which would put
- * the page's full-height frame inside the signed-in shell of whatever layout matched last.
+ * `notFoundComponent` here, on the root: a URL that matches no route, or only part of a signed-out
+ * one, renders `NotFoundPage` inside `App`. Fuzzy `notFoundMode` renders the not-found at the
+ * deepest matched route with children and uses THAT route's component, so the signed-in layouts
+ * (`appRoute`, `inventoryRoute`) carry their own, `ShellNotFoundPage`. Not
+ * `defaultNotFoundComponent` on the router, which would put this page's full-height frame inside
+ * the signed-in shell of whatever layout matched last.
  */
 export const rootRoute = createRootRouteWithContext<RouterContext>()({
   component: App,

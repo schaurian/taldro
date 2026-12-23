@@ -7,6 +7,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   DRAFTED,
   DRAFT_ACTION,
+  PHOTO_NOTE_AUTO_DRAFT,
+  PHOTO_NOTE_ON_CREATE,
   SECTION_DETAILS,
   SECTION_PHOTO,
   SECTION_WHAT,
@@ -570,6 +572,49 @@ describe('NewPage', () => {
     expect(await screen.findByDisplayValue('Cordless drill')).toBeInTheDocument()
     expect(drafts).toBe(1)
     window.localStorage.clear()
+  })
+
+  /**
+   * The line under the photo tells the truth about where the photo goes. With the automatic draft
+   * on, picking it sends it to the AI provider before anything is saved, and the button is
+   * **Create item**, not Save -- `ImagePicker`'s default said neither.
+   * Mutation: pass `PHOTO_NOTE_ON_CREATE` unconditionally (drop the `draftsOnPick ?` branch) ->
+   * the first `findByText` fails.
+   */
+  it('says the photo goes to the AI on pick when the automatic draft is on', async () => {
+    withAi()
+    await mount(<NewPage />)
+
+    expect(await screen.findByText(PHOTO_NOTE_AUTO_DRAFT)).toBeInTheDocument()
+    expect(screen.queryByText(/nothing is uploaded until you press save/i)).not.toBeInTheDocument()
+  })
+
+  /**
+   * Switch off: nothing leaves the form on pick, so the line says only what Create item does.
+   * Mutation: drop the `note=` prop from NewPage's `ImagePicker` -> the default "Nothing is
+   * uploaded until you press Save." renders and the `findByText` fails.
+   */
+  it('says only that Create item saves when the automatic draft is off', async () => {
+    withAi()
+    window.localStorage.setItem('taldro.autoDraft', 'off')
+    await mount(<NewPage />)
+    await screen.findByRole('button', { name: DRAFT_ACTION })
+
+    expect(screen.getByText(PHOTO_NOTE_ON_CREATE)).toBeInTheDocument()
+    expect(screen.queryByText(PHOTO_NOTE_AUTO_DRAFT)).not.toBeInTheDocument()
+    expect(screen.queryByText(/nothing is uploaded until you press save/i)).not.toBeInTheDocument()
+    window.localStorage.clear()
+  })
+
+  /**
+   * No AI on the server: same line, and no mention of AI.
+   * Mutation: `draftsOnPick = autoDraft` (drop `canDraft`) -> the AI line renders here and the
+   * `queryByText(PHOTO_NOTE_AUTO_DRAFT)` assertion fails.
+   */
+  it('never mentions the AI under the photo on a server with no AI', async () => {
+    await mount(<NewPage />)
+    expect(await screen.findByText(PHOTO_NOTE_ON_CREATE)).toBeInTheDocument()
+    expect(screen.queryByText(PHOTO_NOTE_AUTO_DRAFT)).not.toBeInTheDocument()
   })
 
   /**

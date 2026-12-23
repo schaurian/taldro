@@ -19,6 +19,7 @@ import type { InventorySummary } from '@/api/types'
 import { requireSignedIn } from '@/auth/guard'
 import { AppShell } from '@/components/AppShell'
 import { ErrorBanner } from '@/components/ErrorBanner'
+import { ShellNotFoundPage } from '@/components/NotFoundPage'
 import { VerifyBanner } from '@/components/VerifyBanner'
 import { lastInventory, rememberInventory } from '@/lib/lastInventory'
 import { IndexPage } from '@/routes/inventories/IndexPage'
@@ -61,6 +62,9 @@ export const appRoute = createRoute({
   // Declared below, next to the inventory route it reads. A function declaration, so the
   // reference here is already bound when this route is built.
   component: AppLayout,
+  // A URL that matches this layout and then nothing below it (`/account/plan`) renders its
+  // not-found HERE, in the shell's outlet, not at the root -- see `ShellNotFoundPage`.
+  notFoundComponent: ShellNotFoundPage,
 })
 
 /**
@@ -142,6 +146,9 @@ export const inventoryRoute = createRoute({
   component: function InventoryLayout() {
     return <Outlet />
   },
+  // `/inv/<id>/nonsense`: the deepest matched route with children is this one, so its
+  // not-found is the one that renders. Same page as `appRoute`'s.
+  notFoundComponent: ShellNotFoundPage,
 })
 
 /** What `AppLayout` knows about the inventory the current screen is inside, if it is inside one. */
