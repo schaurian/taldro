@@ -411,9 +411,10 @@ describe('ProposalCard', () => {
         http.post(`${base}/inventories/:inv/ai/proposals/:id/cancel`, () => answer()),
         http.post(`${base}/inventories/:inv/ai/changes/:change/undo`, () => answer()),
       )
-      const failed = () => screen.findByText('Not done. Try again.')
+      // On a done card the line reads "Done — 1 change. Not done. Try again.", so by pattern.
+      const failed = () => screen.findByText(/Not done\. Try again\./)
       const gone = () =>
-        waitFor(() => expect(screen.queryByText('Not done. Try again.')).not.toBeInTheDocument())
+        waitFor(() => expect(screen.queryByText(/Not done\. Try again\./)).not.toBeInTheDocument())
 
       const first = await render(proposalView())
       await userEvent.click(await screen.findByRole('button', { name: 'Cancel' }))

@@ -98,16 +98,19 @@ describe('InvitePage', () => {
       expect(await screen.findByRole('alert')).toHaveTextContent('the server broke')
     })
 
-    /** Mutation: the session's `undefined` (still loading) read as signed in -> Join too early. */
-    it('offers no Join before it knows who is signed in', async () => {
+    /**
+     * Mutation: `session.data !== undefined` -> `true` -> a session that could not be read (no
+     * data, after its retries) is taken for a signed-in one, and Join is offered to nobody.
+     */
+    it('offers no Join when it could not find out who is signed in', async () => {
       server.use(
-        http.get(`${base}/me`, async () => {
-          await delay('infinite')
-          return HttpResponse.json(null)
-        }),
+        http.get(`${base}/me`, () =>
+          HttpResponse.json(envelope('internal', 'down'), { status: 500 }),
+        ),
       )
       await renderWithRouter(<InvitePage code={INVITE_CODE} />)
-      await screen.findByRole('heading', { name: /Garage/ })
+      // `useSession` retries twice before it gives up: about three seconds of backoff.
+      await screen.findByRole('link', { name: /create an account/i }, { timeout: 10_000 })
       expect(screen.queryByRole('button', { name: /join/i })).not.toBeInTheDocument()
     })
 
