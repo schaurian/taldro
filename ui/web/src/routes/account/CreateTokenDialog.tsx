@@ -127,7 +127,8 @@ function Body({
   const err = create.error === null ? null : toApiError(create.error)
   const ours = err === null ? null : tokenFailure(err)
   const nameTaken = ours === TOKEN_NAME_TAKEN
-  const banner = err !== null && ours === null && errors.size === 0 ? err : null
+  // No `err !== null` in front: with no error the banner is `err`, which is null anyway.
+  const banner = ours === null && errors.size === 0 ? err : null
 
   const made = create.data
   if (made !== undefined) {

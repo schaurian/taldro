@@ -55,7 +55,8 @@ export function InvitePage({ code }: { code: string }) {
   }
 
   const { inventory_name: name, role } = preview.data
-  const signedIn = session.data !== null && session.data !== undefined
+  // Still loading (`undefined`) reads as signed out until `/me` has answered.
+  const me = session.data ?? null
 
   return (
     <AuthPanel title={`Join ${name}`}>
@@ -63,7 +64,7 @@ export function InvitePage({ code }: { code: string }) {
         You have been invited to <strong>{name}</strong> as <strong>{role}</strong>.
       </Text>
 
-      {signedIn ? (
+      {me !== null ? (
         <Stack gap="sm">
           <ErrorBanner error={accept.error} />
           {/* Accepting ends on the inventory itself, replacing the invite in the history: the
@@ -86,7 +87,7 @@ export function InvitePage({ code }: { code: string }) {
             {accept.isPending || accept.isSuccess ? 'Joining…' : 'Join this inventory'}
           </Button>
           <Text size="sm" c="dimmed">
-            Signed in as {session.data?.email}. Joining adds this inventory to your account.
+            Signed in as {me.email}. Joining adds this inventory to your account.
           </Text>
         </Stack>
       ) : (

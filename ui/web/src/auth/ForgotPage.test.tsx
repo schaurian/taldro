@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { fireEvent, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HttpResponse, http } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
@@ -109,5 +109,66 @@ describe('ForgotPage', () => {
     expect(screen.queryByLabelText(/^email$/i)).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Send the link' })).not.toBeInTheDocument()
     expect(asked).not.toHaveBeenCalled()
+  })
+
+  /**
+   * The nightly Stryker survivors of #196 in this file: which failure goes to the banner, which
+   * to the line of its own, and which to the field.
+   */
+  describe('its failures', () => {
+    function answer(status: number, body: unknown) {
+      server.use(http.post(`${base}/auth/forgot`, () => HttpResponse.json(body, { status })))
+    }
+
+    /**
+     * Mutations: `forgot.error === null ? null : ...` -> `false` -> a network banner on a fresh
+     * page; `ours === null ? null : ...` -> `false` -> an empty alert.
+     */
+    it('starts with no alert', async () => {
+      await renderWithRouter(<ForgotPage />)
+      await screen.findByLabelText(/^email$/i)
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    /** Mutations: `banner = err !== null && ...` -> `false`, `err === null`, or `ours !== null`. */
+    it('banners a failure it has no sentence for', async () => {
+      answer(500, envelope('internal', 'the mail queue is down'))
+      await renderWithRouter(<ForgotPage />)
+      await ask()
+      expect(await screen.findByRole('alert')).toHaveTextContent('the mail queue is down')
+    })
+
+    /**
+     * Mutations: `banner = ...` -> `true`, `ours === null` -> `true`, or either `&&` -> `||` ->
+     * the API's own words in a banner as well as the page's sentence.
+     */
+    it('says a refusal it has a sentence for once', async () => {
+      answer(429, envelope('rate_limited', 'slow down', { retry_after_seconds: 30 }))
+      await renderWithRouter(<ForgotPage />)
+      await ask()
+      await screen.findByText(/Too many requests from here/)
+      expect(screen.queryByText('slow down')).not.toBeInTheDocument()
+      expect(screen.getAllByRole('alert')).toHaveLength(1)
+    })
+
+    /**
+     * Mutations: `errors.size === 0` -> `true` or `!== 0` -> a field failure in the banner too;
+     * `fieldError(errors, 'email')` -> `fieldError(errors, '')` -> on no field at all.
+     */
+    it('puts a validation failure on the email field and nowhere else', async () => {
+      answer(422, envelope('validation_failed', 'invalid body', [{ field: 'email', message: 'not an address' }]))
+      await renderWithRouter(<ForgotPage />)
+      await ask('nope')
+      const box = screen.getByLabelText(/^email$/i)
+      await vi.waitFor(() => expect(box).toHaveAccessibleDescription(/not an address/))
+      expect(screen.queryByText('invalid body')).not.toBeInTheDocument()
+    })
+
+    /** Mutation: drop `e.preventDefault()` -> the browser submits the form and leaves the page. */
+    it('keeps the submit in the page', async () => {
+      await renderWithRouter(<ForgotPage />)
+      const form = (await screen.findByLabelText(/^email$/i)).closest('form') as HTMLFormElement
+      expect(fireEvent.submit(form)).toBe(false)
+    })
   })
 })

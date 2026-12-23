@@ -61,8 +61,8 @@ export function RegisterPage({
         err?.code === 'unavailable' && err.objectDetail()?.['reason'] === 'signups_paused_today'
         ? SIGNUPS_PAUSED
         : null
+  // No `err !== null` in front: with no error the banner is `err`, which is null anyway.
   const banner =
-    err !== null &&
     !emailTaken &&
     !inviteBad &&
     !closed &&

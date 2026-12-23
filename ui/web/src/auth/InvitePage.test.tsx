@@ -1,6 +1,6 @@
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { HttpResponse, http } from 'msw'
+import { HttpResponse, delay, http } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
 
 import { InvitePage } from '@/auth/InvitePage'
@@ -82,5 +82,73 @@ describe('InvitePage', () => {
     signedOut()
     await renderWithRouter(<InvitePage code="nope" />)
     expect(await screen.findByText(/no invite with that code/i)).toBeInTheDocument()
+  })
+
+  /** The nightly Stryker survivors of #196 in this file. */
+  describe('the rest of the page', () => {
+    /** Mutation: `e.code === 'not_found'` -> `true` -> every failure reads as an unknown code. */
+    it('says a failure that is neither expired nor unknown in the API words', async () => {
+      signedOut()
+      server.use(
+        http.get(`${base}/invites/:code`, () =>
+          HttpResponse.json(envelope('internal', 'the server broke'), { status: 500 }),
+        ),
+      )
+      await renderWithRouter(<InvitePage code={INVITE_CODE} />)
+      expect(await screen.findByRole('alert')).toHaveTextContent('the server broke')
+    })
+
+    /** Mutation: the session's `undefined` (still loading) read as signed in -> Join too early. */
+    it('offers no Join before it knows who is signed in', async () => {
+      server.use(
+        http.get(`${base}/me`, async () => {
+          await delay('infinite')
+          return HttpResponse.json(null)
+        }),
+      )
+      await renderWithRouter(<InvitePage code={INVITE_CODE} />)
+      await screen.findByRole('heading', { name: /Garage/ })
+      expect(screen.queryByRole('button', { name: /join/i })).not.toBeInTheDocument()
+    })
+
+    /**
+     * Mutations: `accept.isPending || accept.isSuccess` -> `false`, `true` or `&&` on the
+     * disabled flag or the label, or `'Joining…'` -> `''` -> a second press of a one-use code, or
+     * a button that says it is joining before anybody pressed it.
+     */
+    it('stays busy from the press until the page changes', async () => {
+      server.use(
+        http.post(`${base}/invites/:code/accept`, async () => {
+          await delay('infinite')
+          return HttpResponse.json(null)
+        }),
+      )
+      await renderWithRouter(<InvitePage code={INVITE_CODE} />)
+      const join = await screen.findByRole('button', { name: 'Join this inventory' })
+      expect(join).toBeEnabled()
+      await userEvent.click(join)
+      const busy = await screen.findByRole('button', { name: 'Joining…' })
+      expect(busy).toBeDisabled()
+    })
+
+    /** Mutation: `replace: true` -> `false` -> Back returns to an invite whose code is spent. */
+    it('replaces the invite in the history when it lands on the inventory', async () => {
+      const { router } = await renderWithRouter(<InvitePage code={INVITE_CODE} />)
+      const before = router.history.length
+      await userEvent.click(await screen.findByRole('button', { name: /join/i }))
+      await vi.waitFor(() => expect(router.state.location.pathname).toBe(`/inv/${inventory.id}`))
+      expect(router.history.length).toBe(before)
+    })
+
+    /** Mutations: either `{' '}` -> `''` -> "Already have one?Sign inand you will ...". */
+    it('reads the sign-in sentence with its spaces', async () => {
+      signedOut()
+      await renderWithRouter(<InvitePage code={INVITE_CODE} />)
+      const link = await screen.findByRole('link', { name: /sign in/i })
+      expect(link.parentElement).toHaveTextContent(
+        'Already have one? Sign in and you will come straight back here.',
+        { normalizeWhitespace: false },
+      )
+    })
   })
 })

@@ -25,7 +25,14 @@ export default {
   dryRunTimeoutMinutes: 15,
   // The default when no --mutate is given: every source file, which is hours. The nightly always
   // passes --mutate with one file.
-  mutate: ['src/**/*.{ts,tsx}', '!src/**/*.test.{ts,tsx}', '!src/**/*.d.ts'],
+  // Not src/screenshots/: the store-screenshot harness, which no test imports; the nightly skips
+  // it too.
+  mutate: [
+    'src/**/*.{ts,tsx}',
+    '!src/**/*.test.{ts,tsx}',
+    '!src/**/*.d.ts',
+    '!src/screenshots/**',
+  ],
   reporters: ['clear-text', 'progress', 'json', 'html'],
   jsonReporter: { fileName: 'reports/mutation/mutation.json' },
   htmlReporter: { fileName: 'reports/mutation/mutation.html' },

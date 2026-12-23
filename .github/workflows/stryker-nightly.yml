@@ -55,13 +55,20 @@ jobs:
     # It was four hours (220 minutes for Stryker) and still ran out: run 48520193024 spent 105 of
     # them on src/ai/copy.ts alone, 96% of that on static mutants -- each one reloads the whole
     # environment and runs every related test -- which stryker.config.js now ignores.
-    timeout-minutes: 135
+    # Then 120 minutes, and a 32-file night (the plan removal, #195) did not fit: run 51221819935
+    # finished 20 files in 120 minutes -- src/api/errors.ts alone took 20, src/api/queryKeys.ts 15,
+    # because every screen imports them and so every screen's tests are related -- and 12 never
+    # started. A partial night goes red and does not move scripts/nightly-base.py's base, so the
+    # next night started over from the same first file and ran out at about the same place: two
+    # nights in a row, and it would have gone on so for good. 300 minutes fits that night with an
+    # hour to spare; it still runs at night, after mutants-nightly.yml (same concurrency group).
+    timeout-minutes: 315
     permissions:
       actions: read # scripts/nightly-base.py: the last successful run
       contents: read
       issues: write
     env:
-      BUDGET_MIN: "120"
+      BUDGET_MIN: "300"
       FILES: ${{ github.workspace }}/stryker-files.txt
       OUT: ${{ github.workspace }}/stryker-out
     steps:
@@ -108,10 +115,13 @@ jobs:
           # Files that still exist (no deletions), TypeScript source only: not the tests, which are
           # what does the killing, and not declaration files, which have nothing to mutate --
           # src/api/schema.d.ts, the generated client types, is the one that changes most. Paths
-          # relative to ui/web, where Stryker runs and where --mutate resolves them.
+          # relative to ui/web, where Stryker runs and where --mutate resolves them. Not
+          # src/screenshots/ either: the store-screenshot harness (screenshots.html), which no test
+          # imports and the app never ships, so every mutant in it is "no test runs it" -- a page of
+          # survivors that say nothing about the app whenever a fixture changes.
           git diff --name-only --diff-filter=d "${base}" HEAD -- "${paths[@]}" \
             | grep -E '^ui/web/src/.*\.tsx?$' \
-            | grep -Ev '\.test\.tsx?$|\.d\.ts$' \
+            | grep -Ev '\.test\.tsx?$|\.d\.ts$|^ui/web/src/screenshots/' \
             | sed 's|^ui/web/||' > "$FILES" || true
           if [ ! -s "$FILES" ]; then
             echo "changed=no" >> "$GITHUB_OUTPUT"

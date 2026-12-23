@@ -24,7 +24,15 @@ import { dropPhoto, peekPhoto } from '@/ai/photoHandoff'
 import type { FindAnswer, ImageWrite } from '@/api/types'
 import * as imageWrite from '@/lib/imageWrite'
 
-import { aiDraft, envelope, findAnswer, findCandidate, inventory } from '../../test/fixtures'
+import {
+  aiDraft,
+  envelope,
+  findAnswer,
+  findCandidate,
+  imageInfo,
+  inventory,
+  myAi,
+} from '../../test/fixtures'
 import { base } from '../../test/handlers'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { server } from '../../test/server'
@@ -300,5 +308,135 @@ describe('FindByPhoto', () => {
   it('offers no action before there is a photograph', async () => {
     await renderWithRouter(<FindByPhoto {...props()} />)
     expect(screen.getByRole('button', { name: FIND_OPTION })).toBeDisabled()
+  })
+
+  /** The nightly Stryker survivors of #196 in this file. */
+  describe('the rest of the surface', () => {
+    /**
+     * Mutations: `' › '` -> `''` in the trail; `Box64`'s body -> `{}` or `candidate.image ?? null`
+     * -> `&& null` -> the row has no photo.
+     */
+    it('draws a row with its photo and its whole trail', async () => {
+      server.use(
+        findHandler(
+          findAnswer({
+            sure: true,
+            candidates: [
+              findCandidate(
+                {
+                  name: 'Drill',
+                  image: imageInfo(),
+                  path: [
+                    { id: 'g', name: 'Garage' },
+                    { id: 's', name: 'Shelf B' },
+                  ],
+                },
+                1,
+              ),
+            ],
+          }),
+        ),
+      )
+      await renderWithRouter(<FindByPhoto {...props()} />)
+      await choosePhoto()
+      const row = (await screen.findByRole('link', { name: 'Drill' })).closest('li') as HTMLElement
+      expect(within(row).getByText('in Garage › Shelf B')).toBeInTheDocument()
+      expect(within(row).getByRole('img', { name: 'Drill' })).toHaveAttribute(
+        'src',
+        imageInfo().thumb_url,
+      )
+    })
+
+    /**
+     * Mutations: `path.length === 0` -> `false` -> "in " for a top-level thing;
+     * `where === null ? null :` -> `false` -> an empty line under it; `others.length === 0 ?
+     * null :` -> `false` -> a "Not it" with nothing behind it.
+     */
+    it('says nothing about where a top-level thing is, and offers no others when there are none', async () => {
+      server.use(
+        findHandler(findAnswer({ sure: true, candidates: [findCandidate({ name: 'Drill' }, 1)] })),
+      )
+      await renderWithRouter(<FindByPhoto {...props()} />)
+      await choosePhoto()
+      const row = (await screen.findByRole('link', { name: 'Drill' })).closest('li') as HTMLElement
+      expect(row).not.toHaveTextContent(/\bin\b/)
+      for (const p of row.querySelectorAll('p')) expect(p.textContent).not.toBe('')
+      expect(screen.queryByRole('button', { name: FIND_NOT_IT })).not.toBeInTheDocument()
+    })
+
+    /** Mutation: `state.note === null ? null :` -> `false` -> an empty line under the heading. */
+    it('draws no note line when the match was not on words alone', async () => {
+      server.use(findHandler(findAnswer({ candidates: [findCandidate({}, 1), findCandidate({}, 2)] })))
+      await renderWithRouter(<FindByPhoto {...props()} />)
+      await choosePhoto()
+      const answer = await screen.findByTestId('find.answer')
+      const heading = within(answer).getByRole('heading', { name: FIND_MAYBE })
+      expect(heading.nextElementSibling?.tagName).toBe('UL')
+    })
+
+    /**
+     * Mutations: `find.reset()` in `onPicked` dropped -> a new photograph keeps the old answer;
+     * `setShowOthers(false)` there -> `true` -> the next answer opens with its others showing.
+     */
+    it('starts over, others folded, when another photograph is picked', async () => {
+      server.use(
+        findHandler(
+          findAnswer({
+            sure: true,
+            candidates: [findCandidate({ name: 'Drill' }, 1), findCandidate({ name: 'Saw' }, 2)],
+          }),
+        ),
+      )
+      await renderWithRouter(<FindByPhoto {...props()} />)
+      await choosePhoto()
+      await userEvent.click(await screen.findByRole('button', { name: FIND_NOT_IT }))
+      expect(screen.getByRole('link', { name: 'Saw' })).toBeInTheDocument()
+
+      await userEvent.upload(screen.getByLabelText(/replace the photo/i), pickable())
+      await vi.waitFor(() => expect(screen.queryByTestId('find.answer')).not.toBeInTheDocument())
+      await userEvent.click(screen.getByRole('button', { name: FIND_OPTION }))
+      await screen.findByRole('button', { name: FIND_NOT_IT })
+      expect(screen.queryByRole('link', { name: 'Saw' })).not.toBeInTheDocument()
+    })
+
+    /** Mutations: `onRemoved`'s body -> `{}`, or either of its two calls dropped. */
+    it('forgets the answer and the photograph when the photograph is removed', async () => {
+      server.use(findHandler(findAnswer({ candidates: [findCandidate({ name: 'Drill' }, 1)] })))
+      await renderWithRouter(<FindByPhoto {...props()} />)
+      await choosePhoto()
+      await screen.findByTestId('find.answer')
+      await userEvent.click(screen.getByRole('button', { name: /remove the photo/i }))
+      expect(screen.queryByTestId('find.answer')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: FIND_OPTION })).toBeDisabled()
+    })
+
+    /** Mutation: the failure's Find again -> `() => undefined` -> the failure stays. */
+    it('clears a failure with Find again', async () => {
+      server.use(findFailing(502, 'bad_gateway', { reason: 'ai_provider' }))
+      await renderWithRouter(<FindByPhoto {...props()} />)
+      await choosePhoto()
+      await screen.findByRole('alert')
+      await userEvent.click(screen.getByRole('button', { name: FIND_AGAIN }))
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    /**
+     * Mutations: `if (!(await consent.ask('find'))) return` -> `false` -> Not now sends the
+     * photograph anyway; `'find'` -> `''` -> the dialog does not say what a find sends.
+     */
+    it('asks first, says what a find sends, and sends nothing on Not now', async () => {
+      const calls = { n: 0 }
+      server.use(
+        findHandler(findAnswer(), calls),
+        http.get(`${base}/me/ai`, () => HttpResponse.json(myAi({ ai_consent_at: null }))),
+      )
+      await renderWithRouter(<FindByPhoto {...props()} />)
+      await choosePhoto()
+      const dialog = await screen.findByRole('dialog')
+      expect(dialog).toHaveTextContent('the names of some of your items')
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Not now' }))
+      await new Promise((r) => setTimeout(r, 20))
+      expect(calls.n).toBe(0)
+    })
   })
 })

@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query'
-import { screen, within } from '@testing-library/react'
+import { fireEvent, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HttpResponse, http } from 'msw'
 import { useState } from 'react'
@@ -250,4 +250,142 @@ describe('CreateTokenDialog', () => {
       ),
     ).toBeInTheDocument()
   })
+
+  /**
+   * The nightly Stryker survivors of #196 in this file: what the form shows when nothing has gone
+   * wrong yet, which failures go to the banner and which to a field, the four expiry options, the
+   * copy toasts, and the close that forgets only its own mutation.
+   */
+  describe('the rest of the dialog', () => {
+    /**
+     * Mutations: `create.error === null ? null : ...` -> `false` -> a network banner on a fresh
+     * form; `ours === null || nameTaken ? null : ...` -> `false` -> an empty alert beside it.
+     */
+    it('opens with no alert at all', async () => {
+      await renderWithRouter(<CreateTokenDialog open onClose={vi.fn()} />)
+      await screen.findByLabelText(/^name$/i)
+      expect(within(dialog()).queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    /**
+     * Mutations: `banner = err !== null && ... ? err : null` -> `false`, or `err !== null` ->
+     * `err === null`, or `ours === null` -> `ours !== null` -> the server's own failure is never
+     * shown.
+     */
+    it('puts a failure it has no sentence for in the banner', async () => {
+      server.use(
+        http.post(`${base}/me/tokens`, () =>
+          HttpResponse.json(envelope('internal', 'the database is down'), { status: 500 }),
+        ),
+      )
+      await renderWithRouter(<CreateTokenDialog open onClose={vi.fn()} />)
+      await create()
+      expect(await within(dialog()).findByRole('alert')).toHaveTextContent('the database is down')
+    })
+
+    /**
+     * Mutations: `banner = ... ? err : null` -> `true`, or `ours === null` -> `true`, or either
+     * `&&` -> `||` -> the taken name is said twice, once more in the banner.
+     */
+    it('does not also put a taken name in the banner', async () => {
+      server.use(
+        http.post(`${base}/me/tokens`, () =>
+          HttpResponse.json(envelope('token_name_taken', 'name in use', { name: 'x' }), {
+            status: 409,
+          }),
+        ),
+      )
+      await renderWithRouter(<CreateTokenDialog open onClose={vi.fn()} />)
+      await create()
+      await screen.findByText('You already have a key with that name.')
+      expect(screen.queryByText('name in use')).not.toBeInTheDocument()
+    })
+
+    /**
+     * Mutations: `errors.size === 0` -> `true` -> a validation failure is in the banner as well;
+     * `fieldError(errors, 'name')` -> `fieldError(errors, '')` -> it is on no field.
+     */
+    it('puts a validation failure on its field and nowhere else', async () => {
+      server.use(
+        http.post(`${base}/me/tokens`, () =>
+          HttpResponse.json(
+            envelope('validation_failed', 'invalid body', [
+              { field: 'name', message: 'must be at most 64 characters' },
+            ]),
+            { status: 422 },
+          ),
+        ),
+      )
+      await renderWithRouter(<CreateTokenDialog open onClose={vi.fn()} />)
+      await create()
+      await waitForDescription(/must be at most 64 characters/)
+      expect(screen.queryByText('invalid body')).not.toBeInTheDocument()
+    })
+
+    /** Mutation: drop `e.preventDefault()` -> the browser submits the form and leaves the page. */
+    it('keeps the submit in the page', async () => {
+      await renderWithRouter(<CreateTokenDialog open onClose={vi.fn()} />)
+      const form = (await screen.findByLabelText(/^name$/i)).closest('form')
+      expect(form).not.toBeNull()
+      // `dispatchEvent` answers false when a listener called `preventDefault`.
+      expect(fireEvent.submit(form as HTMLFormElement)).toBe(false)
+    })
+
+    /** Mutations: any option's `{ value, label }` -> `{}`, or its value -> `''`. */
+    it('offers the four expiries, by the number of days', async () => {
+      await renderWithRouter(<CreateTokenDialog open onClose={vi.fn()} />)
+      const select = await screen.findByLabelText(/^expires$/i)
+      const options = within(select).getAllByRole('option') as HTMLOptionElement[]
+      expect(options.map((o) => [o.value, o.textContent])).toEqual([
+        ['never', 'Never'],
+        ['30', 'In 30 days'],
+        ['90', 'In 90 days'],
+        ['365', 'In a year'],
+      ])
+    })
+
+    /**
+     * Mutations: either toast callback -> `() => undefined`, or the failure's `'error'` -> `''`
+     * (the toast then reads as a success).
+     */
+    it('says whether the copy worked', async () => {
+      let ok = true
+      Object.defineProperty(navigator, 'clipboard', {
+        value: { writeText: () => (ok ? Promise.resolve() : Promise.reject(new Error('denied'))) },
+        configurable: true,
+      })
+      await renderWithRouter(<CreateTokenDialog open onClose={vi.fn()} />)
+      await create()
+      await screen.findByText(SECRET)
+      // The secret wraps rather than running out of the dialog.
+      expect(screen.getByText(SECRET)).toHaveStyle({ overflowWrap: 'anywhere' })
+
+      await userEvent.click(screen.getByRole('button', { name: 'Copy' }))
+      expect(await screen.findByText('Key copied.')).toBeInTheDocument()
+
+      ok = false
+      await userEvent.click(screen.getByRole('button', { name: 'Copy' }))
+      const failed = await screen.findByText('Could not copy. Select the key and copy it by hand.')
+      expect(failed.closest('.toast')).toHaveAttribute('data-tone', 'error')
+    })
+
+    /**
+     * Mutation: `findAll({ mutationKey: CREATE_TOKEN_MUTATION })` -> `findAll({})` -> closing the
+     * dialog throws away every other mutation in the app as well.
+     */
+    it('forgets only its own mutation', async () => {
+      const qc = makeQueryClient()
+      const other = qc.getMutationCache().build(qc, { mutationKey: ['someone-else'] })
+      await renderWithRouter(<Harness onClose={vi.fn()} />, qc)
+      await create()
+      await screen.findByText(SECRET)
+      await userEvent.click(screen.getByRole('button', { name: 'Done' }))
+      expect(qc.getMutationCache().getAll()).toEqual([other])
+    })
+  })
 })
+
+async function waitForDescription(text: RegExp): Promise<void> {
+  const input = await screen.findByLabelText(/^name$/i)
+  await vi.waitFor(() => expect(input).toHaveAccessibleDescription(text))
+}

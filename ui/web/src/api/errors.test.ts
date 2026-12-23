@@ -262,3 +262,120 @@ describe('demoMessage', () => {
     ).toBeNull()
   })
 })
+
+/**
+ * The nightly Stryker survivors of #196 in this file: every branch below had a mutation that no
+ * test noticed, because the tests above only ever reached `fromResponse` with an envelope or with
+ * one of the statuses an AI draft or a mail link answers.
+ */
+describe('the rest of the error model', () => {
+  /** Mutation: `this.name = 'ApiError'` -> `''` -> the first assertion fails. */
+  it('names itself, for a log line and a stack trace', () => {
+    expect(new ApiError({ status: 400, code: 'bad_request', message: 'x' }).name).toBe('ApiError')
+  })
+
+  /**
+   * Mutations: `this.code !== 'validation_failed' || ...` -> `false` or `&&` -> a bad_request
+   * with a list for details hands that list out as field errors; drop the `.filter` or any of its
+   * four conditions -> the junk entries come through (or `'field' in 'str'` throws).
+   */
+  it('reads field errors only off a validation_failed, and only the well-formed ones', () => {
+    const list = [{ field: 'name', message: 'too long' }]
+    expect(fromResponse(envelope('bad_request', list), res(400)).fieldErrors()).toEqual([])
+    const junk = [
+      'name is too long',
+      null,
+      { field: 'name' },
+      { message: 'too long' },
+      { field: 'tags[0]', message: 'too long' },
+    ]
+    expect(fromResponse(envelope('validation_failed', junk), res(422)).fieldErrors()).toEqual([
+      { field: 'tags[0]', message: 'too long' },
+    ])
+    // Not an array at all: nothing to filter, and nothing thrown.
+    expect(
+      fromResponse(envelope('validation_failed', { field: 'name' }), res(422)).fieldErrors(),
+    ).toEqual([])
+  })
+
+  /** Mutation: `typeof d === 'object'` -> `true` in `objectDetail` -> a string comes back. */
+  it('reads object details only when they are an object', () => {
+    expect(fromResponse(envelope('not_found', 'no such item'), res(404)).objectDetail()).toBeNull()
+    expect(fromResponse(envelope('not_found', null), res(404)).objectDetail()).toBeNull()
+    expect(fromResponse(envelope('not_found', ['a']), res(404)).objectDetail()).toBeNull()
+  })
+
+  /** Mutation: `envelope?.error` -> `envelope.error` -> a body openapi-fetch left null throws. */
+  it('survives a body that is not there at all', () => {
+    const e = fromResponse(null, res(500))
+    expect(e.code).toBe('internal')
+    expect(e.message).toBe('Something went wrong on the server.')
+  })
+
+  /**
+   * One row per arm of `fallbackCode` and `defaultMessage` that nothing else reached. Mutations:
+   * any arm's condition -> `false`, or its code -> `''`; `status === 408 || status === 504` ->
+   * `&&`; `status >= 500` -> `> 500`, `< 500` or either constant; the `timeout` or `internal`
+   * message -> `''`; the default message template -> `` ` ``.
+   */
+  it.each([
+    [401, 'unauthorized', 'The request failed (401).'],
+    [403, 'forbidden', 'The request failed (403).'],
+    [404, 'not_found', 'The request failed (404).'],
+    [408, 'timeout', 'That took too long.'],
+    [504, 'timeout', 'That took too long.'],
+    [413, 'payload_too_large', 'The request failed (413).'],
+    [415, 'unsupported_media_type', 'The request failed (415).'],
+    [500, 'internal', 'Something went wrong on the server.'],
+    [599, 'internal', 'Something went wrong on the server.'],
+    [418, 'bad_request', 'The request failed (418).'],
+    [499, 'bad_request', 'The request failed (499).'],
+  ])('reads a bare %i as %s', (status, code, message) => {
+    const e = fromResponse('<html>error</html>', res(status))
+    expect(e.code).toBe(code)
+    expect(e.message).toBe(message)
+    expect(e.status).toBe(status)
+  })
+
+  /** Mutation: `Number.isFinite(n) ? n : null` -> `n` -> a Retry-After of "soon" reads NaN. */
+  it('reads no Retry-After as null, and a malformed one too', () => {
+    expect(fromResponse(envelope('unavailable'), res(503)).retryAfter).toBeNull()
+    expect(
+      fromResponse(envelope('unavailable'), res(503, { 'retry-after': 'soon' })).retryAfter,
+    ).toBeNull()
+  })
+
+  /**
+   * Mutations: `typeof e === 'string'` -> `true`, `false` or `!==`, or either message -> `''`
+   * -> a thrown string loses its words, or a thrown number reads as one.
+   */
+  it('keeps the words of a thrown string and replaces anything else', () => {
+    expect(toApiError('the photo was too big').message).toBe('the photo was too big')
+    expect(toApiError(42).message).toBe('The network request failed.')
+    expect(toApiError(undefined).code).toBe('network')
+  })
+
+  /** Mutations: any of the `timeout`, `bad_gateway`, `internal` arms -> `false` or `''`. */
+  it.each(['timeout', 'unavailable', 'bad_gateway', 'internal', 'network'] as const)(
+    'retries %s',
+    (code) => {
+      expect(isRetryable(new ApiError({ status: 500, code, message: '' }))).toBe(true)
+    },
+  )
+
+  /**
+   * Mutations: the code half of any of the four rules in `demoMessage` -> `true` -> a demo reason
+   * under the wrong code, or a start refused for another reason, reads as that sentence.
+   */
+  it('reads a demo reason only under its own code', () => {
+    expect(
+      demoMessage(fromResponse(envelope('unavailable', { reason: 'demo_disabled' }), res(503))),
+    ).toBeNull()
+    expect(
+      demoMessage(fromResponse(envelope('forbidden', { reason: 'demo_busy' }), res(403))),
+    ).toBeNull()
+    expect(
+      demoMessage(fromResponse(envelope('forbidden', { reason: 'ai_allowance_used' }), res(403)), true),
+    ).toBeNull()
+  })
+})

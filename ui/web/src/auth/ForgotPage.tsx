@@ -43,7 +43,8 @@ export function ForgotPage(): ReactNode {
   const err = forgot.error === null ? null : toApiError(forgot.error)
   const limited = err?.code === 'rate_limited' ? tooManyAttempts(err) : null
   const ours = err === null ? null : (limited ?? mailFailure(err))
-  const banner = err !== null && ours === null && errors.size === 0 ? err : null
+  // No `err !== null` in front: with no error the banner is `err`, which is null anyway.
+  const banner = ours === null && errors.size === 0 ? err : null
 
   if (!mail) {
     // Not a disabled form, and not a form that 503s on submit: the reason, and the way out.
