@@ -1181,3 +1181,190 @@ fn normalise(doc: &mut serde_json::Value) {
     }
     items.sort_by(|x, y| x["name"].as_str().cmp(&y["name"].as_str()));
 }
+
+/// The import cooldown, cleared, so one test can import more than once.
+async fn clear_import_cooldown(pool: &PgPool, user_id: uuid::Uuid) {
+    sqlx::query("update users set last_import_at = null where id = $1")
+        .bind(user_id)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+/// **MUST-RUN (data), sweep 2026-12-23 #1.** An archive that says "a live item inside a trashed
+/// box" -- an export taken while the box was trashed and restored, or a hand edit -- used to be
+/// replayed as exactly that, and purging the box (whose trash entry said `contains: 0`) or the
+/// hourly sweep then cascaded into the live item. The item goes into the trash with its box now,
+/// in the box's deletion group, as trashing the box would have taken it.
+/// Mutation: use `item.deleted_at` alone in `replay::inventory_and_items` (drop
+/// `.or(parent_deleted)`) -> Inner arrives live and the deletion ids differ.
+#[sqlx::test]
+async fn a_live_item_inside_a_trashed_box_arrives_in_the_trash_with_the_box(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    let box_id = create_item(&app, &s, inv, json!({ "name": "Box" })).await;
+    let inner = create_item(&app, &s, inv, json!({ "name": "Inner", "parent_id": box_id })).await;
+    let leaf = create_item(&app, &s, inv, json!({ "name": "Leaf", "parent_id": inner })).await;
+    app.delete(&format!("/inventories/{inv}/items/{box_id}"), &s.token)
+        .await
+        .expect(StatusCode::NO_CONTENT);
+    let archive = export_archive(&app, &s, inv).await;
+    // What the racing export wrote: the box trashed, everything inside it live.
+    let doctored = rewrite_manifest(&archive, |doc| {
+        for item in doc["items"].as_array_mut().unwrap() {
+            if item["id"] != json!(box_id) {
+                item["deleted_at"] = serde_json::Value::Null;
+            }
+        }
+    });
+    let made = app
+        .post_bytes("/inventories/import", &s.token, "application/zip", doctored)
+        .await
+        .expect(StatusCode::CREATED)
+        .json();
+    assert_eq!(made["items"], 0, "nothing live: all three are in the trash");
+    assert_eq!(made["trashed"], 3);
+    let new = |old: uuid::Uuid| {
+        made["ids"][old.to_string()]
+            .as_str()
+            .unwrap()
+            .parse::<uuid::Uuid>()
+            .unwrap()
+    };
+    let rows: Vec<(Option<uuid::Uuid>,)> = sqlx::query_as(
+        "select deletion_id from items where id = any($1)",
+    )
+    .bind(vec![new(box_id), new(inner), new(leaf)])
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(rows.len(), 3);
+    assert!(rows[0].0.is_some(), "trashed");
+    assert!(
+        rows.iter().all(|r| r.0 == rows[0].0),
+        "one deletion group, so restoring the box restores all three: {rows:?}"
+    );
+    let new_inv = made["inventory"]["id"].as_str().unwrap().to_owned();
+    let trash = app
+        .get(&format!("/inventories/{new_inv}/trash"), &s.token)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    assert_eq!(trash.as_array().unwrap().len(), 1, "one root: the box");
+    assert_eq!(trash[0]["contains"], 2, "and the trash says what purging it takes");
+}
+
+/// **MUST-RUN (data), sweep 2026-12-23 #2.** A custom number that looks like the counter's last
+/// one -- `999-999`, typed by a person -- used to carry the restored inventory's counter to
+/// 1 000 000, and every create without a number then answered 409 `numbers_exhausted`. The
+/// counter is the archive's now, and the walk skips whatever the archive holds.
+/// Mutation: put back `update inventories set next_number = greatest(next_number, <highest>)` in
+/// `replay::retired_numbers` (as before the fix) -> the create is a 409.
+#[sqlx::test]
+async fn a_custom_number_at_the_end_of_the_space_does_not_exhaust_the_restored_counter(
+    pool: PgPool,
+) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    create_item(&app, &s, inv, json!({ "name": "Counted" })).await;
+    create_item(&app, &s, inv, json!({ "name": "Typed", "number": "999-999" })).await;
+    let before = app.get(&format!("/inventories/{inv}"), &s.token).await.json();
+    assert_eq!(before["next_number"], 1, "the source keeps numbering normally");
+
+    let archive = export_archive(&app, &s, inv).await;
+    let made = app
+        .post_bytes("/inventories/import", &s.token, "application/zip", archive)
+        .await
+        .expect(StatusCode::CREATED)
+        .json();
+    assert_eq!(made["inventory"]["next_number"], 1, "the archive's counter");
+    let new_inv = made["inventory"]["id"].as_str().unwrap().to_owned();
+    let created = app
+        .post(
+            &format!("/inventories/{new_inv}/items"),
+            &s.token,
+            json!({ "name": "After the restore" }),
+        )
+        .await
+        .expect(StatusCode::CREATED)
+        .json();
+    assert_eq!(created["number"], "000-001");
+    // And a number the archive holds is still never reissued: one more item past a hand-set
+    // counter of 0 skips both `000-000` and `000-001`.
+    app.patch(
+        &format!("/inventories/{new_inv}"),
+        &s.token,
+        json!({ "next_number": 0 }),
+    )
+    .await
+    .expect(StatusCode::OK);
+    let next = app
+        .post(
+            &format!("/inventories/{new_inv}/items"),
+            &s.token,
+            json!({ "name": "Wound back" }),
+        )
+        .await
+        .expect(StatusCode::CREATED)
+        .json();
+    assert_eq!(next["number"], "000-002");
+}
+
+/// Sweep 2026-12-23 #4: `default_warranty_months` was lost on the round trip -- every restored
+/// inventory said 24. It travels now, inside version 2 as an optional field: an archive without
+/// it (every export written before) still imports, with the default, and an out-of-range value is
+/// a 422 naming it rather than the column check's 500.
+/// Mutation: drop `default_warranty_months = $3` from the `update inventories` in
+/// `replay::inventory_and_items` -> the restored inventory says 24, not 36.
+#[sqlx::test]
+async fn the_warranty_default_survives_the_round_trip_and_old_archives_still_import(
+    pool: PgPool,
+) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    app.patch(
+        &format!("/inventories/{inv}"),
+        &s.token,
+        json!({ "default_warranty_months": 36 }),
+    )
+    .await
+    .expect(StatusCode::OK);
+    let archive = export_archive(&app, &s, inv).await;
+    let doc: serde_json::Value =
+        serde_json::from_slice(&entries(&archive)["inventory.json"]).unwrap();
+    assert_eq!(doc["version"], 2, "an additive field, not a new version");
+    assert_eq!(doc["inventory"]["default_warranty_months"], 36);
+
+    let made = app
+        .post_bytes("/inventories/import", &s.token, "application/zip", archive.clone())
+        .await
+        .expect(StatusCode::CREATED)
+        .json();
+    assert_eq!(made["inventory"]["default_warranty_months"], 36);
+
+    clear_import_cooldown(&pool, s.user_id).await;
+    let old = rewrite_manifest(&archive, |doc| {
+        doc["inventory"]
+            .as_object_mut()
+            .unwrap()
+            .remove("default_warranty_months");
+    });
+    let made = app
+        .post_bytes("/inventories/import", &s.token, "application/zip", old)
+        .await
+        .expect(StatusCode::CREATED)
+        .json();
+    assert_eq!(made["inventory"]["default_warranty_months"], 24);
+
+    clear_import_cooldown(&pool, s.user_id).await;
+    let wrong = rewrite_manifest(&archive, |doc| {
+        doc["inventory"]["default_warranty_months"] = json!(121);
+    });
+    let res = app
+        .post_bytes("/inventories/import", &s.token, "application/zip", wrong)
+        .await;
+    res.expect_invalid("inventory.default_warranty_months");
+}

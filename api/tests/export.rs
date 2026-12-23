@@ -11,12 +11,22 @@ async fn the_cooldown_admits_one_claim_and_then_says_how_long_is_left(pool: PgPo
     let app = App::new(pool.clone());
     let s = bootstrap(&app).await;
 
-    export::claim(&app.state.pool, s.inventory_id, export::COOLDOWN_SECONDS)
-        .await
-        .expect("the first claim is always free");
+    export::claim(
+        &app.state.pool,
+        s.inventory_id,
+        s.user_id,
+        export::COOLDOWN_SECONDS,
+    )
+    .await
+    .expect("the first claim is always free");
 
-    let err = export::claim(&app.state.pool, s.inventory_id, export::COOLDOWN_SECONDS)
-        .await
+    let err = export::claim(
+        &app.state.pool,
+        s.inventory_id,
+        s.user_id,
+        export::COOLDOWN_SECONDS,
+    )
+    .await
         .expect_err("the second claim inside the cooldown is refused");
     match err {
         taldro::error::AppError::RateLimited {
@@ -31,16 +41,47 @@ async fn the_cooldown_admits_one_claim_and_then_says_how_long_is_left(pool: PgPo
         other => panic!("expected RateLimited, got {other:?}"),
     }
 
-    // Another inventory is another cooldown: the rule is per inventory, not per user.
+    // Another inventory is another cooldown.
     let other = create_inventory(&app, &s, "Garage").await;
-    export::claim(&app.state.pool, other, export::COOLDOWN_SECONDS)
+    export::claim(&app.state.pool, other, s.user_id, export::COOLDOWN_SECONDS)
         .await
         .expect("a different inventory has its own slot");
 
     // A cooldown that has run out lets the next export through.
-    export::claim(&app.state.pool, s.inventory_id, 0.0)
+    export::claim(&app.state.pool, s.inventory_id, s.user_id, 0.0)
         .await
         .expect("a zero cooldown never refuses");
+}
+
+/// Sweep 2026-12-23 #5: the minute used to belong to the inventory, so a viewer -- or a viewer's
+/// read-only token -- exporting once a minute kept the owner out with 429 for as long as it kept
+/// going. Each member has a minute of their own now; the viewer's own second export is refused.
+/// Mutation: key `claim` on the inventory alone again (drop `user_id` from the conflict target and
+/// the lookup) -> the owner's export is a 429.
+#[sqlx::test]
+async fn a_viewer_exporting_does_not_spend_the_owners_cooldown(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    let viewer = direct_member(&pool, inv, "viewer@example.com", "viewer").await;
+    let viewer_ro = read_only_token(&app, &viewer).await;
+    let path = format!("/inventories/{inv}/export");
+
+    app.get(&path, &viewer_ro).await.expect(StatusCode::OK);
+    let again = app.get(&path, &viewer.token).await;
+    assert_eq!(
+        again.code(),
+        "rate_limited",
+        "the viewer's own minute is spent, by any of its tokens"
+    );
+    app.get(&path, &s.token)
+        .await
+        .expect(StatusCode::OK);
+    assert_eq!(
+        app.get(&path, &s.token).await.code(),
+        "rate_limited",
+        "and the owner has one of their own"
+    );
 }
 
 /// The seeded shelf every export test reads: a box, a child inside it, a trashed item, an item
@@ -733,5 +774,70 @@ async fn an_export_carries_exactly_its_own_inventory_and_nothing_of_another(pool
         doc["retired_numbers"],
         json!([retired]),
         "the retired numbers are the home inventory's and no other's"
+    );
+}
+
+/// **MUST-RUN (data), sweep 2026-12-23 #3.** The document is paged, 500 items a statement, and
+/// each page used to be its own READ COMMITTED snapshot: a box trashed and restored between two
+/// pages came out trashed with its contents live -- the archive that left a live item inside a
+/// trashed box after import. One REPEATABLE READ snapshot covers every page now, so a row written
+/// while the export is between pages is not in it.
+///
+/// The export is held mid-way through page 1 by a 1 KiB pipe nobody reads: the head and the empty
+/// `retired_numbers` are far less than the 16 KiB read below, so 16 KiB out means the first page
+/// has been read and is being written, and the descriptions are hex digests so deflate cannot
+/// swallow the whole page before anything reaches the pipe. The late row sorts last, onto page 2.
+/// Mutation: `pool.begin()` for `begin_snapshot_read` in `archive::write` -> "Late" is exported.
+#[sqlx::test]
+async fn the_document_is_one_snapshot_however_many_pages_it_takes(pool: PgPool) {
+    use tokio::io::AsyncReadExt;
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    let n = export::model::ITEM_PAGE + 1;
+    sqlx::query(
+        "insert into items (id, inventory_id, name, description)
+         select ('00000000-0000-7000-8000-' || lpad(n::text, 12, '0'))::uuid, $1, 'Item ' || n,
+                (select string_agg(md5(n::text || '-' || k::text), '')
+                 from generate_series(1, 30) k)
+         from generate_series(1, $2) n",
+    )
+    .bind(inv)
+    .bind(n)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let head = export::model::head(&pool, inv, s.user_id).await.unwrap();
+    let (writer, mut reader) = tokio::io::duplex(1024);
+    let p = pool.clone();
+    let task = tokio::spawn(async move { export::archive::write(writer, p, inv, head).await });
+    let mut bytes = vec![0u8; 16 * 1024];
+    reader.read_exact(&mut bytes).await.unwrap();
+    assert!(!task.is_finished(), "the export is waiting on the pipe, inside page 1");
+
+    sqlx::query(
+        "insert into items (id, inventory_id, name)
+         values ('ffffffff-ffff-7fff-bfff-ffffffffffff', $1, 'Late')",
+    )
+    .bind(inv)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    reader.read_to_end(&mut bytes).await.unwrap();
+    task.await.unwrap().expect("the archive writes");
+    let doc: serde_json::Value =
+        serde_json::from_slice(&entries(&bytes)["inventory.json"]).unwrap();
+    let names: Vec<&str> = doc["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names.len() as i64, n, "every item that existed when it began");
+    assert!(
+        !names.contains(&"Late"),
+        "an item written while the export was between pages is not in it"
     );
 }

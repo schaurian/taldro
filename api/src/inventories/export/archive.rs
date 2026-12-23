@@ -53,13 +53,24 @@ where
 
     json.write_all(&open_object(&head)?).await?;
 
+    // ONE SNAPSHOT for the whole document. Each page is its own statement, and at READ COMMITTED
+    // each statement sees whatever committed before it -- so a box trashed and restored between
+    // two pages was written trashed on one page while the thing inside it, read after the restore,
+    // was written live: an archive saying "a live item inside a trashed box", which no database
+    // state ever said and which the trash cannot hold (a purge of the box would cascade into the
+    // live item). REPEATABLE READ pins the snapshot the first page takes for every page after it.
+    // Read-only, so it cannot fail with a serialization error. Taken here, after the head is
+    // written, and only for the document: the photos and receipts after it are one row per
+    // statement on the pool, so a client that reads them slowly holds no connection between rows.
+    let mut snapshot = crate::db::begin_snapshot_read(&pool).await?;
+
     // The retired numbers before the items, so the one unbounded array is last: a consumer reading
     // the document as a stream has the whole numbering state before the first item arrives.
     json.write_all(b"\"retired_numbers\":[").await?;
     let mut after = String::new();
     let mut first = true;
     loop {
-        let page = model::retired_number_page(&pool, inventory_id, &after).await?;
+        let page = model::retired_number_page(&mut *snapshot, inventory_id, &after).await?;
         let Some(last) = page.last().cloned() else {
             break;
         };
@@ -76,7 +87,7 @@ where
     let mut after = Uuid::nil();
     let mut first = true;
     loop {
-        let mut page = model::item_page(&pool, inventory_id, after).await?;
+        let mut page = model::item_page(&mut *snapshot, inventory_id, after).await?;
         if !head.receipts {
             // A viewer's export names no receipt entry, because it carries none (#575).
             for purchase in page.iter_mut().filter_map(|i| i.purchase.as_mut()) {
@@ -94,6 +105,8 @@ where
         }
         after = last;
     }
+    // Ended before the closing bytes are written: everything the document says has been read.
+    snapshot.commit().await?;
     json.write_all(b"]}").await?;
     json.close().await?;
 

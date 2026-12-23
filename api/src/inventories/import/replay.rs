@@ -34,10 +34,12 @@ pub struct Built {
     pub ids: BTreeMap<Uuid, Uuid>,
     pub items: i64,
     pub trashed: i64,
-    /// One past the highest number the items hold: where [`retired_numbers`] carries on from.
-    pub next_number: i32,
     /// Items whose parent the archive did not carry, placed at the top level ([`Order::detached`]).
     pub detached: i64,
+    /// The archive's item id to the `deleted_at` it is put back in the trash with, for every item
+    /// that goes back into the trash: its own, or -- for an item the archive calls live but whose
+    /// box it calls trashed -- the nearest trashed ancestor's. See [`trash`].
+    pub deleted_at: BTreeMap<Uuid, OffsetDateTime>,
 }
 
 /// The replay order, and which items arrive without the parent the archive named.
@@ -144,7 +146,18 @@ pub async fn inventory_and_items(
 ) -> AppResult<Built> {
     let mut v = Validator::new();
     let name = v.text("inventory.name", &doc.inventory.name, 1, 100);
+    // The column's own check, said first, so a hand-edited value is a 422 naming the field and not
+    // a constraint violation answered as a 500. Absent -- an archive from before the field was
+    // exported -- is the column's default, 24.
+    if !(0..=120).contains(&doc.inventory.default_warranty_months) {
+        v.fail(
+            "inventory.default_warranty_months",
+            "must be between 0 and 120",
+        );
+    }
     v.finish()?;
+    let warranty_months =
+        i16::try_from(doc.inventory.default_warranty_months).expect("checked to be 0..=120");
     // Load-bearing, not tidiness: `inventories.next_number` carries a check constraint over
     // 0..=NUMBER_SPACE, and a manifest is a file somebody can edit. Without this clamp a
     // `"next_number": 2147483647` is a constraint violation, which is a 500 on a route whose whole
@@ -169,10 +182,13 @@ pub async fn inventory_and_items(
     // for which the date is *data* sets it here, in the same transaction, right after the insert.
     // Without this the round trip is inexact in the one field a person would notice: a restored
     // inventory would claim to have been started the day it was restored.
+    // The warranty default rides along for the same reason: `create_owned` takes the column's
+    // default, and an inventory that said 36 months must not come back saying 24.
     sqlx::query!(
-        "update inventories set created_at = $2 where id = $1",
+        "update inventories set created_at = $2, default_warranty_months = $3 where id = $1",
         inventory_id,
-        doc.inventory.created_at
+        doc.inventory.created_at,
+        warranty_months
     )
     .execute(&mut **tx)
     .await?;
@@ -186,7 +202,7 @@ pub async fn inventory_and_items(
     let mut ids = BTreeMap::new();
     let mut items = 0i64;
     let mut trashed = 0i64;
-    let mut highest_number: i32 = 0;
+    let mut deleted_at: BTreeMap<Uuid, OffsetDateTime> = BTreeMap::new();
 
     for &index in &order.indices {
         let item = &doc.items[index];
@@ -275,10 +291,6 @@ pub async fn inventory_and_items(
             numbers::set_number(tx, inventory_id, new_id, &number)
                 .await
                 .map_err(|e| self_conflict(e, &field("number")))?;
-            if let Some(n) = numbers::parse_number(&number) {
-                highest_number =
-                    highest_number.max(i32::try_from(n).unwrap_or(0).saturating_add(1));
-            }
         }
 
         if let Some(p) = purchase {
@@ -286,10 +298,23 @@ pub async fn inventory_and_items(
         }
 
         ids.insert(item.id, new_id);
-        if item.deleted_at.is_some() {
-            trashed += 1;
-        } else {
-            items += 1;
+        // Spec section 3, invariant 3: a trashed item has no live descendant. Every trash and
+        // restore keeps it, and the purges lean on it -- `ON DELETE CASCADE` takes the whole
+        // subtree, so a live item under a purged box would be deleted in silence. An archive can
+        // still say it: one written while a box was trashed and restored under the export, or one
+        // edited by hand. So an item the archive calls live goes into the trash with its nearest
+        // trashed ancestor, in that ancestor's deletion group, exactly as trashing the box would
+        // have taken it -- and a restore of the box brings it back with the box. Parents come
+        // first in `order`, so the parent's verdict is already in the map.
+        let parent_deleted = parent
+            .and(item.parent_id)
+            .and_then(|old| deleted_at.get(&old).copied());
+        match item.deleted_at.or(parent_deleted) {
+            Some(at) => {
+                deleted_at.insert(item.id, at);
+                trashed += 1;
+            }
+            None => items += 1,
         }
     }
 
@@ -298,24 +323,30 @@ pub async fn inventory_and_items(
         ids,
         items,
         trashed,
-        next_number: highest_number,
         detached: i64::try_from(order.detached.len()).unwrap_or(i64::MAX),
+        deleted_at,
     })
 }
 
-/// The numbers nobody holds, because their item was purged -- and the counter carried past every
-/// number the archive used. A step of its own, after `inventory_and_items`, because it is the last
-/// write an import makes that can fail on what the archive says (decided question 20): every item
-/// row exists by the time it runs, so a collision here is the late failure all-or-nothing is
-/// proved against. An ordinary purge leaves exactly this row behind (`kind = 'number'`, `item_id`
-/// null), which is how the export produced the list in the first place.
+/// The numbers nobody holds, because their item was purged. A step of its own, after
+/// `inventory_and_items`, because it is the last write an import makes that can fail on what the
+/// archive says (decided question 20): every item row exists by the time it runs, so a collision
+/// here is the late failure all-or-nothing is proved against. An ordinary purge leaves exactly
+/// this row behind (`kind = 'number'`, `item_id` null), which is how the export produced the list
+/// in the first place.
+///
+/// The counter is NOT moved here. It is the archive's `next_number`, clamped, and nothing else:
+/// every string the archive holds -- a live number, a trashed one, a retired one, a tag -- is a
+/// row by the time the next create runs, and the counter's walk skips every row, so nothing can
+/// be reissued whatever the counter says. Carrying it past the highest number the archive held
+/// was a second rule that broke the first: a person who typed the custom number `999-999` on the
+/// server they exported from left that server numbering normally, and the restored inventory with
+/// a counter of 1 000 000 that refused every create with `numbers_exhausted`.
 pub async fn retired_numbers(
     tx: &mut PgTransaction<'_>,
     inventory_id: Uuid,
     doc: &ImportDocument,
-    highest: i32,
 ) -> AppResult<()> {
-    let mut highest_number = highest;
     for (n, tag) in doc.retired_numbers.iter().enumerate() {
         let mut v = Validator::new();
         let tag = v.text(
@@ -343,24 +374,7 @@ pub async fn retired_numbers(
                 AppError::from(e)
             }
         })?;
-        if let Some(parsed) = numbers::parse_number(&tag) {
-            highest_number =
-                highest_number.max(i32::try_from(parsed).unwrap_or(0).saturating_add(1));
-        }
     }
-
-    // The counter never goes backwards past what the archive actually used. A real export is
-    // already consistent, so this is a no-op and the round trip is exact; a hand-edited archive
-    // is repaired rather than refused, because the invariant the fuzz job checks after every run
-    // -- one number per item, every number inside the space, nothing reissued -- matters more
-    // than honouring a counter somebody typed.
-    sqlx::query!(
-        "update inventories set next_number = greatest(next_number, $2) where id = $1",
-        inventory_id,
-        highest_number.min(numbers::NUMBER_SPACE as i32)
-    )
-    .execute(&mut **tx)
-    .await?;
     Ok(())
 }
 
@@ -369,17 +383,17 @@ pub async fn retired_numbers(
 /// One `deletion_id` per distinct `deleted_at`, which is what preserves *what was thrown away
 /// together* -- and therefore what a restore restores. The timestamps are the archive's, because
 /// they are data: the consequence, that an old enough trashed item is purged by the next sweep,
-/// is the retention policy working.
+/// is the retention policy working. `deleted_at` is [`Built::deleted_at`]: the archive's own
+/// verdicts plus every live item it placed under a trashed one, which joins that one's group.
 pub async fn trash(
     tx: &mut PgTransaction<'_>,
-    doc: &ImportDocument,
+    deleted_at: &BTreeMap<Uuid, OffsetDateTime>,
     ids: &BTreeMap<Uuid, Uuid>,
 ) -> AppResult<()> {
     let mut groups: BTreeMap<OffsetDateTime, Uuid> = BTreeMap::new();
-    for item in &doc.items {
-        let Some(at) = item.deleted_at else { continue };
+    for (old, &at) in deleted_at {
         let deletion_id = *groups.entry(at).or_insert_with(Uuid::now_v7);
-        let id = ids.get(&item.id).expect("every item was inserted");
+        let id = ids.get(old).expect("every item was inserted");
         sqlx::query!(
             "update items set deleted_at = $2, deletion_id = $3 where id = $1",
             id,

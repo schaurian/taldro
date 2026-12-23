@@ -238,7 +238,7 @@ async fn a_bad_purchase_names_its_item(pool: PgPool) {
 /// The route's export as `who`, with the inventory's cooldown cleared first so one test can export
 /// once per role.
 async fn export_as(app: &App, pool: &PgPool, inventory_id: Uuid, token: &str) -> Vec<u8> {
-    sqlx::query("update inventories set last_export_at = null where id = $1")
+    sqlx::query("delete from export_cooldowns where inventory_id = $1")
         .bind(inventory_id)
         .execute(pool)
         .await

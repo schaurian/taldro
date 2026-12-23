@@ -41,6 +41,96 @@ pub fn has_control(value: &str) -> bool {
     value.chars().any(char::is_control)
 }
 
+/// The message for an invisible formatting character in short text.
+pub const NO_INVISIBLE: &str = "must not contain invisible formatting characters";
+
+/// The message for short text made of nothing a reader can see.
+pub const NEEDS_VISIBLE: &str = "must contain at least one visible character";
+
+/// The formatting characters (Unicode `Cf`) short text refuses outright: zero-width spaces and
+/// joiners that are not joining anything, and every bidirectional control. A name or a tag that
+/// carries one looks like another one -- `box` and `b\u{200B}ox` render alike and are two tags,
+/// and a right-to-left override turns `cod.exe` into what reads as something else -- or, made of
+/// nothing else, renders as nothing at all.
+///
+/// Not every `Cf`, on purpose. ZWJ (U+200D) builds emoji such as a family or a rainbow flag, and
+/// ZWNJ (U+200C) is ordinary spelling in Persian and in Indic scripts; both are judged by their
+/// neighbours in [`has_invisible`]. The tag characters U+E0020-U+E007F spell the subdivision flags
+/// (England, Scotland, Wales) after a black flag, and are judged the same way.
+fn is_refused_format(c: char) -> bool {
+    matches!(c,
+        '\u{00AD}'                     // soft hyphen
+        | '\u{061C}'                   // Arabic letter mark (bidi)
+        | '\u{180E}'                   // Mongolian vowel separator
+        | '\u{200B}'                   // zero width space
+        | '\u{200E}' | '\u{200F}'      // LRM, RLM
+        | '\u{202A}'..='\u{202E}'      // LRE, RLE, PDF, LRO, RLO
+        | '\u{2060}'..='\u{2064}'      // word joiner, invisible operators
+        | '\u{2066}'..='\u{2069}'      // LRI, RLI, FSI, PDI
+        | '\u{206A}'..='\u{206F}'      // deprecated format characters
+        | '\u{FEFF}'                   // zero width no-break space (BOM)
+        | '\u{FFF9}'..='\u{FFFB}'      // interlinear annotation
+        | '\u{E0001}'                  // language tag
+    )
+}
+
+const ZWNJ: char = '\u{200C}';
+const ZWJ: char = '\u{200D}';
+const BLACK_FLAG: char = '\u{1F3F4}';
+
+fn is_tag_character(c: char) -> bool {
+    ('\u{E0020}'..='\u{E007F}').contains(&c)
+}
+
+/// True when `value` carries a formatting character that short text refuses: one of
+/// [`is_refused_format`]'s, a ZWJ or ZWNJ that does not stand between two non-ASCII characters
+/// (an emoji sequence, a Persian word) -- so `b\u{200D}ox` is refused and a family emoji is not --
+/// or a tag character that does not follow a black flag or another tag character.
+pub fn has_invisible(value: &str) -> bool {
+    let chars: Vec<char> = value.chars().collect();
+    let joinable = |c: Option<&char>| {
+        c.is_some_and(|&c| !c.is_ascii() && c != ZWJ && c != ZWNJ && !is_refused_format(c))
+    };
+    chars.iter().enumerate().any(|(i, &c)| {
+        if is_refused_format(c) {
+            return true;
+        }
+        if c == ZWJ || c == ZWNJ {
+            let before = i.checked_sub(1).and_then(|j| chars.get(j));
+            return !(joinable(before) && joinable(chars.get(i + 1)));
+        }
+        if is_tag_character(c) {
+            let before = i.checked_sub(1).and_then(|j| chars.get(j)).copied();
+            return !before.is_some_and(|b| b == BLACK_FLAG || is_tag_character(b));
+        }
+        false
+    })
+}
+
+/// True when `c` puts nothing on the screen by itself: whitespace, the joiners, variation
+/// selectors, the combining grapheme joiner, the tag characters, the Hangul fillers and the
+/// blank Braille pattern -- the characters a name made of "nothing" is usually made of.
+fn is_blank(c: char) -> bool {
+    c.is_whitespace()
+        || c == ZWJ
+        || c == ZWNJ
+        || is_refused_format(c)
+        || is_tag_character(c)
+        || matches!(c,
+            '\u{034F}'
+            | '\u{115F}' | '\u{1160}' | '\u{3164}' | '\u{FFA0}'
+            | '\u{2800}'
+            | '\u{180B}'..='\u{180F}'
+            | '\u{FE00}'..='\u{FE0F}'
+            | '\u{E0100}'..='\u{E01EF}')
+}
+
+/// True when `value` is not empty and every character of it is [`is_blank`]. Empty is the length
+/// bound's to report, not this rule's.
+pub fn is_all_blank(value: &str) -> bool {
+    !value.is_empty() && value.chars().all(is_blank)
+}
+
 /// Which end of a short-text range a value broke.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Bound {
@@ -115,9 +205,22 @@ impl Validator {
     /// Reports [`NO_CONTROL`] on `field` when `value` carries a control character. Returns false
     /// when it fired, so a caller with further checks can stop. Call it after
     /// [`Validator::no_nul`], which owns the one control character no column can store and says so.
+    ///
+    /// The short-text rule as a whole, so every caller -- [`Validator::text`], the tags and the
+    /// property keys -- gets all of it: no control character, no invisible formatting character
+    /// ([`has_invisible`], [`NO_INVISIBLE`]), and at least one visible character
+    /// ([`is_all_blank`], [`NEEDS_VISIBLE`]). One message per value, in that order.
     pub fn no_control(&mut self, field: &str, value: &str) -> bool {
         if has_control(value) {
             self.fail(field, NO_CONTROL);
+            return false;
+        }
+        if has_invisible(value) {
+            self.fail(field, NO_INVISIBLE);
+            return false;
+        }
+        if is_all_blank(value) {
+            self.fail(field, NEEDS_VISIBLE);
             return false;
         }
         true
@@ -403,6 +506,59 @@ mod tests {
         assert_eq!(fields.len(), 1);
         assert_eq!(fields[0].field, "name");
         assert_eq!(fields[0].message, NO_CONTROL);
+    }
+
+    /// Issue #6 of the 2026-12-23 sweep: zero-width and bidi characters made invisible names and
+    /// look-alike tags. Mutation: drop the `has_invisible` branch of `no_control` -> the first
+    /// group is accepted; drop the `is_all_blank` branch -> the second group is accepted.
+    #[test]
+    fn invisible_formatting_characters_are_refused_in_short_text() {
+        for bad in [
+            "b\u{200B}ox",
+            "\u{202E}exe.doc",
+            "a\u{2066}b\u{2069}",
+            "\u{FEFF}Box",
+            "b\u{200D}ox",
+            "box\u{200C}",
+            "soft\u{00AD}hyphen",
+            "a\u{E0067}",
+        ] {
+            let mut v = Validator::new();
+            v.text("name", bad, 1, 100);
+            let AppError::Validation(fields) = v.finish().unwrap_err() else {
+                panic!("{bad:?} was accepted")
+            };
+            assert_eq!(fields[0].message, NO_INVISIBLE, "{bad:?}");
+        }
+        for blank in ["\u{3164}", "\u{2800}\u{2800}", "\u{FE0F}", "\u{115F}\u{1160}"] {
+            let mut v = Validator::new();
+            v.text("name", blank, 1, 100);
+            let AppError::Validation(fields) = v.finish().unwrap_err() else {
+                panic!("{blank:?} was accepted")
+            };
+            assert_eq!(fields[0].message, NEEDS_VISIBLE, "{blank:?}");
+        }
+    }
+
+    /// The other half: what the rule must keep working. A family, a heart on fire and a rainbow
+    /// flag are ZWJ sequences; the England flag is a black flag and tag characters; Persian spells
+    /// with ZWNJ; a keycap carries a variation selector.
+    #[test]
+    fn emoji_sequences_and_scripts_that_need_joiners_are_accepted() {
+        for good in [
+            "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}",
+            "\u{2764}\u{FE0F}\u{200D}\u{1F525}",
+            "\u{1F3F3}\u{FE0F}\u{200D}\u{1F308} Pride box",
+            "\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}",
+            "\u{0645}\u{06CC}\u{200C}\u{062E}\u{0648}\u{0627}\u{0647}\u{0645}",
+            "1\u{FE0F}\u{20E3} Box",
+            "K\u{00FC}che",
+        ] {
+            let mut v = Validator::new();
+            let out = v.text("name", good, 1, 100);
+            assert!(v.finish().is_ok(), "{good:?} was refused");
+            assert_eq!(out, good);
+        }
     }
 
     #[test]

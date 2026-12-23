@@ -20,7 +20,11 @@
         "numbering": { "enum": ["auto", "off"] },
         "next_number": { "type": "integer", "minimum": 0, "maximum": 1000000 },
         "reuse_numbers": { "type": "boolean" },
-        "created_at": { "type": "string", "format": "date-time" }
+        "created_at": { "type": "string", "format": "date-time" },
+        "default_warranty_months": {
+          "type": "integer", "minimum": 0, "maximum": 120,
+          "description": "Added inside version 2 on 2026-12-23, so optional: an archive written before it has none, and an importer reads that as 24."
+        }
       }
     },
     "members": {

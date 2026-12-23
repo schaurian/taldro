@@ -2,7 +2,7 @@ use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use serde::Serialize;
-use sqlx::PgPool;
+use sqlx::{PgPool, PgTransaction};
 use sqlx::types::Json as SqlJson;
 use std::collections::{BTreeMap, HashMap};
 use uuid::Uuid;
@@ -186,7 +186,8 @@ pub async fn purge_item(
         return Err(AppError::NotTrashed);
     }
     // LOCK ORDER -- `items` first, then `item_tags`. Shared with `purge_all` and
-    // `purge_older_than`; see the note on the latter for why all three must agree.
+    // `purge_older_than`; see the note on the latter for why all three must agree. The walk takes
+    // the whole subtree, live rows included: `lift_live_children` below may write one.
     sqlx::query!(
         r#"with recursive sub as (
                select id from items where id = $2 and inventory_id = $1
@@ -199,14 +200,17 @@ pub async fn purge_item(
     )
     .fetch_all(&mut *tx)
     .await?;
-    // The cascade below takes the whole subtree, so the whole subtree's numbers are retired
-    // first. A trashed item has no live descendant (spec section 3, invariant 3), so every row the
-    // walk reaches is one the cascade deletes.
+    // Never a live row: see `lift_live_children`.
+    lift_live_children(&mut tx, &[p.id]).await?;
+    // The cascade below takes the whole trashed subtree, so its numbers are retired first. The
+    // walk descends through trashed rows only, which -- with every live descendant lifted out
+    // above -- is exactly the set the cascade deletes: a live item's number is never retired.
     sqlx::query!(
         r#"with recursive sub as (
                select id from items where id = $2 and inventory_id = $1
                union all
                select c.id from items c join sub on c.parent_id = sub.id
+               where c.deleted_at is not null
            )
            update item_tags set item_id = null
            where inventory_id = $1 and kind = 'number' and item_id in (select id from sub)
@@ -240,12 +244,14 @@ pub async fn purge_all(State(state): State<AppState>, m: Member<Editor>) -> AppR
     queries::lock_inventory(&mut tx, m.inventory_id, state.config.lock_timeout).await?;
     // LOCK ORDER -- `items` first, then `item_tags`. Shared with `purge_item` and
     // `purge_older_than`; see the note on the latter for why all three must agree.
-    sqlx::query!(
+    let trashed = sqlx::query_scalar!(
         "select id from items where inventory_id = $1 and deleted_at is not null order by id for update",
         m.inventory_id
     )
     .fetch_all(&mut *tx)
     .await?;
+    // Never a live row: see `lift_live_children`.
+    lift_live_children(&mut tx, &trashed).await?;
     sqlx::query!(
         r#"update item_tags t set item_id = null
            from items i
@@ -304,6 +310,8 @@ pub async fn purge_older_than(pool: &PgPool, days: u32) -> AppResult<u64> {
         tx.commit().await?;
         return Ok(0);
     }
+    // Never a live row: see `lift_live_children`. Still `items` before `item_tags`.
+    lift_live_children(&mut tx, &expired).await?;
     sqlx::query!(
         r#"update item_tags t set item_id = null
            from inventories inv
@@ -318,4 +326,43 @@ pub async fn purge_older_than(pool: &PgPool, days: u32) -> AppResult<u64> {
         .await?;
     tx.commit().await?;
     Ok(done.rows_affected())
+}
+
+/// Lifts to the top level every LIVE item a purge of `roots` would otherwise cascade into, and
+/// returns how many it lifted.
+///
+/// Spec section 3, invariant 3 says a trashed item has no live descendant, and every trash and
+/// restore keeps it. But `parent_id` is `ON DELETE CASCADE`, so the purges are the one place a
+/// broken invariant stops being a display oddity and becomes silent data loss: before #1 of the
+/// 2026-12-23 sweep an import could place a live item inside a trashed box (an export taken while
+/// the box was trashed and restored), and `DELETE /trash/{box}` -- which showed `contains: 0` --
+/// or the hourly sweep then deleted the live item with the box. Whatever produced the row, a purge
+/// deletes trashed rows and nothing else.
+///
+/// The walk descends from `roots` through trashed rows only and stops at the first live row on
+/// each path, which it lifts (`parent_id = null`); everything inside a lifted row comes with it.
+/// The callers lock the rows they purge first (LOCK ORDER, `items` before `item_tags`); the lifted
+/// rows are `items` rows too, so the order still holds.
+async fn lift_live_children(tx: &mut PgTransaction<'_>, roots: &[Uuid]) -> AppResult<u64> {
+    let lifted = sqlx::query!(
+        r#"with recursive sub as (
+               select id from items where id = any($1) and deleted_at is not null
+               union all
+               select c.id from items c join sub on c.parent_id = sub.id
+               where c.deleted_at is not null
+           )
+           update items set parent_id = null
+           where deleted_at is null and parent_id in (select id from sub)"#,
+        roots
+    )
+    .execute(&mut **tx)
+    .await?
+    .rows_affected();
+    if lifted > 0 {
+        tracing::warn!(
+            lifted,
+            "a purge found live items inside trashed ones and lifted them to the top level"
+        );
+    }
+    Ok(lifted)
 }

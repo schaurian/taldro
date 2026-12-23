@@ -279,8 +279,8 @@ pub async fn import_inventory(
 
     let mut tx = state.pool.begin().await?;
     let built = replay::inventory_and_items(&mut tx, current.id, &doc, &order).await?;
-    replay::retired_numbers(&mut tx, built.inventory_id, &doc, built.next_number).await?;
-    replay::trash(&mut tx, &doc, &built.ids).await?;
+    replay::retired_numbers(&mut tx, built.inventory_id, &doc).await?;
+    replay::trash(&mut tx, &built.deleted_at, &built.ids).await?;
     let inventory =
         crate::inventories::model::summary(&mut *tx, built.inventory_id, current.id).await?;
     // The one commit. Every `?` above drops `tx`, which rolls back -- which is what makes the

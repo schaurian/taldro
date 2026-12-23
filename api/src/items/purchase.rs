@@ -80,6 +80,22 @@ pub struct PurchaseWrite {
     pub receipt_id: Option<Uuid>,
 }
 
+impl PurchaseWrite {
+    /// True when the write says nothing at all: `{}`, or every field null (a shop of only spaces
+    /// counts, once [`validate`] has made it `None`). Stored, it would be a purchase row with
+    /// nothing in it -- `ItemDto.purchase` an object of nulls, and `has_purchase` true for an item
+    /// nobody bought anything for -- so [`write`] treats it as `null`.
+    pub fn is_empty(&self) -> bool {
+        self.price_minor.is_none()
+            && self.currency.is_none()
+            && self.purchased_on.is_none()
+            && self.shop.is_none()
+            && self.warranty_until.is_none()
+            && self.warranty_source.is_none()
+            && self.receipt_id.is_none()
+    }
+}
+
 /// `^[A-Z]{3}$`, the column's check, said in Rust.
 pub fn is_currency(c: &str) -> bool {
     c.len() == 3 && c.bytes().all(|b| b.is_ascii_uppercase())
@@ -169,7 +185,8 @@ pub async fn receipt_exists(
 }
 
 /// Upsert, delete or nothing, in the caller's transaction, after the item row is written. `w` is
-/// what [`validate`] returned.
+/// what [`validate`] returned. An empty purchase ([`PurchaseWrite::is_empty`]) is a delete: the
+/// one place create, PATCH and import all write through.
 pub async fn write(
     tx: &mut PgConnection,
     inventory_id: Uuid,
@@ -178,6 +195,12 @@ pub async fn write(
 ) -> AppResult<()> {
     match w {
         Patch::Absent => Ok(()),
+        Patch::Value(p) if p.is_empty() => {
+            sqlx::query!("delete from item_purchases where item_id = $1", item_id)
+                .execute(&mut *tx)
+                .await?;
+            Ok(())
+        }
         Patch::Null => {
             sqlx::query!("delete from item_purchases where item_id = $1", item_id)
                 .execute(&mut *tx)
