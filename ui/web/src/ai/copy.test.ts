@@ -408,6 +408,13 @@ describe('the naming rule: call AI if it is AI', () => {
  * of its own modules as text. `?raw` through Vite's own glob rather than `node:fs`: this package
  * types itself against `vite/client` alone and has no node types. A `query` glob is typed
  * `unknown`, so the values are narrowed here rather than asserted.
+ *
+ * The route need not be the call's first token. Under the nightly Stryker run the module being
+ * mutated is read back INSTRUMENTED -- `api.POST(stryMutAct_x("12") ? "" : (stryCov_x("12"),
+ * '/api/v1/…'), …)` -- and a pattern that wanted the quote straight after the parenthesis found
+ * no route at all in `useAi.ts`: its dry run failed this suite, Stryker refused the file, and
+ * every night went red on it (#196). So: the first route literal after `api.POST(`, without
+ * running on into the next `api.` call.
  */
 function aiPosts(): Set<string> {
   const sources = import.meta.glob('../**/*.{ts,tsx}', {
@@ -419,7 +426,7 @@ function aiPosts(): Set<string> {
   const posted = new Set<string>()
   for (const src of Object.values(sources)) {
     if (typeof src !== 'string') continue
-    for (const m of src.matchAll(/api\.POST\(\s*'([^']+)'/g)) {
+    for (const m of src.matchAll(/api\.POST\((?:(?!api\.)[^'])*'([^']+)'/g)) {
       const route = /\/inventories\/\{inv\}\/(ai\/[^']+)$/.exec(m[1] ?? '')
       if (route !== null) posted.add(route[1] as string)
     }

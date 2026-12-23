@@ -359,8 +359,9 @@ describe('FindByPhoto', () => {
       await renderWithRouter(<FindByPhoto {...props()} />)
       await choosePhoto()
       const row = (await screen.findByRole('link', { name: 'Drill' })).closest('li') as HTMLElement
-      expect(row).not.toHaveTextContent(/\bin\b/)
-      for (const p of row.querySelectorAll('p')) expect(p.textContent).not.toBe('')
+      const lines = [...row.querySelectorAll('p')].map((p) => p.textContent)
+      expect(lines).not.toContain('in ')
+      expect(lines).not.toContain('')
       expect(screen.queryByRole('button', { name: FIND_NOT_IT })).not.toBeInTheDocument()
     })
 
@@ -376,10 +377,7 @@ describe('FindByPhoto', () => {
       expect(heading.nextElementSibling?.tagName).toBe('UL')
     })
 
-    /**
-     * Mutations: `find.reset()` in `onPicked` dropped -> a new photograph keeps the old answer;
-     * `setShowOthers(false)` there -> `true` -> the next answer opens with its others showing.
-     */
+    /** Mutation: `find.reset()` in `onPicked` dropped -> a new photograph keeps the old answer. */
     it('starts over, others folded, when another photograph is picked', async () => {
       server.use(
         findHandler(

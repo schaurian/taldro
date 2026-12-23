@@ -520,6 +520,23 @@ describe('ProposalCard', () => {
     })
 
     /**
+     * Mutations: `items.length > 0` -> `true` or `>= 0` in the done links -> an empty row of links
+     * under a line whose op names no item.
+     */
+    it('draws no empty row of links under a done line without items', async () => {
+      await render(
+        proposalView({
+          state: 'confirmed',
+          change: change(),
+          ops: [opView({ op: 'add_tag', items: [], value: 'A1', to: null })],
+        }),
+      )
+      await screen.findByText('Done — 1 change.')
+      const groups = [...card().querySelectorAll('.mantine-Group-root')]
+      expect(groups.filter((g) => g.childElementCount === 0)).toEqual([])
+    })
+
+    /**
      * Mutations: the danger props -> `{}` or `color: ''` -> a trash looks like any other tap;
      * `data-blocked={blocked ? 'true' : ...}` -> `''`; `blocked ? { c: 'dimmed' } : {}` -> `{}`
      * or `''`.
@@ -580,6 +597,7 @@ describe('ProposalCard', () => {
       )
       expect(await screen.findAllByRole('radiogroup')).toHaveLength(1)
       await userEvent.click(screen.getByRole('radio', { name: 'Cordless drill · Basement' }))
+      expect(screen.getByRole('radio', { name: 'Cordless drill · Basement' })).toBeChecked()
       await userEvent.click(primary())
       await waitFor(() => expect(bodies).toHaveLength(1))
       expect(bodies[0]).toEqual({ picks: [{ index: 0, to_id: drill2.id }], skip: [] })

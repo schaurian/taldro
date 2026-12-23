@@ -140,10 +140,11 @@ export function FindByPhoto({
         current={null}
         value={photo}
         note={null}
+        // No `setShowOthers(false)` here: the reset takes the answer away, and `run` folds the
+        // others before the next one arrives.
         onPicked={(w) => {
           setPhoto(w)
           find.reset()
-          setShowOthers(false)
         }}
         onRemoved={() => {
           setPhoto(null)
