@@ -22,7 +22,7 @@ const UNKNOWN: &str = "No account has that email address.\n";
 
 /// The test database's URL: the server `DATABASE_URL` names, and the database `#[sqlx::test]` made
 /// for this test on it.
-fn database_url(pool: &PgPool) -> String {
+pub(crate) fn database_url(pool: &PgPool) -> String {
     let base = std::env::var("DATABASE_URL").expect("the tests run with DATABASE_URL set");
     let db = pool
         .connect_options()
