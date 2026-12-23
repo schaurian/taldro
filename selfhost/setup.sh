@@ -53,8 +53,9 @@ Next, from this directory:
     docker compose build             # the first time only - about seven minutes
     docker compose up -d --wait      # start, and wait until everything reports healthy
 
-Then open http://localhost:8080 and choose Register. Yours is the first account on this server, so
-it needs no invite code.
+Then open http://localhost:8080/register and make your account. Yours is the first on this
+server, so leave the invite code empty. (If `up` says "address already in use", change
+TALDRO_UI_PORT / TALDRO_API_PORT in .env; TALDRO_PUBLIC_URL must follow the UI port.)
 
 Reaching it from a phone, or from another machine, needs a few more words: see the "Run taldro
 yourself" section of ../README.md before you try.

@@ -28,10 +28,18 @@ export const FORGOT_LINK = 'Forgot password?'
 /** Sign in's line after Delete account (`/signin?deleted=1`); the app says the same. */
 export const ACCOUNT_DELETED = 'Your account was deleted.'
 export const SIGN_IN = 'Sign in'
+/**
+ * Sign in's way to register. Without it a new server's owner, sent to "register" by the README,
+ * lands on sign-in with nowhere to go but typing `/register` by hand.
+ */
+export const NEW_HERE = 'New here?'
+export const CREATE_ACCOUNT_LINK = 'Create an account'
 
 // --- register ---
 
-export const INVITE_REQUIRED = 'You need an invite code from someone who already uses this taldro.'
+/** Invite-only, but the first account of an empty server needs no code: say both. */
+export const INVITE_REQUIRED =
+  'You need an invite code from someone who already uses this taldro. The first account on a new server needs none.'
 export const INVITE_OPTIONAL = 'Leave this empty unless somebody sent you a code.'
 export const REGISTRATION_CLOSED =
   'A code is required here. Ask somebody already on this taldro for one.'

@@ -161,7 +161,8 @@ describe('RegisterPage', () => {
    * `noValidate`, so that is an ARIA and visual mark and not a client-side block, which matters
    * because the API lets the very FIRST account of an empty instance in without a code.
    * Mutation: read `registration` from nowhere and always render `INVITE_OPTIONAL` -> the first
-   * `findByText` fails.
+   * `findByText` fails. Mutation (RP-FIRST): drop the second sentence, which a new server's owner
+   * reads on an empty instance -> the same `findByText` fails.
    */
   it('says the instance is invite-only and marks the code required', async () => {
     server.use(
@@ -170,7 +171,9 @@ describe('RegisterPage', () => {
     await renderWithRouter(<RegisterPage onRegistered={vi.fn()} />)
 
     expect(
-      await screen.findByText('You need an invite code from someone who already uses this taldro.'),
+      await screen.findByText(
+        'You need an invite code from someone who already uses this taldro. The first account on a new server needs none.',
+      ),
     ).toBeInTheDocument()
     expect(screen.getByLabelText(/invite code/i)).toBeRequired()
   })

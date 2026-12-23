@@ -446,10 +446,40 @@ fn only_the_three_always_needed_variables_are_required() {
             if let Some((name, _)) = inner.split_once(":?") {
                 assert!(
                     allowed.contains(&name),
-                    "selfhost/compose.yml requires {name}, which only a profile needs; use a bare \
-                     ${{{name}}} so `docker compose up` still works without that profile"
+                    "selfhost/compose.yml requires {name}, which only a profile needs; use \
+                     ${{{name}:-}} so `docker compose up` still works without that profile"
                 );
             }
+            rest = &after[end.min(after.len())..];
+        }
+    }
+}
+
+/// Compose warns "The \"X\" variable is not set" about every bare `${X}` that `.env` leaves unset,
+/// on every command and whether or not a profile uses it. A stranger's first `docker compose up`
+/// printed three such warnings for the TLS profile's hostnames, and the README had to say to ignore
+/// them. Every interpolation outside a comment therefore says what happens when it is unset: a
+/// default (`:-`) or a refusal with a message (`:?`).
+///
+/// Mutation (SH-WARN): write `${TALDRO_UI_HOST}` back on the Caddy service -> this fails with
+/// "selfhost/compose.yml interpolates ${TALDRO_UI_HOST} bare".
+#[test]
+fn no_interpolation_is_bare() {
+    let compose = repo_file("selfhost/compose.yml");
+    for line in compose.lines() {
+        if line.trim_start().starts_with('#') {
+            continue;
+        }
+        let mut rest = line;
+        while let Some(start) = rest.find("${") {
+            let after = &rest[start + 2..];
+            let end = after.find('}').unwrap_or(after.len());
+            let inner = &after[..end];
+            assert!(
+                inner.contains(":-") || inner.contains(":?"),
+                "selfhost/compose.yml interpolates ${{{inner}}} bare; compose warns about it on \
+                 every command when .env leaves it unset. Give it a default: ${{{inner}:-}}"
+            );
             rest = &after[end.min(after.len())..];
         }
     }

@@ -30,7 +30,7 @@ allowed*, including the one that signs you in.
 
 `TALDRO_REGISTRATION=invite` is the default, and it means: **the first account on an empty instance
 is always allowed, and it is the only one that is.** Everybody after you needs a code, which you
-make from *Members → Invite*. Nothing needs to be flipped after you register — the rule is "is this
+make under *Invite codes* in the inventory's menu. Nothing needs to be flipped after you register — the rule is "is this
 instance empty", not a setting you have to remember to change.
 
 `TALDRO_REGISTRATION=open` lets anyone who can reach the server make an account and an inventory of
@@ -380,6 +380,10 @@ past it needs the database restored from a dump taken before the upgrade.
 
 ## On Kubernetes
 
+The chart is published to `ghcr.io` beside the images, and like them it is **not public yet**
+(see *The images are private for now* below): until it is, `helm install oci://…` answers
+`unauthorized`. `helm install taldro deploy/helm/taldro …` from a checkout installs the same chart.
+
 The chart ships both workloads and its own PostgreSQL:
 
 ```sh
@@ -431,7 +435,12 @@ changes. On Kubernetes the same is true with `imagePullSecrets` until then.
 
 ## When it does not work
 
-Three failures account for nearly all of them; the README has the short version.
+Four failures account for nearly all of them; the README has the short version.
+
+**`address already in use` on `docker compose up`.** Something else on the machine has `8080` or
+`8081`. Set `TALDRO_UI_PORT` and `TALDRO_API_PORT` in `.env` to free ports; when you move the web
+UI's port, move `TALDRO_PUBLIC_URL` with it (`http://localhost:8180` for `8180`), or the next
+entry is what you get.
 
 **Everything answers 403, including sign-in.** `TALDRO_PUBLIC_URL` is not what the browser shows.
 Compare the two character by character — `http` against `https`, a port that is there against one
