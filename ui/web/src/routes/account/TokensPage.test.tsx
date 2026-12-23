@@ -420,7 +420,9 @@ describe('parity with the Android devices block', () => {
      * the success toast's block -> `{}` or its words -> `` ` ``.
      */
     it('closes the dialog and says so once another device is revoked', async () => {
-      server.use(http.delete(`${base}/me/tokens/:id`, () => new HttpResponse(null, { status: 204 })))
+      server.use(
+        http.delete(`${base}/me/tokens/:id`, () => new HttpResponse(null, { status: 204 })),
+      )
       await mountTokens()
       await userEvent.click(await screen.findByRole('button', { name: `Revoke ${OTHER}` }))
       await userEvent.click(screen.getByRole('button', { name: /^revoke$/i }))
