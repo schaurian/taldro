@@ -1,6 +1,7 @@
 import { fireEvent, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HttpResponse, http } from 'msw'
+import type { JsonBodyType } from 'msw'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { ResetPage } from '@/auth/ResetPage'
@@ -142,7 +143,7 @@ describe('ResetPage', () => {
 
   /** The nightly Stryker survivors of #196 in this file. */
   describe('the rest of the page', () => {
-    function answer(status: number, body: unknown) {
+    function answer(status: number, body: JsonBodyType) {
       server.use(http.post(`${base}/auth/reset`, () => HttpResponse.json(body, { status })))
     }
 

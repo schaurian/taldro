@@ -335,7 +335,7 @@ describe('CreateTokenDialog', () => {
     it('offers the four expiries, by the number of days', async () => {
       await renderWithRouter(<CreateTokenDialog open onClose={vi.fn()} />)
       const select = await screen.findByLabelText(/^expires$/i)
-      const options = within(select).getAllByRole('option') as HTMLOptionElement[]
+      const options = within(select).getAllByRole<HTMLOptionElement>('option')
       expect(options.map((o) => [o.value, o.textContent])).toEqual([
         ['never', 'Never'],
         ['30', 'In 30 days'],

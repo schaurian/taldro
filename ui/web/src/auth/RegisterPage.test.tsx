@@ -1,6 +1,7 @@
 import { fireEvent, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HttpResponse, delay, http } from 'msw'
+import type { JsonBodyType } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
 
 import { EMAIL_DISPOSABLE, REGISTRATION_CLOSED, SIGNUPS_PAUSED } from '@/auth/copy'
@@ -293,7 +294,7 @@ describe('RegisterPage', () => {
    * a field, or the one sentence -- and the parts of the form no test had typed into.
    */
   describe('the rest of the form', () => {
-    function answer(status: number, body: unknown) {
+    function answer(status: number, body: JsonBodyType) {
       server.use(http.post(`${base}/auth/register`, () => HttpResponse.json(body, { status })))
     }
 

@@ -1,6 +1,7 @@
 import { fireEvent, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HttpResponse, http } from 'msw'
+import type { JsonBodyType } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
 
 import { ForgotPage } from '@/auth/ForgotPage'
@@ -116,7 +117,7 @@ describe('ForgotPage', () => {
    * to the line of its own, and which to the field.
    */
   describe('its failures', () => {
-    function answer(status: number, body: unknown) {
+    function answer(status: number, body: JsonBodyType) {
       server.use(http.post(`${base}/auth/forgot`, () => HttpResponse.json(body, { status })))
     }
 
