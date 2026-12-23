@@ -52,8 +52,8 @@ the provider** — run `--limit 10` first and read the mean cost before the whol
 
 ## What the numbers are for
 
-`mean cost / draft` is the figure the price list waits for: multiply it by the drafts a plan
-includes and that is the floor under the plan. `name token F1` is what separates a cheap model
+`mean cost / draft` is what a draft costs on a hosted provider: multiply it by the drafts you
+expect and that is the bill, and the figure to size `TALDRO_AI_ACCESS=taste` by. `name token F1` is what separates a cheap model
 from a wrong one; `name exact` is the hard number to quote. Numbers from a run go into the docs
 with the model id, the date and the size of the set beside them — a figure without those three is
 not a measurement.

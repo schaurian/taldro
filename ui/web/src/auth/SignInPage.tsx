@@ -7,7 +7,7 @@ import { ErrorBanner } from '@/components/ErrorBanner'
 import { fieldError, useFieldErrors } from '@/components/FieldErrors'
 import { AnchorLink } from '@/components/links'
 
-import { ACCOUNT_DELETED, FORGOT_LINK } from './copy'
+import { ACCOUNT_DELETED, CREATE_ACCOUNT_LINK, FORGOT_LINK, NEW_HERE } from './copy'
 import { defaultTokenName, useSignIn } from './useSession'
 
 export function SignInPage({
@@ -121,6 +121,15 @@ export function SignInPage({
           <Button type="submit" disabled={signIn.isPending} loading={signIn.isPending} fullWidth>
             {signIn.isPending ? 'Signing in…' : 'Sign in'}
           </Button>
+
+          {/* Below the button, so it never moves the fields. Always shown: register itself says
+              whether a code is needed, and the first account of an empty server needs none. */}
+          <Text size="sm" ta="center">
+            {NEW_HERE}{' '}
+            <AnchorLink to="/register" size="sm">
+              {CREATE_ACCOUNT_LINK}
+            </AnchorLink>
+          </Text>
         </Stack>
       </form>
     </AuthPanel>

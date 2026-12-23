@@ -153,6 +153,24 @@ describe('SignInPage', () => {
    * Mutation: render the link unconditionally -> the second half fails on
    * `expect(screen.queryByRole('link', { name: 'Forgot password?' })).not.toBeInTheDocument()`.
    */
+  /**
+   * A new server's owner is sent to "register" by the README and by setup.sh, and `/` lands on
+   * sign-in. Without this link there was no way to register but typing `/register` by hand.
+   * Shown on an invite-only server too: its first account needs no code.
+   * Mutation (SI-REG): delete the "New here?" line -> `getByRole('link', { name: 'Create an
+   * account' })` finds nothing.
+   */
+  it('links to register, on an invite-only server as well', async () => {
+    server.use(
+      http.get(`${base}/server`, () => HttpResponse.json(serverInfo({ registration: 'invite' }))),
+    )
+    await wrap(<SignInPage onSignedIn={() => {}} />)
+    expect(screen.getByRole('link', { name: 'Create an account' })).toHaveAttribute(
+      'href',
+      '/register',
+    )
+  })
+
   it('offers Forgot password? only when the server sends mail', async () => {
     const first = await wrap(<SignInPage onSignedIn={() => {}} />)
     expect(await screen.findByRole('link', { name: 'Forgot password?' })).toHaveAttribute(

@@ -145,16 +145,17 @@ services:
   #
   # The three variables below are deliberately NOT required interpolations: compose substitutes the
   # whole file before it looks at profiles, so a required variable here would stop
-  # `docker compose up` for everyone who does not want TLS. Left empty, Caddy refuses to start with
-  # "empty site address", which only happens when this profile is actually on.
+  # `docker compose up` for everyone who does not want TLS. Nor bare `${VAR}`: compose warns about
+  # an unset bare variable on every command, profile or not, so they default to empty. Left empty,
+  # Caddy refuses to start with "empty site address", which only happens when this profile is on.
   caddy:
     profiles: [tls]
     image: caddy:2.11-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     restart: unless-stopped
     environment:
-      TALDRO_UI_HOST: ${TALDRO_UI_HOST}
-      TALDRO_API_HOST: ${TALDRO_API_HOST}
-      TALDRO_ACME_EMAIL: ${TALDRO_ACME_EMAIL}
+      TALDRO_UI_HOST: ${TALDRO_UI_HOST:-}
+      TALDRO_API_HOST: ${TALDRO_API_HOST:-}
+      TALDRO_ACME_EMAIL: ${TALDRO_ACME_EMAIL:-}
     ports:
       - "80:80"
       - "443:443"

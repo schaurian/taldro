@@ -68,7 +68,8 @@ object AuthCopy {
     const val PASSWORD_RULE: String = "8 to 128 characters."
     const val INVITE_CODE_LABEL: String = "Invite code"
     const val INVITE_CODE_NEEDED: String = "Invite code needed"
-    const val INVITE_REQUIRED_NOTE: String = "You need an invite code from someone who already uses this taldro."
+    const val INVITE_REQUIRED_NOTE: String =
+        "You need an invite code from someone who already uses this taldro. The first account on a new server needs none."
     const val INVITE_OPTIONAL_NOTE: String = "Leave this empty unless somebody sent you a code."
     const val REGISTRATION_CLOSED: String = "A code is required here. Ask somebody already on this taldro for one."
 

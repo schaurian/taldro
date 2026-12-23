@@ -42,7 +42,7 @@ class AuthCopyTest {
         assertEquals("Invite code", AuthCopy.INVITE_CODE_LABEL)
         assertEquals("Invite code needed", AuthCopy.INVITE_CODE_NEEDED)
         assertEquals(
-            "You need an invite code from someone who already uses this taldro.",
+            "You need an invite code from someone who already uses this taldro. The first account on a new server needs none.",
             AuthCopy.INVITE_REQUIRED_NOTE,
         )
         assertEquals("Leave this empty unless somebody sent you a code.", AuthCopy.INVITE_OPTIONAL_NOTE)

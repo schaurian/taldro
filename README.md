@@ -70,12 +70,13 @@ images are not published yet, so step 3 builds them from this checkout: about se
    docker compose up -d --wait
    ```
 
-   Compose warns that `TALDRO_UI_HOST`, `TALDRO_API_HOST` and `TALDRO_ACME_EMAIL` are not set.
-   Those belong to the optional TLS profile; without it the warnings mean nothing.
+   If it stops with `address already in use`, something on this machine already has port `8080`
+   or `8081`: see *When it does not work* below.
 
-5. **Make your account.** Open <http://localhost:8080>, choose **Register**, and fill it in. Yours
-   is the first account on this server, so it needs no invite code — and it is the only one that
-   does not. Everybody after you needs a code you make under **Members → Invite**.
+5. **Make your account.** Open <http://localhost:8080/register> (or **Create an account** under
+   the sign-in form) and fill it in. Leave **Invite code** empty: yours is the first account on
+   this server, so it needs none — and it is the only one that does not. Everybody after you needs
+   a code you make under **Invite codes** in the inventory's menu.
 
 That is a working taldro: make an inventory, make a box, put things in it, print labels.
 `docker compose down` stops it and keeps everything; `docker compose down -v` deletes the data.
@@ -98,6 +99,18 @@ The app talks to the **API** port, `8081` — not the one the browser uses.
 Then tap a tag with the phone and the box opens.
 
 ### When it does not work
+
+**`failed to bind host port … address already in use`.** Another program on this machine already
+listens on `8080` (the web UI) or `8081` (the API). Pick free ports in `.env` and run
+`docker compose up -d --wait` again:
+
+```sh
+TALDRO_UI_PORT=8180
+TALDRO_PUBLIC_URL=http://localhost:8180   # must follow TALDRO_UI_PORT, see the next entry
+TALDRO_API_PORT=8181
+```
+
+Moving only the API port needs nothing else; the app's **Server** field then names the new one.
 
 **Every button answers 403, including sign-in.** `TALDRO_PUBLIC_URL` in `.env` is not exactly what
 your browser's address bar shows. It must match on scheme, host and port, with no trailing slash —
