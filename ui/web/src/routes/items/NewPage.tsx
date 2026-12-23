@@ -11,6 +11,8 @@ import { AiDisclosure } from '@/ai/AiDisclosure'
 import {
   DRAFTING,
   DRAFT_ACTION,
+  PHOTO_NOTE_AUTO_DRAFT,
+  PHOTO_NOTE_ON_CREATE,
   SECTION_DETAILS,
   SECTION_PHOTO,
   SECTION_WHAT,
@@ -253,6 +255,8 @@ function NewItemForm({
    */
   const canDraft = ai.drafts && caps.write
   const counter = aiCounter(mine.data)
+  /** Whether picking a photo sends it to the AI by itself -- `onPicked` below fires on exactly this. */
+  const draftsOnPick = canDraft && autoDraft && !counter.exhausted
 
   /**
    * Where the item goes (#374). `chosen` holds what the form opened with or the person picked;
@@ -427,12 +431,13 @@ function NewItemForm({
               framed={false}
               current={null}
               value={form.image}
+              note={draftsOnPick ? PHOTO_NOTE_AUTO_DRAFT : PHOTO_NOTE_ON_CREATE}
               onPicked={(w) => {
                 update({ ...form, image: w })
                 // The automatic draft, and its three conditions: the server has AI, this reader
                 // may write, and this browser has not been told to stop. `counter.exhausted` is
                 // a refusal this screen can make itself -- the request could only 403.
-                if (canDraft && autoDraft && !counter.exhausted) void runDraft(w, true)
+                if (draftsOnPick) void runDraft(w, true)
               }}
               onRemoved={() => update({ ...form, image: undefined })}
               disabled={create.isPending}

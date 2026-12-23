@@ -196,6 +196,16 @@ export const SECTION_WHERE = 'Where and how many'
 export const SECTION_DETAILS = 'Details'
 
 /**
+ * The line under the new-item form's photo. `ImagePicker`'s default ("Nothing is uploaded until
+ * you press Save.") is false twice over here: the button is **Create item**, and with the
+ * automatic draft on the photo goes to the AI provider the moment it is picked, before anything
+ * is saved. The first line is shown exactly when `NewPage` would send it by itself.
+ */
+export const PHOTO_NOTE_AUTO_DRAFT =
+  'The photo is sent to the AI as soon as you pick it, to draft the item. Nothing is saved until you press Create item.'
+export const PHOTO_NOTE_ON_CREATE = 'Nothing is saved until you press Create item.'
+
+/**
  * The accessible name of a drafted chip's dismiss. It names the FIELD, because a form with four
  * drafted chips has four dismisses and "Clear" four times over is a list a screen reader cannot
  * navigate -- every one of them reads the same and none of them says what it would undo.
