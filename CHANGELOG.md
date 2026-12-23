@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.24.1](https://github.com/schaurian/taldro/compare/v0.24.0...v0.24.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **api:** seven bugs from the 2026-12-23 sweep (trash invariant, counter, export snapshot, warranty, cooldown, invisible text, empty purchase) ([7bf8851](https://github.com/schaurian/taldro/commit/7bf885149d348863b57c67827c76b1e659a9a25e))
+* **app:** keep the invite note within ktlint's 120 columns ([dd0c3ec](https://github.com/schaurian/taldro/commit/dd0c3ecef4605ff941aae9f980a5f237f97e62fc))
+* **selfhost:** the quickstart works for a stranger ([a4af3c1](https://github.com/schaurian/taldro/commit/a4af3c1efc15e76dc41590e8415c23cd8e031293))
+* **web:** styled not-found inside the signed-in shell; truthful new-item photo note ([952e4e7](https://github.com/schaurian/taldro/commit/952e4e768a5f73b1275eab5a79798f00b48f16e1))
+
 ## [0.24.0](https://github.com/schaurian/taldro/compare/v0.23.3...v0.24.0) (2026-12-22)
 
 
