@@ -101,7 +101,6 @@ export function VirtualItems({
     useFlushSync: false,
   })
 
-
   const rows = virtualizer.getVirtualItems()
   const first = rows[0]
   const last = rows[rows.length - 1]

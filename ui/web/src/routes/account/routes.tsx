@@ -6,7 +6,9 @@ import { DemoGate } from '@/demo/DemoLock'
 import { lazyPage } from '@/lib/lazyPage'
 
 /** Each its own chunk (web audit #13): visited rarely, and never on the way to an item. */
-const AccountPage = lazyPage(() => import('@/routes/account/AccountPage').then((m) => m.AccountPage))
+const AccountPage = lazyPage(() =>
+  import('@/routes/account/AccountPage').then((m) => m.AccountPage),
+)
 const TokensPage = lazyPage(() => import('@/routes/account/TokensPage').then((m) => m.TokensPage))
 
 /**
