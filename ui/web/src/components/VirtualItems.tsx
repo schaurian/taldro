@@ -107,7 +107,11 @@ export function VirtualItems({
   const first = rows[0]
   const last = rows[rows.length - 1]
   const top = first === undefined ? 0 : first.start - margin
-  const bottom = last === undefined ? 0 : virtualizer.getTotalSize() - (last.end - margin)
+  // Before the virtualizer has read the window (the first render, which is the one the router
+  // restores the scroll offset onto on Back) it has no rows to show: the list still has to be as
+  // tall as all of them, or the restore is clamped to a short page and lands at the top.
+  const bottom =
+    last === undefined ? virtualizer.getTotalSize() : virtualizer.getTotalSize() - (last.end - margin)
   const pad = { paddingTop: top, paddingBottom: Math.max(0, bottom) }
 
   const measure = useCallback(
