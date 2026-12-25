@@ -4,6 +4,7 @@ import { HttpResponse, http } from 'msw'
 import type { ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 
+import { SIGN_IN_WRONG } from '@/auth/copy'
 import { SignInPage } from '@/auth/SignInPage'
 
 import { envelope, serverInfo } from '../../test/fixtures'
@@ -92,7 +93,13 @@ describe('SignInPage', () => {
     expect(urls[0]).toContain('remember=0')
   })
 
-  it('shows the API message on invalid_credentials and keeps the form', async () => {
+  /**
+   * Web audit 2026-12-25, #9: the server's lower-case "invalid email or password" and a request id
+   * were the whole message. Mutation: drop the `message: SIGN_IN_WRONG` override -> the server's
+   * sentence shows. Mutation: drop `e.status >= 500` in ErrorBanner -> `req-test` shows. Mutation:
+   * drop `focusOnShow` -> focus stays on the Sign in button.
+   */
+  it('says a wrong password in the app’s words, without a request id, and focuses it', async () => {
     server.use(
       http.post(`${base}/auth/login`, () =>
         HttpResponse.json(envelope('invalid_credentials', 'Email or password is wrong.'), {
@@ -106,8 +113,44 @@ describe('SignInPage', () => {
     await userEvent.type(screen.getByLabelText(/password/i), 'wrong')
     await userEvent.click(screen.getByRole('button', { name: /sign in/i }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Email or password is wrong.')
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent(SIGN_IN_WRONG)
+    expect(alert).not.toHaveTextContent('Email or password is wrong.')
+    expect(alert).not.toHaveTextContent('req-test')
+    expect(alert).toHaveFocus()
     expect(screen.getByLabelText(/email/i)).toHaveValue('a@b.c')
+  })
+
+  /**
+   * Web audit #4: Sign in stays focusable while the request is out, so focus is not dropped to
+   * the body. Mutation: put back `disabled={signIn.isPending} loading={signIn.isPending}` on a
+   * plain `Button` -> the button is `disabled` and this fails.
+   */
+  it('keeps Sign in focusable and inert while signing in', async () => {
+    let calls = 0
+    let release: () => void = () => {}
+    const held = new Promise<void>((r) => {
+      release = r
+    })
+    server.use(
+      http.post(`${base}/auth/login`, async () => {
+        calls += 1
+        await held
+        return HttpResponse.json(envelope('invalid_credentials', 'x'), { status: 401 })
+      }),
+    )
+    await wrap(<SignInPage onSignedIn={() => {}} />)
+    await userEvent.type(screen.getByLabelText(/email/i), 'a@b.c')
+    await userEvent.type(screen.getByLabelText(/password/i), 'wrong')
+    await userEvent.click(screen.getByRole('button', { name: /sign in/i }))
+    const busy = await screen.findByRole('button', { name: /signing in/i })
+    expect(busy).not.toBeDisabled()
+    expect(busy).toHaveAttribute('aria-disabled', 'true')
+    expect(busy).toHaveFocus()
+    await userEvent.click(busy)
+    expect(calls).toBe(1)
+    release()
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
   })
 
   it('binds a validation_failed field error to its input', async () => {

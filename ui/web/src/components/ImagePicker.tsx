@@ -1,4 +1,4 @@
-import { Button, Fieldset, Stack, Text } from '@mantine/core'
+import { Button, Fieldset, Group, Stack, Text } from '@mantine/core'
 import type { ReactNode } from 'react'
 import { useRef, useState } from 'react'
 
@@ -115,6 +115,9 @@ export function ImagePicker({
             away that the page was not designed. So: the platform's control, clipped rather than
             hidden so it keeps its place in the tab order, with the label as the visible button
             and `:focus-within` on the wrapper drawing the ring the clipped input cannot. */}
+      {/* Replace and Remove on one row: stacked, they were two more rows between the photograph
+          and the Name field on a phone (web audit 2026-12-25, #6). */}
+      <Group gap="sm" wrap="wrap">
       <div className="fileInputWrap">
         <Button component="label" htmlFor="photoFile" variant="default" disabled={disabled || busy}>
           {showing === null && shown === null ? 'Add a photo' : 'Replace the photo'}
@@ -136,14 +139,6 @@ export function ImagePicker({
           }}
         />
       </div>
-      {busy ? <Text role="status">Resizing the photo…</Text> : null}
-      {error === null ? null : (
-        <Text size="sm" c="danger" role="alert">
-          <StatusIcon name="circle-alert" />
-          {error}
-        </Text>
-      )}
-
       {showing === null && shown === null ? null : (
         <Button
           type="button"
@@ -160,6 +155,15 @@ export function ImagePicker({
           Remove the photo
         </Button>
       )}
+      </Group>
+      {busy ? <Text role="status">Resizing the photo…</Text> : null}
+      {error === null ? null : (
+        <Text size="sm" c="danger" role="alert">
+          <StatusIcon name="circle-alert" />
+          {error}
+        </Text>
+      )}
+
       {note === null ? null : (
         <Text size="sm" c="dimmed">
           {note}

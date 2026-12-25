@@ -11,6 +11,7 @@ import { InventoryContext, caps } from '@/api/roles'
 import type { ImageWrite, ItemDetail, Role } from '@/api/types'
 import * as imageWrite from '@/lib/imageWrite'
 import { DetailPage } from '@/routes/items/DetailPage'
+import { NAME_REQUIRED } from '@/routes/items/status'
 import { detail, envelope, imageInfo, inventory, item, page } from '../../../test/fixtures'
 import { base, manyItems } from '../../../test/handlers'
 import { renderWithRouter } from '../../../test/renderWithRouter'
@@ -43,6 +44,24 @@ function getReturns(body: ItemDetail) {
 /** The screen is view first, as on the apps: every field is behind Edit. */
 async function openEditor() {
   await userEvent.click(await screen.findByRole('button', { name: 'Edit' }))
+}
+
+/** The phone keeps Edit on screen and puts every other action behind More (web audit #12). */
+async function action(name: string): Promise<HTMLElement> {
+  await userEvent.click(await screen.findByRole('button', { name: 'More actions' }))
+  return screen.findByRole('menuitem', { name })
+}
+
+/** A 1280 px screen for one test: `useMediaQuery('(min-width: 48em)')` answers true. */
+function asWide(): () => void {
+  const phone = window.matchMedia.bind(window)
+  window.matchMedia = (query: string) => ({
+    ...phone(query),
+    matches: query.includes('min-width: 48em'),
+  })
+  return () => {
+    window.matchMedia = phone
+  }
 }
 
 /** Records every PATCH body and echoes the patch back, the way the API does. */
@@ -79,6 +98,85 @@ describe('DetailPage', () => {
 
     await vi.waitFor(() => expect(bodies).toHaveLength(1))
     expect(bodies[0]).toEqual({ name: 'Renamed' })
+  })
+
+  /**
+   * Web audit 2026-12-25, #3: Edit unmounted the button that had focus and left it on `<body>`.
+   * Mutation: drop the `editing` effect that focuses `nameRef` -> focus is on the body.
+   */
+  it('moves focus to Name when Edit opens the form', async () => {
+    await wrapAs('owner', <DetailPage id={ITEM.id} />)
+    await openEditor()
+    expect(await screen.findByRole('textbox', { name: /^name$/i })).toHaveFocus()
+  })
+
+  /**
+   * An empty name is refused under the field, with focus on it and nothing sent. Mutation: drop
+   * the `form.name.trim() === ''` guard in `onSubmit` -> a PATCH goes out and no message shows.
+   */
+  it('refuses an empty name under the field, focuses it and sends nothing', async () => {
+    const bodies: unknown[] = []
+    server.use(patchRecorder(bodies))
+    await wrapAs('owner', <DetailPage id={ITEM.id} />)
+    await openEditor()
+    const name = await screen.findByRole('textbox', { name: /^name$/i })
+    await userEvent.clear(name)
+    await userEvent.click(screen.getByRole('button', { name: /^save$/i }))
+    expect(await screen.findByText(NAME_REQUIRED)).toBeInTheDocument()
+    expect(name).toHaveFocus()
+    expect(name).toHaveAttribute('aria-invalid', 'true')
+    expect(bodies).toEqual([])
+  })
+
+  /**
+   * A refusal from the server lands focus on the first field it names, not on Save.
+   * Mutation: drop `useFocusFirstInvalid(errors, formRef)` -> focus stays on Save.
+   */
+  it('focuses the first field a refused save names', async () => {
+    server.use(
+      http.patch(`${base}/inventories/:inv/items/:id`, () =>
+        HttpResponse.json(
+          envelope('validation_failed', 'check the fields', [
+            { field: 'description', message: 'too long' },
+          ]),
+          { status: 422 },
+        ),
+      ),
+    )
+    await wrapAs('owner', <DetailPage id={ITEM.id} />)
+    await openEditor()
+    await userEvent.type(await screen.findByRole('textbox', { name: /^description$/i }), ' more')
+    await userEvent.click(screen.getByRole('button', { name: /^save$/i }))
+    await vi.waitFor(() =>
+      expect(screen.getByRole('textbox', { name: /^description$/i })).toHaveFocus(),
+    )
+  })
+
+  /**
+   * Web audit #4: a pending Save stays focusable. Mutation: put back `disabled={update.isPending
+   * || !dirty} loading={update.isPending}` on a plain `Button` -> it is `disabled` while saving.
+   */
+  it('keeps Save focusable while the save is in flight', async () => {
+    let release: () => void = () => {}
+    const held = new Promise<void>((r) => {
+      release = r
+    })
+    server.use(
+      http.patch(`${base}/inventories/:inv/items/:id`, async ({ request }) => {
+        const body = await request.json()
+        await held
+        return HttpResponse.json({ ...ITEM, ...(body as object) })
+      }),
+    )
+    await wrapAs('owner', <DetailPage id={ITEM.id} />)
+    await openEditor()
+    await userEvent.type(await screen.findByRole('textbox', { name: /^name$/i }), 'x')
+    await userEvent.click(screen.getByRole('button', { name: /^save$/i }))
+    const saving = await screen.findByRole('button', { name: /saving/i })
+    expect(saving).not.toBeDisabled()
+    expect(saving).toHaveAttribute('aria-disabled', 'true')
+    expect(saving).toHaveFocus()
+    release()
   })
 
   /** What the fake `BarcodeDetector` below reads off the label, set per test. */
@@ -199,7 +297,7 @@ describe('DetailPage', () => {
     )
     await wrapAs('owner', <DetailPage id={ITEM.id} />)
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Move…' }))
+    await userEvent.click(await action('Move…'))
     await userEvent.click(await screen.findByRole('button', { name: 'Item 1' }))
     await userEvent.click(screen.getByRole('button', { name: 'Move here — Item 1' }))
 
@@ -225,10 +323,10 @@ describe('DetailPage', () => {
       }),
     )
     await wrapAs('owner', <DetailPage id={ITEM.id} />)
-    const bar = await screen.findByRole('toolbar', { name: 'Item actions' })
-    expect(within(bar).getByRole('link', { name: 'Add inside' })).toBeInTheDocument()
-
-    await userEvent.click(within(bar).getByRole('button', { name: 'Put things in this…' }))
+    await screen.findByRole('toolbar', { name: 'Item actions' })
+    const putIn = await action('Put things in this…')
+    expect(screen.getByRole('menuitem', { name: 'Add inside' })).toBeInTheDocument()
+    await userEvent.click(putIn)
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).queryByRole('button', { name: 'Top level' })).not.toBeInTheDocument()
     await userEvent.click(await within(dialog).findByRole('button', { name: 'Item 1' }))
@@ -246,7 +344,7 @@ describe('DetailPage', () => {
       ),
     )
     await wrapAs('owner', <DetailPage id={ITEM.id} />)
-    await userEvent.click(await screen.findByRole('button', { name: 'Put things in this…' }))
+    await userEvent.click(await action('Put things in this…'))
     await userEvent.click(await screen.findByRole('button', { name: 'Item 1' }))
     await userEvent.click(screen.getByRole('button', { name: 'Put in — Item 1' }))
     expect(await screen.findByText(/so it cannot go inside it/)).toBeInTheDocument()
@@ -419,7 +517,7 @@ describe('DetailPage', () => {
     await screen.findByRole('heading', { level: 1, name: ITEM.name })
     expect(flat).toEqual([])
 
-    await userEvent.click(screen.getByRole('button', { name: 'Move…' }))
+    await userEvent.click(await action('Move…'))
     expect(await screen.findByRole('button', { name: 'Item 1' })).toBeInTheDocument()
     expect(flat).toHaveLength(1)
   })
@@ -1004,14 +1102,39 @@ describe('view first', () => {
    * actions: Edit first and filled, the rest secondary, and nothing for a viewer.
    */
   it('puts the actions in one bar, with Add inside opening a new item in this one', async () => {
+    const restore = asWide()
+    try {
+      await wrapAs('owner', <DetailPage id={ITEM.id} />)
+      const bar = await screen.findByRole('toolbar', { name: 'Item actions' })
+      expect(within(bar).getByRole('button', { name: 'Edit' })).toBeInTheDocument()
+      expect(within(bar).getByRole('button', { name: 'Move…' })).toBeInTheDocument()
+      expect(within(bar).getByRole('button', { name: 'Trash…' })).toBeInTheDocument()
+      expect(within(bar).getByRole('link', { name: 'Print label' })).toBeInTheDocument()
+      const add = within(bar).getByRole('link', { name: 'Add inside' })
+      expect(add.getAttribute('href')).toContain(`parent=${ITEM.id}`)
+    } finally {
+      restore()
+    }
+  })
+
+  /**
+   * Web audit 2026-12-25, #12: on a phone the bar is Edit and one More button, so the photograph
+   * is no longer four rows of buttons further down. Everything else is in the menu, with the same
+   * words. Mutation: render the wide bar at every width -> the bar holds Move… as a button, and
+   * the "two buttons" assertion fails.
+   */
+  it('keeps Edit and one More menu on a phone, with every other action inside it', async () => {
     await wrapAs('owner', <DetailPage id={ITEM.id} />)
     const bar = await screen.findByRole('toolbar', { name: 'Item actions' })
-    expect(within(bar).getByRole('button', { name: 'Edit' })).toBeInTheDocument()
-    expect(within(bar).getByRole('button', { name: 'Move…' })).toBeInTheDocument()
-    expect(within(bar).getByRole('button', { name: 'Trash…' })).toBeInTheDocument()
-    expect(within(bar).getByRole('link', { name: 'Print label' })).toBeInTheDocument()
-    const add = within(bar).getByRole('link', { name: 'Add inside' })
-    expect(add.getAttribute('href')).toContain(`parent=${ITEM.id}`)
+    expect(within(bar).getAllByRole('button').map((b) => b.textContent)).toEqual(['Edit', 'More'])
+    await action('Move…')
+    for (const name of ['Put things in this…', 'Trash…']) {
+      expect(screen.getByRole('menuitem', { name })).toBeInTheDocument()
+    }
+    expect(screen.getByRole('menuitem', { name: 'Add inside' }).getAttribute('href')).toContain(
+      `parent=${ITEM.id}`,
+    )
+    expect(screen.getByRole('menuitem', { name: 'Print label' })).toHaveAttribute('href')
   })
 
   /**
@@ -1022,16 +1145,21 @@ describe('view first', () => {
    * assertion fails (theme.md section 3: an inline destructive is a ghost in red with the icon).
    */
   it('makes Edit the one filled action and Trash the destructive one', async () => {
-    await wrapAs('owner', <DetailPage id={ITEM.id} />)
-    const bar = await screen.findByRole('toolbar', { name: 'Item actions' })
-    const filled = within(bar)
-      .getAllByRole('button')
-      .filter((b) => b.getAttribute('data-variant') === 'filled')
-    expect(filled.map((b) => b.textContent)).toEqual(['Edit'])
-    const trash = within(bar).getByRole('button', { name: 'Trash…' })
-    expect(trash).toHaveAttribute('data-variant', 'subtle')
-    expect(trash).toHaveAttribute('data-destructive', 'true')
-    expect(trash.querySelector('svg')).not.toBeNull()
+    const restore = asWide()
+    try {
+      await wrapAs('owner', <DetailPage id={ITEM.id} />)
+      const bar = await screen.findByRole('toolbar', { name: 'Item actions' })
+      const filled = within(bar)
+        .getAllByRole('button')
+        .filter((b) => b.getAttribute('data-variant') === 'filled')
+      expect(filled.map((b) => b.textContent)).toEqual(['Edit'])
+      const trash = within(bar).getByRole('button', { name: 'Trash…' })
+      expect(trash).toHaveAttribute('data-variant', 'subtle')
+      expect(trash).toHaveAttribute('data-destructive', 'true')
+      expect(trash.querySelector('svg')).not.toBeNull()
+    } finally {
+      restore()
+    }
   })
 
   /**
