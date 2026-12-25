@@ -375,11 +375,7 @@ function NewItemForm({
               {RECEIPT_ENTRY}
             </ButtonLink>
           </DemoLock>
-          <AiDisclosure
-            generic={ai.generic}
-            link={aiPrivacyUrl}
-            testId="new.receiptDisclosure"
-          />
+          <AiDisclosure generic={ai.generic} link={aiPrivacyUrl} testId="new.receiptDisclosure" />
         </Group>
       ) : null}
       <form
