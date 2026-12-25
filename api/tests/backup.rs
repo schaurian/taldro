@@ -66,7 +66,9 @@ fn entries(archive: &[u8]) -> BTreeMap<String, Vec<u8>> {
 /// `inventory.json` alone, which is what the clients' Import posts before the photographs.
 fn manifest_only(archive: &[u8]) -> Vec<u8> {
     use std::io::Write;
-    let manifest = entries(archive).remove("inventory.json").expect("a manifest");
+    let manifest = entries(archive)
+        .remove("inventory.json")
+        .expect("a manifest");
     let mut out = std::io::Cursor::new(Vec::new());
     {
         let mut w = zip::ZipWriter::new(&mut out);
@@ -109,9 +111,16 @@ async fn a_run_writes_every_inventory_and_a_manifest_and_spends_no_cooldown(pool
     let manifest = read_manifest(&written.dir);
     assert_eq!(manifest.format, "taldro-backup");
     let ids: Vec<_> = manifest.inventories.iter().map(|i| i.id).collect();
-    assert_eq!(ids, vec![s.inventory_id, garage], "every inventory, in creation order");
-    let mut expected_files: Vec<String> =
-        manifest.inventories.iter().map(|i| i.file.clone()).collect();
+    assert_eq!(
+        ids,
+        vec![s.inventory_id, garage],
+        "every inventory, in creation order"
+    );
+    let mut expected_files: Vec<String> = manifest
+        .inventories
+        .iter()
+        .map(|i| i.file.clone())
+        .collect();
     expected_files.push(backup::MANIFEST.to_owned());
     expected_files.sort();
     assert_eq!(names(&written.dir), expected_files);
@@ -127,7 +136,8 @@ async fn a_run_writes_every_inventory_and_a_manifest_and_spends_no_cooldown(pool
         "the photographs ride along: {:?}",
         home.keys()
     );
-    let garage_doc = entries(&std::fs::read(written.dir.join(&manifest.inventories[1].file)).unwrap());
+    let garage_doc =
+        entries(&std::fs::read(written.dir.join(&manifest.inventories[1].file)).unwrap());
     let garage_doc: serde_json::Value =
         serde_json::from_slice(&garage_doc["inventory.json"]).unwrap();
     assert_eq!(garage_doc["items"][0]["name"], "Ladder");
@@ -180,9 +190,15 @@ async fn a_backup_archive_restores_through_import(pool: PgPool) {
         .expect(StatusCode::OK)
         .json();
     let items = items["items"].as_array().expect("an items array");
-    let drill = items.iter().find(|i| i["name"] == "Drill").expect("the drill");
+    let drill = items
+        .iter()
+        .find(|i| i["name"] == "Drill")
+        .expect("the drill");
     let outer = items.iter().find(|i| i["name"] == "Box").expect("the box");
-    assert_eq!(drill["parent_id"], outer["id"], "the tree survives the round trip");
+    assert_eq!(
+        drill["parent_id"], outer["id"],
+        "the tree survives the round trip"
+    );
     assert_eq!(drill["tags"], json!(["tools"]));
 }
 
@@ -190,7 +206,9 @@ async fn a_backup_archive_restores_through_import(pool: PgPool) {
 async fn rotation_keeps_the_newest_runs_and_a_new_run_clears_a_dead_partial(pool: PgPool) {
     let scratch = Scratch::new();
     for hour in [1u8, 2, 3, 4] {
-        let at = datetime!(2026-12-25 00:00:00 UTC).replace_hour(hour).unwrap();
+        let at = datetime!(2026-12-25 00:00:00 UTC)
+            .replace_hour(hour)
+            .unwrap();
         backup::write(&pool, &scratch.0, at).await.unwrap();
     }
     std::fs::create_dir(scratch.0.join(".partial-20261225T050000Z")).unwrap();
@@ -235,7 +253,10 @@ async fn the_lock_and_the_claim_let_one_run_through_per_interval(pool: PgPool) {
         backup::run_if_due(&pool, &cfg).await.unwrap(),
         Outcome::Locked
     ));
-    assert!(names(&scratch.0).is_empty(), "a locked-out runner writes nothing");
+    assert!(
+        names(&scratch.0).is_empty(),
+        "a locked-out runner writes nothing"
+    );
     sqlx::Connection::close(other).await.unwrap();
 
     assert!(matches!(
@@ -267,7 +288,9 @@ async fn the_lock_and_the_claim_let_one_run_through_per_interval(pool: PgPool) {
 async fn a_failing_run_deletes_nothing_and_the_operator_sees_why(pool: PgPool) {
     let scratch = Scratch::new();
     for hour in [1u8, 2] {
-        let at = datetime!(2026-12-25 00:00:00 UTC).replace_hour(hour).unwrap();
+        let at = datetime!(2026-12-25 00:00:00 UTC)
+            .replace_hour(hour)
+            .unwrap();
         backup::write(&pool, &scratch.0, at).await.unwrap();
     }
     // A run cannot clear this away: a file where a dead partial directory would be.
@@ -300,7 +323,7 @@ async fn a_failing_run_deletes_nothing_and_the_operator_sees_why(pool: PgPool) {
         .expect(StatusCode::OK)
         .json();
     assert_eq!(status["state"], "failing");
-    assert!(status["last_error"].as_str().unwrap().len() > 0, "{status}");
+    assert!(!status["last_error"].as_str().unwrap().is_empty(), "{status}");
     assert!(status["last_error_at"].is_string());
     assert!(status["last_success_at"].is_null());
     assert_eq!(status["keep"], 1);

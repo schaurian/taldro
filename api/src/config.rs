@@ -381,7 +381,9 @@ pub struct BackupConfig {
 pub const MIN_BACKUP_INTERVAL: Duration = Duration::from_secs(60);
 
 /// The backup block. Empty `TALDRO_BACKUP_DIR` is "off", which is how compose passes an unset one.
-fn backup_config(get: &impl Fn(&str) -> Option<String>) -> Result<Option<BackupConfig>, ConfigError> {
+fn backup_config(
+    get: &impl Fn(&str) -> Option<String>,
+) -> Result<Option<BackupConfig>, ConfigError> {
     let Some(dir) = get("TALDRO_BACKUP_DIR").filter(|v| !v.trim().is_empty()) else {
         return Ok(None);
     };
@@ -2415,7 +2417,10 @@ mod tests {
             ("TALDRO_BACKUP_DIR", " "),
         ]))
         .unwrap();
-        assert_eq!(empty.backup, None, "empty is how compose passes an unset value");
+        assert_eq!(
+            empty.backup, None,
+            "empty is how compose passes an unset value"
+        );
         let on = Config::from_lookup(lookup(&[
             ("DATABASE_URL", "postgres://x"),
             ("TALDRO_BACKUP_DIR", "/var/lib/taldro/backups"),
@@ -2442,11 +2447,22 @@ mod tests {
         };
         assert!(with("TALDRO_BACKUP_INTERVAL", "59s").is_err());
         assert_eq!(
-            with("TALDRO_BACKUP_INTERVAL", "1m").unwrap().backup.unwrap().interval,
+            with("TALDRO_BACKUP_INTERVAL", "1m")
+                .unwrap()
+                .backup
+                .unwrap()
+                .interval,
             Duration::from_secs(60)
         );
         assert!(with("TALDRO_BACKUP_INTERVAL", "daily").is_err());
         assert!(with("TALDRO_BACKUP_KEEP", "0").is_err());
-        assert_eq!(with("TALDRO_BACKUP_KEEP", "3").unwrap().backup.unwrap().keep, 3);
+        assert_eq!(
+            with("TALDRO_BACKUP_KEEP", "3")
+                .unwrap()
+                .backup
+                .unwrap()
+                .keep,
+            3
+        );
     }
 }
