@@ -355,11 +355,12 @@ async fn the_heartbeat_goes_on_while_a_job_prints() {
         ..FakeCups::default()
     };
     let client = Api::new(&api.url, Some("tpa_test".to_owned())).unwrap();
+    let sensor = Loaded(roll(62.0));
     let (tx, rx) = tokio::sync::oneshot::channel::<()>();
     let loop_ = run::run_beating(
         &client,
         &cups,
-        &Loaded(roll(62.0)),
+        &sensor,
         async {
             let _ = rx.await;
         },
