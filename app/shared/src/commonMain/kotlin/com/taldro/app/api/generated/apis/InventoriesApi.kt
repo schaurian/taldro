@@ -208,6 +208,57 @@ open class InventoriesApi : ApiClient {
 
 
 
+
+    /**
+     * enum for parameter format
+     */
+    @Serializable
+    enum class FormatInventoryReport(val value: kotlin.String) {
+        
+        @SerialName(value = "pdf")
+        PDF("pdf"),
+        
+        @SerialName(value = "csv")
+        CSV("csv")
+        
+    }
+
+    /**
+     * The insurance report of the inventory, or of one box and everything inside it.
+     * 
+     * @param inv 
+     * @param format &#x60;pdf&#x60; (the default) or &#x60;csv&#x60;. (optional)
+     * @param box An item of this inventory: the report covers it and everything inside it. Absent for the whole inventory. (optional)
+     * @return void
+     */
+    open suspend fun inventoryReport(inv: kotlin.String, format: FormatInventoryReport? = null, box: kotlin.String? = null): HttpResponse<Unit> {
+
+        val localVariableAuthNames = listOf<String>("bearer")
+
+        val localVariableBody = 
+            io.ktor.client.utils.EmptyContent
+
+        val localVariableQuery = mutableMapOf<String, List<String>>()
+        format?.apply { localVariableQuery["format"] = listOf("${ format.value }") }
+        box?.apply { localVariableQuery["box"] = listOf("$box") }
+        val localVariableHeaders = mutableMapOf<String, String>()
+
+        val localVariableConfig = RequestConfig<kotlin.Any?>(
+            RequestMethod.GET,
+            "/api/v1/inventories/{inv}/report".replace("{" + "inv" + "}", "$inv"),
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+        )
+
+        return request(
+            localVariableConfig,
+            localVariableBody,
+            localVariableAuthNames
+        ).wrap()
+    }
+
+
     /**
      * The caller&#39;s inventories, each with their role and live item count.
      * 

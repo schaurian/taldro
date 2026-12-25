@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select img.item_id, img.thumb from item_images img join items it on it.id = img.item_id\n               where it.inventory_id = $1 and img.item_id = any($2)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "item_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "item_images",
+            "name": "item_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "thumb",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "item_images",
+            "name": "thumb"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "5a921a4a9ebefceee00a8ba44f742cfc7c6ff4e5baab90a31b8e055edd79671d"
+}

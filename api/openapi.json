@@ -6064,6 +6064,110 @@
         ]
       }
     },
+    "/api/v1/inventories/{inv}/report": {
+      "get": {
+        "tags": [
+          "inventories"
+        ],
+        "summary": "The insurance report of the inventory, or of one box and everything inside it.",
+        "operationId": "inventory_report",
+        "parameters": [
+          {
+            "name": "inv",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "description": "`pdf` (the default) or `csv`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pdf",
+                "csv"
+              ]
+            }
+          },
+          {
+            "name": "box",
+            "in": "query",
+            "description": "An item of this inventory: the report covers it and everything inside it. Absent for the\nwhole inventory.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The report; the file name is in Content-Disposition",
+            "content": {
+              "application/pdf": {}
+            }
+          },
+          "400": {
+            "description": "bad_request: the inventory id, `box` or `format` is malformed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no such inventory, the caller is not a member, or `box` is not a live item of this inventory",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable: details.reason export_busy (PDF only), as many exports and reports as this server builds at once are running; Retry-After says when to come back",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds to wait"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/inventories/{inv}/search": {
       "get": {
         "tags": [
