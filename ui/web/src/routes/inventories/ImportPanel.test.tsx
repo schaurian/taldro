@@ -528,7 +528,7 @@ describe('ImportPanel, round two', () => {
     [
       'only a trashed item’s photograph',
       noImage(A, D),
-      'Imported Home: 3 items, 0 of 0 photos. 1 photo belongs to an item in the trash and was not brought across.',
+      'Imported Home: 3 items. 1 photo belongs to an item in the trash and was not brought across.',
     ],
   ])('stays to report a file with %s', async (_what, edit, sentence) => {
     fakeServer()

@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HttpResponse, http } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
@@ -9,7 +9,12 @@ import { qk } from '@/api/queryKeys'
 import { InventoryContext, caps } from '@/api/roles'
 import type { InventorySummary, Role } from '@/api/types'
 import { ToastProvider } from '@/components/Toasts'
-import { MembersPage, SOLE_OWNER, splitEmail } from '@/routes/members/MembersPage'
+import {
+  MembersPage,
+  SOLE_OWNER,
+  memberCountLine,
+  splitEmail,
+} from '@/routes/members/MembersPage'
 
 import { render } from '../../../test/render'
 
@@ -363,5 +368,159 @@ describe('the address line', () => {
     const rows = await screen.findAllByRole('listitem')
     expect(within(rows[0]!).queryByTestId('member-email')).not.toBeInTheDocument()
     expect(within(rows[0]!).getByText(/^joined /)).toBeInTheDocument()
+  })
+})
+
+/** Nightly #196 survivors in MembersPage.tsx. */
+describe('MembersPage, round two', () => {
+  function removable() {
+    server.use(
+      http.delete(`${base}/inventories/:inv/members/:user`, () => new HttpResponse(null, { status: 204 })),
+    )
+  }
+
+  async function confirmRemoval(name: string) {
+    await userEvent.click(await screen.findByRole('button', { name: new RegExp(`^remove ${name}$`, 'i') }))
+    await userEvent.type(screen.getByLabelText(new RegExp(`type ${name} to confirm`, 'i')), name)
+    await userEvent.click(screen.getByRole('button', { name: /^remove member$/i }))
+  }
+
+  async function openLeave() {
+    await userEvent.click(await screen.findByRole('button', { name: /leave this inventory/i }))
+    return screen.getByRole('dialog')
+  }
+
+  // Mutations: `n === 1` -> `false`; `'1 person'` -> `''`.
+  it('counts one person in the singular', () => {
+    expect(memberCountLine(1, true)).toBe('1 person · you are the owner')
+    expect(memberCountLine(2, false)).toBe('2 people · only an owner can change this')
+  })
+
+  // Mutation: `at <= 0` -> `at < 0` -> an address that starts with its `@` has no local part.
+  it('keeps an address that starts with its @ whole', () => {
+    expect(splitEmail('@taldro.test')).toEqual({ local: '@taldro.test', domain: '' })
+  })
+
+  // Mutations: the address line's and its halves' `style` objects, and the row's -> `{}`.
+  it('cuts the local part and never the domain', async () => {
+    wrapAs('viewer')
+    const rows = await screen.findAllByRole('listitem')
+    const line = within(rows[1]!).getByTestId('member-email')
+    expect(line).toHaveStyle({ display: 'flex', minWidth: '0' })
+    expect(line.querySelector('[data-part="local"]')).toHaveStyle({
+      overflow: 'hidden',
+      textOverflow: 'ellipsis',
+      whiteSpace: 'nowrap',
+    })
+    expect(line.querySelector('[data-part="domain"]')).toHaveStyle({
+      flexShrink: '0',
+      whiteSpace: 'nowrap',
+    })
+    expect(line.parentElement).toHaveStyle({ minWidth: '0' })
+  })
+
+  // Mutation: `{' '}` -> `''` -> "in Kitchenfirst".
+  it('says the last-owner rule as one sentence', async () => {
+    server.use(
+      http.patch(`${base}/inventories/:inv/members/:user`, () =>
+        HttpResponse.json(envelope('last_owner', 'x', { inventory_ids: [inventory.id] }), {
+          status: 409,
+        }),
+      ),
+    )
+    wrapAs('owner')
+    await userEvent.selectOptions(
+      await screen.findByRole('combobox', { name: /role of Person 1/i }),
+      'viewer',
+    )
+    expect(await screen.findByText(/keep at least one owner/i)).toHaveTextContent(
+      'An inventory always has to keep at least one owner. Make somebody else an owner in Kitchen first, then try again.',
+    )
+  })
+
+  // Mutations: `dismiss` emptied or either half dropped; `{ onSuccess: dismiss }` -> `{}`.
+  it('closes the dialog after a removal, and opens no other', async () => {
+    removable()
+    wrapAs('owner')
+    await confirmRemoval('Person 2')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  // Mutations: `cancelDialogs`'s `dismiss()` and `leave.reset()` dropped.
+  it('Cancel closes the Leave dialog and forgets its failure', async () => {
+    meIsTheViewer()
+    server.use(
+      http.delete(`${base}/inventories/:inv/members/:user`, () =>
+        HttpResponse.json(envelope('forbidden', 'nope'), { status: 403 }),
+      ),
+    )
+    wrapAs('viewer')
+    const dialog = await openLeave()
+    expect(within(dialog).getByRole('heading', { name: 'Leave Kitchen' })).toBeInTheDocument()
+    await userEvent.type(within(dialog).getByLabelText(/type Kitchen to confirm/i), 'Kitchen')
+    await userEvent.click(within(dialog).getByRole('button', { name: /^leave$/i }))
+    expect(await screen.findByText('nope')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /^cancel$/i }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await openLeave()
+    expect(screen.queryByText('nope')).not.toBeInTheDocument()
+  })
+
+  // Mutation: the Leave `onSuccess`'s `dismiss()` dropped.
+  it('closes the Leave dialog once the leave went through', async () => {
+    meIsTheViewer()
+    removable()
+    const { onLeft } = wrapAs('viewer')
+    const dialog = await openLeave()
+    await userEvent.type(within(dialog).getByLabelText(/type Kitchen to confirm/i), 'Kitchen')
+    await userEvent.click(within(dialog).getByRole('button', { name: /^leave$/i }))
+    await waitFor(() => expect(onLeft).toHaveBeenCalled())
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  // Mutation: the Leave line's template -> `` ``.
+  it('says what leaving costs', async () => {
+    meIsTheViewer()
+    wrapAs('viewer')
+    expect(
+      await screen.findByText('You lose access to every item, photo and tag in Kitchen.'),
+    ).toBeInTheDocument()
+  })
+
+  // Mutation: `m.user_id === meId` -> `true` -> every row says "you".
+  it('marks only your own row', async () => {
+    meIsPerson1()
+    wrapAs('owner')
+    await screen.findAllByRole('listitem')
+    expect(screen.getAllByText(/^you$/i)).toHaveLength(1)
+  })
+
+  // Mutation: `tabIndex={-1}` -> `+1`.
+  it('keeps the heading focusable by script only', async () => {
+    wrapAs('viewer')
+    expect(await screen.findByRole('heading', { level: 1 })).toHaveAttribute('tabindex', '-1')
+  })
+
+  // Mutation: `list.data ?? []` in the count line -> `["Stryker was here"]`.
+  it('counts nobody while the list is still loading', async () => {
+    server.use(http.get(`${base}/inventories/:inv/members`, () => new Promise<Response>(() => {})))
+    wrapAs('viewer')
+    expect(await screen.findByText(/^0 people · /)).toBeInTheDocument()
+  })
+
+  // Mutation: the banner's `onRetry` -> `() => undefined`.
+  it('reads the list again on Retry', async () => {
+    let calls = 0
+    server.use(
+      http.get(`${base}/inventories/:inv/members`, () => {
+        calls += 1
+        return calls === 1
+          ? HttpResponse.json(envelope('forbidden', 'not now'), { status: 403 })
+          : HttpResponse.json([member(1, 'owner')])
+      }),
+    )
+    wrapAs('viewer')
+    await userEvent.click(await screen.findByRole('button', { name: 'Retry' }))
+    expect(await screen.findByText('Person 1')).toBeInTheDocument()
   })
 })
