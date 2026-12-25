@@ -192,14 +192,13 @@ fun HomeScreen(
     // How much of the list the tape strip covers. It is the strip's measured height while a session is on
     // screen and zero otherwise — a stale height would leave a gap under a list with no strip over it.
     var stripOverlapPx by remember { mutableIntStateOf(0) }
-    if (sessionCount == 0 && stripOverlapPx != 0) stripOverlapPx = 0
 
     // App sweep 2, #3: typing a search with the keyboard up left the results ZERO rows tall on a phone -- the
     // header rows, the banners, the tape and the thumb bar took everything the keyboard did not. While the
     // search has focus AND the keyboard is up, only the place bar, the field and its scope row stay.
     var searchFocused by remember { mutableStateOf(false) }
     val keyboardUp = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-    val chrome = homeChrome(searchFocused = searchFocused, keyboardUp = keyboardUp)
+    val chrome = homeChrome(searchFocused = searchFocused, keyboardUp = keyboardUp, hasTape = sessionCount > 0)
     if (!chrome.tape && stripOverlapPx != 0) stripOverlapPx = 0
 
     RefreshOnResume(vm)
@@ -236,6 +235,7 @@ fun HomeScreen(
                 // so a reference to it does not match `() -> Unit`.
                 onAsk = { navigator.openAsk() },
             )
+            // App sweep 2, #3: one block, folded away together while a search is being typed.
             if (chrome.header) {
                 ScanStrip(
                     state = scanState,
@@ -249,34 +249,9 @@ fun HomeScreen(
                             stripHeightPx = coords.size.height
                         },
                 )
-            }
-            // Task 4's line, kept verbatim and kept HERE: AccessLost / Offline lives on this screen and
-            // nowhere else (6.2, 6.8), and losing access to an inventory becomes visible through it.
-            noticeText(notice)?.takeIf { chrome.header }?.let { line ->
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = GUTTER_DP.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = line,
-                        style = MaterialTheme.typography.body,
-                        modifier = Modifier.weight(1f).testTag(Tags.SCAN_NOTICE),
-                    )
-                    TextButton(
-                        onClick = onDismissNotice,
-                        shape = MaterialTheme.shapes.medium,
-                        modifier =
-                            Modifier
-                                .heightIn(min = SECONDARY_TARGET_DP.dp)
-                                .testTag(Tags.SCAN_NOTICE_DISMISS),
-                    ) {
-                        Text("Dismiss")
-                    }
-                }
-            }
-            // The one screen that is never popped, so the nag cannot be walked away from (plan, decided
-            // question 14). It composes nothing at all while the address is confirmed.
-            if (chrome.header) {
+                SessionNoticeLine(notice = notice, onDismiss = onDismissNotice)
+                // The one screen that is never popped, so the nag cannot be walked away from (plan, decided
+                // question 14). It composes nothing at all while the address is confirmed.
                 VerificationBanner(
                     state = verification,
                     onResend = onResendVerification,
@@ -316,7 +291,7 @@ fun HomeScreen(
                 )
                 // 3.1: the strip expands OVER the list rather than pushing it, so a Stow session's history
                 // never costs the rows underneath it. Its own Surface, or the rows would read through it.
-                if (sessionCount > 0 && chrome.tape) {
+                if (chrome.tape) {
                     Surface(
                         color = MaterialTheme.colorScheme.surface,
                         modifier =
@@ -1022,11 +997,43 @@ fun HomeEmptyState(
     }
 }
 
+/**
+ * Task 4's line, kept verbatim and kept on Home: AccessLost / Offline lives on this screen and nowhere else
+ * (6.2, 6.8), and losing access to an inventory becomes visible through it. Nothing while there is no notice.
+ */
+@Composable
+private fun SessionNoticeLine(
+    notice: SessionNotice?,
+    onDismiss: () -> Unit,
+) {
+    val line = noticeText(notice) ?: return
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = GUTTER_DP.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = line,
+            style = MaterialTheme.typography.body,
+            modifier = Modifier.weight(1f).testTag(Tags.SCAN_NOTICE),
+        )
+        TextButton(
+            onClick = onDismiss,
+            shape = MaterialTheme.shapes.medium,
+            modifier =
+                Modifier
+                    .heightIn(min = SECONDARY_TARGET_DP.dp)
+                    .testTag(Tags.SCAN_NOTICE_DISMISS),
+        ) {
+            Text("Dismiss")
+        }
+    }
+}
+
 /** Which of Home's rows around the list are drawn; see [homeChrome]. */
 data class HomeChrome(
     /** The scan strip, the session notice and the verification banner. */
     val header: Boolean,
-    /** The session's tape strip over the list. */
+    /** The session's tape strip over the list: only while a session has rows, and not while searching. */
     val tape: Boolean,
     /** The thumb bar: banners, **New item**, the create panel. */
     val bar: Boolean,
@@ -1040,9 +1047,10 @@ data class HomeChrome(
 fun homeChrome(
     searchFocused: Boolean,
     keyboardUp: Boolean,
+    hasTape: Boolean = true,
 ): HomeChrome {
     val all = !(searchFocused && keyboardUp)
-    return HomeChrome(header = all, tape = all, bar = all)
+    return HomeChrome(header = all, tape = all && hasTape, bar = all)
 }
 
 /**

@@ -26,5 +26,6 @@ class HomeChromeTest {
             HomeChrome(header = true, tape = true, bar = true),
             homeChrome(searchFocused = false, keyboardUp = true),
         )
+        assertEquals(false, homeChrome(searchFocused = false, keyboardUp = false, hasTape = false).tape)
     }
 }
