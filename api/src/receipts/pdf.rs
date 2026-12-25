@@ -634,18 +634,18 @@ mod tests {
 
     /// Two slow documents hold both slots: a third caller is told so within the deadline instead
     /// of waiting behind them (a valid PDF used to wait 60 s and more).
-    /// Mutation: `PERMITS.acquire().await` without the `timeout` -> the outer minute elapses and
-    /// `expect("answered within a minute")` panics.
-    #[tokio::test(start_paused = true)]
+    /// Mutation: `PERMITS.acquire().await` without the `timeout` -> the outer 30 s elapse and
+    /// `expect("answered within 30 s")` panics.
+    #[tokio::test]
     async fn a_full_house_answers_busy_instead_of_waiting() {
         let _a = PERMITS.acquire().await.unwrap();
         let _b = PERMITS.acquire().await.unwrap();
         let r = tokio::time::timeout(
-            Duration::from_secs(60),
+            Duration::from_secs(30),
             extract(b"%PDF-1.4\n".to_vec()),
         )
         .await
-        .expect("answered within a minute");
+        .expect("answered within 30 s");
         assert_eq!(r, Err(NoText("every extraction slot is busy")));
     }
 
