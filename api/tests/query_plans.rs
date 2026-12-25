@@ -15,12 +15,15 @@ use taldro::items::queries::{self, ListScope};
 use uuid::Uuid;
 
 const LOOSE: i64 = 3000;
-const BOXED: i64 = 3000;
+const BOXES: i64 = 20;
+const PER_BOX: i64 = 150;
 
-/// One inventory: `LOOSE` items at the top level, then one box holding `BOXED` more. The box is
-/// created last so it is not on the first page of the top level -- its child count would read
-/// its `BOXED` children, which is the answer's work and not a scan. Nothing is tagged but one
-/// item, whose tag is `tt-needle`.
+/// One inventory: `LOOSE` items at the top level, then `BOXES` boxes of `PER_BOX` items each.
+/// The boxes are created last, so none is on the first pages of the top level -- a box's child
+/// count reads its children, which is the answer's work and not a scan. Twenty boxes and not one:
+/// with a single parent among 6 000 rows the statistics say every lookup by parent is half the
+/// table, and the view's child count rightly seq-scans -- a property of that seed, not of any
+/// real inventory. Nothing is tagged but one item, whose tag is `tt-needle`.
 async fn seed(pool: &PgPool) -> (Uuid, Uuid) {
     let inv = Uuid::now_v7();
     sqlx::query("insert into inventories (id, name) values ($1, 'Big')")
@@ -36,22 +39,24 @@ async fn seed(pool: &PgPool) -> (Uuid, Uuid) {
     .execute(pool)
     .await
     .unwrap();
-    let boxed: Uuid = sqlx::query_scalar(
-        "insert into items (id, inventory_id, name) values (uuidv7(), $1, 'The box') returning id",
+    let boxes: Vec<Uuid> = sqlx::query_scalar(
+        "insert into items (id, inventory_id, name) select uuidv7(), $1, 'Box ' || g from generate_series(1, $2) g returning id",
     )
     .bind(inv)
-    .fetch_one(pool)
+    .bind(BOXES)
+    .fetch_all(pool)
     .await
     .unwrap();
     sqlx::query(
-        "insert into items (id, inventory_id, parent_id, name) select uuidv7(), $1, $2, 'Boxed ' || g from generate_series(1, $3) g",
+        "insert into items (id, inventory_id, parent_id, name) select uuidv7(), $1, b, 'Boxed ' || g from unnest($2::uuid[]) b, generate_series(1, $3) g",
     )
     .bind(inv)
-    .bind(boxed)
-    .bind(BOXED)
+    .bind(&boxes)
+    .bind(PER_BOX)
     .execute(pool)
     .await
     .unwrap();
+    let boxed = boxes[0];
     sqlx::query(
         "insert into item_tags (inventory_id, tag, item_id) select $1, 'tt-needle', id from items where inventory_id = $1 and name = 'Loose 7'",
     )
@@ -90,7 +95,7 @@ async fn scans(conn: &mut PgConnection, table: &str) -> i64 {
 /// Every scope's first page, and a page past a cursor, read about one page of `items` under the
 /// generic plan -- not the inventory. The bound is four pages: the page itself, the view's join
 /// back to `items` for each row, and slack for the planner's choices; the old statement read all
-/// 6 001 rows for every scope.
+/// 6 020 rows for every scope.
 /// Mutation: put the single catch-all statement back in `list_page` (`(not $2 or parent_id is
 /// null) and ($3::uuid is null or parent_id = $3) ... and ($5::uuid is null or id > $5)` straight
 /// over `items_view`) -> every scope reads the whole inventory.
@@ -115,7 +120,11 @@ async fn a_list_page_reads_one_page_under_a_generic_plan(pool: PgPool) {
         ("every item", ListScope::All, None),
         ("every item, past a cursor", ListScope::All, Some(cursor)),
         ("the top level", ListScope::Root, None),
-        ("the top level, past a cursor", ListScope::Root, Some(cursor)),
+        (
+            "the top level, past a cursor",
+            ListScope::Root,
+            Some(cursor),
+        ),
         ("one box", ListScope::Children(boxed), None),
     ];
     for (what, scope, after) in cases {
@@ -154,7 +163,7 @@ async fn a_word_search_reads_the_tags_once(pool: PgPool) {
     assert!(
         asked <= 2,
         "a miss scanned item_tags {asked} times over {} items",
-        LOOSE + BOXED + 1
+        LOOSE + BOXES * (PER_BOX + 1)
     );
 
     let by_tag = retrieve::word(&mut *tx, inv, "needle", 20).await.unwrap();
@@ -234,7 +243,11 @@ async fn an_import_spends_a_few_statements_per_item(pool: PgPool) {
         .fetch_one(&mut *tx)
         .await
         .unwrap();
-    assert_eq!(held, (N + N / 2) as i64, "every number and every tag is held");
+    assert_eq!(
+        held,
+        (N + N / 2) as i64,
+        "every number and every tag is held"
+    );
     assert!(
         spent <= 2 * N as i64,
         "{spent} scans of item_tags to import {N} items"

@@ -204,7 +204,7 @@ pub async fn claim(
         .any(|h| h.trashed && h.item_id != Some(item_id));
     if trashed_holder {
         sqlx::query!(
-        r#"delete from item_tags t using items i
+            r#"delete from item_tags t using items i
            where i.id = t.item_id and i.inventory_id = t.inventory_id
              and t.inventory_id = $1 and t.tag = any($2) and t.item_id <> $3
              and i.deleted_at is not null"#,
