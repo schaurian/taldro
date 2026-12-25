@@ -96,6 +96,10 @@ fn length_limit_hit(err: &(dyn std::error::Error + 'static)) -> bool {
 /// under it is one wildcard -- so this string is the only handle on "which request is this".
 pub const IMPORT_PATH: &str = "/api/v1/inventories/import";
 
+/// The CSV import (Homebox or a spreadsheet): the same rebuild behind a smaller body, so the same
+/// deadline (spec 2026-12-25-homebox-csv-import).
+pub const CSV_IMPORT_PATH: &str = "/api/v1/inventories/import/csv";
+
 /// How long the import may take, upstream. Its body is small now -- `inventory.json` alone, at
 /// most 12 MiB, under the ceiling every path has -- but the rebuild behind it is not: a
 /// 25 000-item replay is database work that can outlast the ordinary deadline, and a proxy that
@@ -124,7 +128,7 @@ pub const RECEIPT_PROXY_MARGIN: std::time::Duration = std::time::Duration::from_
 /// connection for ten minutes, which is the thing the configured timeout exists to stop. The body
 /// ceiling is no longer per path -- every request, the import included, has `max_body_bytes`.
 pub fn deadline_for(method: &Method, path: &str, cfg: &Config) -> std::time::Duration {
-    if method == Method::POST && path == IMPORT_PATH {
+    if method == Method::POST && (path == IMPORT_PATH || path == CSV_IMPORT_PATH) {
         IMPORT_UPSTREAM_TIMEOUT
     } else if method == Method::POST && is_ai_path(path) {
         cfg.upstream_timeout.max(cfg.ai_timeout + AI_PROXY_MARGIN)

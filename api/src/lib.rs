@@ -520,7 +520,10 @@ pub fn deadline_for(
     configured: Duration,
     ai_timeout: Duration,
 ) -> Duration {
-    if method == Method::POST && path == crate::inventories::import::IMPORT_PATH {
+    if method == Method::POST
+        && (path == crate::inventories::import::IMPORT_PATH
+            || path == crate::inventories::import::sheet::CSV_IMPORT_PATH)
+    {
         crate::inventories::import::IMPORT_TIMEOUT
     } else if method == Method::POST && is_ai_path(path, "find") {
         configured.max(ai_timeout + FIND_MARGIN)

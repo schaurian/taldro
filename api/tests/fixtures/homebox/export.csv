@@ -1,0 +1,8 @@
+HB.purchase_date,HB.warranty_expires,HB.sold_date,HB.import_ref,HB.parent_import_ref,HB.url,HB.name,HB.description,HB.notes,HB.purchase_from,HB.manufacturer,HB.model_number,HB.serial_number,HB.warranty_details,HB.sold_to,HB.sold_notes,HB.location,HB.tags,HB.asset_id,HB.quantity,HB.purchase_price,HB.sold_price,HB.archived,HB.insured,HB.lifetime_warranty,HB.field.Colour,HB.field.Voltage
+2024-03-15,2027-03-15,,a1b2c3,,https://homebox.example.net/item/0193a6f1-0001,Cordless Drill,"18V drill, two batteries","Chuck slips a little
+check the clutch",Hornbach,Makita,DHP482Z,SN-48213377,3 years manufacturer,,,Home / Garage / Shelf 2,Tools; Power Tools,000-001,1,129.99,0,false,true,false,Teal,18V
+2023-11-02,,,d4e5f6,,https://homebox.example.net/item/0193a6f1-0002,Toolbox,Red metal toolbox,,,Stanley,,,,,,Home / Garage,Tools,000-002,1,0,0,false,false,false,Red,
+,,,g7h8i9,d4e5f6,https://homebox.example.net/item/0193a6f1-0003,Claw Hammer,,,,Estwing,E3-16C,,,,,Home / Garage,Tools,000-003,1,0,0,false,false,true,,
+2022-06-01,,2025-01-10,j1k2l3,,https://homebox.example.net/item/0193a6f1-0004,Old Monitor,"24"" IPS",,Amazon,Dell,U2414H,CN0ABC123,,Kim,Picked up in person,Home / Study,Electronics,000-004,1,219.5,80,true,false,false,,
+,,,m4n5o6,,https://homebox.example.net/item/0193a6f1-0005,AA Batteries,'=not a formula,,,Varta,,,,,,Home / Study / Desk Drawer,Consumables,,24,0,0,false,false,false,,
+2021-12-24,2023-12-24,,p7q8r9,,https://homebox.example.net/item/0193a6f1-0006,Espresso Machine,,Descale monthly,Kaffee Partner,Gaggia,Classic Pro,GC-2021-778,,,,Home / Kitchen,Kitchen; Appliances,000-005,1,449,0,false,true,false,Black,230V

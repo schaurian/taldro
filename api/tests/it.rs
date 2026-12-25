@@ -61,6 +61,7 @@ mod health;
 mod healthcheck;
 mod images;
 mod import;
+mod import_csv;
 mod import_hostile;
 mod inventories;
 mod invites;

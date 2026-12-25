@@ -32,6 +32,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
             // number in the extensions that nothing enforces is worse than leaving none.
             OpenApiRouter::new()
                 .routes(routes!(import::import_inventory))
+                .routes(routes!(import::sheet::import_csv))
                 .layer(axum::extract::DefaultBodyLimit::disable()),
         )
         .routes(routes!(members::list_members))
