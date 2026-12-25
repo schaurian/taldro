@@ -1,7 +1,53 @@
 # Contributing to taldro
 
 taldro is an inventory app for things with tags on them: tap the box, photograph the thing, run it yourself.
-The code is open source under the AGPL-3.0; the plan behind it is in `docs/strategy/`.
+It is open source under the AGPL-3.0 and self-hosted only: there are no paid plans, no licence keys and no
+hosted tier to protect, so every feature belongs in this repository.
+
+Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md). Security problems go through
+[SECURITY.md](SECURITY.md), never a public issue.
+
+## Where to start
+
+- **Issues labelled [`good first issue`](https://github.com/schaurian/taldro/labels/good%20first%20issue)** are
+  small and self-contained; [`help wanted`](https://github.com/schaurian/taldro/labels/help%20wanted) are bigger
+  ones nobody is working on. Say in the issue that you are taking one, so two people do not.
+- **A bug you hit while self-hosting** is the best first contribution there is: the bug form asks for what the
+  fix needs.
+- **Anything bigger than a fix: open an issue first.** Small, focused PRs are reviewed fastest.
+
+## Building it on your machine
+
+Everything builds on Linux or macOS with the toolchains pinned in `.mise.toml`; the iOS app needs macOS and Xcode.
+
+```sh
+mise install          # Rust, Node, the JDK and the linters, at the pinned versions
+lefthook install      # rustfmt on commit, clippy and freshness checks on push
+cp .env.example .env  # local settings; the API listens on 127.0.0.1:8090
+mise run db           # Postgres (pgvector), Mailpit and the fake AI provider, in Docker
+mise run api          # the API
+mise run ui:web       # build the web app into ui/web/dist
+mise run ui           # serve it on 127.0.0.1:8091, against the API
+```
+
+`mise run` lists every task. The Android app builds with `mise run app:build` and needs an Android SDK in
+`ANDROID_HOME` (default `~/Android/Sdk`, which `mise install` does not set up); the iOS app builds with
+`mise run app:ios:build` on macOS.
+
+## Running the tests
+
+| What you changed | Run |
+|---|---|
+| API (`api/`) | `mise run api:test` and `mise run api:lint` |
+| Web (`ui/`) | `mise run ui:check` |
+| App (`app/`) | `mise run app:check` |
+| Helm chart (`deploy/helm/`) | `mise run chart:lint` |
+| Print agent (`print-agent/`) | `mise run agent:test` and `mise run agent:lint` |
+| Self-hosting stack (`selfhost/`) | `mise run selfhost:test` |
+| Everything CI runs | `mise run check` |
+
+The API tests need the database from `mise run db`. The end-to-end flows (`mise run app:e2e`) need an Android
+emulator and are not required for a PR; CI and the nightly run cover them.
 
 ## Ground rules
 
@@ -15,17 +61,10 @@ The code is open source under the AGPL-3.0; the plan behind it is in `docs/strat
 - **Never commit secrets.** `.env` files are ignored for a reason.
 - API changes: `cargo fmt`, `cargo clippy --all-targets -- -D warnings`, `cargo sqlx prepare` when a query changes,
   `mise run api:openapi` when a handler or DTO changes (commit the regenerated document and both generated clients).
-- App changes: `mise run app:check`. Web changes: `mise run ui:check`. Chart changes: `mise run chart:lint`.
-
-## Getting started
-
-`mise install` sets up the toolchain; `mise run` lists the tasks. The API needs PostgreSQL (`compose.yml`); the
-Android app builds with the pinned JDK and SDK; the web app is a Vite project under `ui/web`.
-
-Small, focused PRs are reviewed fastest. If you are unsure whether something fits, open an issue first; the
-`roadmap` label shows what is planned and `docs/strategy/2026-09-17-plan.md` says what is deliberately not.
 
 ## Copyright assignment
+
+taldro has no separate CLA to sign; this section is the agreement, and opening a pull request accepts it.
 
 By submitting a contribution to this project, you agree to assign the copyright of your contribution to the
 project owner. This allows the project to be relicensed under different terms in the future if needed (including

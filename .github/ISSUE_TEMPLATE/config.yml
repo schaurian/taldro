@@ -4,3 +4,6 @@ contact_links:
   - name: Security vulnerability
     url: https://github.com/schaurian/taldro/blob/main/SECURITY.md
     about: Do not open a public issue. SECURITY.md says how to report one privately.
+  - name: Self-hosting guide
+    url: https://github.com/schaurian/taldro/blob/main/docs/self-hosting.md
+    about: Setup, TLS and the phone, email, AI providers, backups and upgrades. Worth a look before filing a setup bug.

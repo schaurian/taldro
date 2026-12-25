@@ -1,3 +1,5 @@
+<!-- Thanks for contributing. Opening this PR accepts the copyright assignment in CONTRIBUTING.md. -->
+
 ## What this does
 
 <!-- One paragraph. Why, not a list of files. -->
