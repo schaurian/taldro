@@ -600,6 +600,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inventories/{inv}/items/{id}/maintenance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The item's maintenance tasks, soonest due first. */
+        get: operations["list_tasks"];
+        put?: never;
+        /** Add a maintenance task to the item. */
+        post: operations["create_task"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventories/{inv}/items/{id}/maintenance/{task}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a task. */
+        delete: operations["delete_task"];
+        options?: never;
+        head?: never;
+        /** Change a task. Absent fields stay; `null` is refused (every field is required on the task). */
+        patch: operations["update_task"];
+        trace?: never;
+    };
+    "/api/v1/inventories/{inv}/items/{id}/maintenance/{task}/done": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark a task done today (UTC): `last_done` is today and `next_due` one interval from today. */
+        post: operations["done_task"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventories/{inv}/items/{id}/print": {
         parameters: {
             query?: never;
@@ -1112,6 +1165,42 @@ export interface paths {
         put?: never;
         /** Change the password and revoke every other token. */
         post: operations["change_password"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/reminders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The account's reminder settings and the channels this server offers. */
+        get: operations["get_reminders"];
+        /** Replace the account's reminder settings. */
+        put: operations["put_reminders"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/reminders/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send a sample digest to every channel the account has set up, now. Says only whether each one
+         *     took it, never what the far end answered. Five a minute per account. */
+        post: operations["test_reminders"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1671,6 +1760,11 @@ export interface components {
             /** Format: int64 */
             trashed: number;
         };
+        /**
+         * @description How a maintenance interval is counted.
+         * @enum {string}
+         */
+        IntervalUnit: "day" | "week" | "month" | "year";
         InventorySummary: {
             /** Format: date-time */
             created_at: string;
@@ -1844,6 +1938,55 @@ export interface components {
         };
         LookupResponse: {
             matches: components["schemas"]["LookupMatch"][];
+        };
+        MaintenanceList: {
+            tasks: components["schemas"]["MaintenanceTask"][];
+        };
+        MaintenancePatch: {
+            /** Format: int32 */
+            every?: number | null;
+            /** Format: date */
+            next_due?: string | null;
+            title?: string | null;
+            unit?: components["schemas"]["IntervalUnit"] | null;
+        };
+        MaintenanceTask: {
+            /**
+             * Format: int32
+             * @description Every `every` `unit`s.
+             */
+            every: number;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            item_id: string;
+            /**
+             * Format: date
+             * @description `YYYY-MM-DD`, or null until the first **Done**.
+             */
+            last_done?: string | null;
+            /**
+             * Format: date
+             * @description `YYYY-MM-DD`.
+             */
+            next_due: string;
+            title: string;
+            unit: components["schemas"]["IntervalUnit"];
+        };
+        MaintenanceWrite: {
+            /**
+             * Format: int32
+             * @description 1 to 1000.
+             */
+            every: number;
+            /**
+             * Format: date
+             * @description `YYYY-MM-DD`; defaults to one interval from today (UTC).
+             */
+            next_due?: string | null;
+            /** @description Trimmed, 1 to 120 characters. */
+            title: string;
+            unit: components["schemas"]["IntervalUnit"];
         };
         /** @description The unprintable border of a page, in millimetres: `left`/`right` across the feed, `top`/`bottom`
          *     along it -- IPP's `media-*-margin` (hundredths of a millimetre there), for the page as fed. */
@@ -2435,6 +2578,64 @@ export interface components {
          * @enum {string}
          */
         Registration: "open" | "invite";
+        /**
+         * @description A delivery channel.
+         * @enum {string}
+         */
+        ReminderChannel: "email" | "ntfy" | "webhook";
+        /** @description One channel's answer to a test send. */
+        ReminderDelivery: {
+            delivered: boolean;
+        };
+        /** @description The account's reminder settings. No stored row reads as everything off. */
+        ReminderSettings: {
+            /** @description The channels this server offers. A channel not listed here is never used, whatever is set. */
+            available_channels: components["schemas"]["ReminderChannel"][];
+            /** @description Mail to the account's address (only once it is verified). */
+            email: boolean;
+            /** @description A reminder when a maintenance task is due. */
+            maintenance: boolean;
+            /** @description The ntfy server, e.g. `https://ntfy.sh`; present exactly when `ntfy_topic` is. */
+            ntfy_server?: string | null;
+            ntfy_topic?: string | null;
+            /**
+             * Format: int32
+             * @description The UTC hour from which a day's digest goes out.
+             */
+            send_hour_utc: number;
+            /** @description A reminder before an item's warranty ends. */
+            warranty: boolean;
+            /**
+             * Format: int32
+             * @description How many days before; 1 to 365.
+             */
+            warranty_days: number;
+            /** @description A URL that receives a JSON POST. */
+            webhook_url?: string | null;
+        };
+        /** @description The whole setting, replaced at once. */
+        ReminderSettingsWrite: {
+            email: boolean;
+            maintenance: boolean;
+            /** @description `http(s)://…`, up to 500 characters; both or neither with `ntfy_topic`. */
+            ntfy_server?: string | null;
+            /** @description `^[A-Za-z0-9_-]{1,64}$`. */
+            ntfy_topic?: string | null;
+            warranty: boolean;
+            /**
+             * Format: int32
+             * @description 1 to 365.
+             */
+            warranty_days: number;
+            /** @description `http(s)://…`, up to 500 characters. */
+            webhook_url?: string | null;
+        };
+        /** @description What a test send reached; a channel the account has not set up is absent. */
+        ReminderTestResult: {
+            email?: components["schemas"]["ReminderDelivery"] | null;
+            ntfy?: components["schemas"]["ReminderDelivery"] | null;
+            webhook?: components["schemas"]["ReminderDelivery"] | null;
+        };
         ResetRequest: {
             new_password: string;
             /** @description The `token` query parameter of the link in the mail. */
@@ -2734,6 +2935,7 @@ export type SchemaGeneratedTag = components['schemas']['GeneratedTag'];
 export type SchemaImageInfo = components['schemas']['ImageInfo'];
 export type SchemaImageWrite = components['schemas']['ImageWrite'];
 export type SchemaImportSummary = components['schemas']['ImportSummary'];
+export type SchemaIntervalUnit = components['schemas']['IntervalUnit'];
 export type SchemaInventorySummary = components['schemas']['InventorySummary'];
 export type SchemaInventoryWrite = components['schemas']['InventoryWrite'];
 export type SchemaInviteDto = components['schemas']['InviteDto'];
@@ -2750,6 +2952,10 @@ export type SchemaLineKind = components['schemas']['LineKind'];
 export type SchemaLoginRequest = components['schemas']['LoginRequest'];
 export type SchemaLookupMatch = components['schemas']['LookupMatch'];
 export type SchemaLookupResponse = components['schemas']['LookupResponse'];
+export type SchemaMaintenanceList = components['schemas']['MaintenanceList'];
+export type SchemaMaintenancePatch = components['schemas']['MaintenancePatch'];
+export type SchemaMaintenanceTask = components['schemas']['MaintenanceTask'];
+export type SchemaMaintenanceWrite = components['schemas']['MaintenanceWrite'];
 export type SchemaMargins = components['schemas']['Margins'];
 export type SchemaMedia = components['schemas']['Media'];
 export type SchemaMediaKind = components['schemas']['MediaKind'];
@@ -2796,6 +3002,11 @@ export type SchemaReceiptSource = components['schemas']['ReceiptSource'];
 export type SchemaRegisterRequest = components['schemas']['RegisterRequest'];
 export type SchemaRegisterResponse = components['schemas']['RegisterResponse'];
 export type SchemaRegistration = components['schemas']['Registration'];
+export type SchemaReminderChannel = components['schemas']['ReminderChannel'];
+export type SchemaReminderDelivery = components['schemas']['ReminderDelivery'];
+export type SchemaReminderSettings = components['schemas']['ReminderSettings'];
+export type SchemaReminderSettingsWrite = components['schemas']['ReminderSettingsWrite'];
+export type SchemaReminderTestResult = components['schemas']['ReminderTestResult'];
 export type SchemaResetRequest = components['schemas']['ResetRequest'];
 export type SchemaRetentionInfo = components['schemas']['RetentionInfo'];
 export type SchemaRole = components['schemas']['Role'];
@@ -5743,6 +5954,337 @@ export interface operations {
             };
         };
     };
+    list_tasks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inv: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tasks, possibly none */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaintenanceList"];
+                };
+            };
+            /** @description bad_request: an id is not a UUID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_found: no such inventory or item */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    create_task: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inv: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MaintenanceWrite"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaintenanceTask"];
+                };
+            };
+            /** @description bad_request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description forbidden: a viewer */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_found: no such inventory, or the item is gone or in the trash */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description payload_too_large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description validation_failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_task: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inv: string;
+                id: string;
+                task: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description bad_request: an id is not a UUID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description forbidden: a viewer */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_found: no such inventory, item or task */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    update_task: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inv: string;
+                id: string;
+                task: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MaintenancePatch"];
+            };
+        };
+        responses: {
+            /** @description Changed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaintenanceTask"];
+                };
+            };
+            /** @description bad_request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description forbidden: a viewer */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_found: no such inventory, item or task */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description payload_too_large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description validation_failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    done_task: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inv: string;
+                id: string;
+                task: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done; the next due date moved on */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaintenanceTask"];
+                };
+            };
+            /** @description bad_request: an id is not a UUID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description forbidden: a viewer */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_found: no such inventory, item or task */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     print_item: {
         parameters: {
             query?: never;
@@ -8060,6 +8602,151 @@ export interface operations {
                 headers: {
                     /** @description Seconds to wait before retrying */
                     "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_reminders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings; everything off when never set */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReminderSettings"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    put_reminders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReminderSettingsWrite"];
+            };
+        };
+        responses: {
+            /** @description Stored */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReminderSettings"];
+                };
+            };
+            /** @description bad_request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description forbidden: details.reason token_read_only */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description payload_too_large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description validation_failed: a field breaks a rule, or names a channel this server does not offer */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    test_reminders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Per configured channel, whether it was delivered */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReminderTestResult"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description forbidden: details.reason token_read_only */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description rate_limited: details.retry_after_seconds */
+            429: {
+                headers: {
                     [name: string]: unknown;
                 };
                 content: {

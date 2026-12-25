@@ -389,7 +389,11 @@ mod tests {
         }
     }
 
-    const ALL: [ReminderChannel; 3] = [ReminderChannel::Email, ReminderChannel::Ntfy, ReminderChannel::Webhook];
+    const ALL: [ReminderChannel; 3] = [
+        ReminderChannel::Email,
+        ReminderChannel::Ntfy,
+        ReminderChannel::Webhook,
+    ];
 
     /// Mutation: drop the scheme check in `url_ok` -> `file:///etc/passwd` is accepted.
     #[test]

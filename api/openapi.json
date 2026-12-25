@@ -3974,6 +3974,502 @@
         ]
       }
     },
+    "/api/v1/inventories/{inv}/items/{id}/maintenance": {
+      "get": {
+        "tags": [
+          "reminders"
+        ],
+        "summary": "The item's maintenance tasks, soonest due first.",
+        "operationId": "list_tasks",
+        "parameters": [
+          {
+            "name": "inv",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The tasks, possibly none",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request: an id is not a UUID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no such inventory or item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "reminders"
+        ],
+        "summary": "Add a maintenance task to the item.",
+        "operationId": "create_task",
+        "parameters": [
+          {
+            "name": "inv",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MaintenanceWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceTask"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden: a viewer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no such inventory, or the item is gone or in the trash",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "payload_too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "validation_failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/inventories/{inv}/items/{id}/maintenance/{task}": {
+      "delete": {
+        "tags": [
+          "reminders"
+        ],
+        "summary": "Delete a task.",
+        "operationId": "delete_task",
+        "parameters": [
+          {
+            "name": "inv",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "task",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "400": {
+            "description": "bad_request: an id is not a UUID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden: a viewer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no such inventory, item or task",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "reminders"
+        ],
+        "summary": "Change a task. Absent fields stay; `null` is refused (every field is required on the task).",
+        "operationId": "update_task",
+        "parameters": [
+          {
+            "name": "inv",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "task",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MaintenancePatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceTask"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden: a viewer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no such inventory, item or task",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "payload_too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "validation_failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/inventories/{inv}/items/{id}/maintenance/{task}/done": {
+      "post": {
+        "tags": [
+          "reminders"
+        ],
+        "summary": "Mark a task done today (UTC): `last_done` is today and `next_due` one interval from today.",
+        "operationId": "done_task",
+        "parameters": [
+          {
+            "name": "inv",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "task",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done; the next due date moved on",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceTask"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request: an id is not a UUID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden: a viewer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no such inventory, item or task",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/inventories/{inv}/items/{id}/print": {
       "post": {
         "tags": [
@@ -7130,6 +7626,182 @@
         ]
       }
     },
+    "/api/v1/me/reminders": {
+      "get": {
+        "tags": [
+          "reminders"
+        ],
+        "summary": "The account's reminder settings and the channels this server offers.",
+        "operationId": "get_reminders",
+        "responses": {
+          "200": {
+            "description": "The settings; everything off when never set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReminderSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "reminders"
+        ],
+        "summary": "Replace the account's reminder settings.",
+        "operationId": "put_reminders",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReminderSettingsWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReminderSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden: details.reason token_read_only",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "payload_too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "validation_failed: a field breaks a rule, or names a channel this server does not offer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/me/reminders/test": {
+      "post": {
+        "tags": [
+          "reminders"
+        ],
+        "summary": "Send a sample digest to every channel the account has set up, now. Says only whether each one\ntook it, never what the far end answered. Five a minute per account.",
+        "operationId": "test_reminders",
+        "responses": {
+          "200": {
+            "description": "Per configured channel, whether it was delivered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReminderTestResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden: details.reason token_read_only",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited: details.retry_after_seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/me/tokens": {
       "get": {
         "tags": [
@@ -8471,6 +9143,16 @@
           }
         }
       },
+      "IntervalUnit": {
+        "type": "string",
+        "description": "How a maintenance interval is counted.",
+        "enum": [
+          "day",
+          "week",
+          "month",
+          "year"
+        ]
+      },
       "InventorySummary": {
         "type": "object",
         "required": [
@@ -8941,6 +9623,136 @@
             "items": {
               "$ref": "#/components/schemas/LookupMatch"
             }
+          }
+        }
+      },
+      "MaintenanceList": {
+        "type": "object",
+        "required": [
+          "tasks"
+        ],
+        "properties": {
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MaintenanceTask"
+            }
+          }
+        }
+      },
+      "MaintenancePatch": {
+        "type": "object",
+        "properties": {
+          "every": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "maximum": 1000,
+            "minimum": 1
+          },
+          "next_due": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 120
+          },
+          "unit": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/IntervalUnit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "MaintenanceTask": {
+        "type": "object",
+        "required": [
+          "id",
+          "item_id",
+          "title",
+          "every",
+          "unit",
+          "next_due"
+        ],
+        "properties": {
+          "every": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Every `every` `unit`s."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "item_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "last_done": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "`YYYY-MM-DD`, or null until the first **Done**."
+          },
+          "next_due": {
+            "type": "string",
+            "format": "date",
+            "description": "`YYYY-MM-DD`."
+          },
+          "title": {
+            "type": "string"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/IntervalUnit"
+          }
+        }
+      },
+      "MaintenanceWrite": {
+        "type": "object",
+        "required": [
+          "title",
+          "every",
+          "unit"
+        ],
+        "properties": {
+          "every": {
+            "type": "integer",
+            "format": "int32",
+            "description": "1 to 1000.",
+            "maximum": 1000,
+            "minimum": 1
+          },
+          "next_due": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "`YYYY-MM-DD`; defaults to one interval from today (UTC)."
+          },
+          "title": {
+            "type": "string",
+            "description": "Trimmed, 1 to 120 characters.",
+            "maxLength": 120
+          },
+          "unit": {
+            "$ref": "#/components/schemas/IntervalUnit"
           }
         }
       },
@@ -10512,6 +11324,178 @@
           "open",
           "invite"
         ]
+      },
+      "ReminderChannel": {
+        "type": "string",
+        "description": "A delivery channel.",
+        "enum": [
+          "email",
+          "ntfy",
+          "webhook"
+        ]
+      },
+      "ReminderDelivery": {
+        "type": "object",
+        "description": "One channel's answer to a test send.",
+        "required": [
+          "delivered"
+        ],
+        "properties": {
+          "delivered": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ReminderSettings": {
+        "type": "object",
+        "description": "The account's reminder settings. No stored row reads as everything off.",
+        "required": [
+          "warranty",
+          "warranty_days",
+          "maintenance",
+          "email",
+          "available_channels",
+          "send_hour_utc"
+        ],
+        "properties": {
+          "available_channels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReminderChannel"
+            },
+            "description": "The channels this server offers. A channel not listed here is never used, whatever is set."
+          },
+          "email": {
+            "type": "boolean",
+            "description": "Mail to the account's address (only once it is verified)."
+          },
+          "maintenance": {
+            "type": "boolean",
+            "description": "A reminder when a maintenance task is due."
+          },
+          "ntfy_server": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The ntfy server, e.g. `https://ntfy.sh`; present exactly when `ntfy_topic` is."
+          },
+          "ntfy_topic": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "send_hour_utc": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The UTC hour from which a day's digest goes out."
+          },
+          "warranty": {
+            "type": "boolean",
+            "description": "A reminder before an item's warranty ends."
+          },
+          "warranty_days": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many days before; 1 to 365."
+          },
+          "webhook_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A URL that receives a JSON POST."
+          }
+        }
+      },
+      "ReminderSettingsWrite": {
+        "type": "object",
+        "description": "The whole setting, replaced at once.",
+        "required": [
+          "warranty",
+          "warranty_days",
+          "maintenance",
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": "boolean"
+          },
+          "maintenance": {
+            "type": "boolean"
+          },
+          "ntfy_server": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`http(s)://…`, up to 500 characters; both or neither with `ntfy_topic`.",
+            "maxLength": 500
+          },
+          "ntfy_topic": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`^[A-Za-z0-9_-]{1,64}$`.",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "warranty": {
+            "type": "boolean"
+          },
+          "warranty_days": {
+            "type": "integer",
+            "format": "int32",
+            "description": "1 to 365.",
+            "maximum": 365,
+            "minimum": 1
+          },
+          "webhook_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`http(s)://…`, up to 500 characters.",
+            "maxLength": 500
+          }
+        }
+      },
+      "ReminderTestResult": {
+        "type": "object",
+        "description": "What a test send reached; a channel the account has not set up is absent.",
+        "properties": {
+          "email": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReminderDelivery"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ntfy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReminderDelivery"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "webhook": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReminderDelivery"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
       },
       "ResetRequest": {
         "type": "object",
