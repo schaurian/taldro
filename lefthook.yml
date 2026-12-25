@@ -11,7 +11,9 @@ pre-commit:
       glob:
         - "app/*.{kt,kts}"
         - "app/**/*.{kt,kts}"
-      exclude: "app/shared/src/commonMain/kotlin/com/taldro/app/api/generated/"
+      # lefthook 2 dropped regexp excludes: this is a glob, so it needs the `**`.
+      exclude:
+        - "app/shared/src/commonMain/kotlin/com/taldro/app/api/generated/**"
       run: ktlint {staged_files}
 
 pre-push:

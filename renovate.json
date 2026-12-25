@@ -32,10 +32,21 @@
       "groupName": "web dependencies"
     },
     {
-      "description": "Java in .mise.toml is bumped by hand: Renovate proposes temurin versions that do not exist (25.0.5+100000002.0.LTS broke mise installs on main and the iOS job), and CI pins Java 21 via setup-java, so the two must move together",
+      "description": "Java in .mise.toml is bumped by hand: Renovate proposes temurin versions that do not exist (25.0.5+100000002.0.LTS broke mise installs on main and the iOS job), and CI pins Java via setup-java (25 since 2026-12-25), so the two must move together",
       "matchManagers": ["mise"],
       "matchDepNames": ["java"],
       "enabled": false
+    },
+    {
+      "description": "Maestro in .mise.toml is bumped by hand: its GitHub tags are cli-X.Y.Z and Renovate writes the bare X.Y.Z, which mise cannot resolve (\"maestro@2.14.0 not found\", 2026-12-25)",
+      "matchManagers": ["mise"],
+      "matchDepNames": ["maestro"],
+      "enabled": false
+    },
+    {
+      "description": "Stay off kotlinx-datetime's -0.6.x-compat flavour: it keeps the pre-0.7 Instant for old binaries, which the app does not use",
+      "matchPackageNames": ["org.jetbrains.kotlinx:kotlinx-datetime"],
+      "allowedVersions": "!/-compat$/"
     }
   ]
 }
