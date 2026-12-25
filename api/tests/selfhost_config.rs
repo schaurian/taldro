@@ -268,6 +268,41 @@ fn the_print_agents_address_reaches_the_api() {
     );
 }
 
+/// The operator's own privacy policy and help address reach the API, which hands them to the web
+/// and the apps in place of taldro.com's; unset, they reach it empty, which is "none".
+///
+/// Mutation: drop `TALDRO_PRIVACY_URL` from the api service's environment -> the first assertion
+/// fails with `None`.
+#[test]
+fn the_operators_legal_links_reach_the_api() {
+    let bare = container_env("api", &minimal_env());
+    let config = Config::from_lookup(|k| bare.get(k).cloned()).expect("boots with none");
+    assert_eq!(config.legal, taldro::config::LegalConfig::default());
+
+    let mut env = minimal_env();
+    env.insert(
+        "TALDRO_PRIVACY_URL".to_owned(),
+        "https://example.org/privacy".to_owned(),
+    );
+    env.insert(
+        "TALDRO_AI_PRIVACY_URL".to_owned(),
+        "https://example.org/privacy#ai".to_owned(),
+    );
+    env.insert("TALDRO_SUPPORT_EMAIL".to_owned(), "help@example.org".to_owned());
+    let container = container_env("api", &env);
+    let config = Config::from_lookup(|k| container.get(k).cloned())
+        .expect("the operator's links are a valid configuration");
+    assert_eq!(
+        config.legal.privacy_url.as_deref(),
+        Some("https://example.org/privacy")
+    );
+    assert_eq!(
+        config.legal.ai_privacy_url.as_deref(),
+        Some("https://example.org/privacy#ai")
+    );
+    assert_eq!(config.legal.support_email.as_deref(), Some("help@example.org"));
+}
+
 /// The same environment with the optional mail variables set, which is what an `.env` edited by
 /// hand looks like. Mail on requires a public URL, and the compose file must carry one to that
 /// container or the API refuses to start with `TALDRO_PUBLIC_UI_URL is required`.

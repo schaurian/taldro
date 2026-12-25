@@ -13,3 +13,5 @@ ui/web/dist/
 # The print agent's image copies its two prebuilt static binaries and nothing else.
 !print-agent/dist/bin/
 !deploy/Dockerfile.print
+# The release a build from a checkout names itself after (deploy/Dockerfile, deploy/Dockerfile.ui).
+!version.txt
