@@ -105,15 +105,28 @@ class ScanResolverTest {
             val f = fixtureOf(TestGraph(scheduler = testScheduler, forceNoIndex = true))
 
             val legacy =
-                confirmed(f.graph.resolver.resolve("04a1b2c3d4", alternate = "e2e-item-a").toList())
+                confirmed(
+                    f.graph.resolver
+                        .resolve("04a1b2c3d4", alternate = "e2e-item-a")
+                        .toList(),
+                )
             assertEquals(f.seeded.itemA.id, (legacy.resolution as Resolution.Here).item.id)
 
             f.server.clearRequests()
-            val unknown = confirmed(f.graph.resolver.resolve("04a1b2c3d5", alternate = "nothing-has-this").toList())
+            val unknown =
+                confirmed(
+                    f.graph.resolver
+                        .resolve("04a1b2c3d5", alternate = "nothing-has-this")
+                        .toList(),
+                )
             assertEquals(Resolution.Unknown("04a1b2c3d5"), unknown.resolution, "the miss is the UID's")
 
             f.server.clearRequests()
-            confirmed(f.graph.resolver.resolve("e2e-item-a", alternate = "never-asked").toList())
+            confirmed(
+                f.graph.resolver
+                    .resolve("e2e-item-a", alternate = "never-asked")
+                    .toList(),
+            )
             assertTrue(f.paths().none { "never-asked" in it }, "${f.paths()}")
         }
 
