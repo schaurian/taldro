@@ -60,7 +60,7 @@ searchable, so it embeds the same DejaVu Sans as a real font instead: Type0/CIDF
 Identity-H, a ToUnicode CMap, and a Flate-compressed font file (compressed once per process).
 A character with no glyph in DejaVu is printed as `?`. A4 portrait, one line per item, with a
 32 pt thumbnail. Photos are the stored 256 px JPEG thumbnails, embedded as they are (DCTDecode),
-with their size read from the JPEG header. At most 2 000 thumbnails and 24 MiB of them go in one
+with their size read from the JPEG header. At most 1 500 thumbnails and 10 MiB of them go in one
 PDF. Items after that keep their row, and the summary says that their photos were left out.
 Rendering runs in `spawn_blocking`.
 
