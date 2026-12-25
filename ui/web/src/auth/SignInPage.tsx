@@ -9,13 +9,7 @@ import { fieldError, useFieldErrors, useFocusFirstInvalid } from '@/components/F
 import { AnchorLink } from '@/components/links'
 import { PendingButton } from '@/components/PendingButton'
 
-import {
-  ACCOUNT_DELETED,
-  CREATE_ACCOUNT_LINK,
-  FORGOT_LINK,
-  NEW_HERE,
-  SIGN_IN_WRONG,
-} from './copy'
+import { ACCOUNT_DELETED, CREATE_ACCOUNT_LINK, FORGOT_LINK, NEW_HERE, SIGN_IN_WRONG } from './copy'
 import { defaultTokenName, useSignIn } from './useSession'
 
 export function SignInPage({
@@ -52,11 +46,7 @@ export function SignInPage({
       >
         <Stack gap="md">
           {deleted && <Text role="status">{ACCOUNT_DELETED}</Text>}
-          <ErrorBanner
-            error={banner}
-            focusOnShow
-            {...(wrong ? { message: SIGN_IN_WRONG } : {})}
-          />
+          <ErrorBanner error={banner} focusOnShow {...(wrong ? { message: SIGN_IN_WRONG } : {})} />
 
           <div>
             <TextInput

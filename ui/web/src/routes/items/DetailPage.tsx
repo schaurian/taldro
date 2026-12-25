@@ -24,7 +24,12 @@ import { Breadcrumbs } from '@/components/Breadcrumbs'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { EmptyState } from '@/components/EmptyState'
 import { ErrorBanner } from '@/components/ErrorBanner'
-import { codeError, fieldError, useFieldErrors, useFocusFirstInvalid } from '@/components/FieldErrors'
+import {
+  codeError,
+  fieldError,
+  useFieldErrors,
+  useFocusFirstInvalid,
+} from '@/components/FieldErrors'
 import { ImagePicker } from '@/components/ImagePicker'
 import { ItemCard } from '@/components/ItemCard'
 import { ItemNumberBadge, ItemNumberField, NUMBER_CLEAR_HELP } from '@/components/ItemNumber'
@@ -721,12 +726,7 @@ function ItemActions({
       {/* Spec "Printing": a 25 mm QR label for this one thing. Demo plan Task 13: the demo
             prints nothing, so the print action is greyed out. */}
       <DemoLock>
-        <ButtonLink
-          to="/inv/$inv/labels"
-          params={{ inv }}
-          search={{ items: id }}
-          variant="default"
-          >
+        <ButtonLink to="/inv/$inv/labels" params={{ inv }} search={{ items: id }} variant="default">
           Print label
         </ButtonLink>
       </DemoLock>

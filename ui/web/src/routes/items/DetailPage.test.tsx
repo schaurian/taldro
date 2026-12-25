@@ -1126,7 +1126,11 @@ describe('view first', () => {
   it('keeps Edit and one More menu on a phone, with every other action inside it', async () => {
     await wrapAs('owner', <DetailPage id={ITEM.id} />)
     const bar = await screen.findByRole('toolbar', { name: 'Item actions' })
-    expect(within(bar).getAllByRole('button').map((b) => b.textContent)).toEqual(['Edit', 'More'])
+    expect(
+      within(bar)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['Edit', 'More'])
     await action('Move…')
     for (const name of ['Put things in this…', 'Trash…']) {
       expect(screen.getByRole('menuitem', { name })).toBeInTheDocument()
