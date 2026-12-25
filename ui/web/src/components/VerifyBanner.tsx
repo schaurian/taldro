@@ -1,4 +1,4 @@
-import { Alert, Button, Group, Stack, Text } from '@mantine/core'
+import { Alert, Group, Stack, Text } from '@mantine/core'
 import type { ReactNode } from 'react'
 
 import { toApiError } from '@/api/errors'
@@ -7,6 +7,7 @@ import { RESEND, RESEND_BUSY, RESEND_DONE, mailFailure, verifyBanner } from '@/a
 import { useResendVerification } from '@/auth/useMail'
 import { useSession } from '@/auth/useSession'
 
+import { PendingButton } from './PendingButton'
 import { StatusIcon } from './StatusIcon'
 
 /**
@@ -45,22 +46,26 @@ export function VerifyBanner(): ReactNode {
       variant="light"
       radius="md"
       mb="md"
+      // One line plus its button on a phone rather than three rows (web audit 2026-12-25, #10):
+      // the banner sits above every signed-in screen, and at 390 px it took ~160 px of the 844.
+      py="xs"
       className="statusWarning"
       icon={<StatusIcon name="triangle-alert" size="1.25em" />}
     >
       <Stack gap={6}>
         <Group gap="sm" wrap="wrap" align="center">
-          <Text fw={600}>{verifyBanner(me.email)}</Text>
-          <Button
+          <Text fw={600} size="sm">
+            {verifyBanner(me.email)}
+          </Text>
+          <PendingButton
             type="button"
-            size="compact-md"
+            size="compact-sm"
             variant="default"
-            disabled={resend.isPending}
-            loading={resend.isPending}
+            pending={resend.isPending}
             onClick={() => resend.mutate()}
           >
             {resend.isPending ? RESEND_BUSY : RESEND}
-          </Button>
+          </PendingButton>
         </Group>
         {/* Polite, because both of these replace nothing and appear on a page already mounted, in
             the corner the reader has just pressed a button in. */}
