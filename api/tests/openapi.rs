@@ -153,7 +153,7 @@ const ON_ANY_OPERATION: [&str; 3] = ["timeout", "unavailable", "internal"];
 /// extractor rejects before the handler runs. That is the "unparsable path value" row of spec
 /// section 11 and it is now on their rows;
 /// `a_path_segment_that_is_not_utf8_is_a_documented_400` holds the behaviour to it.
-const RETURNS: [&str; 83] = [
+const RETURNS: [&str; 84] = [
     "GET    /server                               ",
     "POST   /auth/register                        bad_request forbidden not_found email_taken invite_expired payload_too_large validation_failed rate_limited",
     "POST   /auth/login                           bad_request invalid_credentials payload_too_large validation_failed",
@@ -181,6 +181,7 @@ const RETURNS: [&str; 83] = [
     "DELETE /inventories/{inv}                    bad_request unauthorized forbidden not_found",
     "GET    /inventories/{inv}/export             bad_request unauthorized not_found rate_limited",
     "POST   /inventories/import                   bad_request unauthorized forbidden payload_too_large unsupported_media_type validation_failed rate_limited",
+    "POST   /inventories/import/csv               bad_request unauthorized forbidden payload_too_large unsupported_media_type validation_failed rate_limited",
     "GET    /inventories/{inv}/members            bad_request unauthorized not_found",
     "PATCH  /inventories/{inv}/members/{user}     bad_request unauthorized forbidden not_found last_owner payload_too_large",
     "DELETE /inventories/{inv}/members/{user}     bad_request unauthorized forbidden not_found last_owner",

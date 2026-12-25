@@ -81,7 +81,11 @@ pub fn rows(text: &str, sep: u8, max_rows: usize) -> AppResult<(Vec<String>, Vec
         let at = record
             .position()
             .map_or(seen_bytes, |p| usize::try_from(p.byte()).unwrap_or(seen_bytes));
-        let at = at.min(text.len()).max(seen_bytes);
+        let mut at = at.min(text.len()).max(seen_bytes);
+        // The reader reports where it started looking, which is before any blank lines it skipped.
+        while at < text.len() && matches!(text.as_bytes()[at], b'\n' | b'\r') {
+            at += 1;
+        }
         seen_lines += text.as_bytes()[seen_bytes..at]
             .iter()
             .filter(|&&b| b == b'\n')
