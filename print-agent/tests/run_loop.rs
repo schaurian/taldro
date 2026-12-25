@@ -303,7 +303,13 @@ async fn run_for(api: &FakeApi, cups: &FakeCups, sensor: &Loaded, for_: Duration
 async fn a_404_from_next_is_backed_off() {
     let api = FakeApi::start().await;
     api.state.lock().unwrap().next_not_found = true;
-    run_for(&api, &FakeCups::default(), &Loaded(None), Duration::from_millis(2500)).await;
+    run_for(
+        &api,
+        &FakeCups::default(),
+        &Loaded(None),
+        Duration::from_millis(2500),
+    )
+    .await;
     let nexts = api.state.lock().unwrap().nexts;
     assert!((1..=4).contains(&nexts), "{nexts} requests in 2.5 s");
 }
@@ -315,7 +321,14 @@ async fn a_404_from_next_is_backed_off() {
 #[tokio::test]
 async fn cups_down_leaves_the_job_for_later() {
     let api = FakeApi::start().await;
-    api.push(job(Uuid::new_v4(), "QL700", roll62(), "printer", 26.0, b"%PDF-1.7"));
+    api.push(job(
+        Uuid::new_v4(),
+        "QL700",
+        roll62(),
+        "printer",
+        26.0,
+        b"%PDF-1.7",
+    ));
     let cups = FakeCups {
         list_fails: true,
         ..FakeCups::default()
@@ -333,7 +346,14 @@ async fn cups_down_leaves_the_job_for_later() {
 #[tokio::test]
 async fn a_failed_lookup_never_prints_a_second_copy() {
     let api = FakeApi::start().await;
-    api.push(job(Uuid::new_v4(), "QL700", roll62(), "printer", 26.0, b"%PDF-1.7"));
+    api.push(job(
+        Uuid::new_v4(),
+        "QL700",
+        roll62(),
+        "printer",
+        26.0,
+        b"%PDF-1.7",
+    ));
     let cups = FakeCups {
         find_fails: true,
         ..FakeCups::default()
@@ -349,7 +369,14 @@ async fn a_failed_lookup_never_prints_a_second_copy() {
 #[tokio::test]
 async fn the_heartbeat_goes_on_while_a_job_prints() {
     let api = FakeApi::start().await;
-    api.push(job(Uuid::new_v4(), "QL700", roll62(), "printer", 26.0, b"%PDF-1.7"));
+    api.push(job(
+        Uuid::new_v4(),
+        "QL700",
+        roll62(),
+        "printer",
+        26.0,
+        b"%PDF-1.7",
+    ));
     let cups = FakeCups {
         takes: Duration::from_millis(1500),
         ..FakeCups::default()
