@@ -87,38 +87,46 @@ const MYAI_KEY = { queryKey: qk.myAi() }
  * `unavailable` whose reason is `ai_disabled` re-reads it. Everything else leaves it alone, and
  * every outcome -- answered, refused, or refused with no detail at all -- re-reads `myAi`.
  */
-const spenders = [
+interface Spender {
+  name: string
+  route: string
+  useHook: () => { mutate: (...args: never[]) => void; isPending: boolean }
+  input: unknown
+  ok: () => Response
+}
+
+const spenders: Spender[] = [
   {
     name: 'useDraftFromPhoto',
     route: 'draft',
-    hook: () => useDraftFromPhoto(INV),
+    useHook: () => useDraftFromPhoto(INV),
     input: PHOTO,
     ok: () => HttpResponse.json(aiDraft),
   },
   {
     name: 'useFindByPhoto',
     route: 'find',
-    hook: () => useFindByPhoto(INV),
+    useHook: () => useFindByPhoto(INV),
     input: PHOTO,
     ok: () => HttpResponse.json(findAnswer()),
   },
   {
     name: 'useAskTaldro',
     route: 'ask',
-    hook: () => useAskTaldro(INV),
+    useHook: () => useAskTaldro(INV),
     input: { question: 'where is the drill?' },
     ok: () => HttpResponse.json(askAnswer()),
   },
   {
     name: 'useReadReceipt',
     route: 'receipt',
-    hook: () => useReadReceipt(INV).read,
+    useHook: () => useReadReceipt(INV).read,
     input: { source: { kind: 'text', text: 'Summe 12,00' } },
     ok: () => HttpResponse.json(receiptAnswer()),
   },
-] as const
+]
 
-describe.each(spenders)('$name', ({ route, hook, input, ok }) => {
+describe.each(spenders)('$name', ({ route, useHook, input, ok }) => {
   async function run(answer: () => Response) {
     const rec = recorder()
     server.use(
@@ -128,9 +136,9 @@ describe.each(spenders)('$name', ({ route, hook, input, ok }) => {
       }),
     )
     const s = spied()
-    const { result } = renderHook(hook, { wrapper: s.wrapper })
+    const { result } = renderHook(useHook, { wrapper: s.wrapper })
     act(() => {
-      // The union of the four inputs; each hook gets its own.
+      // Each hook gets its own input; the table cannot type the four at once.
       ;(result.current.mutate as (v: unknown) => void)(input)
     })
     await waitFor(() => expect(result.current.isPending).toBe(false))
@@ -273,7 +281,7 @@ describe('the writes', () => {
     server.use(
       http.post(`${base}/inventories/:inv/ai/proposals/:id/confirm`, ({ request }) => {
         rec.note(request)
-        return HttpResponse.json(proposalView({ id: PROPOSAL, state: 'done' }))
+        return HttpResponse.json(proposalView({ id: PROPOSAL, state: 'confirmed' }))
       }),
     )
     const s = spied()

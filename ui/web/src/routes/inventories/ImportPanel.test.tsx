@@ -395,3 +395,240 @@ describe('ImportPanel', () => {
     expect(posted).not.toHaveBeenCalled()
   })
 })
+
+/** The plain export with its manifest's items edited, every photograph entry kept. */
+async function variant(edit: (items: Record<string, unknown>[]) => void) {
+  const src = await nodeFile(plainExport(), 'plain.zip')
+  const doc = manifestObject()
+  edit(doc['items'] as Record<string, unknown>[])
+  const files: { name: string; bytes: Uint8Array<ArrayBuffer>; deflate: boolean }[] = []
+  for (const e of await readEntries(src)) {
+    files.push({
+      name: e.name,
+      bytes:
+        e.name === 'inventory.json'
+          ? new Uint8Array(new TextEncoder().encode(JSON.stringify(doc)))
+          : await readEntry(src, e, 1 << 25),
+      deflate: false,
+    })
+  }
+  return writeZip(files)
+}
+
+const noImage = (...ids: string[]) => (items: Record<string, unknown>[]) => {
+  for (const i of items) if (ids.includes(i['id'] as string)) i['image'] = null
+}
+
+/** Holds every photo PATCH until `release()`; `arrived` counts the ones waiting. */
+function holdPatches() {
+  let open: () => void = () => {}
+  const gate = new Promise<void>((r) => (open = r))
+  const arrived: string[] = []
+  server.use(
+    http.patch(`${base}/inventories/${NEW_INV}/items/:id`, async ({ params }) => {
+      const id = String(params['id'])
+      arrived.push(id)
+      await gate
+      return HttpResponse.json(item(0, { id, image: IMAGE }))
+    }),
+  )
+  return { arrived, release: () => open() }
+}
+
+/** Nightly #196 survivors in ImportPanel.tsx, one rule per test. */
+describe('ImportPanel, round two', () => {
+  beforeEach(() => {
+    window.localStorage.clear()
+    retryTiming.baseMs = 0
+  })
+  afterEach(() => {
+    retryTiming.baseMs = 1000
+  })
+
+  // Mutations: `working` without `uploading`; the first `uploading` phase -> `{}`; the progress
+  // callback emptied or inverted; the uploading line's condition. All leave the panel silent and
+  // usable while photographs are still going up.
+  it('says how far the upload is and keeps the form shut while it runs', async () => {
+    fakeServer()
+    const held = holdPatches()
+    await renderWithRouter(<ImportPanel />)
+    await importIt()
+    expect(await screen.findByText(copy.uploading(0, 2))).toBeInTheDocument()
+    expect(screen.getByText(copy.STAY)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: copy.ACTION })).toBeDisabled()
+    expect(screen.getByLabelText(copy.PICK)).toBeDisabled()
+    held.release()
+    expect(await screen.findByText(SUMMARY)).toBeInTheDocument()
+    expect(screen.queryByText(copy.STAY)).not.toBeInTheDocument()
+  })
+
+  it('counts each photograph as it lands', async () => {
+    fakeServer()
+    let open: () => void = () => {}
+    const gate = new Promise<void>((r) => (open = r))
+    server.use(
+      http.patch(`${base}/inventories/${NEW_INV}/items/:id`, async ({ params }) => {
+        const id = String(params['id'])
+        if (id === 'item-d') await gate
+        return HttpResponse.json(item(0, { id, image: IMAGE }))
+      }),
+    )
+    await renderWithRouter(<ImportPanel />)
+    await importIt()
+    expect(await screen.findByText(copy.uploading(1, 2))).toBeInTheDocument()
+    open()
+    expect(await screen.findByText(SUMMARY)).toBeInTheDocument()
+  })
+
+  // Mutations: the unmount cleanup emptied (`() => undefined`, or `[]` deps -> `["Stryker was
+  // here"]`), or the `signal.aborted` check after the loop dropped -> the run settles for a panel
+  // nobody is looking at, and clears the record a later visit reads.
+  it('leaving while the last photograph is in flight keeps the record', async () => {
+    fakeServer()
+    let open: () => void = () => {}
+    const gate = new Promise<void>((r) => (open = r))
+    const arrived: string[] = []
+    server.use(
+      http.patch(`${base}/inventories/${NEW_INV}/items/:id`, async ({ params }) => {
+        const id = String(params['id'])
+        arrived.push(id)
+        if (id === 'item-d') await gate
+        return HttpResponse.json(item(0, { id, image: IMAGE }))
+      }),
+    )
+    const first = await renderWithRouter(<ImportPanel />)
+    await importIt()
+    await waitFor(() => expect(arrived).toEqual(['item-a', 'item-d']))
+    first.unmount()
+    open()
+    await new Promise((r) => setTimeout(r, 100))
+    expect(readPending(user.id)).toEqual(RECORD)
+  })
+
+  // Mutation: `end.reason === 'noAccess'` -> `true` -> a vanished inventory reads as lost access.
+  it('says the inventory is gone when it went away mid-upload', async () => {
+    fakeServer({
+      patch: () =>
+        HttpResponse.json(envelope('not_found', 'gone', { resource: 'inventory' }), {
+          status: 404,
+        }),
+    })
+    await renderWithRouter(<ImportPanel />)
+    await importIt()
+    expect(await screen.findByRole('alert')).toHaveTextContent(copy.stoppedGone('Home'))
+  })
+
+  // Mutations on the "nothing to upload" test: `||` for the first `&&`, and each of `jobs`,
+  // `trashed` and `unmapped` read as `true`. Each file below has something to say after the import,
+  // so the panel must not toast and leave.
+  it.each([
+    ['photographs, none of them trashed', noImage(C), 'Imported Home: 3 items, 2 of 2 photos.'],
+    [
+      'only a trashed item’s photograph',
+      noImage(A, D),
+      'Imported Home: 3 items, 0 of 0 photos. 1 photo belongs to an item in the trash and was not brought across.',
+    ],
+  ])('stays to report a file with %s', async (_what, edit, sentence) => {
+    fakeServer()
+    const { router } = await renderWithRouter(<ImportPanel />)
+    await importIt(await variant(edit))
+    expect(await screen.findByText(sentence)).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/')
+  })
+
+  it('stays to report a photograph the import did not map to an item', async () => {
+    fakeServer({
+      importAnswer: () =>
+        HttpResponse.json(
+          { inventory: MADE, items: 3, photos: 0, trashed: 1, ids: { [B]: 'item-b' } },
+          { status: 201 },
+        ),
+    })
+    const { router } = await renderWithRouter(<ImportPanel />)
+    await importIt(await variant(noImage(C, D)))
+    expect(await screen.findByRole('button', { name: copy.openInventory('Home') })).toBeVisible()
+    expect(router.state.location.pathname).toBe('/')
+  })
+
+  // Mutations: `wrongFile` starting `true`; `setWrongFile(false)` on a pick -> `true`; `&&` -> `||`
+  // in the alert's condition; the finished block's condition -> `true`; `setPending(null)` dropped
+  // when the upload starts -> the offer stays up after the run is done.
+  it('offers a record quietly, and drops the offer once the run is done', async () => {
+    writePending(RECORD)
+    fakeServer({ has: ['item-a'] })
+    await renderWithRouter(<ImportPanel />)
+    expect(await screen.findByText(copy.pending('Home'))).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Open / })).not.toBeInTheDocument()
+    await choose()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: copy.CONTINUE }))
+    expect(await screen.findByText(SUMMARY)).toBeInTheDocument()
+    expect(screen.queryByText(copy.pending('Home'))).not.toBeInTheDocument()
+  })
+
+  // Mutations: `archive.manifest.inventory.id !== …` -> `false`; the `idle` phase after a wrong
+  // file -> `{}`, which left the panel "building" with every button shut.
+  it('refuses a resume from another inventory’s export and stays usable', async () => {
+    writePending({ ...RECORD, source: { ...RECORD.source, inventory: A } })
+    const api = fakeServer()
+    await renderWithRouter(<ImportPanel />)
+    await choose()
+    await userEvent.click(await screen.findByRole('button', { name: copy.CONTINUE }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(copy.wrongFile('Home'))
+    expect(api.patched).toEqual([])
+    expect(screen.queryByText(copy.WORKING)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: copy.CONTINUE })).toBeEnabled()
+    // A new pick clears the refusal.
+    await choose()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  // Mutations: the `catch` that reads an unreadable file as "not that file" emptied; `||` -> `&&`.
+  it('refuses a resume from a file that is not a zip at all', async () => {
+    writePending(RECORD)
+    const api = fakeServer()
+    await renderWithRouter(<ImportPanel />)
+    await choose(new Uint8Array([0x50, 0x4b, 0x03, 0x04]))
+    await userEvent.click(await screen.findByRole('button', { name: copy.CONTINUE }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(copy.wrongFile('Home'))
+    expect(api.patched).toEqual([])
+  })
+
+  // Mutations: `onForget` emptied, or any of its lines dropped.
+  it('Stop forgets the record and puts the import back', async () => {
+    writePending(RECORD)
+    fakeServer()
+    await renderWithRouter(<ImportPanel />)
+    await userEvent.click(await screen.findByRole('button', { name: copy.FORGET }))
+    expect(readPending(user.id)).toBeNull()
+    expect(screen.queryByText(copy.pending('Home'))).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: copy.ACTION })).toBeInTheDocument()
+  })
+
+  // Mutation: `phase.kind !== 'paused' && file === null` -> `true && …`: a paused run in this
+  // session continues from what it holds, file or no file.
+  it('a paused run continues without the file being chosen again', async () => {
+    fakeServer({ patch: (id) => (id === 'item-d' ? HttpResponse.error() : undefined) })
+    await renderWithRouter(<ImportPanel />)
+    await importIt()
+    await screen.findByText(copy.paused(1, 2))
+    await userEvent.upload(screen.getByLabelText(copy.PICK), [])
+    expect(screen.getByText(copy.CANCELLED)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: copy.CONTINUE })).toBeEnabled()
+  })
+
+  // Mutations: `loading` -> `false` / `phase.kind === ''`.
+  it('marks the button busy while the file is read and sent', async () => {
+    fakeServer()
+    server.use(
+      http.post(`${base}/inventories/import`, async () => {
+        await delay('infinite')
+        return HttpResponse.json({})
+      }),
+    )
+    await renderWithRouter(<ImportPanel />)
+    await importIt()
+    expect(await screen.findByRole('button', { name: copy.BUSY })).toHaveAttribute('data-loading')
+  })
+})
