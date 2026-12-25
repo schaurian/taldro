@@ -147,7 +147,11 @@ fn charge_lopdf_decode(stream: &lopdf::Stream, remaining: &mut u64) -> Result<()
     let Ok(filters) = stream.filters() else {
         return Ok(());
     };
-    let params = stream.dict.get(b"DecodeParms").and_then(Object::as_dict).ok();
+    let params = stream
+        .dict
+        .get(b"DecodeParms")
+        .and_then(Object::as_dict)
+        .ok();
     let early_change = params
         .and_then(|p| p.get(b"EarlyChange").ok())
         .and_then(|p| p.as_i64().ok())
@@ -278,7 +282,11 @@ fn object_offsets(bytes: &[u8]) -> Vec<(usize, u32, u16)> {
         }
         let run_end = i + digits(i);
         let g_start = skip_space(run_end);
-        let g_len = if g_start > run_end { digits(g_start) } else { 0 };
+        let g_len = if g_start > run_end {
+            digits(g_start)
+        } else {
+            0
+        };
         if g_len > 0 {
             let after = skip_space(g_start + g_len);
             let generation = std::str::from_utf8(&bytes[g_start..g_start + g_len])
@@ -289,12 +297,14 @@ fn object_offsets(bytes: &[u8]) -> Vec<(usize, u32, u16)> {
             {
                 // An offset inside the run parses a shorter number with the same body; the body
                 // is what is charged, so the longest suffix that is a `u32` stands for them all.
-                if let Some((start, n)) = (run_end.saturating_sub(10).max(i)..run_end).find_map(|start| {
-                    std::str::from_utf8(&bytes[start..run_end])
-                        .ok()
-                        .and_then(|n| n.parse::<u32>().ok())
-                        .map(|n| (start, n))
-                }) {
+                if let Some((start, n)) =
+                    (run_end.saturating_sub(10).max(i)..run_end).find_map(|start| {
+                        std::str::from_utf8(&bytes[start..run_end])
+                            .ok()
+                            .and_then(|n| n.parse::<u32>().ok())
+                            .map(|n| (start, n))
+                    })
+                {
                     out.push((start, n, generation));
                 }
             }
@@ -640,12 +650,9 @@ mod tests {
     async fn a_full_house_answers_busy_instead_of_waiting() {
         let _a = PERMITS.acquire().await.unwrap();
         let _b = PERMITS.acquire().await.unwrap();
-        let r = tokio::time::timeout(
-            Duration::from_secs(30),
-            extract(b"%PDF-1.4\n".to_vec()),
-        )
-        .await
-        .expect("answered within 30 s");
+        let r = tokio::time::timeout(Duration::from_secs(30), extract(b"%PDF-1.4\n".to_vec()))
+            .await
+            .expect("answered within 30 s");
         assert_eq!(r, Err(NoText("every extraction slot is busy")));
     }
 

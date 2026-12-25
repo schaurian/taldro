@@ -203,7 +203,12 @@ fn a_crafted_invoice_reads() {
 fn a_raw_deflate_object_stream_behind_junk_is_charged() {
     let mut data = b"xx".to_vec();
     data.extend(zeros_deflate(100));
-    let objstm = stream("/Type /ObjStm /N 1 /First 4 /Filter /FlateDecode", "\n", &data, None);
+    let objstm = stream(
+        "/Type /ObjStm /N 1 /First 4 /Filter /FlateDecode",
+        "\n",
+        &data,
+        None,
+    );
     let why = refused(extract_text(&crafted(&[objstm], "", None)));
     assert!(why.contains("ceiling"), "{why}");
 }

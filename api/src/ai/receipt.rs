@@ -1304,7 +1304,11 @@ mod lenient_tests {
             r#"{"lines":["Akku-Bohrschrauber", {"name":"Bits","quantity":2}, 7, null],"more":"true"}"#,
         )
         .expect("a string line");
-        let names: Vec<(&str, i32)> = r.lines.iter().map(|l| (l.name.as_str(), l.quantity)).collect();
+        let names: Vec<(&str, i32)> = r
+            .lines
+            .iter()
+            .map(|l| (l.name.as_str(), l.quantity))
+            .collect();
         assert_eq!(names, vec![("Akku-Bohrschrauber", 1), ("Bits", 2)]);
         assert!(r.more);
         let r: RawReceipt = serde_json::from_str(r#"{"lines":{"name":"x"}}"#).expect("not a list");
