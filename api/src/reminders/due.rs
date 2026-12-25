@@ -6,20 +6,20 @@ use time::{Date, Duration, Month};
 /// How a maintenance interval is counted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "lowercase")]
-pub enum Unit {
+pub enum IntervalUnit {
     Day,
     Week,
     Month,
     Year,
 }
 
-impl Unit {
+impl IntervalUnit {
     pub fn as_str(self) -> &'static str {
         match self {
-            Unit::Day => "day",
-            Unit::Week => "week",
-            Unit::Month => "month",
-            Unit::Year => "year",
+            IntervalUnit::Day => "day",
+            IntervalUnit::Week => "week",
+            IntervalUnit::Month => "month",
+            IntervalUnit::Year => "year",
         }
     }
 }
@@ -30,15 +30,17 @@ pub const EVERY_MAX: i32 = 1000;
 /// `from` plus `every` units. Months and years land on the same day of the month, or on the
 /// month's last day when it has fewer (Jan 31 + 1 month = Feb 28 or 29). Saturates at the
 /// largest date `time` can hold rather than panicking.
-pub fn advance(from: Date, every: i32, unit: Unit) -> Date {
+pub fn advance(from: Date, every: i32, unit: IntervalUnit) -> Date {
     let every = every.clamp(1, EVERY_MAX);
     match unit {
-        Unit::Day => from.checked_add(Duration::days(every.into())).unwrap_or(Date::MAX),
-        Unit::Week => from
+        IntervalUnit::Day => from
+            .checked_add(Duration::days(every.into()))
+            .unwrap_or(Date::MAX),
+        IntervalUnit::Week => from
             .checked_add(Duration::weeks(every.into()))
             .unwrap_or(Date::MAX),
-        Unit::Month => add_months(from, every),
-        Unit::Year => add_months(from, every.saturating_mul(12)),
+        IntervalUnit::Month => add_months(from, every),
+        IntervalUnit::Year => add_months(from, every.saturating_mul(12)),
     }
 }
 
@@ -76,21 +78,51 @@ mod tests {
     /// Mar 31 + 1 month reads Apr 28 instead of Apr 30.
     #[test]
     fn months_clamp_to_the_last_day() {
-        assert_eq!(advance(date!(2027 - 01 - 31), 1, Unit::Month), date!(2027 - 02 - 28));
-        assert_eq!(advance(date!(2028 - 01 - 31), 1, Unit::Month), date!(2028 - 02 - 29));
-        assert_eq!(advance(date!(2026 - 12 - 25), 6, Unit::Month), date!(2027 - 06 - 25));
-        assert_eq!(advance(date!(2026 - 11 - 30), 3, Unit::Month), date!(2027 - 02 - 28));
-        assert_eq!(advance(date!(2027 - 03 - 31), 1, Unit::Month), date!(2027 - 04 - 30));
-        assert_eq!(advance(date!(2027 - 03 - 05), 1, Unit::Month), date!(2027 - 04 - 05));
-        assert_eq!(advance(date!(2028 - 02 - 29), 1, Unit::Year), date!(2029 - 02 - 28));
+        assert_eq!(
+            advance(date!(2027 - 01 - 31), 1, IntervalUnit::Month),
+            date!(2027 - 02 - 28)
+        );
+        assert_eq!(
+            advance(date!(2028 - 01 - 31), 1, IntervalUnit::Month),
+            date!(2028 - 02 - 29)
+        );
+        assert_eq!(
+            advance(date!(2026 - 12 - 25), 6, IntervalUnit::Month),
+            date!(2027 - 06 - 25)
+        );
+        assert_eq!(
+            advance(date!(2026 - 11 - 30), 3, IntervalUnit::Month),
+            date!(2027 - 02 - 28)
+        );
+        assert_eq!(
+            advance(date!(2027 - 03 - 31), 1, IntervalUnit::Month),
+            date!(2027 - 04 - 30)
+        );
+        assert_eq!(
+            advance(date!(2027 - 03 - 05), 1, IntervalUnit::Month),
+            date!(2027 - 04 - 05)
+        );
+        assert_eq!(
+            advance(date!(2028 - 02 - 29), 1, IntervalUnit::Year),
+            date!(2029 - 02 - 28)
+        );
     }
 
-    /// Mutation: `Unit::Week => Duration::days` -> 2 weeks reads 2 days.
+    /// Mutation: `IntervalUnit::Week => Duration::days` -> 2 weeks reads 2 days.
     #[test]
     fn days_and_weeks_add_exactly() {
-        assert_eq!(advance(date!(2026 - 12 - 25), 10, Unit::Day), date!(2027 - 01 - 04));
-        assert_eq!(advance(date!(2026 - 12 - 25), 2, Unit::Week), date!(2027 - 01 - 08));
-        assert_eq!(advance(date!(2026 - 12 - 25), 1, Unit::Year), date!(2027 - 12 - 25));
+        assert_eq!(
+            advance(date!(2026 - 12 - 25), 10, IntervalUnit::Day),
+            date!(2027 - 01 - 04)
+        );
+        assert_eq!(
+            advance(date!(2026 - 12 - 25), 2, IntervalUnit::Week),
+            date!(2027 - 01 - 08)
+        );
+        assert_eq!(
+            advance(date!(2026 - 12 - 25), 1, IntervalUnit::Year),
+            date!(2027 - 12 - 25)
+        );
     }
 
     /// Mutation: `today <= until` dropped -> an expired warranty is still "ending soon";

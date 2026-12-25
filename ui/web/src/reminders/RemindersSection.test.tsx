@@ -82,7 +82,12 @@ describe('RemindersSection', () => {
     server.use(
       http.get(`${base}/me/reminders`, () =>
         HttpResponse.json(
-          reminderSettings({ available_channels: ['ntfy'], warranty: true, ntfy_server: 'https://ntfy.sh', ntfy_topic: 't' }),
+          reminderSettings({
+            available_channels: ['ntfy'],
+            warranty: true,
+            ntfy_server: 'https://ntfy.sh',
+            ntfy_topic: 't',
+          }),
         ),
       ),
     )

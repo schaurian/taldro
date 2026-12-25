@@ -12,7 +12,7 @@ use crate::AppState;
 use crate::error::{AppError, AppJson, AppPath, AppResult, ErrorBody};
 use crate::inventories::extract::{Editor, Member, Viewer};
 use crate::items::model::Patch;
-use crate::reminders::due::{EVERY_MAX, Unit, advance};
+use crate::reminders::due::{EVERY_MAX, IntervalUnit, advance};
 use crate::validate::Validator;
 
 pub const TITLE_MAX: usize = 120;
@@ -39,7 +39,7 @@ pub struct MaintenanceTask {
     pub title: String,
     /// Every `every` `unit`s.
     pub every: i32,
-    pub unit: Unit,
+    pub unit: IntervalUnit,
     /// `YYYY-MM-DD`.
     #[serde(with = "crate::validate::iso_date")]
     #[schema(value_type = String, format = Date)]
@@ -63,7 +63,7 @@ pub struct MaintenanceWrite {
     /// 1 to 1000.
     #[schema(minimum = 1, maximum = 1000)]
     pub every: i32,
-    pub unit: Unit,
+    pub unit: IntervalUnit,
     /// `YYYY-MM-DD`; defaults to one interval from today (UTC).
     #[serde(default, with = "crate::validate::iso_date::option")]
     #[schema(value_type = Option<String>, format = Date, required = false)]
@@ -79,8 +79,8 @@ pub struct MaintenancePatch {
     #[schema(value_type = Option<i32>, required = false, minimum = 1, maximum = 1000)]
     pub every: Patch<i32>,
     #[serde(default)]
-    #[schema(value_type = Option<Unit>, required = false)]
-    pub unit: Patch<Unit>,
+    #[schema(value_type = Option<IntervalUnit>, required = false)]
+    pub unit: Patch<IntervalUnit>,
     #[serde(default)]
     #[schema(value_type = Option<String>, format = Date, required = false)]
     pub next_due: Patch<IsoDate>,
@@ -122,12 +122,12 @@ struct Row {
     last_done: Option<Date>,
 }
 
-fn unit_of(raw: &str) -> Unit {
+fn unit_of(raw: &str) -> IntervalUnit {
     match raw {
-        "day" => Unit::Day,
-        "week" => Unit::Week,
-        "year" => Unit::Year,
-        _ => Unit::Month,
+        "day" => IntervalUnit::Day,
+        "week" => IntervalUnit::Week,
+        "year" => IntervalUnit::Year,
+        _ => IntervalUnit::Month,
     }
 }
 
@@ -145,7 +145,12 @@ impl From<Row> for MaintenanceTask {
     }
 }
 
-async fn fetch(pool: &sqlx::PgPool, inv: Uuid, item: Uuid, task: Uuid) -> AppResult<MaintenanceTask> {
+async fn fetch(
+    pool: &sqlx::PgPool,
+    inv: Uuid,
+    item: Uuid,
+    task: Uuid,
+) -> AppResult<MaintenanceTask> {
     let row = sqlx::query_as!(
         Row,
         "select id, item_id, title, every, unit, next_due, last_done from maintenance_tasks
@@ -220,7 +225,9 @@ pub async fn create_task(
     }
     v.finish()?;
     let today = OffsetDateTime::now_utc().date();
-    let next_due = w.next_due.unwrap_or_else(|| advance(today, w.every, w.unit));
+    let next_due = w
+        .next_due
+        .unwrap_or_else(|| advance(today, w.every, w.unit));
     let mut tx = state.pool.begin().await?;
     item_live(&mut *tx, m.inventory_id, p.id).await?;
     let count = sqlx::query_scalar!(
@@ -232,7 +239,10 @@ pub async fn create_task(
     .await?;
     if count >= TASKS_PER_ITEM {
         let mut v = Validator::new();
-        v.fail("title", &format!("an item holds at most {TASKS_PER_ITEM} tasks"));
+        v.fail(
+            "title",
+            &format!("an item holds at most {TASKS_PER_ITEM} tasks"),
+        );
         v.finish()?;
     }
     let id = Uuid::now_v7();
@@ -328,7 +338,9 @@ pub async fn update_task(
     )
     .execute(&state.pool)
     .await?;
-    Ok(Json(fetch(&state.pool, m.inventory_id, p.id, p.task).await?))
+    Ok(Json(
+        fetch(&state.pool, m.inventory_id, p.id, p.task).await?,
+    ))
 }
 
 /// Delete a task.
@@ -386,12 +398,14 @@ pub async fn done_task(
     )
     .execute(&state.pool)
     .await?;
-    Ok(Json(fetch(&state.pool, m.inventory_id, p.id, p.task).await?))
+    Ok(Json(
+        fetch(&state.pool, m.inventory_id, p.id, p.task).await?,
+    ))
 }
 
 /// Done on `today`: the next one is counted from today, not from the old due date, so a late
 /// filter change does not leave the next one already overdue.
-pub fn mark_done(today: Date, every: i32, unit: Unit) -> (Date, Date) {
+pub fn mark_done(today: Date, every: i32, unit: IntervalUnit) -> (Date, Date) {
     (today, advance(today, every, unit))
 }
 
@@ -403,7 +417,7 @@ mod tests {
     #[test]
     fn done_counts_from_the_day_it_was_done() {
         assert_eq!(
-            mark_done(date!(2026 - 12 - 25), 6, Unit::Month),
+            mark_done(date!(2026 - 12 - 25), 6, IntervalUnit::Month),
             (date!(2026 - 12 - 25), date!(2027 - 06 - 25))
         );
     }

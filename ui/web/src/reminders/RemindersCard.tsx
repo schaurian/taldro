@@ -65,8 +65,8 @@ export function writeOf(f: Form): ReminderSettingsWrite {
 /** `Email: delivered · ntfy: failed`, in the order the card lists the channels. */
 export function testSummary(r: ReminderTestResult): string {
   const parts: string[] = []
-  const say = (name: string, d: { delivered: boolean } | undefined) => {
-    if (d !== undefined) parts.push(`${name}: ${d.delivered ? 'delivered' : 'failed'}`)
+  const say = (name: string, d: { delivered: boolean } | null | undefined) => {
+    if (d != null) parts.push(`${name}: ${d.delivered ? 'delivered' : 'failed'}`)
   }
   say('Email', r.email)
   say('ntfy', r.ntfy)
@@ -113,8 +113,8 @@ export function RemindersCard(): ReactNode {
             {REMINDERS_TITLE}
           </Title>
           <Text size="sm" c="dimmed">
-            At most one message a day, from {s.send_hour_utc}:00 UTC, listing everything due in
-            the inventories you belong to.
+            At most one message a day, from {s.send_hour_utc}:00 UTC, listing everything due in the
+            inventories you belong to.
           </Text>
           <Switch
             checked={form.warranty}

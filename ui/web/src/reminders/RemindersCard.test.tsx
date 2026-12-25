@@ -77,9 +77,7 @@ describe('RemindersCard', () => {
     const user = userEvent.setup()
     await renderWithRouter(<RemindersCard />)
     await user.click(await screen.findByRole('button', { name: 'Send a test' }))
-    expect(await screen.findByRole('status')).toHaveTextContent(
-      'ntfy: delivered · Webhook: failed',
-    )
+    expect(await screen.findByText('ntfy: delivered · Webhook: failed')).toBeInTheDocument()
   })
 
   it('says so when nothing is set up', () => {

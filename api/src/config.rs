@@ -501,8 +501,9 @@ fn reminder_config(
     }
     let interval = match get("TALDRO_REMINDER_INTERVAL") {
         None => Duration::from_secs(3600),
-        Some(raw) => parse_duration(&raw)
-            .map_err(|e| ConfigError::Invalid("TALDRO_REMINDER_INTERVAL", e))?,
+        Some(raw) => {
+            parse_duration(&raw).map_err(|e| ConfigError::Invalid("TALDRO_REMINDER_INTERVAL", e))?
+        }
     };
     if interval.is_zero() {
         return Err(ConfigError::Invalid(
@@ -1370,7 +1371,10 @@ mod tests {
     #[test]
     fn reminder_channels_default_on_and_the_operator_can_narrow_or_disable_them() {
         let base = ("DATABASE_URL", "postgres://x");
-        let all = Config::from_lookup(lookup(&[base])).unwrap().reminders.unwrap();
+        let all = Config::from_lookup(lookup(&[base]))
+            .unwrap()
+            .reminders
+            .unwrap();
         assert!(all.email && all.ntfy && all.webhook);
         assert_eq!(all.interval, Duration::from_secs(3600));
         assert_eq!(all.hour, 7);
@@ -1386,14 +1390,18 @@ mod tests {
         assert!(some.email && some.ntfy && !some.webhook);
         assert_eq!(some.interval, Duration::from_secs(30));
         assert_eq!(some.hour, 0);
-        let off = Config::from_lookup(lookup(&[base, ("TALDRO_REMINDER_CHANNELS", "off")])).unwrap();
+        let off =
+            Config::from_lookup(lookup(&[base, ("TALDRO_REMINDER_CHANNELS", "off")])).unwrap();
         assert!(off.reminders.is_none());
         for (k, v) in [
             ("TALDRO_REMINDER_CHANNELS", "email,telegram"),
             ("TALDRO_REMINDER_HOUR", "24"),
             ("TALDRO_REMINDER_INTERVAL", "0s"),
         ] {
-            assert!(Config::from_lookup(lookup(&[base, (k, v)])).is_err(), "{k}={v}");
+            assert!(
+                Config::from_lookup(lookup(&[base, (k, v)])).is_err(),
+                "{k}={v}"
+            );
         }
     }
 

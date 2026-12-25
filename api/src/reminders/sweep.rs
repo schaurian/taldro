@@ -10,7 +10,7 @@ use crate::error::AppResult;
 use crate::reminders::deliver::{self, Message};
 use crate::reminders::digest::{Digest, MaintenanceLine, WarrantyLine};
 use crate::reminders::due::{maintenance_due, warranty_due};
-use crate::reminders::settings::{self, Channel, WARRANTY_DAYS_MAX};
+use crate::reminders::settings::{self, ReminderChannel, WARRANTY_DAYS_MAX};
 
 /// `pg_try_advisory_xact_lock(REMINDER_LOCK_CLASS, REMINDER_LOCK_KEY)`: one replica runs. A class of
 /// its own, beside 1 (registration), 2 (AI ledger and embeddings) and the demo's.
@@ -121,7 +121,11 @@ pub async fn run_once(state: &AppState, now: OffsetDateTime) -> AppResult<Report
 }
 
 /// Every user with a reminder on, a channel this server still offers, and no digest yet today.
-async fn recipients(state: &AppState, today: Date, offered: &[Channel]) -> AppResult<Vec<Recipient>> {
+async fn recipients(
+    state: &AppState,
+    today: Date,
+    offered: &[ReminderChannel],
+) -> AppResult<Vec<Recipient>> {
     let rows = sqlx::query!(
         r#"select s.user_id, s.warranty, s.warranty_days, s.maintenance, s.email,
                   s.ntfy_server, s.ntfy_topic, s.webhook_url,
@@ -143,14 +147,14 @@ async fn recipients(state: &AppState, today: Date, offered: &[Channel]) -> AppRe
             maintenance: r.maintenance,
             email: r
                 .address
-                .filter(|_| r.email && offered.contains(&Channel::Email)),
+                .filter(|_| r.email && offered.contains(&ReminderChannel::Email)),
             ntfy: r
                 .ntfy_server
                 .zip(r.ntfy_topic)
-                .filter(|_| offered.contains(&Channel::Ntfy)),
+                .filter(|_| offered.contains(&ReminderChannel::Ntfy)),
             webhook_url: r
                 .webhook_url
-                .filter(|_| offered.contains(&Channel::Webhook)),
+                .filter(|_| offered.contains(&ReminderChannel::Webhook)),
         })
         .filter(|r| r.email.is_some() || r.ntfy.is_some() || r.webhook_url.is_some())
         .collect())

@@ -54,7 +54,11 @@ async fn post(client: &reqwest::Client, url: &str, body: &Value, channel: &'stat
     match client.post(url).json(body).send().await {
         Ok(r) if r.status().is_success() => true,
         Ok(r) => {
-            tracing::warn!(channel, status = r.status().as_u16(), "reminder delivery refused");
+            tracing::warn!(
+                channel,
+                status = r.status().as_u16(),
+                "reminder delivery refused"
+            );
             false
         }
         Err(e) => {

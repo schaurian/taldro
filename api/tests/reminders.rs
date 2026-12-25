@@ -125,10 +125,17 @@ fn item_names(body: &Value, key: &str) -> Vec<String> {
 async fn settings_start_off_and_round_trip(pool: PgPool) {
     let app = App::with_mail(pool);
     let s = bootstrap_verified(&app).await;
-    let got = app.get("/me/reminders", &s.token).await.expect(StatusCode::OK).json();
+    let got = app
+        .get("/me/reminders", &s.token)
+        .await
+        .expect(StatusCode::OK)
+        .json();
     assert_eq!(got["warranty"], false);
     assert_eq!(got["warranty_days"], 30);
-    assert_eq!(got["available_channels"], json!(["email", "ntfy", "webhook"]));
+    assert_eq!(
+        got["available_channels"],
+        json!(["email", "ntfy", "webhook"])
+    );
     let put = put_settings(
         &app,
         &s,
@@ -140,14 +147,22 @@ async fn settings_start_off_and_round_trip(pool: PgPool) {
     .expect(StatusCode::OK)
     .json();
     assert_eq!(put["webhook_url"], Value::Null, "blank is none");
-    let got = app.get("/me/reminders", &s.token).await.expect(StatusCode::OK).json();
+    let got = app
+        .get("/me/reminders", &s.token)
+        .await
+        .expect(StatusCode::OK)
+        .json();
     assert_eq!(got["warranty_days"], 14);
     assert_eq!(got["ntfy_topic"], "home-1");
     assert_eq!(got["email"], true);
-    put_settings(&app, &s, json!({ "warranty": true, "warranty_days": 30, "maintenance": true,
-                                    "email": false, "webhook_url": "file:///etc/passwd" }))
-        .await
-        .expect_invalid("webhook_url");
+    put_settings(
+        &app,
+        &s,
+        json!({ "warranty": true, "warranty_days": 30, "maintenance": true,
+                                    "email": false, "webhook_url": "file:///etc/passwd" }),
+    )
+    .await
+    .expect_invalid("webhook_url");
 }
 
 /// Spec, "Channels": `TALDRO_REMINDER_CHANNELS` decides what exists; a server without mail does
@@ -158,14 +173,22 @@ async fn the_operator_decides_which_channels_exist(pool: PgPool) {
     config.reminders.as_mut().unwrap().webhook = false;
     let app = App::with_config(pool, config);
     let s = bootstrap(&app).await;
-    let got = app.get("/me/reminders", &s.token).await.expect(StatusCode::OK).json();
+    let got = app
+        .get("/me/reminders", &s.token)
+        .await
+        .expect(StatusCode::OK)
+        .json();
     assert_eq!(got["available_channels"], json!(["ntfy"]));
     put_settings(&app, &s, settings(Some("https://example.com/hook")))
         .await
         .expect_invalid("webhook_url");
-    put_settings(&app, &s, json!({ "warranty": true, "warranty_days": 30, "maintenance": true, "email": true }))
-        .await
-        .expect_invalid("email");
+    put_settings(
+        &app,
+        &s,
+        json!({ "warranty": true, "warranty_days": 30, "maintenance": true, "email": true }),
+    )
+    .await
+    .expect_invalid("email");
 }
 
 #[sqlx::test]
@@ -178,7 +201,11 @@ async fn maintenance_tasks_are_listed_edited_and_done(pool: PgPool) {
     let base = format!("/inventories/{inv}/items/{item}/maintenance");
     // Without a date, the first one is one interval from today.
     let created = app
-        .post(&base, &owner.token, json!({ "title": " Replace filter ", "every": 2, "unit": "week" }))
+        .post(
+            &base,
+            &owner.token,
+            json!({ "title": " Replace filter ", "every": 2, "unit": "week" }),
+        )
         .await
         .expect(StatusCode::CREATED)
         .json();
@@ -187,11 +214,19 @@ async fn maintenance_tasks_are_listed_edited_and_done(pool: PgPool) {
     assert_eq!(created["last_done"], Value::Null);
     let id = created["id"].as_str().unwrap().to_owned();
     // A viewer reads, never writes.
-    let list = app.get(&base, &viewer.token).await.expect(StatusCode::OK).json();
-    assert_eq!(list["tasks"].as_array().unwrap().len(), 1);
-    app.post(&base, &viewer.token, json!({ "title": "x", "every": 1, "unit": "day" }))
+    let list = app
+        .get(&base, &viewer.token)
         .await
-        .expect(StatusCode::FORBIDDEN);
+        .expect(StatusCode::OK)
+        .json();
+    assert_eq!(list["tasks"].as_array().unwrap().len(), 1);
+    app.post(
+        &base,
+        &viewer.token,
+        json!({ "title": "x", "every": 1, "unit": "day" }),
+    )
+    .await
+    .expect(StatusCode::FORBIDDEN);
     app.post(&format!("{base}/{id}/done"), &viewer.token, json!({}))
         .await
         .expect(StatusCode::FORBIDDEN);
@@ -204,32 +239,61 @@ async fn maintenance_tasks_are_listed_edited_and_done(pool: PgPool) {
     assert_eq!(done["last_done"], iso(today()));
     assert_eq!(done["next_due"], iso(today() + Duration::weeks(2)));
     let patched = app
-        .patch(&format!("{base}/{id}"), &owner.token, json!({ "every": 3, "unit": "day", "next_due": "2027-03-01" }))
+        .patch(
+            &format!("{base}/{id}"),
+            &owner.token,
+            json!({ "every": 3, "unit": "day", "next_due": "2027-03-01" }),
+        )
         .await
         .expect(StatusCode::OK)
         .json();
-    assert_eq!((patched["every"].clone(), patched["unit"].clone(), patched["next_due"].clone()),
-               (json!(3), json!("day"), json!("2027-03-01")));
-    app.patch(&format!("{base}/{id}"), &owner.token, json!({ "title": null }))
-        .await
-        .expect_invalid("title");
-    app.post(&base, &owner.token, json!({ "title": "ok", "every": 0, "unit": "day" }))
-        .await
-        .expect_invalid("every");
+    assert_eq!(
+        (
+            patched["every"].clone(),
+            patched["unit"].clone(),
+            patched["next_due"].clone()
+        ),
+        (json!(3), json!("day"), json!("2027-03-01"))
+    );
+    app.patch(
+        &format!("{base}/{id}"),
+        &owner.token,
+        json!({ "title": null }),
+    )
+    .await
+    .expect_invalid("title");
+    app.post(
+        &base,
+        &owner.token,
+        json!({ "title": "ok", "every": 0, "unit": "day" }),
+    )
+    .await
+    .expect_invalid("every");
     // Another inventory's item is not reachable through this one.
     let other = create_inventory(&app, &owner, "Cellar").await;
-    app.get(&format!("/inventories/{other}/items/{item}/maintenance"), &owner.token)
+    app.get(
+        &format!("/inventories/{other}/items/{item}/maintenance"),
+        &owner.token,
+    )
+    .await
+    .expect(StatusCode::NOT_FOUND);
+    app.delete(&format!("{base}/{id}"), &owner.token)
+        .await
+        .expect(StatusCode::NO_CONTENT);
+    app.delete(&format!("{base}/{id}"), &owner.token)
         .await
         .expect(StatusCode::NOT_FOUND);
-    app.delete(&format!("{base}/{id}"), &owner.token).await.expect(StatusCode::NO_CONTENT);
-    app.delete(&format!("{base}/{id}"), &owner.token).await.expect(StatusCode::NOT_FOUND);
     // A trashed item takes no new task.
     app.delete(&format!("/inventories/{inv}/items/{item}"), &owner.token)
         .await
         .expect(StatusCode::NO_CONTENT);
-    app.post(&base, &owner.token, json!({ "title": "x", "every": 1, "unit": "day" }))
-        .await
-        .expect(StatusCode::NOT_FOUND);
+    app.post(
+        &base,
+        &owner.token,
+        json!({ "title": "x", "every": 1, "unit": "day" }),
+    )
+    .await
+    .expect(StatusCode::NOT_FOUND);
 }
 
 /// MUST-RUN (privacy). A digest lists only what the recipient's memberships let them see, only
@@ -244,20 +308,43 @@ async fn a_digest_lists_only_inventories_the_recipient_belongs_to(pool: PgPool) 
     let home = owner.inventory_id;
     let cellar = create_inventory(&app, &owner, "Cellar").await;
     let member = direct_member(&pool, home, "kim@example.com", "viewer").await;
-    item_with_warranty(&app, &owner, home, "Dishwasher", today() + Duration::days(10)).await;
+    item_with_warranty(
+        &app,
+        &owner,
+        home,
+        "Dishwasher",
+        today() + Duration::days(10),
+    )
+    .await;
     item_with_warranty(&app, &owner, home, "Far off", today() + Duration::days(200)).await;
     item_with_warranty(&app, &owner, home, "Expired", today() - Duration::days(1)).await;
-    let trashed = item_with_warranty(&app, &owner, home, "Trashed", today() + Duration::days(5)).await;
-    app.delete(&format!("/inventories/{home}/items/{trashed}"), &owner.token)
-        .await
-        .expect(StatusCode::NO_CONTENT);
+    let trashed =
+        item_with_warranty(&app, &owner, home, "Trashed", today() + Duration::days(5)).await;
+    app.delete(
+        &format!("/inventories/{home}/items/{trashed}"),
+        &owner.token,
+    )
+    .await
+    .expect(StatusCode::NO_CONTENT);
     item_with_warranty(&app, &owner, cellar, "Freezer", today() + Duration::days(3)).await;
     let hood = create_item(&app, &owner, home, json!({ "name": "Hood" })).await;
     task(&app, &owner, home, hood, "Replace filter", today()).await;
     let boiler = create_item(&app, &owner, cellar, json!({ "name": "Boiler" })).await;
-    task(&app, &owner, cellar, boiler, "Service", today() - Duration::days(3)).await;
-    put_settings(&app, &member, settings(Some(&format!("{url}/member")))).await.expect(StatusCode::OK);
-    put_settings(&app, &owner, settings(Some(&format!("{url}/owner")))).await.expect(StatusCode::OK);
+    task(
+        &app,
+        &owner,
+        cellar,
+        boiler,
+        "Service",
+        today() - Duration::days(3),
+    )
+    .await;
+    put_settings(&app, &member, settings(Some(&format!("{url}/member"))))
+        .await
+        .expect(StatusCode::OK);
+    put_settings(&app, &owner, settings(Some(&format!("{url}/owner"))))
+        .await
+        .expect(StatusCode::OK);
 
     let report = sweep::run_once(&app.state, noon(today())).await.unwrap();
     assert_eq!((report.ran, report.sent, report.failed), (true, 2, 0));
@@ -268,8 +355,14 @@ async fn a_digest_lists_only_inventories_the_recipient_belongs_to(pool: PgPool) 
     assert_eq!(item_names(&member_bodies[0], "maintenance"), ["Hood"]);
     let owner_bodies = hook.bodies("/owner");
     assert_eq!(owner_bodies.len(), 1);
-    assert_eq!(item_names(&owner_bodies[0], "warranty"), ["Dishwasher", "Freezer"]);
-    assert_eq!(item_names(&owner_bodies[0], "maintenance"), ["Boiler", "Hood"]);
+    assert_eq!(
+        item_names(&owner_bodies[0], "warranty"),
+        ["Dishwasher", "Freezer"]
+    );
+    assert_eq!(
+        item_names(&owner_bodies[0], "maintenance"),
+        ["Boiler", "Hood"]
+    );
     assert_eq!(owner_bodies[0]["event"], "taldro.reminders");
     assert_eq!(owner_bodies[0]["test"], false);
 }
@@ -282,11 +375,23 @@ async fn a_removed_member_is_not_reminded(pool: PgPool) {
     let owner = bootstrap(&app).await;
     let home = owner.inventory_id;
     let member = direct_member(&pool, home, "kim@example.com", "editor").await;
-    item_with_warranty(&app, &owner, home, "Dishwasher", today() + Duration::days(10)).await;
-    put_settings(&app, &member, settings(Some(&format!("{url}/member")))).await.expect(StatusCode::OK);
-    app.delete(&format!("/inventories/{home}/members/{}", member.user_id), &owner.token)
+    item_with_warranty(
+        &app,
+        &owner,
+        home,
+        "Dishwasher",
+        today() + Duration::days(10),
+    )
+    .await;
+    put_settings(&app, &member, settings(Some(&format!("{url}/member"))))
         .await
-        .expect(StatusCode::NO_CONTENT);
+        .expect(StatusCode::OK);
+    app.delete(
+        &format!("/inventories/{home}/members/{}", member.user_id),
+        &owner.token,
+    )
+    .await
+    .expect(StatusCode::NO_CONTENT);
     let report = sweep::run_once(&app.state, noon(today())).await.unwrap();
     assert_eq!(report.sent, 0);
     assert!(hook.bodies("/member").is_empty());
@@ -303,23 +408,48 @@ async fn a_second_run_never_sends_the_same_reminder_twice(pool: PgPool) {
     let (hook, url) = Hook::start().await;
     let owner = bootstrap(&app).await;
     let home = owner.inventory_id;
-    item_with_warranty(&app, &owner, home, "Dishwasher", today() + Duration::days(10)).await;
-    put_settings(&app, &owner, settings(Some(&format!("{url}/owner")))).await.expect(StatusCode::OK);
+    item_with_warranty(
+        &app,
+        &owner,
+        home,
+        "Dishwasher",
+        today() + Duration::days(10),
+    )
+    .await;
+    put_settings(&app, &owner, settings(Some(&format!("{url}/owner"))))
+        .await
+        .expect(StatusCode::OK);
     sweep::run_once(&app.state, noon(today())).await.unwrap();
     let again = sweep::run_once(&app.state, noon(today())).await.unwrap();
     assert_eq!(again.sent, 0);
     assert_eq!(hook.bodies("/owner").len(), 1);
     // Tomorrow: the dishwasher was already sent; a task that fell due is new.
     let hood = create_item(&app, &owner, home, json!({ "name": "Hood" })).await;
-    task(&app, &owner, home, hood, "Replace filter", today() + Duration::days(1)).await;
-    let tomorrow = sweep::run_once(&app.state, noon(today() + Duration::days(1))).await.unwrap();
+    task(
+        &app,
+        &owner,
+        home,
+        hood,
+        "Replace filter",
+        today() + Duration::days(1),
+    )
+    .await;
+    let tomorrow = sweep::run_once(&app.state, noon(today() + Duration::days(1)))
+        .await
+        .unwrap();
     assert_eq!(tomorrow.sent, 1);
     let bodies = hook.bodies("/owner");
     assert_eq!(bodies.len(), 2);
-    assert!(item_names(&bodies[1], "warranty").is_empty(), "{}", bodies[1]);
+    assert!(
+        item_names(&bodies[1], "warranty").is_empty(),
+        "{}",
+        bodies[1]
+    );
     assert_eq!(item_names(&bodies[1], "maintenance"), ["Hood"]);
     // The day after, nothing at all.
-    let after = sweep::run_once(&app.state, noon(today() + Duration::days(2))).await.unwrap();
+    let after = sweep::run_once(&app.state, noon(today() + Duration::days(2)))
+        .await
+        .unwrap();
     assert_eq!(after.sent, 0);
 }
 
@@ -330,8 +460,17 @@ async fn a_run_without_the_lock_does_nothing(pool: PgPool) {
     let app = App::new(pool.clone());
     let (hook, url) = Hook::start().await;
     let owner = bootstrap(&app).await;
-    item_with_warranty(&app, &owner, owner.inventory_id, "Dishwasher", today() + Duration::days(10)).await;
-    put_settings(&app, &owner, settings(Some(&format!("{url}/owner")))).await.expect(StatusCode::OK);
+    item_with_warranty(
+        &app,
+        &owner,
+        owner.inventory_id,
+        "Dishwasher",
+        today() + Duration::days(10),
+    )
+    .await;
+    put_settings(&app, &owner, settings(Some(&format!("{url}/owner"))))
+        .await
+        .expect(StatusCode::OK);
     let mut other = pool.begin().await.unwrap();
     sqlx::query("select pg_advisory_xact_lock($1, $2)")
         .bind(REMINDER_LOCK_CLASS)
@@ -356,9 +495,20 @@ async fn a_failed_delivery_is_retried_and_nothing_goes_before_the_hour(pool: PgP
     let app = App::with_config(pool.clone(), config);
     let (hook, url) = Hook::start().await;
     let owner = bootstrap(&app).await;
-    item_with_warranty(&app, &owner, owner.inventory_id, "Dishwasher", today() + Duration::days(10)).await;
-    put_settings(&app, &owner, settings(Some(&format!("{url}/owner")))).await.expect(StatusCode::OK);
-    let early = sweep::run_once(&app.state, today().with_hms(6, 59, 0).unwrap().assume_utc()).await.unwrap();
+    item_with_warranty(
+        &app,
+        &owner,
+        owner.inventory_id,
+        "Dishwasher",
+        today() + Duration::days(10),
+    )
+    .await;
+    put_settings(&app, &owner, settings(Some(&format!("{url}/owner"))))
+        .await
+        .expect(StatusCode::OK);
+    let early = sweep::run_once(&app.state, today().with_hms(6, 59, 0).unwrap().assume_utc())
+        .await
+        .unwrap();
     assert!(!early.ran);
     hook.fail();
     let failed = sweep::run_once(&app.state, noon(today())).await.unwrap();
@@ -377,7 +527,14 @@ async fn ntfy_and_email_carry_the_digest(pool: PgPool) {
     let app = App::with_mail(pool.clone());
     let (hook, url) = Hook::start().await;
     let owner = bootstrap_verified(&app).await;
-    item_with_warranty(&app, &owner, owner.inventory_id, "Dishwasher", today() + Duration::days(10)).await;
+    item_with_warranty(
+        &app,
+        &owner,
+        owner.inventory_id,
+        "Dishwasher",
+        today() + Duration::days(10),
+    )
+    .await;
     put_settings(
         &app,
         &owner,
@@ -393,7 +550,10 @@ async fn ntfy_and_email_carry_the_digest(pool: PgPool) {
     assert_eq!(ntfy[0]["topic"], "taldro-home");
     assert_eq!(ntfy[0]["title"], "taldro: 1 warranty ending soon");
     let message = ntfy[0]["message"].as_str().unwrap();
-    assert!(message.contains("Home\n  - Dishwasher: warranty ends"), "{message}");
+    assert!(
+        message.contains("Home\n  - Dishwasher: warranty ends"),
+        "{message}"
+    );
     let mail = app.mail().last_to(&owner.email).expect("a reminder mail");
     assert_eq!(mail.subject, "[taldro] 1 warranty ending soon");
     assert!(mail.body.contains("Dishwasher"), "{}", mail.body);
@@ -404,13 +564,29 @@ async fn ntfy_and_email_carry_the_digest(pool: PgPool) {
 async fn an_unverified_address_gets_no_reminder_mail(pool: PgPool) {
     let app = App::with_mail(pool.clone());
     let owner = bootstrap(&app).await;
-    item_with_warranty(&app, &owner, owner.inventory_id, "Dishwasher", today() + Duration::days(10)).await;
-    put_settings(&app, &owner, json!({ "warranty": true, "warranty_days": 30, "maintenance": false, "email": true }))
-        .await
-        .expect(StatusCode::OK);
+    item_with_warranty(
+        &app,
+        &owner,
+        owner.inventory_id,
+        "Dishwasher",
+        today() + Duration::days(10),
+    )
+    .await;
+    put_settings(
+        &app,
+        &owner,
+        json!({ "warranty": true, "warranty_days": 30, "maintenance": false, "email": true }),
+    )
+    .await
+    .expect(StatusCode::OK);
     let report = sweep::run_once(&app.state, noon(today())).await.unwrap();
     assert_eq!(report.sent, 0);
-    assert!(app.mail().sent().iter().all(|m| !m.subject.contains("warranty")));
+    assert!(
+        app.mail()
+            .sent()
+            .iter()
+            .all(|m| !m.subject.contains("warranty"))
+    );
 }
 
 /// The test send reports per channel and never the far end's answer; five a minute.
@@ -427,14 +603,27 @@ async fn a_test_send_reports_each_channel_and_is_limited(pool: PgPool) {
     )
     .await
     .expect(StatusCode::OK);
-    let res = app.post("/me/reminders/test", &owner.token, json!({})).await.expect(StatusCode::OK).json();
-    assert_eq!(res, json!({ "ntfy": { "delivered": true }, "webhook": { "delivered": true } }));
+    let res = app
+        .post("/me/reminders/test", &owner.token, json!({}))
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    assert_eq!(
+        res,
+        json!({ "ntfy": { "delivered": true }, "webhook": { "delivered": true } })
+    );
     assert_eq!(hook.bodies("/hook")[0]["test"], true);
     hook.fail();
-    let res = app.post("/me/reminders/test", &owner.token, json!({})).await.expect(StatusCode::OK).json();
+    let res = app
+        .post("/me/reminders/test", &owner.token, json!({}))
+        .await
+        .expect(StatusCode::OK)
+        .json();
     assert_eq!(res["webhook"], json!({ "delivered": false }));
     for _ in 0..3 {
-        app.post("/me/reminders/test", &owner.token, json!({})).await.expect(StatusCode::OK);
+        app.post("/me/reminders/test", &owner.token, json!({}))
+            .await
+            .expect(StatusCode::OK);
     }
     app.post("/me/reminders/test", &owner.token, json!({}))
         .await

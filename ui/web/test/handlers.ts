@@ -313,7 +313,9 @@ export const handlers = [
   // No channel offered and no task, so every screen draws what it drew before reminders; a test
   // about them answers with `reminderSettings({ available_channels: [...] })` / `maintenanceTask()`.
   http.get(`${base}/me/reminders`, () => HttpResponse.json(reminderSettings())),
-  http.get(`${base}/inventories/:inv/items/:id/maintenance`, () => HttpResponse.json({ tasks: [] })),
+  http.get(`${base}/inventories/:inv/items/:id/maintenance`, () =>
+    HttpResponse.json({ tasks: [] }),
+  ),
 ]
 
 export { base }

@@ -21,7 +21,7 @@ pub const TOPIC_MAX: usize = 64;
 /// A delivery channel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "lowercase")]
-pub enum Channel {
+pub enum ReminderChannel {
     Email,
     Ntfy,
     Webhook,
@@ -44,7 +44,7 @@ pub struct ReminderSettings {
     /// A URL that receives a JSON POST.
     pub webhook_url: Option<String>,
     /// The channels this server offers. A channel not listed here is never used, whatever is set.
-    pub available_channels: Vec<Channel>,
+    pub available_channels: Vec<ReminderChannel>,
     /// The UTC hour from which a day's digest goes out.
     pub send_hour_utc: i32,
 }
@@ -74,19 +74,19 @@ pub struct ReminderSettingsWrite {
 
 /// One channel's answer to a test send.
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
-pub struct Delivery {
+pub struct ReminderDelivery {
     pub delivered: bool,
 }
 
 /// What a test send reached; a channel the account has not set up is absent.
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
-pub struct TestResult {
+pub struct ReminderTestResult {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub email: Option<Delivery>,
+    pub email: Option<ReminderDelivery>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub ntfy: Option<Delivery>,
+    pub ntfy: Option<ReminderDelivery>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub webhook: Option<Delivery>,
+    pub webhook: Option<ReminderDelivery>,
 }
 
 /// The stored row, as the run and the handlers read it.
@@ -101,20 +101,25 @@ pub struct Stored {
     pub webhook_url: Option<String>,
 }
 
-pub fn available(state: &AppState) -> Vec<Channel> {
+pub fn available(state: &AppState) -> Vec<ReminderChannel> {
     // A demo's guests live thirty minutes and its loop never runs (main.rs): offer nothing.
-    let Some(cfg) = state.config.reminders.as_ref().filter(|_| state.config.demo.is_none()) else {
+    let Some(cfg) = state
+        .config
+        .reminders
+        .as_ref()
+        .filter(|_| state.config.demo.is_none())
+    else {
         return Vec::new();
     };
     let mut out = Vec::new();
     if cfg.email && state.mail().is_some() {
-        out.push(Channel::Email);
+        out.push(ReminderChannel::Email);
     }
     if cfg.ntfy {
-        out.push(Channel::Ntfy);
+        out.push(ReminderChannel::Ntfy);
     }
     if cfg.webhook {
-        out.push(Channel::Webhook);
+        out.push(ReminderChannel::Webhook);
     }
     out
 }
@@ -161,7 +166,9 @@ fn dto(state: &AppState, s: Stored) -> ReminderSettings {
 /// `http` or `https`, a host, nothing else; trimmed, and an empty value is `None`.
 pub fn url_ok(raw: &str) -> bool {
     match reqwest::Url::parse(raw) {
-        Ok(u) => matches!(u.scheme(), "http" | "https") && u.host_str().is_some_and(|h| !h.is_empty()),
+        Ok(u) => {
+            matches!(u.scheme(), "http" | "https") && u.host_str().is_some_and(|h| !h.is_empty())
+        }
         Err(_) => false,
     }
 }
@@ -181,7 +188,7 @@ fn blank_is_none(v: &Option<String>) -> Option<String> {
 }
 
 /// The spec's rules, every failure on its field. Returns the row as stored.
-pub fn validate(w: &ReminderSettingsWrite, offered: &[Channel]) -> AppResult<Stored> {
+pub fn validate(w: &ReminderSettingsWrite, offered: &[ReminderChannel]) -> AppResult<Stored> {
     let mut v = Validator::new();
     v.range_i32("warranty_days", w.warranty_days, 1, WARRANTY_DAYS_MAX);
     let ntfy_server = blank_is_none(&w.ntfy_server);
@@ -199,20 +206,19 @@ pub fn validate(w: &ReminderSettingsWrite, offered: &[Channel]) -> AppResult<Sto
     match (&ntfy_server, &ntfy_topic) {
         (Some(_), None) => v.fail("ntfy_topic", "is required with ntfy_server"),
         (None, Some(_)) => v.fail("ntfy_server", "is required with ntfy_topic"),
-        (_, Some(t)) if !topic_ok(t) => v.fail(
-            "ntfy_topic",
-            "must be 1 to 64 letters, digits, '-' or '_'",
-        ),
+        (_, Some(t)) if !topic_ok(t) => {
+            v.fail("ntfy_topic", "must be 1 to 64 letters, digits, '-' or '_'")
+        }
         _ => {}
     }
-    let refused = |c: Channel| !offered.contains(&c);
-    if w.email && refused(Channel::Email) {
+    let refused = |c: ReminderChannel| !offered.contains(&c);
+    if w.email && refused(ReminderChannel::Email) {
         v.fail("email", "is not offered by this server");
     }
-    if ntfy_server.is_some() && refused(Channel::Ntfy) {
+    if ntfy_server.is_some() && refused(ReminderChannel::Ntfy) {
         v.fail("ntfy_server", "is not offered by this server");
     }
-    if webhook_url.is_some() && refused(Channel::Webhook) {
+    if webhook_url.is_some() && refused(ReminderChannel::Webhook) {
         v.fail("webhook_url", "is not offered by this server");
     }
     v.finish()?;
@@ -280,14 +286,14 @@ pub async fn put_reminders(
 /// Send a sample digest to every channel the account has set up, now. Says only whether each one
 /// took it, never what the far end answered. Five a minute per account.
 #[utoipa::path(post, path = "/me/reminders/test", tag = "reminders", security(("bearer" = [])),
-    responses((status = 200, description = "Per configured channel, whether it was delivered", body = TestResult),
+    responses((status = 200, description = "Per configured channel, whether it was delivered", body = ReminderTestResult),
               (status = 401, description = "unauthorized", body = ErrorBody),
               (status = 403, description = "forbidden: details.reason token_read_only", body = ErrorBody),
               (status = 429, description = "rate_limited: details.retry_after_seconds", body = ErrorBody)))]
 pub async fn test_reminders(
     State(state): State<AppState>,
     user: CurrentUser,
-) -> AppResult<Json<TestResult>> {
+) -> AppResult<Json<ReminderTestResult>> {
     state
         .reminder_test_limiter
         .take(user.id)
@@ -319,35 +325,38 @@ pub async fn test_reminders(
     };
     let msg = deliver::Message {
         title: format!("Test: {}", digest.title()),
-        text: format!("This is a test. A real reminder looks like this:\n\n{}", digest.text(None)),
+        text: format!(
+            "This is a test. A real reminder looks like this:\n\n{}",
+            digest.text(None)
+        ),
         payload: digest.payload(today, true),
         click: state.config.public_ui_url.clone(),
     };
     let client = deliver::client();
-    let mut result = TestResult {
+    let mut result = ReminderTestResult {
         email: None,
         ntfy: None,
         webhook: None,
     };
-    if s.email && offered.contains(&Channel::Email) {
+    if s.email && offered.contains(&ReminderChannel::Email) {
         let to = verified_email(&state.pool, user.id).await?;
         let delivered = match to {
             Some(to) => deliver::email(&state, &to, &msg).await,
             None => false,
         };
-        result.email = Some(Delivery { delivered });
+        result.email = Some(ReminderDelivery { delivered });
     }
     if let (Some(server), Some(topic)) = (&s.ntfy_server, &s.ntfy_topic)
-        && offered.contains(&Channel::Ntfy)
+        && offered.contains(&ReminderChannel::Ntfy)
     {
-        result.ntfy = Some(Delivery {
+        result.ntfy = Some(ReminderDelivery {
             delivered: deliver::ntfy(&client, server, topic, &msg).await,
         });
     }
     if let Some(url) = &s.webhook_url
-        && offered.contains(&Channel::Webhook)
+        && offered.contains(&ReminderChannel::Webhook)
     {
-        result.webhook = Some(Delivery {
+        result.webhook = Some(ReminderDelivery {
             delivered: deliver::webhook(&client, url, &msg).await,
         });
     }
@@ -380,14 +389,20 @@ mod tests {
         }
     }
 
-    const ALL: [Channel; 3] = [Channel::Email, Channel::Ntfy, Channel::Webhook];
+    const ALL: [ReminderChannel; 3] = [ReminderChannel::Email, ReminderChannel::Ntfy, ReminderChannel::Webhook];
 
     /// Mutation: drop the scheme check in `url_ok` -> `file:///etc/passwd` is accepted.
     #[test]
     fn urls_must_be_http_or_https_with_a_host() {
         assert!(url_ok("https://ntfy.sh"));
         assert!(url_ok("http://192.168.1.5:8080/hook"));
-        for bad in ["file:///etc/passwd", "ftp://x", "ntfy.sh", "https://", "javascript:alert(1)"] {
+        for bad in [
+            "file:///etc/passwd",
+            "ftp://x",
+            "ntfy.sh",
+            "https://",
+            "javascript:alert(1)",
+        ] {
             assert!(!url_ok(bad), "{bad}");
         }
     }
@@ -406,16 +421,16 @@ mod tests {
         assert!(validate(&w, &ALL).is_err(), "a topic without a server");
     }
 
-    /// Mutation: drop the `refused(Channel::Webhook)` check -> a server with webhooks off stores one.
+    /// Mutation: drop the `refused(ReminderChannel::Webhook)` check -> a server with webhooks off stores one.
     #[test]
     fn a_channel_the_operator_switched_off_is_refused() {
         let mut w = write();
         w.webhook_url = Some("https://example.com/hook".into());
-        assert!(validate(&w, &[Channel::Email, Channel::Ntfy]).is_err());
+        assert!(validate(&w, &[ReminderChannel::Email, ReminderChannel::Ntfy]).is_err());
         assert!(validate(&w, &ALL).is_ok());
         let mut w = write();
         w.email = true;
-        assert!(validate(&w, &[Channel::Ntfy]).is_err());
+        assert!(validate(&w, &[ReminderChannel::Ntfy]).is_err());
     }
 
     #[test]

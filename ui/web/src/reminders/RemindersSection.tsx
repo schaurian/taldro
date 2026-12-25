@@ -199,13 +199,18 @@ export function RemindersSection({
   const settings = useReminderSettings()
   const tasks = useMaintenance(inv, id)
   const writes = useMaintenanceWrites(inv, id)
-  const [editing, setEditing] = useState<string | 'new' | null>(null)
+  const [editing, setEditing] = useState<string | null>(null)
   const warranty = warrantyLine(warrantyUntil, settings.data, today)
   const list = tasks.data ?? []
   // A reader with nothing to see and nothing to add is shown no empty card.
   if (!canWrite && warranty === null && list.length === 0) return null
 
-  const blank: Draft = { title: '', every: 6, unit: 'month', nextDue: suggestedDue(today, 6, 'month') }
+  const blank: Draft = {
+    title: '',
+    every: 6,
+    unit: 'month',
+    nextDue: suggestedDue(today, 6, 'month'),
+  }
   return (
     <Paper component="section" withBorder radius="lg" p="md" bg="var(--card)">
       <Stack gap="sm">

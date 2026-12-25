@@ -50,8 +50,15 @@ impl Digest {
     pub fn title(&self) -> String {
         match (self.warranty.len(), self.maintenance.len()) {
             (0, m) => format!("{m} maintenance task{} due", plural(m)),
-            (w, 0) => format!("{w} warrant{} ending soon", if w == 1 { "y" } else { "ies" }),
-            (w, m) => format!("{w} warrant{} ending, {m} task{} due", if w == 1 { "y" } else { "ies" }, plural(m)),
+            (w, 0) => format!(
+                "{w} warrant{} ending soon",
+                if w == 1 { "y" } else { "ies" }
+            ),
+            (w, m) => format!(
+                "{w} warrant{} ending, {m} task{} due",
+                if w == 1 { "y" } else { "ies" },
+                plural(m)
+            ),
         }
     }
 
@@ -63,7 +70,11 @@ impl Digest {
             .warranty
             .iter()
             .map(|w| (w.inventory.as_str(), w.inventory_id))
-            .chain(self.maintenance.iter().map(|m| (m.inventory.as_str(), m.inventory_id)))
+            .chain(
+                self.maintenance
+                    .iter()
+                    .map(|m| (m.inventory.as_str(), m.inventory_id)),
+            )
             .collect();
         inventories.sort();
         inventories.dedup();
@@ -78,8 +89,11 @@ impl Digest {
             }
             out.push_str(name);
             out.push('\n');
-            let mut warranty: Vec<&WarrantyLine> =
-                self.warranty.iter().filter(|w| w.inventory_id == inv).collect();
+            let mut warranty: Vec<&WarrantyLine> = self
+                .warranty
+                .iter()
+                .filter(|w| w.inventory_id == inv)
+                .collect();
             warranty.sort_by(|a, b| (a.warranty_until, &a.item).cmp(&(b.warranty_until, &b.item)));
             for w in warranty {
                 out.push_str(&format!(
@@ -89,8 +103,11 @@ impl Digest {
                     link(inv, w.item_id)
                 ));
             }
-            let mut tasks: Vec<&MaintenanceLine> =
-                self.maintenance.iter().filter(|m| m.inventory_id == inv).collect();
+            let mut tasks: Vec<&MaintenanceLine> = self
+                .maintenance
+                .iter()
+                .filter(|m| m.inventory_id == inv)
+                .collect();
             tasks.sort_by(|a, b| (a.next_due, &a.title).cmp(&(b.next_due, &b.title)));
             for m in tasks {
                 out.push_str(&format!(
@@ -130,7 +147,10 @@ fn truncate(text: String) -> String {
         cut -= 1;
     }
     let cut = text[..cut].rfind('\n').unwrap_or(cut);
-    let rest = text[cut..].lines().filter(|l| l.starts_with("  - ")).count();
+    let rest = text[cut..]
+        .lines()
+        .filter(|l| l.starts_with("  - "))
+        .count();
     format!("{}\n  ... and {rest} more\n", &text[..cut])
 }
 
@@ -171,7 +191,13 @@ mod tests {
                 w(1, "Cellar", "Freezer", date!(2027 - 01 - 02)),
                 w(2, "Home", "Kettle", date!(2027 - 01 - 01)),
             ],
-            maintenance: vec![m(2, "Home", "Hood", "Replace filter", date!(2026 - 12 - 20))],
+            maintenance: vec![m(
+                2,
+                "Home",
+                "Hood",
+                "Replace filter",
+                date!(2026 - 12 - 20),
+            )],
         };
         assert_eq!(
             d.text(None),
@@ -200,7 +226,14 @@ mod tests {
     fn a_long_digest_is_cut_with_a_count() {
         let d = Digest {
             warranty: (0..200)
-                .map(|i| w(1, "Home", &format!("Item number {i:03} with a long name"), date!(2027 - 01 - 01)))
+                .map(|i| {
+                    w(
+                        1,
+                        "Home",
+                        &format!("Item number {i:03} with a long name"),
+                        date!(2027 - 01 - 01),
+                    )
+                })
                 .collect(),
             maintenance: vec![],
         };
