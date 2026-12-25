@@ -528,6 +528,11 @@ describe('AppShell, at its edges', () => {
     expect(burger).toHaveFocus()
     await userEvent.tab({ shift: true })
     expect(signOut).toHaveFocus()
+    // And forward off the burger goes into the drawer, not on to the header's wordmark (the
+    // browser check found that one). Mutation: handle only the two ends of the list -> red.
+    burger.focus()
+    await userEvent.tab()
+    expect(within(inventoryNav()).getByRole('link', { name: 'Overview' })).toHaveFocus()
 
     await userEvent.keyboard('{Escape}')
     expect(burger).toHaveAttribute('aria-expanded', 'false')

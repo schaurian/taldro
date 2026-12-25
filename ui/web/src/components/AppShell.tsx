@@ -117,21 +117,14 @@ export function AppShell({ children }: { children: ReactNode }) {
         return
       }
       if (e.key !== 'Tab') return
+      // Every step is taken here rather than only the two at the ends: the burger sits in the
+      // header, so the browser's own next stop after it is the wordmark, not the drawer.
       const list = focusables()
       if (list.length === 0) return
-      const first = list[0]!
-      const last = list[list.length - 1]!
+      e.preventDefault()
       const at = list.indexOf(document.activeElement as HTMLElement)
-      if (at === -1) {
-        e.preventDefault()
-        first.focus()
-      } else if (e.shiftKey && at === 0) {
-        e.preventDefault()
-        last.focus()
-      } else if (!e.shiftKey && at === list.length - 1) {
-        e.preventDefault()
-        first.focus()
-      }
+      const next = at === -1 ? 0 : (at + (e.shiftKey ? -1 : 1) + list.length) % list.length
+      list[next]!.focus()
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
