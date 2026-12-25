@@ -172,7 +172,10 @@ async fn with_the_edge_off_a_large_photo_goes_as_uploaded(pool: PgPool) {
     let (mime, bytes) = app.ai().last_photo().expect("the provider was called");
     assert_eq!(mime, "image/png", "off sends the upload as it is");
     use base64::Engine;
-    assert_eq!(base64::engine::general_purpose::STANDARD.encode(&bytes), wide);
+    assert_eq!(
+        base64::engine::general_purpose::STANDARD.encode(&bytes),
+        wide
+    );
 }
 
 /// A server with no provider offers nothing: 503 with the reason a client reads, no provider call

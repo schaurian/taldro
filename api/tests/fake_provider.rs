@@ -373,8 +373,10 @@ async fn serve_script(script: Vec<Turn>) -> (String, Arc<std::sync::atomic::Atom
                     if let Turn::Hang = turn {
                         tokio::time::sleep(Duration::from_secs(60)).await;
                     }
-                    Json(json!({"choices":[{"message":{"content":"{\"name\":\"Drill\"}"}}],
-                                "usage":{"prompt_tokens":10,"completion_tokens":5}}))
+                    Json(
+                        json!({"choices":[{"message":{"content":"{\"name\":\"Drill\"}"}}],
+                                "usage":{"prompt_tokens":10,"completion_tokens":5}}),
+                    )
                 },
             ),
         )

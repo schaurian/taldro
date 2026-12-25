@@ -511,7 +511,11 @@ A drill, cordless.
         assert_eq!(parse_response(split).unwrap().0, r#"{"name":"Drill"}"#);
 
         let unclosed = "<think>still thinking";
-        assert_eq!(strip_think(unclosed), unclosed, "left for the parse to refuse");
+        assert_eq!(
+            strip_think(unclosed),
+            unclosed,
+            "left for the parse to refuse"
+        );
 
         let all_thought = r#"{"choices":[{"finish_reason":"length","message":{"content":null,
             "reasoning_content":"hmm"}}],"usage":{"prompt_tokens":900,"completion_tokens":1024}}"#;

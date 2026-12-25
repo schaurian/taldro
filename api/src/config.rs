@@ -2296,7 +2296,11 @@ mod tests {
         assert!(bad("openai-compatible", "TALDRO_AI_IMAGE_MAX_EDGE", "64"));
         assert!(bad("openai-compatible", "TALDRO_AI_IMAGE_MAX_EDGE", "8000"));
         assert!(bad("openai-compatible", "TALDRO_AI_IMAGE_MAX_EDGE", "big"));
-        assert!(bad("openai-compatible", "TALDRO_AI_RESPONSE_FORMAT", "json"));
+        assert!(bad(
+            "openai-compatible",
+            "TALDRO_AI_RESPONSE_FORMAT",
+            "json"
+        ));
         assert!(bad("anthropic", "TALDRO_AI_RESPONSE_FORMAT", "json_schema"));
     }
 
