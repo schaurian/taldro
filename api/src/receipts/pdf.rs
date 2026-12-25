@@ -627,3 +627,42 @@ pub async fn extract(bytes: Vec<u8>) -> Result<Extracted, NoText> {
         Err(_) => Err(NoText("extraction timed out")),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Two slow documents hold both slots: a third caller is told so within the deadline instead
+    /// of waiting behind them (a valid PDF used to wait 60 s and more).
+    /// Mutation: `PERMITS.acquire().await` without the `timeout` -> the outer minute elapses and
+    /// `expect("answered within a minute")` panics.
+    #[tokio::test(start_paused = true)]
+    async fn a_full_house_answers_busy_instead_of_waiting() {
+        let _a = PERMITS.acquire().await.unwrap();
+        let _b = PERMITS.acquire().await.unwrap();
+        let r = tokio::time::timeout(
+            Duration::from_secs(60),
+            extract(b"%PDF-1.4\n".to_vec()),
+        )
+        .await
+        .expect("answered within a minute");
+        assert_eq!(r, Err(NoText("every extraction slot is busy")));
+    }
+
+    /// `lopdf`'s parser finds `1 0 obj` after a comment as well as after spaces, and from the
+    /// start of a number's run; a run inside a comment is scanned without rescanning the comment.
+    #[test]
+    fn object_offsets_follow_lopdfs_grammar() {
+        let b = b"%PDF-1.4\n12 %c\n0 %d\nobj 7 0obj 3 4 %no line break";
+        let found: Vec<(u32, u16)> = object_offsets(b).iter().map(|&(_, n, g)| (n, g)).collect();
+        assert_eq!(found, vec![(12, 0), (7, 0)]);
+    }
+
+    /// `/Encrypt` however it is spelled, and nothing that only starts like it.
+    #[test]
+    fn the_encrypt_name_is_found_through_escapes() {
+        assert!(names_encrypt(b"<< /Encrypt 5 0 R >>"));
+        assert!(names_encrypt(b"<</Encr#79pt 5 0 R>>"));
+        assert!(!names_encrypt(b"<< /Encrypted 5 0 R /Encryp >>"));
+    }
+}

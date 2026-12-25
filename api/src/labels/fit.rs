@@ -1162,6 +1162,7 @@ pub(crate) mod tests {
                         media.width_mm < 12.5 && opts.content != LabelContent::NumberOnly,
                         "{what}: refused"
                     ),
+                    Err(Unsettable) => panic!("{what}: a number is always settable"),
                 }
             }
         }
