@@ -87,6 +87,36 @@ class DraftSavedStateTest {
             sh.close()
         }
 
+    /**
+     * A camera-first form killed after the person typed comes back on the FORM, not behind the viewfinder.
+     * Mutation: drop the `stage = DraftStage.Editing` arm in `restoreFields` -> the stage is `Capturing` and
+     * the first assertion fails.
+     */
+    @Test
+    fun a_camera_first_form_with_saved_words_reopens_on_the_form() =
+        runTest(dispatcher) {
+            val sh = TestGraph(scheduler = testScheduler)
+            val owner = sh.server.addUser("owner@taldro.test")
+            val home = sh.server.addInventory("Home", owner)
+            sh.graph.baseUrl.set("https://api.example")
+            sh.signedIn(owner, home.id)
+            advanceUntilIdle()
+            val text = "{\"name\":\"Drill\",\"description\":\"Blue\"}"
+            val vm =
+                sh.graph.draftViewModel(
+                    null,
+                    saved = SavedStateHandle(mapOf(DraftViewModel.SAVED_FIELDS to text)),
+                    compress = { bytes, _, _ -> bytes },
+                )
+            advanceUntilIdle()
+            assertEquals(DraftStage.Editing, vm.state.value.stage)
+            assertEquals("Blue", vm.state.value.description)
+            val fresh = sh.graph.draftViewModel(null, compress = { bytes, _, _ -> bytes })
+            advanceUntilIdle()
+            assertEquals(DraftStage.Capturing, fresh.state.value.stage, "nothing saved: the camera, as before")
+            sh.close()
+        }
+
     private companion object {
         const val MAX_SAVED_CHARS = 1024
     }

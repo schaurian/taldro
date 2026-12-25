@@ -325,7 +325,12 @@ class DraftViewModel(
     private fun restoreFields() {
         val text = saved.get<String>(SAVED_FIELDS) ?: return
         val fields = runCatching { savedJson.decodeFromString(DraftFields.serializer(), text) }.getOrNull() ?: return
-        mutable.update { fields.applyTo(it) }
+        // Words to come back to open the FORM, not the camera: a camera-first form restored in `Capturing` hid
+        // them behind the viewfinder until a new photograph was taken.
+        mutable.update { st ->
+            val restored = fields.applyTo(st)
+            if (fields.hasWords) restored.copy(stage = DraftStage.Editing) else restored
+        }
     }
 
     /**
@@ -749,6 +754,9 @@ internal data class DraftFields(
     val drafted: List<Boolean> = emptyList(),
     val tags: List<String> = emptyList(),
 ) {
+    val hasWords: Boolean
+        get() = name.isNotBlank() || description.isNotBlank() || keys.any { it.isNotBlank() } || tags.isNotEmpty()
+
     fun applyTo(st: DraftUiState): DraftUiState =
         st.copy(
             name = name,
