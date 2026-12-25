@@ -1,10 +1,13 @@
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
+import { HttpResponse, http } from 'msw'
 import { describe, expect, it } from 'vitest'
 
 import { AiDisclosure } from '@/ai/AiDisclosure'
-import { AI_DISCLOSURE_URL } from '@/ai/copy'
 
+import { HOSTED_LEGAL, serverInfo } from '../../test/fixtures'
+import { base } from '../../test/handlers'
 import { render } from '../../test/render'
+import { server } from '../../test/server'
 
 describe('AiDisclosure', () => {
   /**
@@ -12,13 +15,36 @@ describe('AiDisclosure', () => {
    * AI section, where what is sent and kept is written down (review #5).
    * Mutation: render the generic sentence for both arms -> "Anthropic" is missing and this fails.
    */
-  it('names Anthropic and links what is sent on an Anthropic server', () => {
+  it('names Anthropic and links what is sent on an Anthropic server', async () => {
     render(<AiDisclosure generic={false} />)
     const line = screen.getByTestId('ai-disclosure')
     expect(line.textContent).toContain('Anthropic')
-    const link = screen.getByRole('link', { name: 'What is sent' })
-    expect(link).toHaveAttribute('href', AI_DISCLOSURE_URL)
-    expect(AI_DISCLOSURE_URL).toBe('https://taldro.com/privacy#en-9')
+    const link = await screen.findByRole('link', { name: 'What is sent' })
+    expect(link).toHaveAttribute('href', HOSTED_LEGAL.ai_privacy_url)
+    expect(HOSTED_LEGAL.ai_privacy_url).toBe('https://taldro.com/privacy#en-9')
+  })
+
+  /**
+   * MUST-RUN (privacy): a self-hosted server with Anthropic links its operator's AI section, or
+   * nothing -- never taldro.com's, which speaks for taldro.com's servers only.
+   * Mutation: drop `|| aiPrivacyUrl === null` in AiDisclosure -> a link with no href renders and
+   * `queryByRole('link')` is not null.
+   */
+  it("links the operator's AI section, or nothing when they named none", async () => {
+    let asked = false
+    server.use(
+      http.get(`${base}/server`, () => {
+        asked = true
+        return HttpResponse.json(
+          serverInfo({ legal: { privacy_url: null, ai_privacy_url: null, support_email: null } }),
+        )
+      }),
+    )
+    render(<AiDisclosure generic={false} />)
+    await waitFor(() => expect(asked).toBe(true))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.getByTestId('ai-disclosure').textContent).toContain('Anthropic')
+    expect(screen.queryByRole('link')).toBeNull()
   })
 
   /**

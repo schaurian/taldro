@@ -8878,6 +8878,33 @@
           }
         }
       },
+      "LegalInfo": {
+        "type": "object",
+        "description": "The operator's own links (`TALDRO_PRIVACY_URL`, `TALDRO_AI_PRIVACY_URL`,\n`TALDRO_SUPPORT_EMAIL`). `null` means the operator set none, and a client draws no link rather\nthan taldro.com's, whose policy does not speak for this server.",
+        "properties": {
+          "ai_privacy_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The part of it about the AI provider; the privacy policy itself unless set apart."
+          },
+          "privacy_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "This instance's privacy policy, an http(s) URL."
+          },
+          "support_email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where \"Help & feedback\" mails go. `null`: the taldro project's own address."
+          }
+        }
+      },
       "LineKind": {
         "type": "string",
         "enum": [
@@ -10656,6 +10683,10 @@
           "email": {
             "type": "boolean",
             "description": "Whether this server sends mail. \"Forgot password?\", \"Resend verification\" and \"Change\nemail\" exist only when it does.\n\nThe configuration, not the relay's reachability: a client asking this is deciding whether\nto draw a button, and whether the relay happens to be up is what the request that button\nmakes finds out. Probing it here would put an SMTP dial on an anonymous route."
+          },
+          "legal": {
+            "$ref": "#/components/schemas/LegalInfo",
+            "description": "Where this instance's privacy policy and help live. Always sent; declared optional so a\nclient can tell a server older than the field (absent: keep its own built-in links) from\none whose operator set none (present, with nulls: draw no link)."
           },
           "registration": {
             "$ref": "#/components/schemas/Registration",

@@ -1821,6 +1821,17 @@ export interface components {
             item: components["schemas"]["AskItem"];
             reason: components["schemas"]["UndoLeft"];
         };
+        /** @description The operator's own links (`TALDRO_PRIVACY_URL`, `TALDRO_AI_PRIVACY_URL`,
+         *     `TALDRO_SUPPORT_EMAIL`). `null` means the operator set none, and a client draws no link rather
+         *     than taldro.com's, whose policy does not speak for this server. */
+        LegalInfo: {
+            /** @description The part of it about the AI provider; the privacy policy itself unless set apart. */
+            ai_privacy_url?: string | null;
+            /** @description This instance's privacy policy, an http(s) URL. */
+            privacy_url?: string | null;
+            /** @description Where "Help & feedback" mails go. `null`: the taldro project's own address. */
+            support_email?: string | null;
+        };
         /** @enum {string} */
         LineKind: "item" | "consumable" | "food" | "packaging" | "service" | "fee" | "deposit" | "voucher" | "discount";
         LoginRequest: {
@@ -2496,6 +2507,10 @@ export interface components {
              *     to draw a button, and whether the relay happens to be up is what the request that button
              *     makes finds out. Probing it here would put an SMTP dial on an anonymous route. */
             email: boolean;
+            /** @description Where this instance's privacy policy and help live. Always sent; declared optional so a
+             *     client can tell a server older than the field (absent: keep its own built-in links) from
+             *     one whose operator set none (present, with nulls: draw no link). */
+            legal?: components["schemas"]["LegalInfo"];
             /** @description `invite`: registration needs an invite code, so a client shows the invite flow rather
              *     than a "Register" link. */
             registration: components["schemas"]["Registration"];
@@ -2746,6 +2761,7 @@ export type SchemaJobResult = components['schemas']['JobResult'];
 export type SchemaJobState = components['schemas']['JobState'];
 export type SchemaLabelContent = components['schemas']['LabelContent'];
 export type SchemaLeftItem = components['schemas']['LeftItem'];
+export type SchemaLegalInfo = components['schemas']['LegalInfo'];
 export type SchemaLineKind = components['schemas']['LineKind'];
 export type SchemaLoginRequest = components['schemas']['LoginRequest'];
 export type SchemaLookupMatch = components['schemas']['LookupMatch'];

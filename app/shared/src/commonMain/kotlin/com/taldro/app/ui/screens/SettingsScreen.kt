@@ -66,6 +66,7 @@ import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.ErrorLine
 import com.taldro.app.ui.components.HoldToConfirm
 import com.taldro.app.ui.components.LegalLinks
+import com.taldro.app.ui.components.LocalServerLegal
 import com.taldro.app.ui.components.PRIMARY_TARGET_DP
 import com.taldro.app.ui.components.SECONDARY_TARGET_DP
 import com.taldro.app.ui.components.ScreenHeader
@@ -913,14 +914,18 @@ private fun AboutBlock(state: SettingsUiState) {
 @Composable
 private fun FeedbackRow(version: String) {
     val uri = LocalUriHandler.current
+    // The operator's help address when the server named one; the taldro project's otherwise.
+    val address = LocalServerLegal.current.supportEmail ?: FeedbackMail.ADDRESS
     Column {
         TextButton(
-            onClick = { runCatching { uri.openUri(FeedbackMail.mailto(version, platformName(), osVersion())) } },
+            onClick = {
+                runCatching { uri.openUri(FeedbackMail.mailto(version, platformName(), osVersion(), address)) }
+            },
             shape = MaterialTheme.shapes.medium,
             modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.SETTINGS_FEEDBACK),
         ) { Text(FeedbackMail.LABEL) }
         Text(
-            FeedbackMail.SENTENCE,
+            FeedbackMail.sentence(address),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

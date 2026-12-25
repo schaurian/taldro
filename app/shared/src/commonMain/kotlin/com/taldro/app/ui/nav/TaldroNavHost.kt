@@ -1,5 +1,6 @@
 package com.taldro.app.ui.nav
 
+import com.taldro.app.ui.components.LocalServerLegal
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -53,7 +54,9 @@ fun SignInNavHost(graph: AppGraph) {
     val navigator = remember(nav) { graph.navigatorFactory(nav) }
     val entry by nav.currentBackStackEntryAsState()
     LaunchedEffect(entry) { navigator.onEntryChanged(entry) }
-    CompositionLocalProvider(LocalNavigator provides navigator) {
+    // The server field's answer, once `SignInViewModel` has asked: its operator's privacy policy under the form.
+    val legal by graph.capabilities.legal.collectAsStateWithLifecycle()
+    CompositionLocalProvider(LocalNavigator provides navigator, LocalServerLegal provides legal) {
         NavHost(navController = nav, startDestination = SignInRoute) {
             composable<SignInRoute> {
                 SignInScreen(viewModel = viewModel { graph.signInViewModel() })
@@ -102,6 +105,7 @@ fun MainNavHost(
     // is non-null (`TaldroApp`), so "a boot with no session asks nothing" still holds.
     val ai by graph.capabilities.ai.collectAsStateWithLifecycle()
     val retention by graph.capabilities.retention.collectAsStateWithLifecycle()
+    val legal by graph.capabilities.legal.collectAsStateWithLifecycle()
     // The one ask a signed-in app makes of `GET /server`: whether this instance sends mail decides whether
     // the banner can appear at all, and nothing else on this path would have asked.
     LaunchedEffect(graph) { graph.capabilities.refresh() }
@@ -123,7 +127,7 @@ fun MainNavHost(
 
     RouteSharedReceipts(graph, navigator)
 
-    CompositionLocalProvider(LocalNavigator provides navigator) {
+    CompositionLocalProvider(LocalNavigator provides navigator, LocalServerLegal provides legal) {
         NavHost(navController = nav, startDestination = ScanRoute) {
             // The name says Scan and the screen says Home, and that mismatch is deliberate: the route's
             // identity is load-bearing in `ScanMachine` (`host == ScanHost.Scan` means "the Stow panel is on

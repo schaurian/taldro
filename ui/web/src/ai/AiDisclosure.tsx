@@ -1,7 +1,9 @@
 import { Anchor, Text } from '@mantine/core'
 import type { ReactNode } from 'react'
 
-import { AI_DISCLOSURE_LINK, AI_DISCLOSURE_URL, aiDisclosure } from './copy'
+import { useLegal } from '@/api/useServerInfo'
+
+import { AI_DISCLOSURE_LINK, aiDisclosure } from './copy'
 
 /**
  * Who does the AI, in one quiet line beside the control that sends to it (review #5). `generic`
@@ -16,13 +18,14 @@ export function AiDisclosure({
   generic: boolean
   testId?: string
 }): ReactNode {
+  const { aiPrivacyUrl } = useLegal()
   return (
     <Text size="sm" c="dimmed" data-testid={testId}>
       {aiDisclosure(generic)}
-      {generic ? null : (
+      {generic || aiPrivacyUrl === null ? null : (
         <>
           {' '}
-          <Anchor href={AI_DISCLOSURE_URL} target="_blank" rel="noopener noreferrer" size="sm">
+          <Anchor href={aiPrivacyUrl} target="_blank" rel="noopener noreferrer" size="sm">
             {AI_DISCLOSURE_LINK}
           </Anchor>
         </>

@@ -49,6 +49,15 @@ data:
   {{- with .Values.config.publicApiUrl }}
   TALDRO_PUBLIC_API_URL: {{ . | quote }}
   {{- end }}
+  {{- with .Values.config.privacyUrl }}
+  TALDRO_PRIVACY_URL: {{ . | quote }}
+  {{- end }}
+  {{- with .Values.config.aiPrivacyUrl }}
+  TALDRO_AI_PRIVACY_URL: {{ . | quote }}
+  {{- end }}
+  {{- with .Values.config.supportEmail }}
+  TALDRO_SUPPORT_EMAIL: {{ . | quote }}
+  {{- end }}
   {{- if .Values.config.smtp.host }}
   TALDRO_SMTP_HOST: {{ .Values.config.smtp.host | quote }}
   TALDRO_SMTP_PORT: {{ .Values.config.smtp.port | int64 | quote }}

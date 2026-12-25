@@ -71,7 +71,8 @@ services:
       TALDRO_PUBLIC_API_URL: ${TALDRO_PUBLIC_API_URL:-}
       # Your own privacy policy and help address, which the web UI and the apps link instead of
       # taldro.com's (taldro.com's policy does not speak for your server). Empty: no privacy link,
-      # and "Help & feedback" mails the taldro project. See ../docs/self-hosting.md, "Your links".
+      # and "Help & feedback" mails the taldro project. See ../docs/self-hosting.md,
+      # "Your privacy policy and help address".
       TALDRO_PRIVACY_URL: ${TALDRO_PRIVACY_URL:-}
       TALDRO_AI_PRIVACY_URL: ${TALDRO_AI_PRIVACY_URL:-}
       TALDRO_SUPPORT_EMAIL: ${TALDRO_SUPPORT_EMAIL:-}
