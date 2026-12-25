@@ -12,6 +12,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -147,8 +148,8 @@ class SettingsEmailTest {
             vm.setEmailPassword("wrong")
             g.server.fail("POST", "/me/email", 401, "invalid_credentials")
             vm.changeEmail()
-            vm.state.first { it.fieldErrors.containsKey("current_password") }
-            assertEquals(AuthCopy.PASSWORD_WRONG, vm.state.value.fieldErrors["current_password"])
+            vm.state.first { it.fieldErrors.containsKey(EMAIL_PASSWORD_FIELD) }
+            assertEquals(AuthCopy.PASSWORD_WRONG, vm.state.value.fieldErrors[EMAIL_PASSWORD_FIELD])
 
             vm.setNewEmail("not-an-address")
             vm.setEmailPassword("correct horse")
@@ -183,8 +184,57 @@ class SettingsEmailTest {
             g.server.fail("POST", "/me/email", 401, "invalid_credentials")
             vm.changeEmail()
             vm.state.first { it.fieldErrors.isNotEmpty() }
-            assertEquals(AuthCopy.PASSWORD_WRONG, vm.state.value.fieldErrors["current_password"])
+            assertEquals(AuthCopy.PASSWORD_WRONG, vm.state.value.fieldErrors[EMAIL_PASSWORD_FIELD])
             assertEquals(null, vm.state.value.fieldErrors["password"])
+            g.close()
+        }
+
+    /**
+     * App sweep 2, #6: Change password's wrong current password appeared under Change email's box as well (one
+     * shared `current_password` key), and the raw "invalid email or password" / `invalid_credentials` banner
+     * sat on top of both.
+     * Mutation: `"current_password"` for `EMAIL_PASSWORD_FIELD` in `withEmailError` -> after the email refusal
+     * the password form's key is set too and the second `assertNull` fails.
+     * Mutation: `bannerError` returns `error` for `InvalidCredentials` -> `assertNull(…bannerError)` fails.
+     */
+    @Test
+    fun each_form_keeps_its_own_wrong_password_and_neither_raises_the_banner() =
+        runTest {
+            val g = TestGraph(scheduler = testScheduler)
+            val vm = ready(g, verified = true)
+
+            g.server.fail("POST", "/me/password", 401, "invalid_credentials")
+            vm.setCurrentPassword("wrong")
+            vm.setNewPassword("a longer password")
+            vm.savePassword()
+            vm.state.first { it.fieldErrors.containsKey("current_password") }
+            assertNull(vm.state.value.fieldErrors[EMAIL_PASSWORD_FIELD], "not under the email block's box")
+            assertEquals("invalid_credentials", vm.state.value.error?.code, "the error itself is kept")
+            assertNull(vm.state.value.bannerError, "said under the box, so not again at the top")
+
+            vm.setCurrentPassword("")
+            vm.setNewEmail("new@example.com")
+            vm.setEmailPassword("wrong")
+            g.server.fail("POST", "/me/email", 401, "invalid_credentials")
+            vm.changeEmail()
+            vm.state.first { it.fieldErrors.containsKey(EMAIL_PASSWORD_FIELD) }
+            assertNull(vm.state.value.fieldErrors["current_password"], "not under Change password's box")
+            assertNull(vm.state.value.bannerError)
+            g.close()
+        }
+
+    /** A refusal that is about the server, not a box, still reaches the banner. */
+    @Test
+    fun a_server_error_still_raises_the_banner() =
+        runTest {
+            val g = TestGraph(scheduler = testScheduler)
+            val vm = ready(g, verified = true)
+            g.server.fail("POST", "/me/password", 500, "internal")
+            vm.setCurrentPassword("right")
+            vm.setNewPassword("a longer password")
+            vm.savePassword()
+            vm.state.first { it.error != null }
+            assertEquals(vm.state.value.error, vm.state.value.bannerError)
             g.close()
         }
 }

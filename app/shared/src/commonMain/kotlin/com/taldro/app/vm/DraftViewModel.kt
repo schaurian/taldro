@@ -1,5 +1,6 @@
 package com.taldro.app.vm
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.taldro.app.ai.AiConsent
@@ -29,6 +30,7 @@ import com.taldro.app.print.AutoPrint
 import com.taldro.app.print.AutoPrintState
 import com.taldro.app.repo.ItemRepository
 import com.taldro.app.scan.CodePayload
+import com.taldro.app.ui.nav.CarriedPlace
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,8 +42,11 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 
@@ -184,6 +189,16 @@ class DraftViewModel(
     private val manual: Boolean = false,
     /** What the quick panel's Name field held; only read when [manual]. */
     private val initialName: String = "",
+    /**
+     * Where Home's panel said **Goes in** (app sweep 2, #1): drawn in the place row WITH **Change**, pinned only
+     * when the person picked it there. Ignored when [parentId] is given -- that is a screen opened inside a place.
+     */
+    carried: CarriedPlace? = null,
+    /**
+     * The entry's saved state (app sweep 2, #4): the form's typed words survive a process death through it.
+     * Words only -- see [DraftFields] for what is kept out and why.
+     */
+    private val saved: SavedStateHandle = SavedStateHandle(),
     private val compress: suspend (ByteArray, Int, Int) -> ByteArray = { bytes, edge, quality ->
         compressForUpload(bytes, edge, quality)
     },
@@ -196,7 +211,8 @@ class DraftViewModel(
      */
     private val mutable =
         MutableStateFlow(
-            DraftUiState(parentId = parentId, placePinned = parentId != null, placeFixed = parentId != null),
+            DraftUiState(parentId = parentId, placePinned = parentId != null, placeFixed = parentId != null)
+                .withCarried(if (parentId == null) carried else null),
         )
 
     /** The words to ask about, or null for "ask nothing". Debounced in `init`. */
@@ -231,8 +247,11 @@ class DraftViewModel(
          */
         if (manual) {
             mutable.update { it.copy(stage = DraftStage.Editing, name = initialName) }
-            dupChanged()
         }
+        // Back from a process death: the words the person had typed, over the route's seed (#4).
+        restoreFields()
+        // A seeded name is words about the thing: an unpinned place is asked about, as a typed one would be.
+        if (manual) placeChanged()
         if (fromFind) {
             findHandoff.take(active.id)?.let { handed ->
                 mutable.update { it.copy(stage = DraftStage.Editing, photo = handed.photo) }
@@ -295,6 +314,18 @@ class DraftViewModel(
         viewModelScope.launch {
             pickerQueries.debounce(PICK_DEBOUNCE_MS).collectLatest { q -> if (q != null) loadPickRows(q) }
         }
+        // Every change to the words is written to the entry's saved state as it happens (#4).
+        viewModelScope.launch {
+            mutable.map { DraftFields.of(it) }.distinctUntilChanged().collect { fields ->
+                saved[SAVED_FIELDS] = savedJson.encodeToString(DraftFields.serializer(), fields)
+            }
+        }
+    }
+
+    private fun restoreFields() {
+        val text = saved.get<String>(SAVED_FIELDS) ?: return
+        val fields = runCatching { savedJson.decodeFromString(DraftFields.serializer(), text) }.getOrNull() ?: return
+        mutable.update { fields.applyTo(it) }
     }
 
     /**
@@ -694,8 +725,70 @@ class DraftViewModel(
         /** The picker's search settles faster than the placement ask: it answers a person looking at a list. */
         const val PICK_DEBOUNCE_MS = 250L
         private const val JPEG = "image/jpeg"
+
+        /** The one key the form writes into its entry's saved state. */
+        const val SAVED_FIELDS = "draft.fields"
+        private val savedJson = Json { ignoreUnknownKeys = true }
     }
 }
+
+/**
+ * What of the form survives a process death (app sweep 2, #4): the WORDS -- name, description, properties and
+ * accepted tags, with their drafted marks. One JSON string, because a `Bundle` takes a string on every
+ * platform. The photograph and the draft's offers stay out, for the reason `DraftRoute` gives: a photograph is a
+ * megabyte, and saved state is written to disk by the system (`FindPhotoNotKeptTest`).
+ */
+@Serializable
+internal data class DraftFields(
+    val name: String = "",
+    val nameDrafted: Boolean = false,
+    val description: String = "",
+    val descriptionDrafted: Boolean = false,
+    val keys: List<String> = emptyList(),
+    val values: List<String> = emptyList(),
+    val drafted: List<Boolean> = emptyList(),
+    val tags: List<String> = emptyList(),
+) {
+    fun applyTo(st: DraftUiState): DraftUiState =
+        st.copy(
+            name = name,
+            nameDrafted = nameDrafted,
+            description = description,
+            descriptionDrafted = descriptionDrafted,
+            properties =
+                keys.indices.map { i ->
+                    DraftProperty(keys[i], values.getOrElse(i) { "" }, drafted.getOrElse(i) { false })
+                },
+            tags = tags,
+        )
+
+    companion object {
+        fun of(st: DraftUiState) =
+            DraftFields(
+                name = st.name,
+                nameDrafted = st.nameDrafted,
+                description = st.description,
+                descriptionDrafted = st.descriptionDrafted,
+                keys = st.properties.map { it.key },
+                values = st.properties.map { it.value },
+                drafted = st.properties.map { it.drafted },
+                tags = st.tags,
+            )
+    }
+}
+
+/** Home's **Goes in**, seeded into a top-level form: visible, changeable, pinned only if the person picked it. */
+private fun DraftUiState.withCarried(carried: CarriedPlace?): DraftUiState =
+    if (carried == null) {
+        this
+    } else {
+        copy(
+            parentId = carried.id,
+            placeName = carried.id?.let { carried.name },
+            placeReason = if (carried.pinned) null else carried.reason,
+            placePinned = carried.pinned,
+        )
+    }
 
 /** The web's `replaceable`: a draft may fill a field that is empty or that a draft filled, never a typed one. */
 private fun replaceable(

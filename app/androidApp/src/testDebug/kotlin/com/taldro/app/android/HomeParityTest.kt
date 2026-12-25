@@ -4,8 +4,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -13,6 +15,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -102,6 +105,39 @@ class HomeParityTest {
         assertEquals("the name is one line", 1, layout.lineCount)
         assertTrue("the name's one line is ellipsized", layout.isLineEllipsized(0))
     }
+
+    /**
+     * App sweep 2, #9: at large text the bar grows to hold both lines; a fixed 60 dp clipped the role-and-count
+     * line ("Owner · 1 item" cut through the middle on the iOS XXXL capture).
+     *
+     * Mutation: `.height(APP_BAR_DP.dp)` back in place of `heightIn(min = …).height(IntrinsicSize.Min)` -> the
+     * second line's bottom lies below the chip's and the assertion fails.
+     */
+    @Test
+    fun theSecondLineIsNotClippedAtDoubleTextSize() {
+        val line = "Owner · 1 item"
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides doubled(LocalDensity.current)) {
+                TaldroTheme(darkTheme = false) {
+                    Box(Modifier.width(NARROW)) {
+                        PlaceBar(
+                            state = HomeUiState(inventoryName = "Home", inventoryLine = line, hasInventory = true),
+                            onInventories = {},
+                            onHub = {},
+                            onAsk = {},
+                        )
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        val chip = compose.onNodeWithTag(Tags.SCAN_INVENTORY_CHIP).getUnclippedBoundsInRoot()
+        val text = compose.onNodeWithText(line, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertTrue("the second line ($text) lies inside the bar's chip ($chip)", text.bottom <= chip.bottom)
+        assertTrue("the first line is not pushed above the chip either", text.top >= chip.top)
+    }
+
+    private fun doubled(from: Density): Density = Density(density = from.density, fontScale = from.fontScale * 2f)
 
     private companion object {
         val NARROW = 320.dp

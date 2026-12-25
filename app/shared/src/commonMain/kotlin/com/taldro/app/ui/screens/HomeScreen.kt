@@ -5,6 +5,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -57,6 +61,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -112,6 +117,7 @@ import com.taldro.app.ui.components.ThumbBar
 import com.taldro.app.ui.components.VerificationBanner
 import com.taldro.app.ui.icons.TaldroIcons
 import com.taldro.app.ui.nav.BrowseRoute
+import com.taldro.app.ui.nav.DraftRoute
 import com.taldro.app.ui.nav.Navigator
 import com.taldro.app.ui.text.ImportCopy
 import com.taldro.app.ui.text.numberShaped
@@ -123,6 +129,7 @@ import com.taldro.app.vm.HomeUiState
 import com.taldro.app.vm.HomeViewModel
 import com.taldro.app.vm.PlaceCopy
 import com.taldro.app.vm.ScanViewModel
+import com.taldro.app.vm.detailsRoute
 import kotlin.math.roundToInt
 
 /**
@@ -157,7 +164,7 @@ fun HomeScreen(
     aiDrafts: Boolean,
     onDraftFromPhoto: () -> Unit,
     /** **Add details** (review r1): the whole New item form, for the create panel's place and typed name. */
-    onAddDetails: (parentId: String?, name: String) -> Unit = { _, _ -> },
+    onAddDetails: (DraftRoute) -> Unit = {},
     /** `GET /server`'s `ai.find` (#342): false composes no **AI photo** option on the look-up panel. */
     aiFind: Boolean = false,
     onFindByPhoto: () -> Unit = {},
@@ -186,6 +193,14 @@ fun HomeScreen(
     // screen and zero otherwise — a stale height would leave a gap under a list with no strip over it.
     var stripOverlapPx by remember { mutableIntStateOf(0) }
     if (sessionCount == 0 && stripOverlapPx != 0) stripOverlapPx = 0
+
+    // App sweep 2, #3: typing a search with the keyboard up left the results ZERO rows tall on a phone -- the
+    // header rows, the banners, the tape and the thumb bar took everything the keyboard did not. While the
+    // search has focus AND the keyboard is up, only the place bar, the field and its scope row stay.
+    var searchFocused by remember { mutableStateOf(false) }
+    val keyboardUp = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val chrome = homeChrome(searchFocused = searchFocused, keyboardUp = keyboardUp)
+    if (!chrome.tape && stripOverlapPx != 0) stripOverlapPx = 0
 
     RefreshOnResume(vm)
     val lookupRequested by navigator.lookupRequested.collectAsStateWithLifecycle()
@@ -221,21 +236,23 @@ fun HomeScreen(
                 // so a reference to it does not match `() -> Unit`.
                 onAsk = { navigator.openAsk() },
             )
-            ScanStrip(
-                state = scanState,
-                scanner = scanner,
-                status = status,
-                onLookup = { lookup = "" },
-                onTapToScan = scan::rearm,
-                modifier =
-                    Modifier.onGloballyPositioned { coords ->
-                        stripTopPx = coords.positionInRoot().y.roundToInt()
-                        stripHeightPx = coords.size.height
-                    },
-            )
+            if (chrome.header) {
+                ScanStrip(
+                    state = scanState,
+                    scanner = scanner,
+                    status = status,
+                    onLookup = { lookup = "" },
+                    onTapToScan = scan::rearm,
+                    modifier =
+                        Modifier.onGloballyPositioned { coords ->
+                            stripTopPx = coords.positionInRoot().y.roundToInt()
+                            stripHeightPx = coords.size.height
+                        },
+                )
+            }
             // Task 4's line, kept verbatim and kept HERE: AccessLost / Offline lives on this screen and
             // nowhere else (6.2, 6.8), and losing access to an inventory becomes visible through it.
-            noticeText(notice)?.let { line ->
+            noticeText(notice)?.takeIf { chrome.header }?.let { line ->
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = GUTTER_DP.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -259,15 +276,17 @@ fun HomeScreen(
             }
             // The one screen that is never popped, so the nag cannot be walked away from (plan, decided
             // question 14). It composes nothing at all while the address is confirmed.
-            VerificationBanner(
-                state = verification,
+            if (chrome.header) {
+                VerificationBanner(
+                    state = verification,
                 onResend = onResendVerification,
                 bannerTag = Tags.HOME_VERIFY_BANNER,
                 resendTag = Tags.HOME_VERIFY_RESEND,
-                noticeTag = Tags.HOME_VERIFY_NOTICE,
-                modifier = Modifier.padding(horizontal = GUTTER_DP.dp),
-            )
-            SearchField(state = state, onQuery = vm::setQuery)
+                    noticeTag = Tags.HOME_VERIFY_NOTICE,
+                    modifier = Modifier.padding(horizontal = GUTTER_DP.dp),
+                )
+            }
+            SearchField(state = state, onQuery = vm::setQuery, onFocus = { searchFocused = it })
             ScopeSortRow(
                 state = state,
                 onScope = vm::setScope,
@@ -297,7 +316,7 @@ fun HomeScreen(
                 )
                 // 3.1: the strip expands OVER the list rather than pushing it, so a Stow session's history
                 // never costs the rows underneath it. Its own Surface, or the rows would read through it.
-                if (sessionCount > 0) {
+                if (sessionCount > 0 && chrome.tape) {
                     Surface(
                         color = MaterialTheme.colorScheme.surface,
                         modifier =
@@ -318,16 +337,18 @@ fun HomeScreen(
                     }
                 }
             }
-            HomeBar(
-                state = state,
+            if (chrome.bar) {
+                HomeBar(
+                    state = state,
                 vm = vm,
                 scan = scan,
                 scanState = scanState,
                 banner = banner,
                 aiDrafts = aiDrafts,
                 onDraftFromPhoto = onDraftFromPhoto,
-                onAddDetails = { onAddDetails(state.createParentId, state.createName) },
-            )
+                    onAddDetails = { onAddDetails(state.detailsRoute()) },
+                )
+            }
         }
         if (debug) {
             // `ScanState.name` verbatim (9.1) for the Maestro flows. It was a bare "Idle" line under the scan
@@ -400,15 +421,22 @@ fun PlaceBar(
 ) {
     Surface(color = MaterialTheme.colorScheme.surface) {
         Column {
+            // At least the app bar's height, and taller when the two lines need it (app sweep 2, #9): a fixed
+            // 60 dp clipped the role-and-count line at large Dynamic Type. Intrinsic, so the chip's tap target
+            // still fills the bar's whole height without the bar filling the screen's.
             Row(
-                modifier = Modifier.fillMaxWidth().height(APP_BAR_DP.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = APP_BAR_DP.dp)
+                        .height(IntrinsicSize.Min),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(
                     modifier =
                         Modifier
                             .weight(1f)
-                            .fillMaxSize()
+                            .fillMaxHeight()
                             .clickable(onClick = onInventories)
                             .padding(horizontal = GUTTER_DP.dp)
                             .testTag(Tags.SCAN_INVENTORY_CHIP),
@@ -556,6 +584,7 @@ internal fun showsTapToScan(scanner: ScannerState): Boolean = scanner == Scanner
 fun SearchField(
     state: HomeUiState,
     onQuery: (String) -> Unit,
+    onFocus: (Boolean) -> Unit = {},
 ) {
     val focus = LocalFocusManager.current
     OutlinedTextField(
@@ -582,6 +611,7 @@ fun SearchField(
                 .fillMaxWidth()
                 .padding(horizontal = GUTTER_DP.dp, vertical = 4.dp)
                 .heightIn(min = SECONDARY_TARGET_DP.dp)
+                .onFocusChanged { onFocus(it.isFocused) }
                 .testTag(Tags.BROWSE_SEARCH),
     )
 }
@@ -990,6 +1020,29 @@ fun HomeEmptyState(
                 modifier = Modifier.testTag(Tags.HOME_EMPTY),
             )
     }
+}
+
+/** Which of Home's rows around the list are drawn; see [homeChrome]. */
+data class HomeChrome(
+    /** The scan strip, the session notice and the verification banner. */
+    val header: Boolean,
+    /** The session's tape strip over the list. */
+    val tape: Boolean,
+    /** The thumb bar: banners, **New item**, the create panel. */
+    val bar: Boolean,
+)
+
+/**
+ * App sweep 2, #3. Typing a search with the keyboard up is the one moment the RESULTS are the screen, so the
+ * rows that are about something else fold away -- but only while the keyboard really is up: Android's Back
+ * hides the keyboard and keeps the focus, and folding on focus alone would leave Home with no **New item**.
+ */
+fun homeChrome(
+    searchFocused: Boolean,
+    keyboardUp: Boolean,
+): HomeChrome {
+    val all = !(searchFocused && keyboardUp)
+    return HomeChrome(header = all, tape = all, bar = all)
 }
 
 /**
