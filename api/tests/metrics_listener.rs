@@ -1,5 +1,5 @@
 //! `/metrics` stays off the public host (security audit M2): its own listener serves it, and the
-//! public listener answers it only to a caller with no proxy in front.
+//! public listener does not answer it at all (security review 2026-12-25).
 
 use crate::common;
 
@@ -9,25 +9,21 @@ use http_body_util::BodyExt;
 use sqlx::PgPool;
 use tower::ServiceExt;
 
-/// MUST-RUN mutation: route `/metrics` on the public router to `metrics::render` again -> the
-/// request through the ingress (`x-forwarded-for`) is a 200 with every series in it.
+/// **MUST-RUN.** Mutation: route `/metrics` on the public router again (to `metrics::render`)
+/// -> the direct request, the one a client of a self-hosted API published on its own port makes,
+/// is a 200 with every series in it (security review 2026-12-25).
 #[sqlx::test]
-async fn metrics_are_not_served_through_the_ingress(pool: PgPool) {
+async fn metrics_are_not_served_on_the_public_listener(pool: PgPool) {
     let app = App::new(pool);
-    for header in ["x-forwarded-for", "forwarded", "x-real-ip"] {
+    for header in [None, Some("x-forwarded-for"), Some("forwarded"), Some("x-real-ip")] {
+        let headers: Vec<(&str, &str)> = header.map(|h| (h, "203.0.113.9")).into_iter().collect();
         let res = app
-            .req_with_headers("GET", "/metrics", None, None, &[(header, "203.0.113.9")])
+            .req_with_headers("GET", "/metrics", None, None, &headers)
             .await;
-        assert_eq!(res.status, StatusCode::NOT_FOUND, "{header}");
+        assert_eq!(res.status, StatusCode::NOT_FOUND, "{header:?}");
         assert_eq!(res.code(), "not_found");
-        assert!(!res.text().contains("taldro_"), "{header}");
+        assert!(!res.text().contains("taldro_"), "{header:?}");
     }
-    // The in-cluster scraper of today dials the pod with no proxy header.
-    let direct = app
-        .req("GET", "/metrics", None, None)
-        .await
-        .expect(StatusCode::OK);
-    assert!(direct.text().contains("taldro_db_pool_size"));
 }
 
 /// The metrics listener's router serves the same document and nothing else.

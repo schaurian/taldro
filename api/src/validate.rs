@@ -1,3 +1,10 @@
+use icu_normalizer::ComposingNormalizerBorrowed;
+use icu_properties::props::{
+    CanonicalCombiningClass, DefaultIgnorableCodePoint, Emoji, EmojiModifier,
+    ExtendedPictographic, GeneralCategory, GeneralCategoryGroup, UnifiedIdeograph,
+};
+use icu_properties::{CodePointMapData, CodePointSetData};
+
 use crate::error::{AppError, AppResult, FieldError};
 
 /// The message for U+0000, stated once because five modules enforce the rule and their tests
@@ -77,44 +84,126 @@ fn is_refused_format(c: char) -> bool {
 const ZWNJ: char = '\u{200C}';
 const ZWJ: char = '\u{200D}';
 const BLACK_FLAG: char = '\u{1F3F4}';
+const CANCEL_TAG: char = '\u{E007F}';
+const COMBINING_KEYCAP: char = '\u{20E3}';
 
 fn is_tag_character(c: char) -> bool {
     ('\u{E0020}'..='\u{E007F}').contains(&c)
 }
 
-/// True when `value` carries a formatting character that short text refuses: one of
-/// [`is_refused_format`]'s, a ZWJ or ZWNJ that does not stand between two non-ASCII characters
-/// (an emoji sequence, a Persian word) -- so `b\u{200D}ox` is refused and a family emoji is not --
-/// or a tag character that does not follow a black flag or another tag character.
-pub fn has_invisible(value: &str) -> bool {
-    let chars: Vec<char> = value.chars().collect();
-    let joinable = |c: Option<&char>| {
-        c.is_some_and(|&c| !c.is_ascii() && c != ZWJ && c != ZWNJ && !is_refused_format(c))
-    };
-    chars.iter().enumerate().any(|(i, &c)| {
-        if is_refused_format(c) {
-            return true;
-        }
-        if c == ZWJ || c == ZWNJ {
-            let before = i.checked_sub(1).and_then(|j| chars.get(j));
-            return !(joinable(before) && joinable(chars.get(i + 1)));
-        }
-        if is_tag_character(c) {
-            let before = i.checked_sub(1).and_then(|j| chars.get(j)).copied();
-            return !before.is_some_and(|b| b == BLACK_FLAG || is_tag_character(b));
-        }
-        false
-    })
+/// A tag character a subdivision flag spells its code with: a digit or a lowercase letter.
+fn is_tag_spec(c: char) -> bool {
+    ('\u{E0030}'..='\u{E0039}').contains(&c) || ('\u{E0061}'..='\u{E007A}').contains(&c)
 }
 
-/// True when `c` puts nothing on the screen by itself: whitespace, the joiners, variation
-/// selectors, the combining grapheme joiner, the tag characters, the Hangul fillers and the
+fn general_category(c: char) -> GeneralCategory {
+    CodePointMapData::<GeneralCategory>::new().get(c)
+}
+
+/// Everything that puts nothing on the screen by itself and is not a space: every formatting
+/// character (Unicode `Cf`), the line and paragraph separators (`Zl`, `Zp`), and every
+/// `Default_Ignorable_Code_Point` -- which is where the Hangul fillers, the combining grapheme
+/// joiner, the Khmer inherent vowels, the Mongolian free variation selectors and every variation
+/// selector live. The security review of 2026-12-25 found eleven of these accepted by the
+/// allow-list this replaced, among them a run of tag characters long enough to carry a hidden
+/// instruction to the AI. A class, not a list, so the next one is refused before anybody finds it.
+fn is_invisible_class(c: char) -> bool {
+    is_refused_format(c)
+        || matches!(
+            general_category(c),
+            GeneralCategory::Format
+                | GeneralCategory::LineSeparator
+                | GeneralCategory::ParagraphSeparator
+        )
+        || CodePointSetData::new::<DefaultIgnorableCodePoint>().contains(c)
+}
+
+/// The places an invisible character is spelling rather than hiding, judged by its neighbours.
+/// `flag[i]` is true for every tag character inside a well-formed subdivision flag.
+fn is_allowed_in_context(chars: &[char], i: usize, flag: &[bool]) -> bool {
+    let c = chars[i];
+    let before = i.checked_sub(1).map(|j| chars[j]);
+    let after = chars.get(i + 1).copied();
+    let set = |p: &dyn Fn(char) -> bool, c: Option<char>| c.is_some_and(p);
+    let pictographic = |c: char| CodePointSetData::new::<ExtendedPictographic>().contains(c);
+    let modifier = |c: char| CodePointSetData::new::<EmojiModifier>().contains(c);
+    let emoji = |c: char| CodePointSetData::new::<Emoji>().contains(c);
+    let virama = |c: char| {
+        CodePointMapData::<CanonicalCombiningClass>::new().get(c) == CanonicalCombiningClass::Virama
+    };
+    let letter_or_mark = |c: char| {
+        !c.is_ascii()
+            && (GeneralCategoryGroup::Letter.contains(general_category(c))
+                || GeneralCategoryGroup::Mark.contains(general_category(c)))
+            && !is_invisible_class(c)
+    };
+    match c {
+        // An emoji ZWJ sequence (a family, a rainbow flag, a profession with a skin tone), or the
+        // half form an Indic script builds with a virama. NOT between two letters: there it joins
+        // nothing anyone can see, and `\u{0431}\u{200D}\u{043E}` is a second spelling of a word.
+        ZWJ => {
+            (set(&|b| pictographic(b) || modifier(b) || b == '\u{FE0F}', before)
+                && set(&pictographic, after))
+                || (set(&virama, before) && set(&letter_or_mark, after))
+        }
+        // Ordinary spelling in Persian and in Indic scripts: between two letters (or marks) of a
+        // script that is not ASCII.
+        ZWNJ => set(&letter_or_mark, before) && set(&letter_or_mark, after),
+        // Emoji presentation (U+FE0F) or text presentation (U+FE0E) of a character that has both.
+        // After an ASCII digit, `#` or `*` only as a keycap, which is the one place an ASCII
+        // character takes one: `a\u{FE0F}` is `a` with a hidden character behind it.
+        '\u{FE0E}' | '\u{FE0F}' => match before {
+            Some(b) if b.is_ascii() => emoji(b) && after == Some(COMBINING_KEYCAP),
+            Some(b) => emoji(b) && !is_invisible_class(b),
+            None => false,
+        },
+        // Ideographic variation selectors pick a glyph of the CJK ideograph before them.
+        '\u{E0100}'..='\u{E01EF}' => {
+            set(&|b| CodePointSetData::new::<UnifiedIdeograph>().contains(b), before)
+        }
+        // Mongolian free variation selectors pick a form of the Mongolian letter before them.
+        '\u{180B}'..='\u{180D}' | '\u{180F}' => {
+            set(&|b| ('\u{1820}'..='\u{18AA}').contains(&b), before)
+        }
+        c if is_tag_character(c) => flag[i],
+        _ => false,
+    }
+}
+
+/// True when `value` carries a character that is invisible on its own ([`is_invisible_class`])
+/// anywhere it is not spelling something ([`is_allowed_in_context`]): ZWJ only inside an emoji
+/// sequence or after a virama, ZWNJ only between two non-ASCII letters, a presentation selector
+/// only after an emoji (or as a keycap), and tag characters only inside a well-formed subdivision
+/// flag -- a black flag, two to six tag letters or digits, and the cancel tag -- so a run of tag
+/// characters can no longer carry text nobody sees.
+pub fn has_invisible(value: &str) -> bool {
+    let chars: Vec<char> = value.chars().collect();
+    let mut flag = vec![false; chars.len()];
+    for (i, &c) in chars.iter().enumerate() {
+        if c != BLACK_FLAG {
+            continue;
+        }
+        let spec = chars[i + 1..]
+            .iter()
+            .take_while(|&&t| is_tag_spec(t))
+            .count();
+        if (2..=6).contains(&spec) && chars.get(i + 1 + spec) == Some(&CANCEL_TAG) {
+            for f in &mut flag[i + 1..=i + 1 + spec] {
+                *f = true;
+            }
+        }
+    }
+    (0..chars.len())
+        .any(|i| is_invisible_class(chars[i]) && !is_allowed_in_context(&chars, i, &flag))
+}
+
+/// True when `c` puts nothing on the screen by itself: whitespace, the invisible class, the
 /// blank Braille pattern -- the characters a name made of "nothing" is usually made of.
 fn is_blank(c: char) -> bool {
     c.is_whitespace()
         || c == ZWJ
         || c == ZWNJ
-        || is_refused_format(c)
+        || is_invisible_class(c)
         || is_tag_character(c)
         || matches!(c,
             '\u{034F}'
@@ -123,6 +212,26 @@ fn is_blank(c: char) -> bool {
             | '\u{180B}'..='\u{180F}'
             | '\u{FE00}'..='\u{FE0F}'
             | '\u{E0100}'..='\u{E01EF}')
+}
+
+/// `value` in Normalization Form C: what short text is stored as, so `Ku\u{0308}che` and
+/// `K\u{00FC}che` are one string in every column and every comparison.
+pub fn nfc(value: &str) -> String {
+    ComposingNormalizerBorrowed::new_nfc()
+        .normalize(value)
+        .into_owned()
+}
+
+/// A tag's or a number's identity for "the same string" inside one request: NFKC, lowercased,
+/// NFKC again (the closure the lowercasing can break). `Box`, `BOX` and the fullwidth `Ｂｏｘ` are
+/// one key. The database's own key (`taldro_tag_key`, migration 0032) is what uniqueness across
+/// items is judged on; this is the in-process approximation used to drop duplicates from one list
+/// before it gets there -- std lowercasing rather than full case folding, so `ß` and `ss` stay
+/// two keys here and become one only in the database.
+pub fn fold_key(value: &str) -> String {
+    let nfkc = ComposingNormalizerBorrowed::new_nfkc();
+    nfkc.normalize(&nfkc.normalize(value).to_lowercase())
+        .into_owned()
 }
 
 /// True when `value` is not empty and every character of it is [`is_blank`]. Empty is the length
@@ -207,20 +316,22 @@ impl Validator {
     /// [`Validator::no_nul`], which owns the one control character no column can store and says so.
     ///
     /// The short-text rule as a whole, so every caller -- [`Validator::text`], the tags and the
-    /// property keys -- gets all of it: no control character, no invisible formatting character
-    /// ([`has_invisible`], [`NO_INVISIBLE`]), and at least one visible character
-    /// ([`is_all_blank`], [`NEEDS_VISIBLE`]). One message per value, in that order.
+    /// property keys -- gets all of it: no control character, at least one visible character
+    /// ([`is_all_blank`], [`NEEDS_VISIBLE`]), and no invisible formatting character
+    /// ([`has_invisible`], [`NO_INVISIBLE`]). One message per value, in that order.
     pub fn no_control(&mut self, field: &str, value: &str) -> bool {
         if has_control(value) {
             self.fail(field, NO_CONTROL);
             return false;
         }
-        if has_invisible(value) {
-            self.fail(field, NO_INVISIBLE);
-            return false;
-        }
+        // Blank before invisible: a value of nothing but a filler or a variation selector says
+        // the more useful thing as "needs a visible character" than as "carries an invisible one".
         if is_all_blank(value) {
             self.fail(field, NEEDS_VISIBLE);
+            return false;
+        }
+        if has_invisible(value) {
+            self.fail(field, NO_INVISIBLE);
             return false;
         }
         true
@@ -247,7 +358,9 @@ impl Validator {
             Some(Bound::High) => self.fail(field, &format!("must be at most {max} characters")),
             None => {}
         }
-        trimmed
+        // Stored composed, so one name has one spelling in every column (security review
+        // 2026-12-25). After the checks, which judged what was sent.
+        nfc(&trimmed)
     }
 
     /// No trimming; checks the character count is at most `max`.
@@ -564,6 +677,68 @@ mod tests {
             assert!(v.finish().is_ok(), "{good:?} was refused");
             assert_eq!(out, good);
         }
+    }
+
+    /// The security review of 2026-12-25, every bypass it found, each behind a visible letter so
+    /// the blank rule cannot be what refuses it.
+    /// **MUST-RUN.** Mutation: `is_invisible_class` back to `is_refused_format` alone -> every
+    /// row here is accepted.
+    #[test]
+    fn every_invisible_character_the_review_found_is_refused() {
+        let tags: String = "\u{E0069}\u{E0067}\u{E006E}\u{E006F}\u{E0072}\u{E0065}".repeat(20);
+        for bad in [
+            "a\u{034F}b".to_owned(),
+            "a\u{3164}b".to_owned(),
+            "a\u{115F}b".to_owned(),
+            "a\u{1D173}b".to_owned(),
+            "a\u{13430}b".to_owned(),
+            "a\u{1BCA0}b".to_owned(),
+            "a\u{FE0F}".to_owned(),
+            "a\u{17B4}b".to_owned(),
+            "a\u{180B}b".to_owned(),
+            "a\u{2028}b".to_owned(),
+            "\u{0431}\u{200D}\u{043E}\u{043A}\u{0441}".to_owned(),
+            format!("Box \u{1F3F4}{tags}\u{E007F}"),
+            format!("Box \u{1F3F4}{tags}"),
+            "Box \u{1F3F4}\u{E0067}\u{E007F}".to_owned(),
+        ] {
+            let mut v = Validator::new();
+            v.text("name", &bad, 1, 1000);
+            let AppError::Validation(fields) = v.finish().unwrap_err() else {
+                panic!("{bad:?} was accepted")
+            };
+            assert_eq!(fields[0].message, NO_INVISIBLE, "{bad:?}");
+        }
+    }
+
+    /// What the class rule must still let through: a pirate flag (ZWJ after a black flag), a
+    /// skin-toned profession, a copyright sign in emoji presentation, a Devanagari half form
+    /// (virama + ZWJ), an ideographic variation sequence and a Mongolian free variation selector.
+    #[test]
+    fn spelling_that_needs_an_invisible_character_is_still_accepted() {
+        for good in [
+            "\u{1F3F4}\u{200D}\u{2620}\u{FE0F}",
+            "\u{1F469}\u{1F3FD}\u{200D}\u{1F4BB}",
+            "\u{00A9}\u{FE0F} 2026",
+            "\u{0915}\u{094D}\u{200D}\u{0937}",
+            "\u{845B}\u{E0100}",
+            "\u{1820}\u{180B}",
+            "#\u{FE0F}\u{20E3}",
+        ] {
+            let mut v = Validator::new();
+            v.text("name", good, 1, 100);
+            assert!(v.finish().is_ok(), "{good:?} was refused");
+        }
+    }
+
+    /// Mutation: return `trimmed` instead of `nfc(&trimmed)` -> the decomposed spelling is stored.
+    #[test]
+    fn short_text_is_stored_composed() {
+        let mut v = Validator::new();
+        assert_eq!(v.text("name", "Ku\u{0308}che", 1, 100), "K\u{00FC}che");
+        assert!(v.finish().is_ok());
+        assert_eq!(fold_key("BOX"), fold_key("\u{FF42}ox"));
+        assert_ne!(fold_key("box"), fold_key("b0x"));
     }
 
     #[test]

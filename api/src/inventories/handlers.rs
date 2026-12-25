@@ -87,6 +87,7 @@ pub async fn list_inventories(
     responses((status = 201, description = "The created inventory, owned by the caller", body = InventorySummary),
               (status = 400, description = "bad_request: the body is not valid JSON", body = ErrorBody),
               (status = 401, description = "unauthorized", body = ErrorBody),
+              (status = 403, description = "forbidden: a read-only token, or the caller already owns as many inventories as this server allows (details.reason inventory_limit, details.limit)", body = ErrorBody),
               (status = 413, description = "payload_too_large", body = ErrorBody),
               (status = 422, description = "validation_failed", body = ErrorBody)))]
 pub async fn create_inventory(
@@ -100,6 +101,8 @@ pub async fn create_inventory(
     let settings = validate_numbering(&mut v, req);
     v.finish()?;
     let mut tx = state.pool.begin().await?;
+    crate::inventories::model::lock_inventory_limit(&mut tx, current.id, state.config.inventory_limit)
+        .await?;
     let id = create_owned(
         &mut tx,
         current.id,

@@ -31,6 +31,14 @@ config:
   # /metrics on a listener of its own (security audit M2): a port the Service names `metrics` and
   # the ingress never routes. "off" for none.
   metricsBind: "0.0.0.0:9090"
+  # The proxies whose X-Forwarded-For the API believes (TALDRO_TRUSTED_PROXIES), comma-separated
+  # CIDRs. Every per-address limit -- login, registration, reset, verify, pairing -- keys on the
+  # first address from the right that is NOT one of these. In a cluster the API's peers are the
+  # ingress controller's pods and the UI pods, on the pod network, and the NetworkPolicy admits
+  # nothing else, so the private ranges are the right default; main-ha's pod CIDR is
+  # 10.244.0.0/16 and its Envoy Gateway pods append the client. "" trusts nobody: every limit
+  # then keys on the proxy and is shared by every client.
+  trustedProxies: "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7,127.0.0.0/8,::1/128"
   dbMaxConnections: 10
   maxImageBytes: 10485760
   trashRetentionDays: 30
@@ -39,6 +47,9 @@ config:
   # connection and a transaction for hours; `0` means no limit at all. Rendered only when set, so
   # a chart that names nothing here renders exactly the objects it always did.
   importItemLimit: ""
+  # How many inventories one account may own (TALDRO_INVENTORY_LIMIT). Empty leaves the binary's
+  # default of 50; `0` means no limit. Rendered only when set.
+  inventoryLimit: ""
   docs: true
   logFormat: json
   rustLog: info

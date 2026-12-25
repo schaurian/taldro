@@ -120,13 +120,22 @@ fn prune(hits: &mut VecDeque<Instant>, now: Instant, window: Duration) {
 
 /// The address the limiter keys on.
 ///
-/// The last entry of `x-forwarded-for`: the one the nearest trusted proxy appended, which is
-/// Traefik at the edge -- the UI container forwards the header as it received it
-/// (`ui/server/src/proxy.rs`), so the entry is the same on both paths. The first entry would be
-/// whatever the client chose to send. Without the header, the peer address when the listener
-/// was started with connect info (`main.rs`); without that, one shared bucket. The API is only
-/// reachable through the ingress in a deployment (NetworkPolicy), so the header is always there;
-/// the fallbacks are for a bare `cargo run` and for tests.
+/// **The connection's own peer, unless it is a trusted proxy** (`TALDRO_TRUSTED_PROXIES`,
+/// security review 2026-12-25). Only then is `x-forwarded-for` read, from the right, skipping
+/// every entry that is itself a trusted proxy; the first one that is not is the client. Each
+/// proxy appends the address it was connected from, so the entries to the right of the client's
+/// are the chain this operator runs, and anything to the left of it is whatever the client chose
+/// to send. Before this the last entry was believed from anybody: on a self-hosted API published
+/// on its own port, a client named any address it liked and walked past every per-address limit.
+///
+/// The hosted chain: the edge (Envoy Gateway, a pod) appends the client and the UI container
+/// appends the edge (`ui/server/src/proxy.rs`), so with the pod network trusted the walk lands on
+/// the client on both paths. With nothing trusted -- a server nobody configured -- the header is
+/// ignored and every limit keys on the peer.
+///
+/// Without a peer address at all -- a router driven in-process, as the tests drive it; `main.rs`
+/// always serves with connect info -- the header is read as if its sender were trusted, which is
+/// what the tests that send one rely on. Without either, one shared bucket.
 pub struct ClientIp(pub String);
 
 impl ClientIp {
@@ -145,23 +154,62 @@ impl ClientIp {
     }
 }
 
-impl<S: Send + Sync> FromRequestParts<S> for ClientIp {
+/// [`ClientIp`]'s rule, pure: the peer (if the listener knows it), the header (if any), and the
+/// proxies this server trusts.
+pub fn resolve(
+    peer: Option<std::net::IpAddr>,
+    forwarded: Option<&str>,
+    trusted: &[ipnet::IpNet],
+) -> String {
+    let is_trusted = |ip: std::net::IpAddr| {
+        let ip = ip.to_canonical();
+        trusted.iter().any(|net| net.contains(&ip))
+    };
+    if let Some(peer) = peer
+        && !is_trusted(peer)
+    {
+        return peer.to_canonical().to_string();
+    }
+    let entries: Vec<&str> = forwarded
+        .map(|v| v.split(',').map(str::trim).filter(|s| !s.is_empty()).collect())
+        .unwrap_or_default();
+    for entry in entries.iter().rev() {
+        match entry.parse::<std::net::IpAddr>() {
+            Ok(ip) if is_trusted(ip) => continue,
+            Ok(ip) => return ip.to_canonical().to_string(),
+            // Not an address (`unknown`, an address with a port): the first entry the chain did
+            // not vouch for, kept as it is, as the header was before.
+            Err(_) => return (*entry).to_owned(),
+        }
+    }
+    // Every hop was trusted: the furthest one is the best anybody knows.
+    entries
+        .first()
+        .map(|s| (*s).to_owned())
+        .or_else(|| peer.map(|p| p.to_canonical().to_string()))
+        .unwrap_or_else(|| "unknown".to_owned())
+}
+
+impl FromRequestParts<crate::AppState> for ClientIp {
     type Rejection = Infallible;
 
-    async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Infallible> {
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &crate::AppState,
+    ) -> Result<Self, Infallible> {
         let forwarded = parts
             .headers
             .get("x-forwarded-for")
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.rsplit(',').map(str::trim).find(|s| !s.is_empty()))
-            .map(str::to_owned);
+            .and_then(|v| v.to_str().ok());
         let peer = parts
             .extensions
             .get::<ConnectInfo<SocketAddr>>()
-            .map(|c| c.0.ip().to_string());
-        Ok(ClientIp(
-            forwarded.or(peer).unwrap_or_else(|| "unknown".to_owned()),
-        ))
+            .map(|c| c.0.ip());
+        Ok(ClientIp(resolve(
+            peer,
+            forwarded,
+            &state.config.trusted_proxies,
+        )))
     }
 }
 
@@ -219,6 +267,30 @@ mod tests {
             retry(l.hit_at("a", t0 + Duration::from_secs(61)).unwrap_err()),
             9
         );
+    }
+
+    /// **MUST-RUN.** Mutation: drop the `!is_trusted(peer)` early return in `resolve` -> the
+    /// spoofed header from an untrusted peer is believed and the first assertion fails.
+    #[test]
+    fn the_forwarded_header_is_believed_only_from_a_trusted_peer() {
+        let trusted: Vec<ipnet::IpNet> = vec!["10.0.0.0/8".parse().unwrap()];
+        let ip = |s: &str| Some(s.parse::<std::net::IpAddr>().unwrap());
+        // A client on the published port, naming somebody else.
+        assert_eq!(resolve(ip("203.0.113.7"), Some("198.51.100.1"), &trusted), "203.0.113.7");
+        assert_eq!(resolve(ip("203.0.113.7"), Some("198.51.100.1"), &[]), "203.0.113.7");
+        // Through the edge and the UI container: the client is the first untrusted entry from
+        // the right, whatever the client put in front of it.
+        assert_eq!(
+            resolve(ip("10.244.3.9"), Some("198.51.100.1, 203.0.113.7, 10.244.5.23"), &trusted),
+            "203.0.113.7"
+        );
+        assert_eq!(resolve(ip("10.244.3.9"), Some("203.0.113.7"), &trusted), "203.0.113.7");
+        // A trusted peer with no header, and a mapped IPv4 peer.
+        assert_eq!(resolve(ip("10.244.3.9"), None, &trusted), "10.244.3.9");
+        assert_eq!(resolve(ip("::ffff:203.0.113.7"), Some("1.2.3.4"), &trusted), "203.0.113.7");
+        // In-process, no peer: the header as before.
+        assert_eq!(resolve(None, Some("1.2.3.4, 5.6.7.8"), &[]), "5.6.7.8");
+        assert_eq!(resolve(None, None, &[]), "unknown");
     }
 
     /// Mutation (L5): `network_key` returning `self.0.clone()` -> two addresses of one /64 get

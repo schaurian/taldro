@@ -313,6 +313,39 @@ async fn tags_are_unique_per_inventory(pool: PgPool) {
     create_item(&app, &s, other, json!({ "name": "B", "tags": ["nfc1"] })).await;
 }
 
+/// A look-alike is the same tag (security review 2026-12-25): another case, or the fullwidth
+/// spelling, of a tag a live item holds is `tag_taken` naming the holder and its spelling.
+/// **MUST-RUN.** Mutation: `holders` back to `t.tag = any($2)` -> `BOX` is a 201.
+#[sqlx::test]
+async fn a_tag_that_differs_only_in_case_or_width_is_taken(pool: PgPool) {
+    let app = App::new(pool);
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    let first = create_item(&app, &s, inv, json!({ "name": "A", "tags": ["box"] })).await;
+    for twin in ["BOX", "\u{FF42}\u{FF4F}\u{FF58}"] {
+        let res = app
+            .post(
+                &format!("/inventories/{inv}/items"),
+                &s.token,
+                json!({ "name": "B", "tags": [twin] }),
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::CONFLICT, "{twin}: {}", res.text());
+        assert_eq!(
+            res.json()["error"]["details"],
+            json!({ "tag": "box", "item_id": first })
+        );
+    }
+    // The item itself may change the case of its own tag.
+    app.patch(
+        &format!("/inventories/{inv}/items/{first}"),
+        &s.token,
+        json!({ "tags": ["Box"] }),
+    )
+    .await
+    .expect(StatusCode::OK);
+}
+
 /// The invariant `items::tags::replace_tags` states: at most one holder per `(inventory_id, tag)`.
 /// The primary key of `item_tags` enforces it, so this can only ever fail if the schema changes;
 /// it is here so each scenario below asserts the rule it relies on rather than assuming it.

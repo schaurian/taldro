@@ -342,39 +342,76 @@ pub async fn inventory_and_items(
 /// was a second rule that broke the first: a person who typed the custom number `999-999` on the
 /// server they exported from left that server numbering normally, and the restored inventory with
 /// a counter of 1 000 000 that refused every create with `numbers_exhausted`.
+///
+/// **One statement, not one per number** (security review 2026-12-25): row by row, 100 000
+/// retired numbers took 21 s with the slot and the transaction held. Every string is validated
+/// first; then one query finds the first that collides -- with an earlier one in the list or with
+/// a number or tag the items already hold, judged on the tag key as every claim is -- and names
+/// it, which is the sentence the row-by-row version gave; then one `unnest` insert writes them all.
 pub async fn retired_numbers(
     tx: &mut PgTransaction<'_>,
     inventory_id: Uuid,
     doc: &ImportDocument,
 ) -> AppResult<()> {
-    for (n, tag) in doc.retired_numbers.iter().enumerate() {
-        let mut v = Validator::new();
-        let tag = v.text(
-            &format!("retired_numbers[{n}]"),
-            tag,
-            numbers::NUMBER_MIN,
-            numbers::NUMBER_MAX,
-        );
-        v.finish()?;
-        sqlx::query!(
-            "insert into item_tags (inventory_id, tag, item_id, kind)
-             values ($1, $2, null, 'number')",
-            inventory_id,
-            tag
-        )
-        .execute(&mut **tx)
-        .await
-        .map_err(|e| {
-            if is_unique_violation(&e) {
-                AppError::field(
-                    &format!("retired_numbers[{n}]"),
-                    &format!("{tag:?} is claimed twice in this archive"),
-                )
-            } else {
-                AppError::from(e)
-            }
-        })?;
+    if doc.retired_numbers.is_empty() {
+        return Ok(());
     }
+    let mut v = Validator::new();
+    let tags: Vec<String> = doc
+        .retired_numbers
+        .iter()
+        .enumerate()
+        .map(|(n, tag)| {
+            v.text(
+                &format!("retired_numbers[{n}]"),
+                tag,
+                numbers::NUMBER_MIN,
+                numbers::NUMBER_MAX,
+            )
+        })
+        .collect();
+    v.finish()?;
+    let collision = sqlx::query!(
+        r#"with listed as (
+             select tag, ord, taldro_tag_key(tag) as key
+             from unnest($2::text[]) with ordinality as l(tag, ord)
+           ), ranked as (
+             select tag, ord, key, row_number() over (partition by key order by ord) as rn
+             from listed
+           )
+           select (ord - 1)::int as "index!", tag as "tag!"
+           from ranked r
+           where r.rn > 1
+              or exists (select 1 from item_tags t
+                         where t.inventory_id = $1 and t.tag_key = r.key)
+           order by ord
+           limit 1"#,
+        inventory_id,
+        &tags[..]
+    )
+    .fetch_optional(&mut **tx)
+    .await?;
+    if let Some(c) = collision {
+        return Err(AppError::field(
+            &format!("retired_numbers[{}]", c.index),
+            &format!("{:?} is claimed twice in this archive", c.tag),
+        ));
+    }
+    sqlx::query!(
+        "insert into item_tags (inventory_id, tag, item_id, kind)
+         select $1, unnest($2::text[]), null, 'number'",
+        inventory_id,
+        &tags[..]
+    )
+    .execute(&mut **tx)
+    .await
+    .map_err(|e| {
+        if is_unique_violation(&e) {
+            AppError::field("retired_numbers", "a number is claimed twice in this archive")
+        } else {
+            AppError::from(e)
+        }
+    })?;
     Ok(())
 }
 

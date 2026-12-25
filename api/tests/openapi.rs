@@ -480,11 +480,7 @@ async fn metrics_endpoint_renders_prometheus_text(pool: PgPool) {
     app.get("/me", &s.token).await.expect(StatusCode::OK);
     // An extension method is attacker-chosen and must not mint a series of its own.
     app.req("ZZZZZ1", "/api/v1/me", None, None).await;
-    let res = app
-        .req("GET", "/metrics", None, None)
-        .await
-        .expect(StatusCode::OK);
-    let text = res.text();
+    let text = taldro::metrics::render(axum::extract::State(app.state.clone())).await;
     assert!(text.contains("http_requests_total"), "{text}");
     assert!(text.contains("route=\"/api/v1/me\""), "{text}");
     assert!(text.contains("taldro_db_pool_size"), "{text}");

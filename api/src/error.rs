@@ -132,6 +132,10 @@ pub enum AppError {
     /// `plan_item_limit`, is the IMPORT plan's (`inventories::import::plan`), not a paid plan's.
     #[error("this archive holds {items} items and at most {limit} are allowed")]
     PlanItemLimit { limit: u32, items: u32 },
+    /// The caller already owns as many inventories as this server allows
+    /// (`TALDRO_INVENTORY_LIMIT`): `forbidden` with reason `inventory_limit` and the limit.
+    #[error("you own {limit} inventories, which is as many as this server allows")]
+    InventoryLimit { limit: u32 },
     /// A demo inventory is at its item cap (demo spec D9; [`crate::demo::DEMO_ITEMS`]).
     #[error("this demo inventory holds at most {limit} items")]
     DemoItemLimit { limit: u32, used: u64 },
@@ -294,7 +298,9 @@ impl AppError {
             Validation(_) => StatusCode::UNPROCESSABLE_ENTITY,
             RateLimited { .. } => StatusCode::TOO_MANY_REQUESTS,
             Timeout => StatusCode::REQUEST_TIMEOUT,
-            PlanItemLimit { .. } | DemoItemLimit { .. } => StatusCode::FORBIDDEN,
+            PlanItemLimit { .. } | DemoItemLimit { .. } | InventoryLimit { .. } => {
+                StatusCode::FORBIDDEN
+            }
             ReceiptNoText => StatusCode::UNPROCESSABLE_ENTITY,
             Unavailable
             | EmailDisabled
@@ -339,7 +345,7 @@ impl AppError {
             Validation(_) => "validation_failed",
             RateLimited { .. } => "rate_limited",
             Timeout => "timeout",
-            PlanItemLimit { .. } | DemoItemLimit { .. } => "forbidden",
+            PlanItemLimit { .. } | DemoItemLimit { .. } | InventoryLimit { .. } => "forbidden",
             ReceiptNoText => "receipt_no_text",
             Unavailable
             | EmailDisabled
@@ -403,6 +409,9 @@ impl AppError {
             }
             AppError::DemoItemLimit { limit, used } => {
                 json!({ "reason": "demo_item_limit", "limit": limit, "used": used })
+            }
+            AppError::InventoryLimit { limit } => {
+                json!({ "reason": "inventory_limit", "limit": limit })
             }
             AppError::PairingInvalid => json!({ "reason": "pairing_invalid" }),
             AppError::NoPrinter => json!({ "reason": "no_printer" }),

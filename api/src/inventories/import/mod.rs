@@ -96,6 +96,57 @@ pub const IMPORT_TIMEOUT: Duration = Duration::from_secs(600);
 /// people do concurrently: the per-user cooldown already says once a minute.
 pub const SLOTS: usize = 1;
 
+/// How long the whole upload may take, from the first byte read to the last. Two minutes: 12 MiB
+/// over 100 KiB/s, the slowest mobile uplink worth serving, with room to spare -- and a real
+/// archive is a fraction of the ceiling (25 000 items zip to about 5 MiB). Before 2026-12-25 the
+/// body was read while the single import slot was held and only the route's 600 s deadline ended
+/// it, so one client trickling a byte at a time kept every other import on the server answering
+/// 503 for ten minutes, and again the minute after (security review 2026-12-25).
+pub const UPLOAD_DEADLINE: Duration = Duration::from_secs(120);
+
+/// How many uploads may be spooling (or spooled and importing) at once. Each is at most
+/// [`MAX_IMPORT_BYTES`] in `/tmp`, an `emptyDir` of 256 MiB, so four are 48 MiB of it. The slot
+/// below used to be the only bound on concurrent spools; with the body read before the slot, this
+/// is. Held for the whole request, so a spool waiting on the import slot still counts.
+pub const UPLOAD_SLOTS: usize = 4;
+
+/// The upload gate: [`UPLOAD_SLOTS`] at once, refused with 503 and `Retry-After` after
+/// [`BLOCKING_WAIT`] like the import slot.
+#[derive(Clone, Debug)]
+pub struct UploadSlots {
+    permits: Arc<Semaphore>,
+}
+
+impl Default for UploadSlots {
+    fn default() -> Self {
+        UploadSlots::new(UPLOAD_SLOTS)
+    }
+}
+
+impl UploadSlots {
+    pub fn new(slots: usize) -> UploadSlots {
+        UploadSlots {
+            permits: Arc::new(Semaphore::new(slots)),
+        }
+    }
+
+    pub async fn take(&self) -> AppResult<OwnedSemaphorePermit> {
+        match tokio::time::timeout(BLOCKING_WAIT, self.permits.clone().acquire_owned()).await {
+            Ok(Ok(permit)) => Ok(permit),
+            Ok(Err(_)) => Err(AppError::Internal(anyhow::anyhow!(
+                "the import upload semaphore was closed"
+            ))),
+            Err(_) => {
+                tracing::info!(
+                    slots = UPLOAD_SLOTS,
+                    "an import upload waited for a slot and was refused"
+                );
+                Err(AppError::Unavailable)
+            }
+        }
+    }
+}
+
 /// The one-at-a-time gate. A waiter that does not get in inside [`BLOCKING_WAIT`] is told to come
 /// back, exactly as [`crate::capacity::Budget`] tells a decode to -- 503 with `Retry-After`,
 /// rather than a queue that grows without bound while each waiter holds an open socket.
@@ -172,6 +223,19 @@ pub async fn claim(pool: &PgPool, user_id: Uuid, cooldown_seconds: f64) -> AppRe
     })
 }
 
+/// Gives back the minute [`claim`] took, for a caller refused by the import slot after uploading:
+/// the server was busy, which is not the caller's import, and "come back in a second" must not be
+/// followed by "come back in a minute".
+pub async fn unclaim(pool: &PgPool, user_id: Uuid) -> AppResult<()> {
+    sqlx::query!(
+        "update users set last_import_at = null where id = $1",
+        user_id
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
 /// The full path, under the `/api/v1` nest, because `lib.rs`'s timeout layer runs *above* the
 /// router and sees the whole URI. Exported so that the layer, the document test and the fuzz
 /// configuration all name the same string, and a rename cannot move two of the three.
@@ -225,7 +289,8 @@ pub struct ImportArchive(pub Vec<u8>);
     responses((status = 201, description = "The new inventory, what arrived in it, and the archive's item ids mapped to the new ones", body = ImportSummary),
               (status = 400, description = "bad_request: the request could not be read", body = ErrorBody),
               (status = 401, description = "unauthorized", body = ErrorBody),
-              (status = 403, description = "forbidden: a read-only token, or the archive holds more items than this server allows (details.reason)", body = ErrorBody),
+              (status = 403, description = "forbidden: a read-only token, the archive holds more items than this server allows, or the caller already owns as many inventories as this server allows (details.reason)", body = ErrorBody),
+              (status = 408, description = "timeout: the upload did not finish within 120 seconds, or the import within 600", body = ErrorBody),
               (status = 413, description = "payload_too_large: the body is over 12 MiB", body = ErrorBody),
               (status = 415, description = "unsupported_media_type: the body is not declared as a zip", body = ErrorBody),
               (status = 422, description = "validation_failed: the archive is not a taldro export, is damaged, carries more than inventory.json, or contradicts itself; details names the entry, or `format`, or `version`", body = ErrorBody),
@@ -249,13 +314,38 @@ pub async fn import_inventory(
         return Err(AppError::UnsupportedMediaType);
     }
 
-    // The slot before the cooldown, and the cooldown before the body: a caller who is refused for
-    // either reason should not first have uploaded the archive, and a caller refused by the slot
-    // must not have spent their minute on it.
-    let _slot = state.import_slots.take().await?;
-    claim(&state.pool, current.id, COOLDOWN_SECONDS).await?;
+    // The inventory limit before anything is read: it needs nothing from the archive, and a
+    // caller who is over it should not upload one first. Checked again, under a lock, inside the
+    // transaction below; this read is only the early answer.
+    crate::inventories::model::check_inventory_limit(
+        &state.pool,
+        current.id,
+        state.config.inventory_limit,
+    )
+    .await?;
 
-    let file = spool::to_temp_file(body, MAX_IMPORT_BYTES).await?;
+    // The body is read BEFORE the single import slot is taken, under a deadline of its own
+    // (security review 2026-12-25): the slot used to be taken first, so a client trickling its
+    // upload held it -- and every other import on the server at 503 -- for the route's whole ten
+    // minutes. Concurrent spools are bounded by the upload gate instead, taken first and held to
+    // the end, and the cooldown is spent before the body so one account gets one upload a minute.
+    let _upload = state.import_uploads.take().await?;
+    claim(&state.pool, current.id, COOLDOWN_SECONDS).await?;
+    let file = match tokio::time::timeout(
+        state.config.import_upload_deadline,
+        spool::to_temp_file(body, MAX_IMPORT_BYTES),
+    )
+    .await
+    {
+        Ok(spooled) => spooled?,
+        Err(_) => {
+            tracing::info!(
+                deadline_secs = state.config.import_upload_deadline.as_secs(),
+                "an import upload did not finish inside its deadline"
+            );
+            return Err(AppError::Timeout);
+        }
+    };
     let (mut archive, census) = archive::open(file).await?;
 
     let manifest = archive
@@ -272,12 +362,27 @@ pub async fn import_inventory(
     // ordering below, which is the work the limit exists to bound.
     let items = u32::try_from(doc.items.len()).unwrap_or(u32::MAX);
     plan::check_items(items, state.config.import_item_limit)?;
+    plan::check_strings(&doc, state.config.import_item_limit)?;
     // The tree, ordered BEFORE the transaction opens. It is pure CPU over the whole manifest, and
     // inside `pool.begin()` it was CPU spent with a connection checked out, a transaction open and
     // the single import slot held -- for a document that might still turn out to be a loop.
     let order = replay::order(&doc)?;
 
+    // The slot now, for the database work alone. Refused, the caller gets their minute back.
+    let _slot = match state.import_slots.take().await {
+        Ok(slot) => slot,
+        Err(e) => {
+            unclaim(&state.pool, current.id).await?;
+            return Err(e);
+        }
+    };
     let mut tx = state.pool.begin().await?;
+    crate::inventories::model::lock_inventory_limit(
+        &mut tx,
+        current.id,
+        state.config.inventory_limit,
+    )
+    .await?;
     let built = replay::inventory_and_items(&mut tx, current.id, &doc, &order).await?;
     replay::retired_numbers(&mut tx, built.inventory_id, &doc).await?;
     replay::trash(&mut tx, &built.deleted_at, &built.ids).await?;

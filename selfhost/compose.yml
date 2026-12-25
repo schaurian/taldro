@@ -93,6 +93,9 @@ services:
       # working on word matches alone, which is what a small machine may want. Matched
       # exhaustively, so it carries a default here too.
       TALDRO_EMBEDDINGS: ${TALDRO_EMBEDDINGS:-on}
+      # Whose X-Forwarded-For the per-address limits believe: Docker's own networks, where the UI
+      # and Caddy run. A client reaching the published port directly is keyed on its own address.
+      TALDRO_TRUSTED_PROXIES: ${TALDRO_TRUSTED_PROXIES:-172.16.0.0/12}
     ports:
       # The apps talk to this port. The browser does not - it talks to the UI below, which is the
       # only thing that holds a session.
