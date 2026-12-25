@@ -18,7 +18,7 @@ shellcheck = "0.12.0"
 "pipx:zizmor" = "1.33.1"
 java = "temurin-21.0.13+9.0.LTS"
 ktlint = "2.0.0"
-maestro = "cli-1.41.0"
+maestro = "2.14.0"
 
 [env]
 _.file = ".env"
