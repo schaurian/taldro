@@ -116,7 +116,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       # TALDRO_VERSION is what `taldro::version()` and the OpenAPI document report; the image is
       # tagged with the same string, so a running container names the image it came from.
-      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         id: api
         # Attempt 1 of 3; the step below is attempts 2 and 3. See its comment for why the retry is a
         # shell loop rather than two more copies of this step.
@@ -207,7 +207,7 @@ jobs:
       # Ordered BEFORE the chart on purpose: the chart is what makes ArgoCD roll, so both images
       # it names must exist by the time it is pushed. Same scope as build.yml's ui-image job so
       # the release build is a cache hit against the merge that produced it.
-      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         id: ui
         # Attempt 1 of 3, as for the api image above.
         continue-on-error: true
