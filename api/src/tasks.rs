@@ -163,6 +163,30 @@ pub fn spawn_hourly(
     })
 }
 
+/// The reminder loop (reminders spec, "The run"): every `TALDRO_REMINDER_INTERVAL`, one
+/// [`crate::reminders::sweep::run_once`]. Not spawned with `TALDRO_REMINDER_CHANNELS=off`.
+pub fn spawn_reminders(state: crate::AppState) -> Option<JoinHandle<()>> {
+    let interval = state.config.reminders.as_ref()?.interval;
+    Some(tokio::spawn(async move {
+        let mut tick = tokio::time::interval(interval);
+        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            tick.tick().await;
+            match crate::reminders::sweep::run_once(&state, time::OffsetDateTime::now_utc()).await {
+                Ok(report) => {
+                    if report.sent > 0 || report.failed > 0 {
+                        tracing::info!(sent = report.sent, failed = report.failed, "reminder run");
+                    }
+                }
+                Err(e) => {
+                    metrics::counter!("taldro_reminder_run_failures_total").increment(1);
+                    tracing::error!(error = %e, "the reminder run failed");
+                }
+            }
+        }
+    }))
+}
+
 /// The demo instance's minute loop (spec D4, D11): every 60 seconds the guests whose 30 minutes
 /// are over are deleted, then the nightly reset runs if the Europe/Berlin day is due. Only
 /// spawned with `TALDRO_DEMO=on`. A failure is logged and counted, and the loop goes on.

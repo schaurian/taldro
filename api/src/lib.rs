@@ -16,6 +16,7 @@ pub mod openapi;
 pub mod panic;
 pub mod printing;
 pub mod receipts;
+pub mod reminders;
 pub mod search;
 pub mod tasks;
 pub mod tls;
@@ -106,6 +107,9 @@ pub struct AppState {
     /// Wakes a print agent's long-poll when a job for it is made (label printers plan, decided
     /// question 4). Shared by every clone of the state.
     pub print_wake: printing::wake::Wake,
+    /// `POST /me/reminders/test`, five a minute per account: each one is up to three outbound
+    /// requests to addresses the account chose.
+    pub reminder_test_limiter: Arc<ai::limit::UserLimiter>,
 }
 
 impl AppState {
@@ -230,6 +234,7 @@ impl AppState {
             login_network_limiter: mail::limit::IpLimiter::new(config::IpLimit::LOGIN_NETWORK),
             login_email_limiter: mail::limit::IpLimiter::new(config::IpLimit::LOGIN_EMAIL),
             print_wake: printing::wake::Wake::default(),
+            reminder_test_limiter: Arc::new(ai::limit::UserLimiter::new(5)),
         }
     }
 
@@ -632,6 +637,7 @@ fn api_routes(image_body_limit: usize) -> OpenApiRouter<AppState> {
         .merge(receipts::routes(image_body_limit))
         .merge(printing::routes())
         .merge(demo::routes())
+        .merge(reminders::routes())
 }
 
 async fn healthz() -> Json<Value> {
