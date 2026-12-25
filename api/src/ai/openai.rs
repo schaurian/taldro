@@ -203,7 +203,7 @@ fn request_body<'a>(
                 kind: "json_schema",
                 json_schema: Some(JsonSchema {
                     name: req.schema_name,
-                    schema: &*req.schema,
+                    schema: &req.schema,
                     strict: true,
                 }),
             },
@@ -497,17 +497,11 @@ mod tests {
     /// `content: String` again -> the null case is "not a chat completion" with no usage.
     #[test]
     fn a_reasoning_models_thinking_is_not_its_answer() {
-        let thought = r#"{"choices":[{"message":{"content":"<think>
-A drill, cordless.
-</think>
-
-<think></think>```json
-{"name":"Drill"}
-```"}}]}"#;
+        let thought = r#"{"choices":[{"message":{"content":"<think>\nA drill, cordless.\n</think>\n\n<think></think>```json\n{\"name\":\"Drill\"}\n```"}}]}"#;
         assert_eq!(parse_response(thought).unwrap().0, r#"{"name":"Drill"}"#);
 
-        let split = r#"{"choices":[{"message":{"reasoning_content":"{"name":"Wrong"}",
-            "content":"{"name":"Drill"}"}}]}"#;
+        let split = r#"{"choices":[{"message":{"reasoning_content":"{\"name\":\"Wrong\"}",
+            "content":"{\"name\":\"Drill\"}"}}]}"#;
         assert_eq!(parse_response(split).unwrap().0, r#"{"name":"Drill"}"#);
 
         let unclosed = "<think>still thinking";
