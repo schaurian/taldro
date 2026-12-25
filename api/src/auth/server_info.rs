@@ -43,7 +43,7 @@ pub struct ServerInfo {
     pub legal: LegalInfo,
 }
 
-/// The operator's own links (`TALDRO_PRIVACY_URL`, `TALDRO_AI_PRIVACY_URL`,
+/// The operator's own links (`TALDRO_PRIVACY_URL`, `TALDRO_PRIVACY_AI_URL`,
 /// `TALDRO_SUPPORT_EMAIL`). `null` means the operator set none, and a client draws no link rather
 /// than taldro.com's, whose policy does not speak for this server.
 #[derive(Debug, Serialize, utoipa::ToSchema)]

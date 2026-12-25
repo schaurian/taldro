@@ -285,7 +285,7 @@ fn the_operators_legal_links_reach_the_api() {
         "https://example.org/privacy".to_owned(),
     );
     env.insert(
-        "TALDRO_AI_PRIVACY_URL".to_owned(),
+        "TALDRO_PRIVACY_AI_URL".to_owned(),
         "https://example.org/privacy#ai".to_owned(),
     );
     env.insert(

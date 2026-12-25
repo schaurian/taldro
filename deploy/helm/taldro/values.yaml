@@ -62,7 +62,7 @@ config:
   # pairing command. Optional: without it the page shows `<api url>`.
   publicApiUrl: ""
   # The privacy policy, its AI section, and the help address the web UI and the apps link
-  # (TALDRO_PRIVACY_URL, TALDRO_AI_PRIVACY_URL, TALDRO_SUPPORT_EMAIL). The defaults are the hosted
+  # (TALDRO_PRIVACY_URL, TALDRO_PRIVACY_AI_URL, TALDRO_SUPPORT_EMAIL). The defaults are the hosted
   # instance's: taldro.com's policy speaks for taldro.com's servers only, so on your own instance
   # set your own -- or "" for none, which draws no link (examples/selfhost.yaml does that).
   # An empty supportEmail mails the taldro project from "Help & feedback".

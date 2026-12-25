@@ -53,7 +53,7 @@ data:
   TALDRO_PRIVACY_URL: {{ . | quote }}
   {{- end }}
   {{- with .Values.config.aiPrivacyUrl }}
-  TALDRO_AI_PRIVACY_URL: {{ . | quote }}
+  TALDRO_PRIVACY_AI_URL: {{ . | quote }}
   {{- end }}
   {{- with .Values.config.supportEmail }}
   TALDRO_SUPPORT_EMAIL: {{ . | quote }}

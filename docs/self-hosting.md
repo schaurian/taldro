@@ -296,7 +296,7 @@ and **Help & feedback**. On your server they are yours to set, in `.env`:
 
 ```sh
 TALDRO_PRIVACY_URL=https://example.org/taldro-privacy
-#TALDRO_AI_PRIVACY_URL=https://example.org/taldro-privacy#ai   # defaults to the line above
+#TALDRO_PRIVACY_AI_URL=https://example.org/taldro-privacy#ai   # defaults to the line above
 #TALDRO_SUPPORT_EMAIL=you@example.org
 ```
 

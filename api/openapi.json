@@ -8880,7 +8880,7 @@
       },
       "LegalInfo": {
         "type": "object",
-        "description": "The operator's own links (`TALDRO_PRIVACY_URL`, `TALDRO_AI_PRIVACY_URL`,\n`TALDRO_SUPPORT_EMAIL`). `null` means the operator set none, and a client draws no link rather\nthan taldro.com's, whose policy does not speak for this server.",
+        "description": "The operator's own links (`TALDRO_PRIVACY_URL`, `TALDRO_PRIVACY_AI_URL`,\n`TALDRO_SUPPORT_EMAIL`). `null` means the operator set none, and a client draws no link rather\nthan taldro.com's, whose policy does not speak for this server.",
         "properties": {
           "ai_privacy_url": {
             "type": [

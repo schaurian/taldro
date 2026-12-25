@@ -6,7 +6,7 @@ import com.taldro.app.ui.components.Legal
 
 /**
  * `GET /server`'s `legal`: where THIS server's privacy policy, its AI section and its help address live, as its
- * operator configured them (`TALDRO_PRIVACY_URL`, `TALDRO_AI_PRIVACY_URL`, `TALDRO_SUPPORT_EMAIL`). A null link is
+ * operator configured them (`TALDRO_PRIVACY_URL`, `TALDRO_PRIVACY_AI_URL`, `TALDRO_SUPPORT_EMAIL`). A null link is
  * drawn as no link: taldro.com's policy does not speak for somebody else's server. A null support address mails
  * the taldro project, which is who can fix the software.
  */

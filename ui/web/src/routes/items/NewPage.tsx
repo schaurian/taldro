@@ -28,7 +28,7 @@ import { useAiConsent } from '@/ai/consent'
 import { useDraftFromPhoto, useMyAi } from '@/ai/useAi'
 import { useInventory } from '@/api/roles'
 import type { AiDraft, ImageWrite, PurchaseWrite } from '@/api/types'
-import { useAi } from '@/api/useServerInfo'
+import { useAi, useLegal } from '@/api/useServerInfo'
 import { EmptyState } from '@/components/EmptyState'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { fieldError, useFieldErrors } from '@/components/FieldErrors'
@@ -245,6 +245,7 @@ function NewItemForm({
   useEffect(() => dropPhoto(), [])
 
   const ai = useAi()
+  const { aiPrivacyUrl } = useLegal()
   const [autoDraft] = useAutoDraft()
   const mine = useMyAi(ai.drafts)
   const draft = useDraftFromPhoto(inv)
@@ -374,7 +375,11 @@ function NewItemForm({
               {RECEIPT_ENTRY}
             </ButtonLink>
           </DemoLock>
-          <AiDisclosure generic={ai.generic} testId="new.receiptDisclosure" />
+          <AiDisclosure
+            generic={ai.generic}
+            link={aiPrivacyUrl}
+            testId="new.receiptDisclosure"
+          />
         </Group>
       ) : null}
       <form
@@ -455,6 +460,7 @@ function NewItemForm({
                 error={draft.error}
                 counter={counter}
                 generic={ai.generic}
+                disclosureLink={aiPrivacyUrl}
                 testId="new.aiAction"
               />
             ) : null}

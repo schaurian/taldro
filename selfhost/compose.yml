@@ -74,7 +74,7 @@ services:
       # and "Help & feedback" mails the taldro project. See ../docs/self-hosting.md,
       # "Your privacy policy and help address".
       TALDRO_PRIVACY_URL: ${TALDRO_PRIVACY_URL:-}
-      TALDRO_AI_PRIVACY_URL: ${TALDRO_AI_PRIVACY_URL:-}
+      TALDRO_PRIVACY_AI_URL: ${TALDRO_PRIVACY_AI_URL:-}
       TALDRO_SUPPORT_EMAIL: ${TALDRO_SUPPORT_EMAIL:-}
       # Mail is off until a host is set, which is the API's own rule. Empty reaches the API as
       # "absent" for all four of these.

@@ -9,7 +9,7 @@ import { FEEDBACK_ADDRESS } from '@/lib/feedback'
 import { HOSTED_LEGAL, serverInfo } from '../../test/fixtures'
 import { base } from '../../test/handlers'
 import { expectLegalLinks } from '../../test/legal'
-import { render } from '../../test/render'
+import { renderWithRouter } from '../../test/renderWithRouter'
 import { server } from '../../test/server'
 
 const selfHosted = (legal: { privacy_url: string | null; support_email: string | null }) =>
@@ -21,7 +21,7 @@ const selfHosted = (legal: { privacy_url: string | null; support_email: string |
 
 describe('LegalLinks', () => {
   it('links the privacy policy the server names, in a new tab', async () => {
-    render(<LegalLinks />)
+    await renderWithRouter(<LegalLinks />)
     await expectLegalLinks()
   })
 
@@ -32,7 +32,7 @@ describe('LegalLinks', () => {
    */
   it("links the operator's own policy on a self-hosted server", async () => {
     selfHosted({ privacy_url: 'https://example.org/privacy', support_email: null })
-    render(<LegalLinks />)
+    await renderWithRouter(<LegalLinks />)
     expect(await screen.findByRole('link', { name: 'Privacy' })).toHaveAttribute(
       'href',
       'https://example.org/privacy',
@@ -54,7 +54,7 @@ describe('LegalLinks', () => {
         )
       }),
     )
-    render(<LegalLinks />)
+    await renderWithRouter(<LegalLinks />)
     await waitFor(() => expect(asked).toBe(true))
     // One more turn for the answer to render.
     await new Promise((r) => setTimeout(r, 50))
@@ -71,7 +71,7 @@ describe('FeedbackLink', () => {
    */
   it("mails the operator's support address when the server names one", async () => {
     selfHosted({ privacy_url: null, support_email: 'help@example.org' })
-    render(<FeedbackLink />)
+    await renderWithRouter(<FeedbackLink />)
     await screen.findByText(/write to help@example\.org/)
     expect(screen.getByRole('link', { name: 'Help & feedback' }).getAttribute('href')).toMatch(
       /^mailto:help@example\.org\?subject=/,
@@ -80,7 +80,7 @@ describe('FeedbackLink', () => {
 
   it('mails the taldro project when the server names none', async () => {
     expect(HOSTED_LEGAL.support_email).toBeNull()
-    render(<FeedbackLink />)
+    await renderWithRouter(<FeedbackLink />)
     await screen.findByText(new RegExp(`write to ${FEEDBACK_ADDRESS.replace('.', '\\.')}`))
     expect(screen.getByRole('link', { name: 'Help & feedback' }).getAttribute('href')).toMatch(
       new RegExp(`^mailto:${FEEDBACK_ADDRESS}\\?subject=`),

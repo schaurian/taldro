@@ -21,7 +21,7 @@ import kotlinx.serialization.descriptors.*
 import kotlinx.serialization.encoding.*
 
 /**
- * The operator's own links (`TALDRO_PRIVACY_URL`, `TALDRO_AI_PRIVACY_URL`, `TALDRO_SUPPORT_EMAIL`). `null` means the operator set none, and a client draws no link rather than taldro.com's, whose policy does not speak for this server.
+ * The operator's own links (`TALDRO_PRIVACY_URL`, `TALDRO_PRIVACY_AI_URL`, `TALDRO_SUPPORT_EMAIL`). `null` means the operator set none, and a client draws no link rather than taldro.com's, whose policy does not speak for this server.
  *
  * @param aiPrivacyUrl The part of it about the AI provider; the privacy policy itself unless set apart.
  * @param privacyUrl This instance's privacy policy, an http(s) URL.

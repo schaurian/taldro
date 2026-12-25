@@ -346,7 +346,7 @@ pub struct Config {
     /// page puts this into the pairing command. Optional; null in the pairing answer when unset.
     pub public_api_url: Option<String>,
     /// Where this instance's privacy policy and help live (`TALDRO_PRIVACY_URL`,
-    /// `TALDRO_AI_PRIVACY_URL`, `TALDRO_SUPPORT_EMAIL`), for the clients' links. All absent by
+    /// `TALDRO_PRIVACY_AI_URL`, `TALDRO_SUPPORT_EMAIL`), for the clients' links. All absent by
     /// default: a self-hosted server is not taldro.com, and taldro.com's policy does not speak for
     /// it. The Helm chart sets the hosted values.
     pub legal: LegalConfig,
@@ -563,7 +563,7 @@ fn public_url(
 pub struct LegalConfig {
     /// `TALDRO_PRIVACY_URL`: this instance's privacy policy, an http(s) URL.
     pub privacy_url: Option<String>,
-    /// `TALDRO_AI_PRIVACY_URL`: the part of it about the AI provider. Falls back to
+    /// `TALDRO_PRIVACY_AI_URL`: the part of it about the AI provider. Falls back to
     /// `privacy_url`, so an operator with one page sets one variable.
     pub ai_privacy_url: Option<String>,
     /// `TALDRO_SUPPORT_EMAIL`: where "Help & feedback" mails go. Absent, the clients mail the
@@ -573,7 +573,7 @@ pub struct LegalConfig {
 
 fn legal_config(get: &impl Fn(&str) -> Option<String>) -> Result<LegalConfig, ConfigError> {
     let privacy_url = public_url(get, "TALDRO_PRIVACY_URL")?;
-    let ai_privacy_url = public_url(get, "TALDRO_AI_PRIVACY_URL")?.or_else(|| privacy_url.clone());
+    let ai_privacy_url = public_url(get, "TALDRO_PRIVACY_AI_URL")?.or_else(|| privacy_url.clone());
     let support_email = match get("TALDRO_SUPPORT_EMAIL").map(|v| v.trim().to_owned()) {
         None => None,
         Some(v) if v.is_empty() => None,
@@ -1387,7 +1387,7 @@ mod tests {
         let both = Config::from_lookup(lookup(&[
             ("DATABASE_URL", "postgres://x"),
             ("TALDRO_PRIVACY_URL", "https://taldro.com/privacy"),
-            ("TALDRO_AI_PRIVACY_URL", "https://taldro.com/privacy#en-9"),
+            ("TALDRO_PRIVACY_AI_URL", "https://taldro.com/privacy#en-9"),
         ]))
         .unwrap();
         assert_eq!(
@@ -1396,7 +1396,7 @@ mod tests {
         );
         for (key, bad) in [
             ("TALDRO_PRIVACY_URL", "javascript:alert(1)"),
-            ("TALDRO_AI_PRIVACY_URL", "example.org/privacy"),
+            ("TALDRO_PRIVACY_AI_URL", "example.org/privacy"),
             ("TALDRO_SUPPORT_EMAIL", "not-an-address"),
             ("TALDRO_SUPPORT_EMAIL", "a@b.org?bcc=c@d.org"),
             ("TALDRO_SUPPORT_EMAIL", "a@b.org, c@d.org"),

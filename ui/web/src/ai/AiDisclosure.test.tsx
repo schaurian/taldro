@@ -1,13 +1,10 @@
-import { screen, waitFor } from '@testing-library/react'
-import { HttpResponse, http } from 'msw'
+import { screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
 import { AiDisclosure } from '@/ai/AiDisclosure'
 
-import { HOSTED_LEGAL, serverInfo } from '../../test/fixtures'
-import { base } from '../../test/handlers'
+import { HOSTED_LEGAL } from '../../test/fixtures'
 import { render } from '../../test/render'
-import { server } from '../../test/server'
 
 describe('AiDisclosure', () => {
   /**
@@ -15,34 +12,23 @@ describe('AiDisclosure', () => {
    * AI section, where what is sent and kept is written down (review #5).
    * Mutation: render the generic sentence for both arms -> "Anthropic" is missing and this fails.
    */
-  it('names Anthropic and links what is sent on an Anthropic server', async () => {
-    render(<AiDisclosure generic={false} />)
+  it('names Anthropic and links what is sent on an Anthropic server', () => {
+    render(<AiDisclosure generic={false} link={HOSTED_LEGAL.ai_privacy_url} />)
     const line = screen.getByTestId('ai-disclosure')
     expect(line.textContent).toContain('Anthropic')
-    const link = await screen.findByRole('link', { name: 'What is sent' })
+    const link = screen.getByRole('link', { name: 'What is sent' })
     expect(link).toHaveAttribute('href', HOSTED_LEGAL.ai_privacy_url)
     expect(HOSTED_LEGAL.ai_privacy_url).toBe('https://taldro.com/privacy#en-9')
   })
 
   /**
-   * MUST-RUN (privacy): a self-hosted server with Anthropic links its operator's AI section, or
-   * nothing -- never taldro.com's, which speaks for taldro.com's servers only.
-   * Mutation: drop `|| aiPrivacyUrl === null` in AiDisclosure -> a link with no href renders and
-   * `queryByRole('link')` is not null.
+   * MUST-RUN (privacy): a self-hosted server with Anthropic whose operator named no AI section
+   * gets no link -- never taldro.com's, which speaks for taldro.com's servers only.
+   * Mutation: drop `|| link === null` and fall back to taldro.com's section in AiDisclosure ->
+   * the taldro.com link renders and `queryByRole('link')` is not null.
    */
-  it("links the operator's AI section, or nothing when they named none", async () => {
-    let asked = false
-    server.use(
-      http.get(`${base}/server`, () => {
-        asked = true
-        return HttpResponse.json(
-          serverInfo({ legal: { privacy_url: null, ai_privacy_url: null, support_email: null } }),
-        )
-      }),
-    )
-    render(<AiDisclosure generic={false} />)
-    await waitFor(() => expect(asked).toBe(true))
-    await new Promise((r) => setTimeout(r, 50))
+  it('draws no link when the operator named no AI section', () => {
+    render(<AiDisclosure generic={false} link={null} />)
     expect(screen.getByTestId('ai-disclosure').textContent).toContain('Anthropic')
     expect(screen.queryByRole('link')).toBeNull()
   })
@@ -54,7 +40,7 @@ describe('AiDisclosure', () => {
    * taldro.com link appears and this fails.
    */
   it('never names or links Anthropic on a server with its own AI endpoint', () => {
-    render(<AiDisclosure generic />)
+    render(<AiDisclosure generic link={HOSTED_LEGAL.ai_privacy_url} />)
     const line = screen.getByTestId('ai-disclosure')
     expect(line.textContent).not.toContain('Anthropic')
     expect(line.textContent).toContain('own AI endpoint')

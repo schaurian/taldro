@@ -61,7 +61,7 @@ run "M1 api: GET /server drops the privacy URL" api_it server_info_names_the_ope
 swap api/src/config.rs '?.or_else(|| privacy_url.clone());' '?;' || exit 1
 run "M2 api: the AI link no longer falls back to the policy" api_lib the_legal_links_are_optional_validated_and_the_ai_one_falls_back
 
-swap api/src/config.rs 'Some(v) if v.matches('"'"'@'"'"').count() == 1' 'Some(v) if true || v.matches('"'"'@'"'"').count() == 1' || exit 1
+swap api/src/config.rs 'if v.matches('"'"'@'"'"').count() == 1' 'if true || v.matches('"'"'@'"'"').count() == 1' || exit 1
 run "M3 api: any support address boots" api_lib the_legal_links_are_optional_validated_and_the_ai_one_falls_back
 
 swap selfhost/compose.yml '      TALDRO_PRIVACY_URL: ${TALDRO_PRIVACY_URL:-}
@@ -76,9 +76,9 @@ run "M5 web (MUST-RUN privacy): no policy falls back to taldro.com" vt src/compo
 swap ui/web/src/components/LegalLinks.tsx 'href={privacyUrl}' "href={'https://taldro.com/privacy'}" || exit 1
 run "M6 web: the operator's policy is ignored" vt src/components/LegalLinks.test.tsx "operator's own policy"
 
-swap ui/web/src/ai/AiDisclosure.tsx 'generic || aiPrivacyUrl === null ? null' 'generic ? null' || exit 1
-swap ui/web/src/ai/AiDisclosure.tsx 'href={aiPrivacyUrl}' "href={aiPrivacyUrl ?? 'https://taldro.com/privacy#en-9'}" || exit 1
-run "M7 web (MUST-RUN privacy): AI link falls back to taldro.com" vt src/ai/AiDisclosure.test.tsx "operator's AI section"
+swap ui/web/src/ai/AiDisclosure.tsx 'generic || link === null ? null' 'generic ? null' || exit 1
+swap ui/web/src/ai/AiDisclosure.tsx 'href={link}' "href={link ?? 'https://taldro.com/privacy#en-9'}" || exit 1
+run "M7 web (MUST-RUN privacy): AI link falls back to taldro.com" vt src/ai/AiDisclosure.test.tsx "no AI section"
 
 swap ui/web/src/components/FeedbackLink.tsx 'useLegal().supportEmail ?? FEEDBACK_ADDRESS' 'FEEDBACK_ADDRESS' || exit 1
 run "M8 web: help ignores the operator's address" vt src/components/LegalLinks.test.tsx "support address"

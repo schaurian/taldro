@@ -1,8 +1,6 @@
 import { Anchor, Text } from '@mantine/core'
 import type { ReactNode } from 'react'
 
-import { useLegal } from '@/api/useServerInfo'
-
 import { AI_DISCLOSURE_LINK, aiDisclosure } from './copy'
 
 /**
@@ -13,19 +11,24 @@ import { AI_DISCLOSURE_LINK, aiDisclosure } from './copy'
  */
 export function AiDisclosure({
   generic,
+  link,
   testId = 'ai-disclosure',
 }: {
   generic: boolean
+  /**
+   * The operator's AI section (`useLegal().aiPrivacyUrl`); `null` draws no link -- never
+   * taldro.com's, which speaks for taldro.com's servers only.
+   */
+  link: string | null
   testId?: string
 }): ReactNode {
-  const { aiPrivacyUrl } = useLegal()
   return (
     <Text size="sm" c="dimmed" data-testid={testId}>
       {aiDisclosure(generic)}
-      {generic || aiPrivacyUrl === null ? null : (
+      {generic || link === null ? null : (
         <>
           {' '}
-          <Anchor href={aiPrivacyUrl} target="_blank" rel="noopener noreferrer" size="sm">
+          <Anchor href={link} target="_blank" rel="noopener noreferrer" size="sm">
             {AI_DISCLOSURE_LINK}
           </Anchor>
         </>
