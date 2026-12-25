@@ -37,8 +37,8 @@ pub struct Rendered {
     pub layout: fit::Layout,
 }
 
-/// The label for `media`, or `TooSmall` before anything is drawn.
-pub fn render(media: &Media, opts: &Options, text: &LabelText) -> Result<Rendered, fit::TooSmall> {
+/// The label for `media`, or why there is none, before anything is drawn.
+pub fn render(media: &Media, opts: &Options, text: &LabelText) -> Result<Rendered, fit::Unfit> {
     let layout = fit::layout(media, opts, text)?;
     let pdf = pdf::write(&layout);
     Ok(Rendered { pdf, layout })

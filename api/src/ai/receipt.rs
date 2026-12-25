@@ -97,9 +97,9 @@ pub struct RawReceipt {
     pub currency: Option<String>,
     #[serde(default, deserialize_with = "opt_text")]
     pub total: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lines")]
     pub lines: Vec<RawLine>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "flag")]
     pub more: bool,
 }
 
@@ -119,6 +119,36 @@ pub struct RawLine {
     pub kind: String,
     #[serde(default, deserialize_with = "opt_int")]
     pub warranty_months: Option<i32>,
+}
+
+/// The lines, however they came: `null` or anything but a list is none, a line written as a
+/// bare string is a line of that name, and an entry that is neither is skipped -- one odd entry
+/// does not cost the whole document.
+fn lines<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<RawLine>, D::Error> {
+    let serde_json::Value::Array(entries) = serde_json::Value::deserialize(d)? else {
+        return Ok(Vec::new());
+    };
+    Ok(entries
+        .into_iter()
+        .filter_map(|e| match e {
+            serde_json::Value::String(name) => Some(RawLine {
+                name,
+                quantity: 1,
+                ..RawLine::default()
+            }),
+            e @ serde_json::Value::Object(_) => serde_json::from_value(e).ok(),
+            _ => None,
+        })
+        .collect())
+}
+
+/// `true`, `"true"`, or false.
+fn flag<'de, D: Deserializer<'de>>(d: D) -> Result<bool, D::Error> {
+    Ok(match serde_json::Value::deserialize(d)? {
+        serde_json::Value::Bool(b) => b,
+        serde_json::Value::String(s) => s.trim().eq_ignore_ascii_case("true"),
+        _ => false,
+    })
 }
 
 fn one() -> i32 {
@@ -1001,6 +1031,9 @@ pub async fn read_receipt(
     for id in [req.item_id, req.parent_id].into_iter().flatten() {
         crate::items::queries::ensure_live_item(&state.pool, m.inventory_id, id).await?;
     }
+    // The person's permission before their document is even opened: `ledger::reserve` asks
+    // again, but parsing a PDF is work an account that never allowed AI must not be able to buy.
+    crate::ai::consent::require(&state.pool, m.user.id).await?;
     // Everything that can refuse the document, before anything is reserved: a scan, a source
     // this server does not read, an empty paste. A refusal here spends nothing.
     let prepared = prepare_source(&state, INPUTS, req.source, req.item_id).await?;
@@ -1249,5 +1282,32 @@ mod warranty_tests {
             date!(2028 - 02 - 29)
         );
         assert_eq!(warranty_end(on, 24), date!(2028 - 01 - 31));
+    }
+}
+
+#[cfg(test)]
+mod lenient_tests {
+    use super::RawReceipt;
+
+    /// A local model's `null` list, `null` flag or bare-string line is still a receipt: before,
+    /// any of them failed the whole document as `unparsed` (a 502).
+    /// Mutation: `#[serde(default)]` back on `lines` and `more` (no `deserialize_with`) -> the
+    /// first `from_str(..).expect` panics.
+    #[test]
+    fn null_lists_and_string_lines_still_read() {
+        let r: RawReceipt =
+            serde_json::from_str(r#"{"document":"invoice","lines":null,"more":null}"#)
+                .expect("null lines and more");
+        assert!(r.lines.is_empty());
+        assert!(!r.more);
+        let r: RawReceipt = serde_json::from_str(
+            r#"{"lines":["Akku-Bohrschrauber", {"name":"Bits","quantity":2}, 7, null],"more":"true"}"#,
+        )
+        .expect("a string line");
+        let names: Vec<(&str, i32)> = r.lines.iter().map(|l| (l.name.as_str(), l.quantity)).collect();
+        assert_eq!(names, vec![("Akku-Bohrschrauber", 1), ("Bits", 2)]);
+        assert!(r.more);
+        let r: RawReceipt = serde_json::from_str(r#"{"lines":{"name":"x"}}"#).expect("not a list");
+        assert!(r.lines.is_empty());
     }
 }

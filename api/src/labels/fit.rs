@@ -113,9 +113,17 @@ pub fn feed_length(len: f32) -> f32 {
     ((len * 10.0) - 1e-3).ceil() / 10.0
 }
 
-/// The loaded labels cannot hold what was asked at a readable size.
+/// Why there is no label.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct TooSmall;
+pub enum Unfit {
+    /// The loaded labels cannot hold what was asked at a readable size.
+    TooSmall,
+    /// Number only, and its text has a character the label's font cannot set (a script other
+    /// than Latin, Greek or Cyrillic): no size of label would help.
+    Unsettable,
+}
+
+pub use Unfit::{TooSmall, Unsettable};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Qr {
@@ -447,7 +455,7 @@ pub fn fit_text(
     text: &LabelText,
     show_name: bool,
     cap_max: f32,
-) -> Result<Vec<(String, f32)>, TooSmall> {
+) -> Result<Vec<(String, f32)>, Unfit> {
     if !font::settable(&text.primary) {
         return Ok(Vec::new());
     }
@@ -529,7 +537,7 @@ impl Ctx<'_> {
         self.opts.content != LabelContent::QrOnly
     }
 
-    fn qr(&self, x: f32, y: f32, b: f32) -> Result<Qr, TooSmall> {
+    fn qr(&self, x: f32, y: f32, b: f32) -> Result<Qr, Unfit> {
         if b + EPS < self.min_box {
             return Err(TooSmall);
         }
@@ -542,13 +550,17 @@ impl Ctx<'_> {
         })
     }
 
-    fn text(&self, w: f32, h: f32) -> Result<Vec<(String, f32)>, TooSmall> {
+    fn text(&self, w: f32, h: f32) -> Result<Vec<(String, f32)>, Unfit> {
         if w <= 0.0 || h <= 0.0 {
             return Err(TooSmall);
         }
         let lines = fit_text(w, h, self.text, self.opts.show_name, self.cap_max)?;
         if lines.is_empty() && self.opts.content == LabelContent::NumberOnly {
-            return Err(TooSmall);
+            return Err(if font::settable(&self.text.primary) {
+                TooSmall
+            } else {
+                Unsettable
+            });
         }
         Ok(lines)
     }
@@ -558,7 +570,7 @@ impl Ctx<'_> {
         line_h(self.cap_max) + MAX_NAME_LINES as f32 * line_h(NAME_SCALE * self.cap_max)
     }
 
-    fn die_cut(&self, w: f32, l: f32) -> Result<Layout, TooSmall> {
+    fn die_cut(&self, w: f32, l: f32) -> Result<Layout, Unfit> {
         let (long, high) = (w.max(l), w.min(l));
         let horizontal = long / high >= HORIZONTAL_RATIO;
         let (cw, ch) = if horizontal { (long, high) } else { (w, l) };
@@ -608,7 +620,7 @@ impl Ctx<'_> {
 
     /// Tape and rolls up to `NARROW`, and Number only where it is larger so: along the feed, the
     /// canvas `L × W`.
-    fn narrow(&self, w: f32) -> Result<Layout, TooSmall> {
+    fn narrow(&self, w: f32) -> Result<Layout, Unfit> {
         let p = Insets::of(self.margins, true);
         let ah = w - p.h();
         let b = if self.wants_qr() { ah } else { 0.0 };
@@ -649,7 +661,7 @@ impl Ctx<'_> {
 
     /// Continuous rolls wider than `NARROW`: the canvas is the page, text across the roll -- except
     /// Number only, which runs along the feed when its first line is larger so.
-    fn wide(&self, w: f32) -> Result<Layout, TooSmall> {
+    fn wide(&self, w: f32) -> Result<Layout, Unfit> {
         let p = Insets::of(self.margins, false);
         let aw = w - p.w();
         let small = aw.min(QR_DEFAULT_BOX);
@@ -678,7 +690,7 @@ impl Ctx<'_> {
                     );
                     out
                 });
-                let first = |l: &Result<Layout, TooSmall>| {
+                let first = |l: &Result<Layout, Unfit>| {
                     l.as_ref()
                         .ok()
                         .and_then(|l| l.lines.first())
@@ -706,6 +718,9 @@ impl Ctx<'_> {
                 Ok(out)
             }
             (true, true) => {
+                // The page stops at `CONT_MAX`: on a roll wider than ~110 mm a QR code as wide
+                // as the roll would leave the text no room at all (a 409 for a label that fits).
+                let big = big.min(CONT_MAX - p.h() - GAP - line_h(CAP_MIN));
                 let room = self.block_room().min(CONT_MAX - p.h() - big - GAP);
                 let lines = self.text(aw, room)?;
                 let len = feed_length(
@@ -730,7 +745,14 @@ impl Ctx<'_> {
 }
 
 /// The layout of one label for `media`.
-pub fn layout(media: &Media, opts: &Options, text: &LabelText) -> Result<Layout, TooSmall> {
+pub fn layout(media: &Media, opts: &Options, text: &LabelText) -> Result<Layout, Unfit> {
+    // Composed before anything is measured: "a" + U+0308 is "ä", which the font has, while the
+    // combining mark alone is not settable.
+    let text = &LabelText {
+        primary: font::nfc(&text.primary),
+        name: text.name.as_deref().map(font::nfc),
+        ..text.clone()
+    };
     let (modules, dark) = qr_code(&text.link);
     let ctx = Ctx {
         opts: *opts,
@@ -816,6 +838,64 @@ pub(crate) mod tests {
             }
         }
         all
+    }
+
+    /// A name typed with a decomposed accent ("a" + U+0308) is the same name as "ä": it is set,
+    /// composed. Before, the combining mark made it unsettable and Number only answered too small.
+    /// Mutation: drop the `font::nfc` normalisation in `layout` -> `Err(Unsettable)`.
+    #[test]
+    fn a_decomposed_accent_is_set_composed() {
+        let o = Options {
+            content: LabelContent::NumberOnly,
+            show_name: false,
+            large: false,
+        };
+        let t = LabelText {
+            link: LINK.to_owned(),
+            primary: "Ha\u{0308}mmer".to_owned(),
+            primary_is_number: false,
+            name: None,
+        };
+        let l = layout(&roll(62.0), &o, &t).expect("a layout");
+        assert_eq!(l.lines[0].text, "H\u{e4}mmer");
+    }
+
+    /// Number only with text no size could set is its own refusal, not "too small".
+    /// Mutation: `TooSmall` for both in `Ctx::text` -> the first assertion fails.
+    #[test]
+    fn unsettable_text_is_not_too_small() {
+        let o = Options {
+            content: LabelContent::NumberOnly,
+            show_name: false,
+            large: false,
+        };
+        let t = LabelText {
+            link: LINK.to_owned(),
+            primary: "\u{9524}\u{5b50}".to_owned(),
+            primary_is_number: false,
+            name: None,
+        };
+        assert_eq!(layout(&roll(62.0), &o, &t), Err(Unsettable));
+        assert_eq!(layout(&roll(12.0), &o, &text("Drill")).map(|_| ()), Ok(()));
+    }
+
+    /// A large QR code and the number on a continuous roll wider than ~110 mm: the QR code as
+    /// wide as the roll left negative room for the text under `CONT_MAX`, a 409.
+    /// Mutation: drop the `big.min(..)` cap -> `layout` is `Err(TooSmall)` at 116 mm.
+    #[test]
+    fn a_large_qr_on_a_wide_roll_leaves_room_for_the_number() {
+        for w in [110.0, 116.0, 120.0, 150.0] {
+            let o = Options {
+                content: LabelContent::QrAndNumber,
+                show_name: true,
+                large: true,
+            };
+            let l = layout(&roll(w), &o, &text("Akku-Bohrschrauber"))
+                .unwrap_or_else(|e| panic!("{w} mm: {e:?}"));
+            assert!(!l.lines.is_empty(), "{w} mm: no number");
+            assert!(l.canvas_h <= CONT_MAX + 1e-3 || l.canvas_w <= CONT_MAX + 1e-3);
+            assert_inside(&l, &format!("{w} mm"));
+        }
     }
 
     pub(crate) fn assert_inside(l: &Layout, what: &str) {

@@ -497,6 +497,31 @@ describe('LookupView', () => {
     expect(screen.getByLabelText('Tag or code')).toHaveValue('tt-abcdefghijklmn23')
   })
 
+  /**
+   * The same link TYPED or PASTED into the box: before, only the camera ran the normaliser, so a
+   * pasted label link was looked up as a URL and matched nothing.
+   * Mutation: `onTagChange(typed.trim())` back in `onSubmit` -> the path ends in the encoded URL.
+   */
+  it('looks up the tag of a pasted label link, not the url', async () => {
+    const urls: string[] = []
+    server.use(
+      http.get(`${base}/inventories/:inv/lookup/:tag`, ({ request }) => {
+        urls.push(new URL(request.url).pathname)
+        return HttpResponse.json(item(1))
+      }),
+    )
+    await renderWithRouter(<Lookup inv={inventory.id} />)
+
+    await userEvent.type(
+      screen.getByLabelText('Tag or code'),
+      '  https://ui.taldro.com/t/tt-abcdefghijklmn23 {Enter}',
+    )
+
+    await vi.waitFor(() => expect(urls).toHaveLength(1))
+    expect(urls[0]).toBe(`/api/v1/inventories/${inventory.id}/lookup/tt-abcdefghijklmn23`)
+    expect(screen.getByLabelText('Tag or code')).toHaveValue('tt-abcdefghijklmn23')
+  })
+
   /** The one unusable code: a label of ours whose tag part is missing. It is said, never swallowed. */
   it('refuses a taldro link with no tag after it, and says why', async () => {
     cameraReading('https://ui.taldro.com/t/')

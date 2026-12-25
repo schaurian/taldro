@@ -4,9 +4,13 @@
 //! before the work it bounds:
 //!
 //! 1. `%PDF-` magic and at most [`PDF_MAX_BYTES`].
-//! 2. Before `lopdf` parses anything, every `stream` keyword's data is inflated by our own reader
-//!    with one shared budget, [`STREAM_CEILING`]. `lopdf` inflates object and cross-reference
-//!    streams itself while loading, unbounded; this pass is what bounds those.
+//! 2. Before `lopdf` loads, every object its parser could find anywhere in the file is parsed by
+//!    that parser and its stream's decode charged, exactly as `lopdf` runs it, to one budget,
+//!    [`STREAM_CEILING`]: `lopdf` decodes cross-reference streams while it reads the
+//!    cross-reference chain, unbounded. Object streams, which it expands while loading, are
+//!    charged again by a load filter that sees their resolved `Length`, and one that does not fit
+//!    is never expanded. A name `/Encrypt` refuses the document here: the encrypted load path
+//!    skips the filter.
 //! 3. `lopdf` loads (its parser caps bracket nesting at 100), at most [`PDF_MAX_PAGES`] pages, no
 //!    encryption, no `Parent` cycle.
 //! 4. Every stream is decoded again by us (ASCII85, ASCIIHex, and Flate through the bounded
@@ -14,8 +18,8 @@
 //!    data, a predictor and a stream under any other filter are dropped, never decoded.
 //! 5. A form XObject that itself paints a form is refused, and the forms a page paints may not
 //!    multiply the content past the ceiling: `pdf-extract` recurses into every `Do`.
-//! 6. `pdf-extract` runs under `catch_unwind`; the async [`extract`] adds a semaphore of two, the
-//!    blocking pool and five seconds.
+//! 6. `pdf-extract` runs under `catch_unwind`; the async [`extract`] adds a semaphore of two
+//!    (waited on for at most five seconds), the blocking pool and five seconds.
 //!
 //! JavaScript, forms and embedded files are never executed: nothing here runs anything.
 
@@ -32,8 +36,8 @@ pub const PDF_MAX_PAGES: usize = 10;
 pub const STREAM_CEILING: u64 = 50 * 1024 * 1024;
 /// Fewer non-space characters than this is a scan, not a text layer.
 pub const MIN_TEXT: usize = 20;
-/// More `stream` keywords than this is not an invoice.
-const MAX_STREAMS: usize = 10_000;
+/// More indirect objects than this is not an invoice.
+const MAX_OBJECTS: usize = 10_000;
 const MAX_PARENT_DEPTH: usize = 64;
 const DEADLINE: Duration = Duration::from_secs(5);
 
@@ -51,16 +55,121 @@ pub struct Extracted {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NoText(pub &'static str);
 
-/// Inflate `data` with at most `budget` bytes out. `Err` when the budget is exceeded; a stream
-/// that is not zlib or is cut short yields what came out before the error.
+/// Inflate `data` with at most `budget` bytes out, the way `lopdf` does: zlib, and when that
+/// fails before producing anything, raw deflate from the third byte on (its "corrupt checksum"
+/// fallback). `Err` when the budget is exceeded; a stream that is cut short yields what came out
+/// before the error.
 fn inflate(data: &[u8], budget: u64) -> Result<Vec<u8>, NoText> {
     let mut out = Vec::new();
-    let mut reader = flate2::read::ZlibDecoder::new(data).take(budget.saturating_add(1));
-    let _ = reader.read_to_end(&mut out);
+    let zlib = flate2::read::ZlibDecoder::new(data)
+        .take(budget.saturating_add(1))
+        .read_to_end(&mut out);
+    if zlib.is_err() && out.is_empty() && data.len() > 2 {
+        let _ = flate2::read::DeflateDecoder::new(&data[2..])
+            .take(budget.saturating_add(1))
+            .read_to_end(&mut out);
+    }
     if out.len() as u64 > budget {
         return Err(NoText("a stream inflates past the ceiling"));
     }
     Ok(out)
+}
+
+/// A writer that refuses to grow past its budget: LZW through `weezl` without an unbounded `Vec`.
+struct Capped {
+    out: Vec<u8>,
+    budget: u64,
+    over: bool,
+}
+
+impl std::io::Write for Capped {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        if (self.out.len() + buf.len()) as u64 > self.budget {
+            self.over = true;
+            return Err(std::io::Error::other("past the ceiling"));
+        }
+        self.out.extend_from_slice(buf);
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// `LZWDecode` as `lopdf` decodes it, with at most `budget` bytes out.
+fn lzw(data: &[u8], early_change: bool, budget: u64) -> Result<Vec<u8>, NoText> {
+    use weezl::{BitOrder, decode::Decoder};
+    let mut decoder = if early_change {
+        Decoder::with_tiff_size_switch(BitOrder::Msb, 8)
+    } else {
+        Decoder::new(BitOrder::Msb, 8)
+    };
+    let mut sink = Capped {
+        out: Vec::new(),
+        budget,
+        over: false,
+    };
+    // A malformed code ends the data, as in `lopdf`; only the ceiling refuses.
+    let _ = decoder.into_stream(&mut sink).decode_all(data);
+    if sink.over {
+        return Err(NoText("a stream inflates past the ceiling"));
+    }
+    Ok(sink.out)
+}
+
+/// What `lopdf`'s PNG predictor allocates for one stream: two rows of `Columns` x `Colors` x
+/// `BitsPerComponent`, whatever the data -- a `DecodeParms` alone can ask for gigabytes.
+fn predictor_rows(params: Option<&lopdf::Dictionary>) -> u64 {
+    let Some(p) = params else { return 0 };
+    let get = |k: &[u8], d: i64| p.get(k).and_then(Object::as_i64).unwrap_or(d);
+    if !(10..=15).contains(&get(b"Predictor", 1)) {
+        return 0;
+    }
+    let columns = get(b"Columns", 1).max(1) as u128;
+    let colors = get(b"Colors", 1).max(1) as u128;
+    let bits = get(b"BitsPerComponent", 8).max(8) as u128;
+    let row = (colors * bits / 8).saturating_mul(columns);
+    u64::try_from(row.saturating_mul(2)).unwrap_or(u64::MAX)
+}
+
+fn charge(remaining: &mut u64, n: u64) -> Result<(), NoText> {
+    *remaining = remaining
+        .checked_sub(n)
+        .ok_or(NoText("a stream inflates past the ceiling"))?;
+    Ok(())
+}
+
+/// What `lopdf`'s `Stream::decompressed_content` would allocate for `stream`, charged to
+/// `remaining` stage by stage: its filter chain in its order, the zlib-then-raw-deflate inflate,
+/// LZW, ASCII85, and the predictor's rows. A filter `lopdf` does not decode ends its chain there,
+/// as it does in `lopdf`. `Err` the moment the budget is gone: nothing past it is decoded.
+fn charge_lopdf_decode(stream: &lopdf::Stream, remaining: &mut u64) -> Result<(), NoText> {
+    let Ok(filters) = stream.filters() else {
+        return Ok(());
+    };
+    let params = stream.dict.get(b"DecodeParms").and_then(Object::as_dict).ok();
+    let early_change = params
+        .and_then(|p| p.get(b"EarlyChange").ok())
+        .and_then(|p| p.as_i64().ok())
+        .is_none_or(|v| v != 0);
+    let mut cur = std::borrow::Cow::Borrowed(stream.content.as_slice());
+    for f in filters {
+        let out = match f {
+            b"FlateDecode" => {
+                charge(remaining, predictor_rows(params))?;
+                inflate(&cur, *remaining)?
+            }
+            b"LZWDecode" => {
+                charge(remaining, predictor_rows(params))?;
+                lzw(&cur, early_change, *remaining)?
+            }
+            b"ASCII85Decode" => ascii85(&cur),
+            _ => return Ok(()),
+        };
+        charge(remaining, out.len() as u64)?;
+        cur = std::borrow::Cow::Owned(out);
+    }
+    Ok(())
 }
 
 /// ASCII85 (`ASCII85Decode`): never longer than its input. Stops at `~>` or at the first byte
@@ -121,54 +230,203 @@ fn decode_chain(
         cur = match f.as_slice() {
             b"ASCII85Decode" | b"A85" => ascii85(&cur),
             b"ASCIIHexDecode" | b"AHx" => ascii_hex(&cur),
-            b"FlateDecode" | b"Fl" => {
-                let out = inflate(&cur, *remaining)?;
-                *remaining -= out.len() as u64;
-                out
-            }
+            b"FlateDecode" | b"Fl" => inflate(&cur, *remaining)?,
             _ => return Ok(None),
         };
+        // Every stage's output is charged, ASCII85's too: a `z` is four bytes out of one in.
+        charge(remaining, cur.len() as u64)?;
     }
     Ok(Some(cur))
 }
 
-/// Pass 2: every `stream` keyword's data, inflated against one budget, before `lopdf` sees it.
+/// Every place `lopdf`'s parser could find an indirect object: a run of digits (its longest
+/// suffix that is a `u32`) that is followed by space, a generation number, space and `obj`.
+/// "Space" is `lopdf`'s: whitespace and `%` comments. Linear: a run is looked at once, and a
+/// comment's end is remembered while the scan is still inside it.
+fn object_offsets(bytes: &[u8]) -> Vec<(usize, u32, u16)> {
+    let mut eol_memo = (0usize, 0usize);
+    let mut skip_space = |mut i: usize| -> usize {
+        while let Some(&c) = bytes.get(i) {
+            if b" \t\n\r\0\x0C".contains(&c) {
+                i += 1;
+            } else if c == b'%' {
+                if !(eol_memo.0..=eol_memo.1).contains(&i) || eol_memo.1 == 0 {
+                    let end = bytes[i..]
+                        .iter()
+                        .position(|&c| c == b'\r' || c == b'\n')
+                        .map_or(bytes.len(), |p| i + p);
+                    eol_memo = (i, end);
+                }
+                if eol_memo.1 >= bytes.len() {
+                    // `lopdf`'s comment needs its line break.
+                    return bytes.len();
+                }
+                i = eol_memo.1;
+            } else {
+                break;
+            }
+        }
+        i
+    };
+    let digits = |i: usize| bytes[i..].iter().take_while(|c| c.is_ascii_digit()).count();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        if !bytes[i].is_ascii_digit() {
+            i += 1;
+            continue;
+        }
+        let run_end = i + digits(i);
+        let g_start = skip_space(run_end);
+        let g_len = if g_start > run_end { digits(g_start) } else { 0 };
+        if g_len > 0 {
+            let after = skip_space(g_start + g_len);
+            let generation = std::str::from_utf8(&bytes[g_start..g_start + g_len])
+                .ok()
+                .and_then(|g| g.parse::<u16>().ok());
+            if let Some(generation) = generation
+                && bytes[after..].starts_with(b"obj")
+            {
+                // An offset inside the run parses a shorter number with the same body; the body
+                // is what is charged, so the longest suffix that is a `u32` stands for them all.
+                if let Some((start, n)) = (run_end.saturating_sub(10).max(i)..run_end).find_map(|start| {
+                    std::str::from_utf8(&bytes[start..run_end])
+                        .ok()
+                        .and_then(|n| n.parse::<u32>().ok())
+                        .map(|n| (start, n))
+                }) {
+                    out.push((start, n, generation));
+                }
+            }
+        }
+        i = run_end;
+    }
+    out
+}
+
+/// A name spelled `Encrypt` anywhere, `#xx` escapes decoded as `lopdf` decodes them. An
+/// encrypted document is loaded by a path of `lopdf`'s that expands object streams without the
+/// load filter, so it is refused before loading -- it would be refused after anyway.
+fn names_encrypt(bytes: &[u8]) -> bool {
+    let regular = |c: u8| !b" \t\n\r\0\x0C()<>[]{}/%".contains(&c);
+    let mut i = 0;
+    while let Some(p) = bytes[i..].iter().position(|&c| c == b'/') {
+        let mut j = i + p + 1;
+        let mut name = Vec::new();
+        while let Some(&c) = bytes.get(j) {
+            if c == b'#'
+                && let Some(h) = bytes
+                    .get(j + 1..j + 3)
+                    .and_then(|h| std::str::from_utf8(h).ok())
+                    .and_then(|h| u8::from_str_radix(h, 16).ok())
+            {
+                name.push(h);
+                j += 3;
+            } else if c != b'#' && regular(c) {
+                name.push(c);
+                j += 1;
+            } else {
+                break;
+            }
+            if name.len() > 7 {
+                break;
+            }
+        }
+        if name == b"Encrypt" {
+            return true;
+        }
+        i = (i + p + 1).max(j.min(bytes.len()));
+        if i >= bytes.len() {
+            break;
+        }
+    }
+    false
+}
+
+/// Pass 2, before `lopdf` loads anything. `lopdf` decodes a cross-reference stream while it reads
+/// the cross-reference chain -- any stream at an offset the file names -- and nothing bounds it.
+/// So every object `lopdf` could parse anywhere in the file is parsed here by `lopdf`'s own parser,
+/// with the same (empty) reference table it has at that point, and every stream's decode is
+/// charged against one budget exactly as `lopdf` would run it. Object streams with an indirect
+/// `Length` are charged again by the load filter ([`object_stream_gate`]).
 fn prescan(bytes: &[u8]) -> Result<(), NoText> {
+    if names_encrypt(bytes) {
+        return Err(NoText("encrypted"));
+    }
+    let offsets = object_offsets(bytes);
+    if offsets.len() > MAX_OBJECTS {
+        return Err(NoText("too many objects"));
+    }
+    let mut reader = lopdf::Reader {
+        buffer: bytes,
+        document: Document::new(),
+        encryption_state: None,
+        raw_objects: std::collections::BTreeMap::new(),
+        password: None,
+        strict: false,
+    };
     let mut remaining = STREAM_CEILING;
-    let mut count = 0usize;
-    let mut at = 0usize;
-    while let Some(i) = find(&bytes[at..], b"stream") {
-        let start = at + i + b"stream".len();
-        at = start;
-        let data = match bytes.get(start..) {
-            Some(d) if d.starts_with(b"\r\n") => &d[2..],
-            Some(d) if d.starts_with(b"\n") || d.starts_with(b"\r") => &d[1..],
-            _ => continue,
+    // Overlapping objects could each claim the rest of the file as their stream; what the parser
+    // copies is bounded too.
+    let mut copied = 0u64;
+    for (offset, n, generation) in offsets {
+        let Ok(offset) = u32::try_from(offset) else {
+            return Err(NoText("too large"));
         };
-        count += 1;
-        if count > MAX_STREAMS {
-            return Err(NoText("too many streams"));
+        let mut table = lopdf::xref::Xref::new(0, lopdf::xref::XrefType::CrossReferenceTable);
+        table.insert(n, lopdf::xref::XrefEntry::Normal { offset, generation });
+        reader.document.reference_table = table;
+        let Ok(Object::Stream(stream)) =
+            reader.get_object((n, generation), &mut std::collections::HashSet::new())
+        else {
+            continue;
+        };
+        copied += stream.content.len() as u64;
+        if copied > 2 * bytes.len() as u64 {
+            return Err(NoText("overlapping streams"));
         }
-        let out = inflate(data, remaining)?;
-        remaining -= out.len() as u64;
-        // The same data as ASCII85 around a deflate, the chain reportlab writes.
-        let skipped = data
-            .iter()
-            .position(|c| !c.is_ascii_whitespace())
-            .unwrap_or(0);
-        if data[skipped..]
-            .first()
-            .is_some_and(|c| (b'!'..=b'u').contains(c) || *c == b'z')
-        {
-            let out = inflate(&ascii85(&data[skipped..]), remaining)?;
-            remaining -= out.len() as u64;
-        }
+        charge_lopdf_decode(&stream, &mut remaining)?;
     }
     Ok(())
 }
 
-fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
-    hay.windows(needle.len()).position(|w| w == needle)
+thread_local! {
+    /// The load filter's budget and verdict. `lopdf`'s `FilterFunc` is a plain `fn`, and without
+    /// its `rayon` feature (off here) the load runs on the calling thread.
+    static LOAD_BUDGET: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    static LOAD_REFUSED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// The load filter: `lopdf` calls it on every object before it expands an object stream, with
+/// the stream's `Length` resolved. An object stream whose decode does not fit the budget is
+/// dropped unexpanded and the document refused after the load.
+fn object_stream_gate(id: ObjectId, object: &mut Object) -> Option<(ObjectId, Object)> {
+    if let Object::Stream(s) = object
+        && s.dict.has_type(b"ObjStm")
+    {
+        let mut remaining = LOAD_BUDGET.get();
+        if charge_lopdf_decode(s, &mut remaining).is_err() {
+            LOAD_REFUSED.set(true);
+            return None;
+        }
+        LOAD_BUDGET.set(remaining);
+    }
+    Some((id, object.clone()))
+}
+
+/// `lopdf`'s load with [`object_stream_gate`] under a fresh budget.
+fn load(bytes: &[u8]) -> Result<Document, NoText> {
+    LOAD_BUDGET.set(STREAM_CEILING);
+    LOAD_REFUSED.set(false);
+    let options = lopdf::LoadOptions {
+        filter: Some(object_stream_gate),
+        ..Default::default()
+    };
+    let doc = Document::load_mem_with_options(bytes, options);
+    if LOAD_REFUSED.get() {
+        return Err(NoText("an object stream inflates past the ceiling"));
+    }
+    doc.map_err(|_| NoText("not a readable PDF"))
 }
 
 /// The names of a stream's filters, in decoding order. `None`: not a name or a list of names.
@@ -314,9 +572,9 @@ pub fn extract_text(bytes: &[u8]) -> Result<Extracted, NoText> {
     if bytes.len() > PDF_MAX_BYTES {
         return Err(NoText("too large"));
     }
-    prescan(bytes)?;
     let raw = std::panic::catch_unwind(AssertUnwindSafe(|| -> Result<String, NoText> {
-        let mut doc = Document::load_mem(bytes).map_err(|_| NoText("not a readable PDF"))?;
+        prescan(bytes)?;
+        let mut doc = load(bytes)?;
         if doc.is_encrypted() {
             return Err(NoText("encrypted"));
         }
@@ -349,10 +607,15 @@ pub fn extract_text(bytes: &[u8]) -> Result<Extracted, NoText> {
 /// At most two extractions at once: a hostile series cannot fill the blocking pool.
 static PERMITS: LazyLock<tokio::sync::Semaphore> = LazyLock::new(|| tokio::sync::Semaphore::new(2));
 
-/// [`extract_text`] off the runtime, two at a time, within five seconds. The permit travels into
-/// the blocking task, so a task that outlives the deadline still holds it until it ends.
+/// [`extract_text`] off the runtime, two at a time, within five seconds -- and a caller waits at
+/// most five seconds for one of the two, so two hostile documents cannot queue every other
+/// receipt behind them. The permit travels into the blocking task, so a task that outlives the
+/// deadline still holds it until it ends.
 pub async fn extract(bytes: Vec<u8>) -> Result<Extracted, NoText> {
-    let permit = PERMITS.acquire().await.map_err(|_| NoText("closed"))?;
+    let permit = tokio::time::timeout(DEADLINE, PERMITS.acquire())
+        .await
+        .map_err(|_| NoText("every extraction slot is busy"))?
+        .map_err(|_| NoText("closed"))?;
     let task = tokio::task::spawn_blocking(move || {
         let _permit = permit;
         std::panic::catch_unwind(AssertUnwindSafe(|| extract_text(&bytes)))

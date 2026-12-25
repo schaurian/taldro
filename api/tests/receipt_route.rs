@@ -90,6 +90,29 @@ async fn a_scanned_pdf_spends_nothing(pool: PgPool) {
     assert_eq!(app.ai().calls(), 0);
 }
 
+/// An account that never allowed AI is refused before its PDF is opened: parsing a hostile
+/// document is work it must not be able to make the server do.
+/// Mutation (MUST-RUN, privacy/DoS): drop the `consent::require` before `prepare_source` -> the
+/// scan is parsed and answered 422 `receipt_no_text`, not 403.
+#[sqlx::test]
+async fn consent_is_asked_before_the_pdf_is_opened(pool: PgPool) {
+    let app = App::with_ai(pool.clone());
+    let s = bootstrap_without_ai_consent(&app).await;
+    let res = app
+        .post(
+            &path(s.inventory_id),
+            &s.token,
+            json!({ "source": { "kind": "pdf", "base64": fixture("scan.pdf") } }),
+        )
+        .await
+        .expect(StatusCode::FORBIDDEN);
+    assert_eq!(
+        res.json()["error"]["details"]["reason"],
+        json!("ai_consent_required")
+    );
+    assert_eq!(usage_rows(&pool).await, 0);
+}
+
 /// A PDF with a text layer is read from its text: no photo goes out.
 #[sqlx::test]
 async fn a_text_pdf_is_read_from_its_text(pool: PgPool) {
@@ -218,6 +241,8 @@ async fn a_provider_failure_is_502_and_settled(pool: PgPool) {
         .await
         .expect(StatusCode::BAD_GATEWAY);
     assert_eq!(res.code(), "bad_gateway");
+    // Mutation: the old "did not answer with a draft" message -> this fails.
+    assert!(!res.text().contains("draft"), "{}", res.text());
     let (kind, outcome): (String, String) = sqlx::query_as("select kind, outcome from ai_usage")
         .fetch_one(&pool)
         .await
