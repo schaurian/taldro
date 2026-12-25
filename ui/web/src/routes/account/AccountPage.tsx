@@ -14,6 +14,7 @@ import { LegalLinks } from '@/components/LegalLinks'
 import { useToast } from '@/components/Toasts'
 import { AnchorLink } from '@/components/links'
 import { AppearanceCard } from '@/routes/account/AppearanceCard'
+import { BackupCard } from '@/routes/account/BackupCard'
 import { EmailCard } from '@/routes/account/EmailCard'
 import { DemoLock } from '@/demo/DemoLock'
 import { useInventories } from '@/routes/inventories/useInventories'
@@ -315,6 +316,9 @@ export function AccountPage({ onDeleted }: { onDeleted: () => void }) {
       {/* After the account's own cards, as on the app's Account screen (review r2): name, email,
           password, AI, appearance, then the danger zone -- one order on both clients. */}
       <AppearanceCard />
+
+      {/* The operator's only (scheduled backups spec, B7); nobody else gets a card at all. */}
+      <BackupCard />
 
       <DangerZone title="Delete your account">
         {/* What the API actually does, which is not what a "delete everything" reading would

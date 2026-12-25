@@ -44,11 +44,18 @@ RUN REPO=intfloat/multilingual-e5-small; \
  && rm -f SHA256SUMS
 
 # ---- runtime: distroless with libgcc/libstdc++ for Rust's std, no shell, non-root uid 65532
+# An empty directory for scheduled backups (TALDRO_BACKUP_DIR), owned by `nonroot`. Distroless has
+# no shell to mkdir with, and a new named volume mounted here takes this directory's owner -- so
+# selfhost/compose.yml's `backups` volume is writable without a root init container.
+FROM chef AS dirs
+RUN mkdir -p /dirs/backups
+
 FROM gcr.io/distroless/cc-debian12:nonroot@sha256:9dac0a79194e45a7da0158a9c6da57b217585af0786db3845d1f0ec1a0dd182f
 COPY --from=builder /app/target/release/taldro /usr/local/bin/taldro
 # TALDRO_EMBEDDINGS_DIR's default. Read-only to the process, which is all the embedder needs: it
 # mmaps model.safetensors and never writes.
 COPY --from=model /model /usr/share/taldro/models/multilingual-e5-small
+COPY --from=dirs --chown=65532:65532 /dirs/backups /var/lib/taldro/backups
 USER nonroot
 EXPOSE 8080
 ENTRYPOINT ["/usr/local/bin/taldro"]

@@ -9,6 +9,8 @@ export const qk = {
    * the session rather than refetched per screen -- see `api/useServerInfo.ts`.
    */
   server: () => ['server'] as const,
+  /** The scheduled backups' state: the instance operator's only (403 for everyone else). */
+  backup: () => ['backup'] as const,
   /** This account's AI access and, under the operator's `taste` cap, what is left of it. */
   myAi: () => ['myAi'] as const,
   /** One inventory's hits for one term. Inventory-scoped, so it is in `contentKeys` below. */

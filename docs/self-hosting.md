@@ -329,6 +329,51 @@ document is roughly one and a half times its JSON.
 
 ## Backups
 
+### Scheduled backups (on by default)
+
+The API writes every inventory's export archive — the same zip **Export** gives you, photographs and
+receipts included — into a directory once a day, plus a `manifest.json` naming each file, and keeps
+the newest seven runs:
+
+```
+backups/
+  taldro-backup-20261225T030000Z/
+    manifest.json
+    home-0193f1c2-….zip
+    garage-0193f1c5-….zip
+  taldro-backup-20261224T030000Z/
+  …
+```
+
+| Variable | Default (compose) | |
+|---|---|---|
+| `TALDRO_BACKUP_DIR` | `/var/lib/taldro/backups` | Empty turns it off. Unset in the binary means off. |
+| `TALDRO_BACKUP_INTERVAL` | `24h` | `30m`, `6h`, `7d`; at least `1m`. |
+| `TALDRO_BACKUP_KEEP` | `7` | Complete runs kept; older ones are deleted after a successful run. |
+| `TALDRO_BACKUP_VOLUME` | `backups` (a named volume) | A host path instead, to put the copies on another disk. |
+
+A run is written into a hidden `.partial-…` directory and renamed only once every file is written
+and synced, so a directory called `taldro-backup-…` is always complete. A failing run deletes
+nothing. The schedule lives in the database: a restart neither runs an extra backup nor postpones
+the next, and with several API replicas only one writes (a Postgres advisory lock).
+
+**Keep a copy off the machine.** A backup on the disk that dies with the database is not much of
+one. Point `TALDRO_BACKUP_VOLUME` at a USB disk, a NAS share, a Syncthing/Nextcloud folder, or an
+[rclone mount](https://rclone.org/commands/rclone_mount/) of any S3-compatible bucket; the directory
+must be writable by uid `65532` (the image's `nonroot`). There is no built-in S3 upload yet.
+
+The account that set the instance up — its oldest account — sees **Backups** on its Account page:
+when the last backup ran, in warning style when it failed (with the reason) or is more than two
+intervals old. `GET /api/v1/server/backup` answers the same for scripts and monitoring, and
+`taldro_backup_failures_total` counts failures on `/metrics`.
+
+**Restoring** one inventory: open **Import** in the web or the app and choose the archive from the
+backup directory (`docker compose cp api:/var/lib/taldro/backups ./backups` copies them out of a
+named volume). The import creates a new inventory with everything the archive held and uploads the
+photographs after it; members are not restored, so invite them again.
+
+### The whole database
+
 The whole of taldro is in the database — items, inventories, members, tags and the photographs
 themselves — so the Postgres dump below **includes every photo**. There is no image directory to
 forget, and no other volume to copy (Caddy's certificates and Ollama's models can be fetched again).
@@ -419,6 +464,7 @@ comment each:
 | `config.ai.timeout`, `.extraBody` | `25s`, empty | `TALDRO_AI_TIMEOUT` (handed to the web UI too) and `TALDRO_AI_EXTRA_BODY`, as in *A model on your own graphics card* |
 | `config.embeddings` | `false` | smart search; raise `resources.limits.memory` to `1Gi` with it |
 | `postgresql.persistence.size` | `5Gi` | the photographs live here too |
+| `backup.enabled`, `.interval`, `.keep` | `false`, `24h`, `7` | scheduled backups into a PVC (`backup.persistence.*`, or `backup.persistence.existingClaim`); with more than one API replica the claim must be `ReadWriteMany` |
 | `existingSecret` | empty | your own Secret; keys below |
 
 `postgresql.enabled: false` together with `externalDatabase.secretName` points the API at a database

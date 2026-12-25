@@ -405,4 +405,22 @@ if grep -q 'TALDRO_PUBLIC_API_URL' "$tmp/default.configmap.yaml"; then
   exit 1
 fi
 
+# Scheduled backups (spec 2026-12-25): off renders nothing (the goldens above prove it), on renders
+# a valid claim, the mount and the three variables, and two replicas on a ReadWriteOnce claim are
+# refused rather than left to hang a rollout.
+helm template taldro "$CHART" --set postgresql.auth.password=devpw --set backup.enabled=true \
+  --set backup.interval=6h > "$tmp/backup.yaml"
+kubeconform -strict -summary -kubernetes-version "$KUBE_VERSION" \
+  -schema-location default -schema-location "$CRDS" "$tmp/backup.yaml"
+for want in '^  name: taldro-backups$' '^              mountPath: /var/lib/taldro/backups$' \
+  '^            - name: TALDRO_BACKUP_INTERVAL$' '^              value: "6h"$' '^            claimName: taldro-backups$'; do
+  grep -qE "$want" "$tmp/backup.yaml" \
+    || { echo "chart-lint: the backup render lacks $want" >&2; exit 1; }
+done
+if helm template taldro "$CHART" --set postgresql.auth.password=devpw --set backup.enabled=true \
+  --set replicaCount=2 > /dev/null 2>&1; then
+  echo "chart-lint: two replicas on a ReadWriteOnce backup claim must not render" >&2
+  exit 1
+fi
+
 echo "chart ok (staging and prod assertions pass; taldro and taldro-staging render identically apart from helm.sh/chart)"
