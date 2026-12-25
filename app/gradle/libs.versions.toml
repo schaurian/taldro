@@ -29,7 +29,7 @@ androidx-test = "1.7.0"
 # runs under Robolectric, which android.media.ExifInterface (native-backed) does not.
 androidx-exifinterface = "1.4.2"
 androidx-test-ext-junit = "1.3.0"
-androidx-concurrent-futures = "1.2.0"
+androidx-concurrent-futures = "1.3.0"
 android-minSdk = "28"
 android-compileSdk = "37"
 android-compileSdkMinor = "2"
