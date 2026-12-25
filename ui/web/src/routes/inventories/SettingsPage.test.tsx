@@ -103,9 +103,13 @@ describe('SettingsPage', () => {
       expect(link).toHaveAttribute('aria-disabled', 'true')
       expect(link).toHaveFocus()
       expect(fireEvent.click(link)).toBe(false)
-      act(() => vi.advanceTimersByTime(30_000))
+      await act(async () => {
+        vi.advanceTimersByTime(30_000)
+      })
       expect(link).toHaveTextContent('Try again in 30 s')
-      act(() => vi.advanceTimersByTime(30_000))
+      await act(async () => {
+        vi.advanceTimersByTime(30_000)
+      })
       expect(link).toHaveTextContent('Export inventory')
       expect(link).not.toHaveAttribute('aria-disabled')
     } finally {

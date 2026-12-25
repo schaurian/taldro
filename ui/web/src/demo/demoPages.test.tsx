@@ -154,7 +154,7 @@ describe('off demo nothing is greyed out', () => {
   it('the item page keeps its print action', async () => {
     await mountAt(`/inv/${inv}/items/${item(1).id}`)
     await userEvent.click(await screen.findByRole('button', { name: 'More actions' }))
-    const link = await screen.findByRole('menuitem', { name: 'Print label' })
+    const link = (await screen.findByText('Print label')).closest('a, button') as HTMLElement
     expect(link.closest('[data-demo-lock]')).toBeNull()
     expect(link.getAttribute('aria-disabled')).not.toBe('true')
   })

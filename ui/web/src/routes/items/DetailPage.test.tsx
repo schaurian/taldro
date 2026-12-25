@@ -49,7 +49,13 @@ async function openEditor() {
 /** The phone keeps Edit on screen and puts every other action behind More (web audit #12). */
 async function action(name: string): Promise<HTMLElement> {
   await userEvent.click(await screen.findByRole('button', { name: 'More actions' }))
-  return screen.findByRole('menuitem', { name })
+  return entry(name)
+}
+
+/** An entry of the open More menu, by its words: a `Menu.Item` button or its link form. */
+async function entry(name: string): Promise<HTMLElement> {
+  const label = await screen.findByText(name)
+  return label.closest('a, button') as HTMLElement
 }
 
 /** A 1280 px screen for one test: `useMediaQuery('(min-width: 48em)')` answers true. */
@@ -325,7 +331,7 @@ describe('DetailPage', () => {
     await wrapAs('owner', <DetailPage id={ITEM.id} />)
     await screen.findByRole('toolbar', { name: 'Item actions' })
     const putIn = await action('Put things in this…')
-    expect(screen.getByRole('menuitem', { name: 'Add inside' })).toBeInTheDocument()
+    expect(await entry('Add inside')).toHaveAttribute('href')
     await userEvent.click(putIn)
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).queryByRole('button', { name: 'Top level' })).not.toBeInTheDocument()
@@ -483,7 +489,7 @@ describe('DetailPage', () => {
     )
     const { router } = await wrapAs('owner', <DetailPage id={ITEM.id} />)
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Trash…' }))
+    await userEvent.click(await action('Trash…'))
     const confirm = screen.getByRole('button', { name: 'Move to trash' })
     expect(confirm).toBeDisabled()
 
@@ -535,7 +541,7 @@ describe('DetailPage', () => {
       getReturns(detail(0, { child_count: childCount }))
       await wrapAs('owner', <DetailPage id={ITEM.id} />)
 
-      await userEvent.click(await screen.findByRole('button', { name: 'Trash…' }))
+      await userEvent.click(await action('Trash…'))
       expect(screen.getByText(sentence)).toBeInTheDocument()
     })
   }
@@ -928,7 +934,7 @@ describe('parity with the Android Item screen', () => {
 
   it('names the trash control with the app’s noun (row I16)', async () => {
     await detailed({})
-    expect(await screen.findByRole('button', { name: 'Trash…' })).toBeInTheDocument()
+    expect(await action('Trash…')).toBeInTheDocument()
   })
 
   it('names the tag field and the camera button the way the app does (row I13)', async () => {
@@ -977,14 +983,14 @@ describe('printing labels', () => {
     getReturns(detail(1))
     await wrapAs('owner', <DetailPage id={item(1).id} />)
 
-    const link = await screen.findByRole('link', { name: 'Print label' })
+    const link = await action('Print label')
     expect(link).toHaveAttribute('href', `/inv/${inventory.id}/labels?items=${item(1).id}`)
   })
 
   it('offers Print labels for contents only when the box holds something', async () => {
     getReturns(detail(1))
     await wrapAs('owner', <DetailPage id={item(1).id} />)
-    await screen.findByRole('link', { name: 'Print label' })
+    await action('Print label')
     expect(screen.queryByRole('link', { name: 'Print labels for contents' })).toBeNull()
   })
 
@@ -1133,12 +1139,10 @@ describe('view first', () => {
     ).toEqual(['Edit', 'More'])
     await action('Move…')
     for (const name of ['Put things in this…', 'Trash…']) {
-      expect(screen.getByRole('menuitem', { name })).toBeInTheDocument()
+      expect(await entry(name)).toBeInTheDocument()
     }
-    expect(screen.getByRole('menuitem', { name: 'Add inside' }).getAttribute('href')).toContain(
-      `parent=${ITEM.id}`,
-    )
-    expect(screen.getByRole('menuitem', { name: 'Print label' })).toHaveAttribute('href')
+    expect((await entry('Add inside')).getAttribute('href')).toContain(`parent=${ITEM.id}`)
+    expect(await entry('Print label')).toHaveAttribute('href')
   })
 
   /**
