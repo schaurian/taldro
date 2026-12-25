@@ -254,3 +254,73 @@ async fn the_pdf_reads_back(pool: PgPool) {
     }
     assert!(!text.contains("Old"), "a trashed item is not in the PDF");
 }
+
+/// A coloured photo, so the sample's thumbnails are visible.
+fn photo(seed: u8) -> String {
+    use base64::Engine as _;
+    let img = taldro::image::RgbImage::from_fn(120, 90, |x, y| {
+        taldro::image::Rgb([
+            seed.wrapping_mul(53).wrapping_add(x as u8),
+            seed.wrapping_mul(97).wrapping_add(y as u8 * 2),
+            160u8.wrapping_sub(seed.wrapping_mul(31)),
+        ])
+    });
+    let mut buf = std::io::Cursor::new(Vec::new());
+    img.write_to(&mut buf, taldro::image::ImageFormat::Jpeg)
+        .unwrap();
+    base64::engine::general_purpose::STANDARD.encode(buf.into_inner())
+}
+
+/// Not a check: renders a realistic report to `$TALDRO_REPORT_PDF_OUT` (and the CSV beside it)
+/// so a person can look at it. `cargo nextest run --run-ignored only -E 'test(render_sample)'`.
+#[sqlx::test]
+#[ignore = "writes a sample report for a person to look at"]
+async fn render_sample(pool: PgPool) {
+    let Ok(out) = std::env::var("TALDRO_REPORT_PDF_OUT") else {
+        return;
+    };
+    let app = App::new(pool);
+    let s = bootstrap(&app).await;
+    let mut n = 0u8;
+    let rooms = [
+        ("Küche", vec!["Kaffeevollautomat", "Standmixer", "Messerblock"]),
+        ("Wohnzimmer", vec!["Fernseher OLED 65\"", "Soundbar", "Plattenspieler", "Sofa"]),
+        ("Arbeitszimmer", vec!["Laptop", "Monitor 27\"", "Bürostuhl", "Drucker"]),
+        ("Keller", vec!["Akku-Bohrschrauber", "Schlagbohrmaschine", "Werkzeugkoffer", "Fahrrad-Montageständer"]),
+    ];
+    for (room, things) in rooms {
+        let r = item(&app, &s, json!({ "name": room })).await;
+        let shelf = item(&app, &s, json!({ "name": format!("Regal {room}"), "parent_id": r })).await;
+        for (i, t) in things.iter().enumerate() {
+            n += 1;
+            let parent = if i % 2 == 0 { r } else { shelf };
+            let currency = if n % 5 == 0 { "USD" } else { "EUR" };
+            create_item(
+                &app,
+                &s,
+                s.inventory_id,
+                json!({ "name": t, "parent_id": parent, "quantity": 1 + (n % 3) as i32,
+                        "properties": { "Brand": ["Bosch", "Sony", "Makita", "Miele", "LG"][n as usize % 5],
+                                        "model": format!("M-{n}{n}0"), "Serial number": format!("SN-2024-{n:04}") },
+                        "image": { "base64": photo(n), "mime": "image/jpeg" },
+                        "purchase": { "price_minor": 1999 + i64::from(n) * 7319, "currency": currency,
+                                      "purchased_on": format!("20{:02}-0{}-1{}", 18 + n % 7, 1 + n % 9, n % 9),
+                                      "warranty_until": format!("20{:02}-0{}-1{}", 27 + n % 3, 1 + n % 9, n % 9),
+                                      "warranty_source": "document" } }),
+            )
+            .await;
+        }
+        for k in 0..4 {
+            item(&app, &s, json!({ "name": format!("Kleinkram {room} {k} mit einem sehr langen Namen, der nicht in die Spalte passt"), "parent_id": shelf })).await;
+        }
+    }
+    item(&app, &s, json!({ "name": "E-Bike Größe L", "properties": { "Hersteller": "Riese & Müller", "Rahmennummer": "WRM123" },
+                          "purchase": { "price_minor": 499900, "currency": "EUR", "purchased_on": "2023-05-02" } })).await;
+    let pdf = app
+        .get(&format!("/inventories/{}/report", s.inventory_id), &s.token)
+        .await
+        .expect(StatusCode::OK);
+    std::fs::write(&out, &pdf.body).unwrap();
+    let csv = csv(&app, &s.token, s.inventory_id, "").await.expect(StatusCode::OK);
+    std::fs::write(format!("{out}.csv"), &csv.body).unwrap();
+}

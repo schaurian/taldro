@@ -800,6 +800,29 @@ describe('parity with the Android Item screen', () => {
     expect(screen.queryByRole('link', { name: 'Browse what is inside' })).not.toBeInTheDocument()
   })
 
+  /**
+   * The insurance report for this box, for every role (a viewer reads every field in it).
+   * Mutation: drop the `<ReportLinks … boxId={id} />` -> no link is found; pass no `boxId` -> the
+   * href has no `box=`.
+   */
+  it('offers a viewer the insurance report scoped to a box that holds something', async () => {
+    await detailed({ child_count: 3 }, 'viewer')
+    const pdf = await screen.findByRole('link', { name: 'Insurance report as PDF' })
+    expect(pdf.getAttribute('href')).toMatch(
+      new RegExp(`/api/v1/inventories/[^/]+/report\\?format=pdf&box=${ITEM.id}$`),
+    )
+    expect(pdf).toHaveAttribute('target', '_blank')
+    expect(
+      screen.getByRole('link', { name: 'Insurance report as CSV (spreadsheet)' }).getAttribute('href'),
+    ).toContain(`format=csv&box=${ITEM.id}`)
+  })
+
+  it('offers no box report for an empty box', async () => {
+    await detailed({ child_count: 0 })
+    await screen.findByRole('heading', { name: 'Inside — nothing yet' })
+    expect(screen.queryByRole('link', { name: /Insurance report/ })).toBeNull()
+  })
+
   it('shows at most six of the children it has loaded (row I11)', async () => {
     getReturns(detail(0, { child_count: 9 }))
     server.use(

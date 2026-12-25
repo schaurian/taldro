@@ -41,6 +41,7 @@ import { useAi } from '@/api/useServerInfo'
 import { PrintNote } from '@/routes/printers/PrintNote'
 import { RECEIPT_ENTRY_ITEM } from '@/routes/receipts/receiptCopy'
 import { DemoLock } from '@/demo/DemoLock'
+import { BOX_REPORT_SENTENCE, REPORT_TITLE, ReportLinks } from '@/routes/inventories/InsuranceReport'
 
 import { AddedLine } from './DuplicateHints'
 import { PurchaseSection } from './PurchaseSection'
@@ -538,6 +539,14 @@ export function DetailPage({ id }: { id: string }) {
                   </ButtonLink>
                 </DemoLock>
               ) : null}
+              {/* The insurance report scoped to this box: every role, as on the overview. */}
+              <Stack gap={4} mt="xs">
+                <Text fw={600}>{REPORT_TITLE}</Text>
+                <Text size="sm" c="dimmed">
+                  {BOX_REPORT_SENTENCE}
+                </Text>
+                <ReportLinks inventoryId={inv} boxId={id} />
+              </Stack>
             </>
           )}
         </Stack>
