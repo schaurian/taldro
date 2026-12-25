@@ -15,7 +15,7 @@ jobs:
   renovate:
     runs-on: main-ha-taldro # ARC scale set on main-ha (schaurian/k8s clusters/main-ha/apps/ci-runners)
     container:
-      image: renovate/renovate:45@sha256:193f50d288815210859671372886505249b509f1ad4f6ea1c8dec9e432327dc6 # 41.x
+      image: renovate/renovate:45@sha256:1f6a14baeeea2f8b2847a4b6dfdf0a844c72401b10f676c1cfa7998943577203 # 41.x
     steps:
       - name: Run Renovate
         env:
