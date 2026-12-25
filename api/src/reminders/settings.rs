@@ -102,7 +102,8 @@ pub struct Stored {
 }
 
 pub fn available(state: &AppState) -> Vec<Channel> {
-    let Some(cfg) = &state.config.reminders else {
+    // A demo's guests live thirty minutes and its loop never runs (main.rs): offer nothing.
+    let Some(cfg) = state.config.reminders.as_ref().filter(|_| state.config.demo.is_none()) else {
         return Vec::new();
     };
     let mut out = Vec::new();
