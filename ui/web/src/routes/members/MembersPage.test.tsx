@@ -9,12 +9,7 @@ import { qk } from '@/api/queryKeys'
 import { InventoryContext, caps } from '@/api/roles'
 import type { InventorySummary, Role } from '@/api/types'
 import { ToastProvider } from '@/components/Toasts'
-import {
-  MembersPage,
-  SOLE_OWNER,
-  memberCountLine,
-  splitEmail,
-} from '@/routes/members/MembersPage'
+import { MembersPage, SOLE_OWNER, memberCountLine, splitEmail } from '@/routes/members/MembersPage'
 
 import { render } from '../../../test/render'
 
@@ -375,12 +370,17 @@ describe('the address line', () => {
 describe('MembersPage, round two', () => {
   function removable() {
     server.use(
-      http.delete(`${base}/inventories/:inv/members/:user`, () => new HttpResponse(null, { status: 204 })),
+      http.delete(
+        `${base}/inventories/:inv/members/:user`,
+        () => new HttpResponse(null, { status: 204 }),
+      ),
     )
   }
 
   async function confirmRemoval(name: string) {
-    await userEvent.click(await screen.findByRole('button', { name: new RegExp(`^remove ${name}$`, 'i') }))
+    await userEvent.click(
+      await screen.findByRole('button', { name: new RegExp(`^remove ${name}$`, 'i') }),
+    )
     await userEvent.type(screen.getByLabelText(new RegExp(`type ${name} to confirm`, 'i')), name)
     await userEvent.click(screen.getByRole('button', { name: /^remove member$/i }))
   }

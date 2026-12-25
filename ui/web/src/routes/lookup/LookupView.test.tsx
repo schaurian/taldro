@@ -971,9 +971,7 @@ describe('LookupView, round two', () => {
   // nothing would be offered a create it may not make.
   it('offers nothing to create when the caller says nothing about writing', async () => {
     server.use(retired())
-    await renderWithRouter(
-      <LookupView inv={inventory.id} tag="000-042" onTagChange={() => {}} />,
-    )
+    await renderWithRouter(<LookupView inv={inventory.id} tag="000-042" onTagChange={() => {}} />)
     expect(await screen.findByText('That number is retired')).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /new item/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /new item/i })).not.toBeInTheDocument()
