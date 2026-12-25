@@ -11,7 +11,7 @@ actionlint = "1.7.12"
 # silently skips it when it does not. Pinning it makes `workflows:lint` deterministic instead of
 # depending on what happens to be installed.
 shellcheck = "0.12.0"
-"cargo:cargo-nextest" = "0.9.143"
+"cargo:cargo-nextest" = "0.9.154"
 "cargo:cargo-deny" = "0.22.0"
 "cargo:cargo-llvm-cov" = "0.9.1"
 "cargo:sqlx-cli" = "0.9.1"
