@@ -385,7 +385,8 @@ describe('ItemsView', () => {
     vi.stubGlobal('IntersectionObserver', EagerObserver)
     try {
       await view({})
-      await screen.findByText('Item 100')
+      // Item 100 itself may be off screen: from 200 loaded the list is virtual (`VIRTUAL_FROM`).
+      await screen.findByText('Item 0')
       await waitFor(() => expect(cursors.length).toBeGreaterThan(1))
       expect(new Set(cursors).size).toBe(cursors.length)
     } finally {

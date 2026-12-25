@@ -78,6 +78,7 @@ export function VirtualItems({
   // Where the list starts on the page, and the grid's row gap. Measured after every commit
   // rather than once: the verification banner and the AI box above the list arrive late and move
   // it, and a stale margin renders the wrong rows. setState with an unchanged number is a no-op.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- every commit, on purpose (above)
   useLayoutEffect(() => {
     const el = list.current
     if (el === null) return
