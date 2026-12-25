@@ -1,6 +1,5 @@
 package com.taldro.app.ui.nav
 
-import com.taldro.app.ui.components.LocalServerLegal
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -24,6 +23,7 @@ import com.taldro.app.auth.role
 import com.taldro.app.di.AppGraph
 import com.taldro.app.platform.rememberFilePicker
 import com.taldro.app.platform.rememberImageSource
+import com.taldro.app.ui.components.LocalServerLegal
 import com.taldro.app.ui.screens.AskScreen
 import com.taldro.app.ui.screens.BrowseScreen
 import com.taldro.app.ui.screens.DraftScreen

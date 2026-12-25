@@ -288,7 +288,10 @@ fn the_operators_legal_links_reach_the_api() {
         "TALDRO_AI_PRIVACY_URL".to_owned(),
         "https://example.org/privacy#ai".to_owned(),
     );
-    env.insert("TALDRO_SUPPORT_EMAIL".to_owned(), "help@example.org".to_owned());
+    env.insert(
+        "TALDRO_SUPPORT_EMAIL".to_owned(),
+        "help@example.org".to_owned(),
+    );
     let container = container_env("api", &env);
     let config = Config::from_lookup(|k| container.get(k).cloned())
         .expect("the operator's links are a valid configuration");
@@ -300,7 +303,10 @@ fn the_operators_legal_links_reach_the_api() {
         config.legal.ai_privacy_url.as_deref(),
         Some("https://example.org/privacy#ai")
     );
-    assert_eq!(config.legal.support_email.as_deref(), Some("help@example.org"));
+    assert_eq!(
+        config.legal.support_email.as_deref(),
+        Some("help@example.org")
+    );
 }
 
 /// The same environment with the optional mail variables set, which is what an `.env` edited by

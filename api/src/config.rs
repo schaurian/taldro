@@ -583,7 +583,9 @@ fn legal_config(get: &impl Fn(&str) -> Option<String>) -> Result<LegalConfig, Co
             if v.matches('@').count() == 1
                 && !v.starts_with('@')
                 && !v.ends_with('@')
-                && !v.chars().any(|c| c.is_whitespace() || "?&#<>:/,;\"\\".contains(c)) =>
+                && !v
+                    .chars()
+                    .any(|c| c.is_whitespace() || "?&#<>:/,;\"\\".contains(c)) =>
         {
             Some(v)
         }
