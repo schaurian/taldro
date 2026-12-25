@@ -5,18 +5,18 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -279,9 +279,9 @@ fun HomeScreen(
             if (chrome.header) {
                 VerificationBanner(
                     state = verification,
-                onResend = onResendVerification,
-                bannerTag = Tags.HOME_VERIFY_BANNER,
-                resendTag = Tags.HOME_VERIFY_RESEND,
+                    onResend = onResendVerification,
+                    bannerTag = Tags.HOME_VERIFY_BANNER,
+                    resendTag = Tags.HOME_VERIFY_RESEND,
                     noticeTag = Tags.HOME_VERIFY_NOTICE,
                     modifier = Modifier.padding(horizontal = GUTTER_DP.dp),
                 )
@@ -340,12 +340,12 @@ fun HomeScreen(
             if (chrome.bar) {
                 HomeBar(
                     state = state,
-                vm = vm,
-                scan = scan,
-                scanState = scanState,
-                banner = banner,
-                aiDrafts = aiDrafts,
-                onDraftFromPhoto = onDraftFromPhoto,
+                    vm = vm,
+                    scan = scan,
+                    scanState = scanState,
+                    banner = banner,
+                    aiDrafts = aiDrafts,
+                    onDraftFromPhoto = onDraftFromPhoto,
                     onAddDetails = { onAddDetails(state.detailsRoute()) },
                 )
             }

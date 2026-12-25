@@ -104,7 +104,9 @@ class HomeDetailsCarryTest {
             assertEquals(s.box, s.vm.state.value.createParentId)
             assertFalse(s.vm.state.value.placePinned)
 
-            val route = s.vm.state.value.detailsRoute()
+            val route =
+                s.vm.state.value
+                    .detailsRoute()
             assertNull(route.parentId, "a suggestion is never the route's fixed parent")
             assertEquals(s.box, route.placeId)
             assertFalse(route.placePinned)

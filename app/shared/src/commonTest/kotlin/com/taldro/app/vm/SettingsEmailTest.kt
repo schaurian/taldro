@@ -209,7 +209,12 @@ class SettingsEmailTest {
             vm.savePassword()
             vm.state.first { it.fieldErrors.containsKey("current_password") }
             assertNull(vm.state.value.fieldErrors[EMAIL_PASSWORD_FIELD], "not under the email block's box")
-            assertEquals("invalid_credentials", vm.state.value.error?.code, "the error itself is kept")
+            assertEquals(
+                "invalid_credentials",
+                vm.state.value.error
+                    ?.code,
+                "the error itself is kept",
+            )
             assertNull(vm.state.value.bannerError, "said under the box, so not again at the top")
 
             vm.setCurrentPassword("")
