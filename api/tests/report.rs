@@ -295,17 +295,22 @@ async fn render_sample(pool: PgPool) {
             n += 1;
             let parent = if i % 2 == 0 { r } else { shelf };
             let currency = if n % 5 == 0 { "USD" } else { "EUR" };
+            let brand = ["Bosch", "Sony", "Makita", "Miele", "LG"][n as usize % 5];
+            let quantity = 1 + i32::from(n % 3);
+            let price = 1999 + i64::from(n) * 7319;
+            let bought = format!("20{:02}-0{}-1{}", 18 + n % 7, 1 + n % 9, n % 9);
+            let warranty = format!("20{:02}-0{}-1{}", 27 + n % 3, 1 + n % 9, n % 9);
             create_item(
                 &app,
                 &s,
                 s.inventory_id,
-                json!({ "name": t, "parent_id": parent, "quantity": 1 + (n % 3) as i32,
-                        "properties": { "Brand": ["Bosch", "Sony", "Makita", "Miele", "LG"][n as usize % 5],
+                json!({ "name": t, "parent_id": parent, "quantity": quantity,
+                        "properties": { "Brand": brand,
                                         "model": format!("M-{n}{n}0"), "Serial number": format!("SN-2024-{n:04}") },
                         "image": { "base64": photo(n), "mime": "image/jpeg" },
-                        "purchase": { "price_minor": 1999 + i64::from(n) * 7319, "currency": currency,
-                                      "purchased_on": format!("20{:02}-0{}-1{}", 18 + n % 7, 1 + n % 9, n % 9),
-                                      "warranty_until": format!("20{:02}-0{}-1{}", 27 + n % 3, 1 + n % 9, n % 9),
+                        "purchase": { "price_minor": price, "currency": currency,
+                                      "purchased_on": bought,
+                                      "warranty_until": warranty,
                                       "warranty_source": "document" } }),
             )
             .await;
