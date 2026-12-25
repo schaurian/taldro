@@ -70,7 +70,8 @@ export function VirtualItems({
   const gridCols = useColumns()
   const cols = layout === 'rows' ? 1 : gridCols
   const key = `${cacheKey}|${layout}|${cols}`
-  const list = useRef<HTMLUListElement>(null)
+  // Typed as Mantine types a polymorphic `Stack`'s ref; the element is the `<ul>`.
+  const list = useRef<HTMLDivElement>(null)
   const [margin, setMargin] = useState(0)
   const [gap, setGap] = useState(0)
 
