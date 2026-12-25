@@ -67,6 +67,9 @@ allprojects {
     }
 
     tasks.withType<Detekt>().configureEach {
+        // detekt 1.x defaults --jvm-target to the running JDK and rejects anything above 22, so
+        // under JDK 25 it failed before analysing a file. 17 is what both modules compile to.
+        jvmTarget = "17"
         exclude("**/build/**")
         exclude("**/api/generated/**")
     }
