@@ -117,9 +117,7 @@ pub fn stream(
     // fails -- which ends this task and returns its pooled connection.
     let task = tokio::spawn(async move {
         let _slot = slot;
-        let written = archive::write(Stalled::new(writer, stall), pool, inventory_id, head)
-            .await
-            .map(drop);
+        let written = archive::write(Stalled::new(writer, stall), pool, inventory_id, head).await;
         if let Err(e) = &written {
             tracing::warn!(error = format!("{e:#}"), %inventory_id, "the export stream ended early");
         }

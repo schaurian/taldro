@@ -121,8 +121,9 @@ pub async fn write(pool: &PgPool, dir: &Path, now: OffsetDateTime) -> anyhow::Re
         };
         // The id keeps two inventories with one name apart.
         let file = format!("{}-{id}.zip", model::slug(&name));
-        let out = tokio::fs::File::create(partial.join(&file)).await?;
-        let mut out = archive::write(out, pool.clone(), id, head).await?;
+        let mut out = tokio::fs::File::create(partial.join(&file)).await?;
+        // By reference, so the file is still ours to flush and sync once the zip is closed.
+        archive::write(&mut out, pool.clone(), id, head).await?;
         out.flush().await?;
         out.sync_all().await?;
         let bytes = out.metadata().await?.len();

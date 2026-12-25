@@ -464,7 +464,7 @@ fn only_the_three_always_needed_variables_are_required() {
 /// on every command and whether or not a profile uses it. A stranger's first `docker compose up`
 /// printed three such warnings for the TLS profile's hostnames, and the README had to say to ignore
 /// them. Every interpolation outside a comment therefore says what happens when it is unset: a
-/// default (`:-`) or a refusal with a message (`:?`).
+/// default (`:-`, or `-` when empty must stay empty) or a refusal with a message (`:?`).
 ///
 /// Mutation (SH-WARN): write `${TALDRO_UI_HOST}` back on the Caddy service -> this fails with
 /// "selfhost/compose.yml interpolates ${TALDRO_UI_HOST} bare".
@@ -481,7 +481,8 @@ fn no_interpolation_is_bare() {
             let end = after.find('}').unwrap_or(after.len());
             let inner = &after[..end];
             assert!(
-                inner.contains(":-") || inner.contains(":?"),
+                // `-` alone (default only when unset) does not warn either.
+                inner.contains(":-") || inner.contains(":?") || inner.contains('-'),
                 "selfhost/compose.yml interpolates ${{{inner}}} bare; compose warns about it on \
                  every command when .env leaves it unset. Give it a default: ${{{inner}:-}}"
             );
@@ -559,7 +560,10 @@ fn backups_are_on_by_default_and_an_empty_dir_turns_them_off() {
     let container = container_env("api", &minimal_env());
     let config = Config::from_lookup(|k| container.get(k).cloned()).unwrap();
     let backup = config.backup.expect("a fresh install backs up");
-    assert_eq!(backup.dir, std::path::PathBuf::from("/var/lib/taldro/backups"));
+    assert_eq!(
+        backup.dir,
+        std::path::PathBuf::from("/var/lib/taldro/backups")
+    );
     assert_eq!(backup.keep, 7);
     assert!(
         repo_file("selfhost/compose.yml").contains(":/var/lib/taldro/backups"),

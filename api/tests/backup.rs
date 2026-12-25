@@ -323,7 +323,10 @@ async fn a_failing_run_deletes_nothing_and_the_operator_sees_why(pool: PgPool) {
         .expect(StatusCode::OK)
         .json();
     assert_eq!(status["state"], "failing");
-    assert!(!status["last_error"].as_str().unwrap().is_empty(), "{status}");
+    assert!(
+        !status["last_error"].as_str().unwrap().is_empty(),
+        "{status}"
+    );
     assert!(status["last_error_at"].is_string());
     assert!(status["last_success_at"].is_null());
     assert_eq!(status["keep"], 1);

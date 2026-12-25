@@ -34,7 +34,7 @@ pub async fn write<W>(
     pool: PgPool,
     inventory_id: Uuid,
     head: ExportHead,
-) -> anyhow::Result<W>
+) -> anyhow::Result<()>
 where
     W: AsyncWrite + Unpin + Send,
 {
@@ -140,10 +140,9 @@ where
         after = receipt.id;
     }
 
-    // Without this the central directory is never written and the archive is not one. The writer
-    // comes back unflushed: a caller writing to a file flushes and syncs it (`backup`), and the
-    // response body ends when the pipe is dropped.
-    Ok(zip.close().await?.into_inner())
+    // Without this the central directory is never written and the archive is not one.
+    zip.close().await?;
+    Ok(())
 }
 
 #[cfg(test)]
