@@ -62,6 +62,15 @@ async fn item(pool: &PgPool, inv: Uuid, name: &str) -> (Option<String>, i32, Str
     .unwrap_or_else(|e| panic!("{name}: {e}"))
 }
 
+/// A purchase row: price, currency, date, shop, warranty.
+type Bought = (
+    Option<i64>,
+    Option<String>,
+    Option<time::Date>,
+    Option<String>,
+    Option<time::Date>,
+);
+
 async fn number_of(pool: &PgPool, inv: Uuid, name: &str) -> Option<String> {
     sqlx::query_scalar::<_, String>(
         "select t.tag from item_tags t join items i on i.id = t.item_id
@@ -148,8 +157,7 @@ async fn a_homebox_export_arrives_as_places_items_properties_and_purchases(pool:
         number_of(&pool, inv, "Cordless Drill").await.as_deref(),
         Some("000-001")
     );
-    let (price, currency, on, shop, until): (Option<i64>, Option<String>, Option<time::Date>, Option<String>, Option<time::Date>) =
-        sqlx::query_as(
+    let (price, currency, on, shop, until): Bought = sqlx::query_as(
             "select p.price_minor, p.currency, p.purchased_on, p.shop, p.warranty_until
              from item_purchases p join items i on i.id = p.item_id
              where i.inventory_id = $1 and i.name = 'Cordless Drill'",
