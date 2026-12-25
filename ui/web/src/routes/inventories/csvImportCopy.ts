@@ -67,7 +67,11 @@ export function problems(n: number): string {
   return `${plural(n, 'row has a problem', 'rows have a problem')}. Fix the file, or skip ${n === 1 ? 'it' : 'them'}.`
 }
 
-export function rowProblem(row: number, column: string | null | undefined, message: string): string {
+export function rowProblem(
+  row: number,
+  column: string | null | undefined,
+  message: string,
+): string {
   return column ? `Row ${row}, ${column}: ${message}` : `Row ${row}: ${message}`
 }
 

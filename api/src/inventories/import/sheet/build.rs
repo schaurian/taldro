@@ -95,7 +95,10 @@ pub fn plan(drafts: Vec<Draft>, s: &Settings<'_>) -> Plan {
             if let Some(n) = &v.number
                 && v.tags.contains(n)
             {
-                clash.push((n.clone(), format!("{n:?} is both this row's number and a tag")));
+                clash.push((
+                    n.clone(),
+                    format!("{n:?} is both this row's number and a tag"),
+                ));
             }
             if let Some(r) = &v.import_ref
                 && let Some(other) = refs.get(r)
@@ -327,7 +330,14 @@ fn validate(d: &mut Draft, s: &Settings<'_>) -> Option<Valid> {
     let location: Vec<String> = d
         .location
         .iter()
-        .map(|seg| v.text(&col(CsvTarget::Location), seg, queries::NAME_MIN, queries::NAME_MAX))
+        .map(|seg| {
+            v.text(
+                &col(CsvTarget::Location),
+                seg,
+                queries::NAME_MIN,
+                queries::NAME_MAX,
+            )
+        })
         .collect();
     let number = d.number.as_deref().map(|n| {
         v.text(
@@ -339,10 +349,7 @@ fn validate(d: &mut Draft, s: &Settings<'_>) -> Option<Valid> {
     });
     let tag_list = tags::validate_tags(&mut v, &d.tags);
     let properties = queries::validate_properties(&mut v, std::mem::take(&mut d.properties));
-    let currency = d
-        .currency
-        .clone()
-        .or_else(|| s.currency.map(str::to_owned));
+    let currency = d.currency.clone().or_else(|| s.currency.map(str::to_owned));
     let any_purchase = d.price_minor.is_some()
         || d.purchased_on.is_some()
         || d.shop.is_some()
@@ -492,14 +499,27 @@ mod tests {
              Book,Home / Study / Shelf\n",
         );
         assert!(p.errors.is_empty(), "{:?}", p.errors);
-        assert_eq!(p.containers, 5, "Home, Garage, Garage/Shelf, Study, Study/Shelf");
+        assert_eq!(
+            p.containers, 5,
+            "Home, Garage, Garage/Shelf, Study, Study/Shelf"
+        );
         assert_eq!(p.items, 3);
         let by_name = |n: &str| p.doc.items.iter().filter(|i| i.name == n).count();
         assert_eq!(by_name("Shelf"), 2, "a shelf per room");
         assert_eq!(by_name("Home"), 1);
         let drill = p.doc.items.iter().find(|i| i.name == "Drill").unwrap();
-        let shelf = p.doc.items.iter().find(|i| Some(i.id) == drill.parent_id).unwrap();
-        let garage = p.doc.items.iter().find(|i| Some(i.id) == shelf.parent_id).unwrap();
+        let shelf = p
+            .doc
+            .items
+            .iter()
+            .find(|i| Some(i.id) == drill.parent_id)
+            .unwrap();
+        let garage = p
+            .doc
+            .items
+            .iter()
+            .find(|i| Some(i.id) == shelf.parent_id)
+            .unwrap();
         assert_eq!(garage.name, "Garage");
     }
 
@@ -525,8 +545,15 @@ mod tests {
         );
         let hammer = p.doc.items.iter().find(|i| i.name == "Hammer").unwrap();
         let toolbox = p.doc.items.iter().find(|i| i.name == "Toolbox").unwrap();
-        assert_eq!(hammer.parent_id, Some(toolbox.id), "inside the toolbox, not the garage");
-        assert_eq!(p.errors.iter().map(|e| e.row).collect::<Vec<_>>(), vec![4, 5]);
+        assert_eq!(
+            hammer.parent_id,
+            Some(toolbox.id),
+            "inside the toolbox, not the garage"
+        );
+        assert_eq!(
+            p.errors.iter().map(|e| e.row).collect::<Vec<_>>(),
+            vec![4, 5]
+        );
         assert_eq!(p.items, 2);
         assert_eq!(p.preview[1].inside.as_deref(), Some("Toolbox"));
     }
@@ -548,8 +575,12 @@ mod tests {
 
     #[test]
     fn a_price_needs_a_currency_and_a_future_purchase_is_refused() {
-        let (header, rows) =
-            read::rows("HB.name,HB.purchase_price,HB.purchase_date\nA,12.5,2025-01-02\nB,1,2099-01-01\n", b',', 10).unwrap();
+        let (header, rows) = read::rows(
+            "HB.name,HB.purchase_price,HB.purchase_date\nA,12.5,2025-01-02\nB,1,2099-01-01\n",
+            b',',
+            10,
+        )
+        .unwrap();
         let cols = columns::homebox(&header).unwrap();
         let drafts: Vec<Draft> = rows
             .iter()
@@ -580,7 +611,10 @@ mod tests {
 
     #[test]
     fn loops_finds_exactly_the_cycle() {
-        assert_eq!(loops(&[None, Some(0), Some(3), Some(2), Some(3)]), vec![2, 3]);
+        assert_eq!(
+            loops(&[None, Some(0), Some(3), Some(2), Some(3)]),
+            vec![2, 3]
+        );
         assert_eq!(loops(&[Some(0)]), vec![0]);
         assert!(loops(&[None, Some(0)]).is_empty());
     }

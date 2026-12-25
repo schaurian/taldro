@@ -67,14 +67,27 @@ pub fn rows(text: &str, sep: u8, max_rows: usize) -> AppResult<(Vec<String>, Vec
     let mut header: Option<Vec<String>> = None;
     let mut out = Vec::new();
     let mut record = csv::StringRecord::new();
+    let mut seen_bytes = 0usize;
+    let mut seen_lines = 0u64;
     loop {
-        let more = reader.read_record(&mut record).map_err(|e| {
-            AppError::field("file", &format!("could not be read as CSV: {e}"))
-        })?;
+        let more = reader
+            .read_record(&mut record)
+            .map_err(|e| AppError::field("file", &format!("could not be read as CSV: {e}")))?;
         if !more {
             break;
         }
-        let line = record.position().map_or(0, |p| p.line());
+        // The line a person sees in an editor. The reader's own line count skips blank lines, so
+        // it is counted here from the byte offset, incrementally: one pass over the text in all.
+        let at = record
+            .position()
+            .map_or(seen_bytes, |p| usize::try_from(p.byte()).unwrap_or(seen_bytes));
+        let at = at.min(text.len()).max(seen_bytes);
+        seen_lines += text.as_bytes()[seen_bytes..at]
+            .iter()
+            .filter(|&&b| b == b'\n')
+            .count() as u64;
+        seen_bytes = at;
+        let line = seen_lines + 1;
         let cells: Vec<String> = record.iter().map(str::to_owned).collect();
         match header {
             None => header = Some(cells.into_iter().map(|h| h.trim().to_owned()).collect()),
@@ -106,7 +119,11 @@ pub fn rows(text: &str, sep: u8, max_rows: usize) -> AppResult<(Vec<String>, Vec
 /// `= + - @ TAB CR`, and strips the quote again on read (`restoreCSVCell`).
 pub fn unquote_formula(cell: &str) -> &str {
     match cell.strip_prefix('\'') {
-        Some(rest) if rest.trim_start_matches('\'').starts_with(['=', '+', '-', '@', '\t', '\r']) => {
+        Some(rest)
+            if rest
+                .trim_start_matches('\'')
+                .starts_with(['=', '+', '-', '@', '\t', '\r']) =>
+        {
             rest
         }
         _ => cell,
@@ -305,7 +322,11 @@ mod tests {
         assert_eq!(separator("a,b,c\n1;2;3;4;5"), b',');
         assert_eq!(separator("Name;Ort;Preis\n"), b';');
         assert_eq!(separator("a\tb\tc"), b'\t');
-        assert_eq!(separator("\"a;b\",c\n"), b',', "a quoted separator does not count");
+        assert_eq!(
+            separator("\"a;b\",c\n"),
+            b',',
+            "a quoted separator does not count"
+        );
     }
 
     /// Mutation: drop the BOM strip in `decode` -> the first header is "\u{feff}HB.name" and
@@ -354,7 +375,10 @@ mod tests {
         assert_eq!(price_minor("€ 7"), Ok(700));
         assert_eq!(price_minor("0"), Ok(0));
         assert!(price_minor("-3").is_err());
-        assert!(price_minor("1.999").is_ok(), "1.999 is a thousand nine hundred ninety-nine");
+        assert!(
+            price_minor("1.999").is_ok(),
+            "1.999 is a thousand nine hundred ninety-nine"
+        );
         assert!(price_minor("1.2345").is_err());
         assert!(price_minor("abc").is_err());
         assert_eq!(float_minor("19.990000000000002"), Ok(1999));
@@ -387,7 +411,10 @@ mod tests {
     #[test]
     fn lists_and_paths_trim_and_drop_empties() {
         assert_eq!(list(" L1 ; L2;;L1 "), vec!["L1", "L2"]);
-        assert_eq!(path("Path /To/ Location 2", '/'), vec!["Path", "To", "Location 2"]);
+        assert_eq!(
+            path("Path /To/ Location 2", '/'),
+            vec!["Path", "To", "Location 2"]
+        );
         assert_eq!(path("Garage > Shelf 2 > ", '>'), vec!["Garage", "Shelf 2"]);
     }
 }

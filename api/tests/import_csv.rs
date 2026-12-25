@@ -112,7 +112,11 @@ async fn a_dry_run_reports_writes_nothing_and_leaves_the_minute(pool: PgPool) {
         serde_json::json!(["Home", "Garage", "Shelf 2"])
     );
     assert_eq!(r["preview"][2]["inside"], "Toolbox");
-    assert_eq!(inventory_count(&pool, s.user_id).await, before, "nothing made");
+    assert_eq!(
+        inventory_count(&pool, s.user_id).await,
+        before,
+        "nothing made"
+    );
 
     post_csv(&app, &s, "currency=EUR&name=From%20Homebox", EXPORT)
         .await
@@ -158,14 +162,14 @@ async fn a_homebox_export_arrives_as_places_items_properties_and_purchases(pool:
         Some("000-001")
     );
     let (price, currency, on, shop, until): Bought = sqlx::query_as(
-            "select p.price_minor, p.currency, p.purchased_on, p.shop, p.warranty_until
+        "select p.price_minor, p.currency, p.purchased_on, p.shop, p.warranty_until
              from item_purchases p join items i on i.id = p.item_id
              where i.inventory_id = $1 and i.name = 'Cordless Drill'",
-        )
-        .bind(inv)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+    )
+    .bind(inv)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
     assert_eq!(price, Some(12_999));
     assert_eq!(currency.as_deref(), Some("EUR"));
     assert_eq!(on, Some(time::macros::date!(2024 - 03 - 15)));
@@ -186,18 +190,22 @@ async fn a_homebox_export_arrives_as_places_items_properties_and_purchases(pool:
     assert_eq!(props["Sold to"], "Kim");
     assert_eq!(props["Sold price"], "80");
     assert_eq!(props["Sold on"], "2025-01-10");
-    let trashed: i64 =
-        sqlx::query_scalar("select count(*) from items where inventory_id = $1 and deleted_at is not null")
-            .bind(inv)
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+    let trashed: i64 = sqlx::query_scalar(
+        "select count(*) from items where inventory_id = $1 and deleted_at is not null",
+    )
+    .bind(inv)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
     assert_eq!(trashed, 0, "archived is a property, never the trash");
 
     let (parent, qty, desc, _) = item(&pool, inv, "AA Batteries").await;
     assert_eq!(parent.as_deref(), Some("Desk Drawer"));
     assert_eq!(qty, 24);
-    assert_eq!(desc, "=not a formula", "Homebox's formula quote is taken off");
+    assert_eq!(
+        desc, "=not a formula",
+        "Homebox's formula quote is taken off"
+    );
     assert_eq!(number_of(&pool, inv, "AA Batteries").await, None);
 
     let places: i64 = sqlx::query_scalar(
@@ -209,12 +217,17 @@ async fn a_homebox_export_arrives_as_places_items_properties_and_purchases(pool:
     .unwrap();
     assert_eq!(places, 1, "one Home for every row that names it");
 
-    // The counter walks past the imported numbers: the next item made by hand is not 000-001.
-    create_item(&app, &s, inv, serde_json::json!({ "name": "New thing" })).await;
-    assert_eq!(
-        number_of(&pool, inv, "New thing").await.as_deref(),
-        Some("000-006")
-    );
+    // The counter starts where a new inventory's does and walks past every imported number: the
+    // next items made by hand never reuse one.
+    for n in 0..3 {
+        let name = format!("New thing {n}");
+        create_item(&app, &s, inv, serde_json::json!({ "name": name })).await;
+        let got = number_of(&pool, inv, &name).await.expect("numbered");
+        assert!(
+            !["000-001", "000-002", "000-003", "000-004", "000-005"].contains(&got.as_str()),
+            "{got} was imported"
+        );
+    }
 }
 
 #[sqlx::test]
@@ -256,7 +269,11 @@ async fn a_row_error_refuses_the_file_unless_skipped(pool: PgPool) {
 
     let res = post_csv(&app, &s, "currency=EUR", &bad).await;
     expect_field_message(&res, "row 6: HB.quantity", "must be a whole number");
-    assert_eq!(inventory_count(&pool, s.user_id).await, before, "nothing made");
+    assert_eq!(
+        inventory_count(&pool, s.user_id).await,
+        before,
+        "nothing made"
+    );
 
     // The cooldown was taken by the refused import; a fresh user shows the skip.
     let t = someone(&pool, "second@example.com").await;
@@ -347,11 +364,19 @@ async fn a_spreadsheet_with_chosen_columns_imports(pool: PgPool) {
 async fn guessed_columns_and_their_refusals(pool: PgPool) {
     let app = App::new(pool.clone());
     let s = bootstrap(&app).await;
-    let dry = post_csv(&app, &s, "dry_run=true", "Name,Location,Tags\nLamp,Hall,blue; tall\n")
-        .await
-        .expect(StatusCode::OK)
-        .json();
-    assert_eq!(dry["columns"][2]["target"], "labels", "a tags header means labels");
+    let dry = post_csv(
+        &app,
+        &s,
+        "dry_run=true",
+        "Name,Location,Tags\nLamp,Hall,blue; tall\n",
+    )
+    .await
+    .expect(StatusCode::OK)
+    .json();
+    assert_eq!(
+        dry["columns"][2]["target"], "labels",
+        "a tags header means labels"
+    );
     let res = post_csv(&app, &s, "dry_run=true", "Colour,Size\nred,L\n").await;
     expect_field(&res, "columns");
     let res = post_csv(&app, &s, "dry_run=true&format=homebox", "Name\nLamp\n").await;

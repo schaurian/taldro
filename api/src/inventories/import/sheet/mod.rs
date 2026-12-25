@@ -166,11 +166,13 @@ pub async fn import_csv(
     let text = read::decode(&bytes)?;
     let (header, rows) = read::rows(text, read::separator(text), MAX_CSV_ROWS)?;
 
-    let format = q.format.unwrap_or(if header.iter().any(|h| h == "HB.name") {
-        CsvFormat::Homebox
-    } else {
-        CsvFormat::Generic
-    });
+    let format = q
+        .format
+        .unwrap_or(if header.iter().any(|h| h == "HB.name") {
+            CsvFormat::Homebox
+        } else {
+            CsvFormat::Generic
+        });
     let (cols, dialect) = match format {
         CsvFormat::Homebox => (columns::homebox(&header)?, Dialect::Homebox),
         CsvFormat::Generic => (
@@ -227,7 +229,12 @@ pub async fn import_csv(
         containers: plan.containers as i64,
         skipped: (plan.rows - plan.items) as i64,
         errors_total: errors_total as i64,
-        errors: plan.errors.iter().take(MAX_LISTED_ERRORS).cloned().collect(),
+        errors: plan
+            .errors
+            .iter()
+            .take(MAX_LISTED_ERRORS)
+            .cloned()
+            .collect(),
         preview: plan.preview.clone(),
         inventory: None,
     };
@@ -250,10 +257,7 @@ pub async fn import_csv(
         ));
     }
     if plan.items == 0 {
-        return Err(AppError::field(
-            "file",
-            "has no row that can be imported",
-        ));
+        return Err(AppError::field("file", "has no row that can be imported"));
     }
 
     let order = replay::order(&plan.doc).map_err(|e| build::relabel(e, &plan.lines))?;

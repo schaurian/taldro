@@ -190,11 +190,7 @@ pub fn generic(header: &[String], chosen: Option<&str>) -> AppResult<Vec<Column>
             if words.len() != header.len() {
                 return Err(AppError::field(
                     "columns",
-                    &format!(
-                        "names {} targets for {} columns",
-                        words.len(),
-                        header.len()
-                    ),
+                    &format!("names {} targets for {} columns", words.len(), header.len()),
                 ));
             }
             let mut out = Vec::with_capacity(words.len());
@@ -450,10 +446,17 @@ mod tests {
     fn homebox_labels_are_a_property_and_never_scannable_tags() {
         let h = hdr(&["HB.name", "HB.labels", "HB.location"]);
         let cols = homebox(&h).unwrap();
-        let d = draft(&row(&["Drill", "Tools; Power", "Home / Garage"]), &cols, Dialect::Homebox);
+        let d = draft(
+            &row(&["Drill", "Tools; Power", "Home / Garage"]),
+            &cols,
+            Dialect::Homebox,
+        );
         assert!(d.errors.is_empty(), "{:?}", d.errors);
         assert!(d.tags.is_empty(), "a label is not a scannable tag");
-        assert_eq!(d.properties.get("Labels").map(String::as_str), Some("Tools; Power"));
+        assert_eq!(
+            d.properties.get("Labels").map(String::as_str),
+            Some("Tools; Power")
+        );
         assert_eq!(d.location, vec!["Home", "Garage"]);
     }
 
@@ -474,7 +477,15 @@ mod tests {
         let cols = homebox(&h).unwrap();
         let d = draft(
             &row(&[
-                "Lamp", "0", "000-000", "red", "blue", "true", "false", "'=hidden", "Desk lamp",
+                "Lamp",
+                "0",
+                "000-000",
+                "red",
+                "blue",
+                "true",
+                "false",
+                "'=hidden",
+                "Desk lamp",
                 "http://hb/x",
             ]),
             &cols,
@@ -483,7 +494,10 @@ mod tests {
         assert!(d.errors.is_empty(), "{:?}", d.errors);
         assert_eq!(d.price_minor, None);
         assert_eq!(d.number, None);
-        assert_eq!(d.properties.get("Colour").map(String::as_str), Some("red; blue"));
+        assert_eq!(
+            d.properties.get("Colour").map(String::as_str),
+            Some("red; blue")
+        );
         assert_eq!(d.properties.get("Insured").map(String::as_str), Some("Yes"));
         assert!(!d.properties.contains_key("Archived"));
         assert_eq!(d.description, "Desk lamp\n\n=hidden");
@@ -496,7 +510,15 @@ mod tests {
 
     #[test]
     fn generic_headers_are_guessed_and_tags_mean_labels() {
-        let h = hdr(&["Item Name", "Location", "Qty", "Tags", "Purchase Price", "Colour", ""]);
+        let h = hdr(&[
+            "Item Name",
+            "Location",
+            "Qty",
+            "Tags",
+            "Purchase Price",
+            "Colour",
+            "",
+        ]);
         let cols = generic(&h, None).unwrap();
         let t: Vec<CsvTarget> = cols.iter().map(|c| c.target).collect();
         assert_eq!(
@@ -518,7 +540,10 @@ mod tests {
     fn chosen_columns_are_checked() {
         let h = hdr(&["a", "b"]);
         assert!(generic(&h, Some("name,name")).is_err(), "two name columns");
-        assert!(generic(&h, Some("name")).is_err(), "one target for two columns");
+        assert!(
+            generic(&h, Some("name")).is_err(),
+            "one target for two columns"
+        );
         assert!(generic(&h, Some("name,wat")).is_err(), "an unknown target");
         assert!(generic(&h, Some("property,ignore")).is_err(), "no name");
         let ok = generic(&h, Some("name, tags")).unwrap();
