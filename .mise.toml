@@ -3,7 +3,7 @@
 rust = "1.100.1"
 node = "26.15.1"
 helm = "4.3.3"
-kubeconform = "0.7.0"
+kubeconform = "0.8.0"
 lefthook = "1.13.6"
 uv = "0.14.0"
 actionlint = "1.7.12"
