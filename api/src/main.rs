@@ -77,6 +77,12 @@ async fn serve() -> anyhow::Result<()> {
         config.trash_retention_days,
         config.ai_thread_retention_days,
     );
+    // Every pod runs the loop; the advisory lock and the claim in `backup_status` pick the one
+    // that writes (docs/superpowers/specs/2026-12-25-scheduled-backups.md).
+    let backups = config
+        .backup
+        .clone()
+        .map(|backup| taldro::backup::spawn(pool.clone(), backup));
     let state = AppState::new(pool, config)?;
     // A demo instance builds (or re-verifies) its two template inventories before it listens:
     // a start without them would fail, so a boot that cannot build them must not come up.
@@ -146,6 +152,9 @@ async fn serve() -> anyhow::Result<()> {
         } => tracing::warn!("grace period elapsed with requests in flight; exiting"),
     }
     housekeeping.abort();
+    if let Some(backups) = &backups {
+        backups.abort();
+    }
     if let Some(demo_loop) = demo_loop {
         demo_loop.abort();
     }
