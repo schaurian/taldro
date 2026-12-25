@@ -47,6 +47,11 @@
       "description": "Stay off kotlinx-datetime's -0.6.x-compat flavour: it keeps the pre-0.7 Instant for old binaries, which the app does not use",
       "matchPackageNames": ["org.jetbrains.kotlinx:kotlinx-datetime"],
       "allowedVersions": "!/-compat$/"
+    },
+    {
+      "description": "Hold kotlinx-datetime below 0.9: 0.9 deprecates kotlinx.datetime.Instant at ERROR level and the generated Kotlin client (scripts/app-client.sh) still emits it, so the iOS compile fails (2026-12-25). Lift this once the generator maps date-time to kotlin.time.Instant",
+      "matchPackageNames": ["org.jetbrains.kotlinx:kotlinx-datetime"],
+      "allowedVersions": "<0.9.0"
     }
   ]
 }
