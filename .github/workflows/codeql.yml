@@ -84,7 +84,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master 2026-09-03
         if: matrix.language == 'rust'
         with:
-          toolchain: "1.100"
+          toolchain: "1.101"
           components: rust-src
 
       # The default `code-scanning` query suite, not security-extended: low-precision findings are
