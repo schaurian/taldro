@@ -116,6 +116,65 @@ async fn the_provider_is_handed_the_uploaded_file(pool: PgPool) {
     );
 }
 
+/// A 2000x1000 PNG, solid, so it is small on the wire and large in pixels.
+fn wide_png_base64() -> String {
+    let img = taldro::image::RgbImage::from_pixel(2000, 1000, taldro::image::Rgb([200, 30, 30]));
+    let mut buf = std::io::Cursor::new(Vec::new());
+    img.write_to(&mut buf, taldro::image::ImageFormat::Png)
+        .unwrap();
+    use base64::Engine;
+    base64::engine::general_purpose::STANDARD.encode(buf.into_inner())
+}
+
+/// `TALDRO_AI_IMAGE_MAX_EDGE`: a photograph over the edge reaches the provider of a draft AND of a
+/// find as a JPEG whose long edge is the edge, aspect kept; with the setting off the same upload
+/// goes byte for byte -- the next test. (Under the edge it goes as uploaded too: the test above.)
+/// Mutation: `photo_for_provider` ignores `max_edge` -> the draft's mime assertion reads
+/// `image/png`. Mutation: find decodes its own photo again instead of calling
+/// `photo_for_provider` -> the find's dimensions assertion fails on 2000x1000.
+#[sqlx::test]
+async fn a_photo_over_the_edge_is_shrunk_before_the_provider_sees_it(pool: PgPool) {
+    let mut config = Config::for_tests_with_ai();
+    config.ai.as_mut().expect("AI on").image_max_edge = Some(1280);
+    let app = App::with_ai_config(pool, config);
+    let s = bootstrap(&app).await;
+    let wide = wide_png_base64();
+    let body = json!({ "image": { "base64": wide, "mime": "image/png" } });
+    for route in ["draft", "find"] {
+        app.post(
+            &format!("/inventories/{}/ai/{route}", s.inventory_id),
+            &s.token,
+            body.clone(),
+        )
+        .await
+        .expect(StatusCode::OK);
+        let (mime, bytes) = app.ai().last_photo().expect("the provider was called");
+        assert_eq!(mime, "image/jpeg", "{route}");
+        let sent = taldro::image::load_from_memory(&bytes).expect("a JPEG");
+        assert_eq!((sent.width(), sent.height()), (1280, 640), "{route}");
+    }
+}
+
+/// `TALDRO_AI_IMAGE_MAX_EDGE=off` (Anthropic's default): the same large upload goes byte for byte.
+/// Mutation: shrink whatever the setting (`unwrap_or(1280)`) -> the mime assertion reads
+/// `image/jpeg`.
+#[sqlx::test]
+async fn with_the_edge_off_a_large_photo_goes_as_uploaded(pool: PgPool) {
+    let mut config = Config::for_tests_with_ai();
+    config.ai.as_mut().expect("AI on").image_max_edge = None;
+    let app = App::with_ai_config(pool, config);
+    let s = bootstrap(&app).await;
+    let wide = wide_png_base64();
+    let body = json!({ "image": { "base64": wide, "mime": "image/png" } });
+    app.post(&path(s.inventory_id), &s.token, body)
+        .await
+        .expect(StatusCode::OK);
+    let (mime, bytes) = app.ai().last_photo().expect("the provider was called");
+    assert_eq!(mime, "image/png", "off sends the upload as it is");
+    use base64::Engine;
+    assert_eq!(base64::engine::general_purpose::STANDARD.encode(&bytes), wide);
+}
+
 /// A server with no provider offers nothing: 503 with the reason a client reads, no provider call
 /// and no row. This is the "unset means no behaviour change" rule at its sharpest.
 /// Mutation: drop the `ok_or(AppError::AiDisabled)` -> the handler panics or answers 500, and the
