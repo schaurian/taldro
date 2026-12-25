@@ -194,17 +194,27 @@ pub async fn claim(
     // `item_id`. Under `lock_inventory` nothing can trash or restore an item of this inventory in
     // between, and the `deleted_at` filter makes the statement itself unable to take a live
     // item's string, whatever happened to the check.
-    sqlx::query!(
+    //
+    // Sent only when `found` names such a row. Almost every claim -- every fresh tag, every
+    // number an import replays -- finds no holder at all, and the delete was a round trip that
+    // could only match nothing (perf-api PR). Were a trashed holder somehow missed here, the
+    // insert below would hit the primary key and answer `tag_taken`, never take the string.
+    let trashed_holder = found
+        .iter()
+        .any(|h| h.trashed && h.item_id != Some(item_id));
+    if trashed_holder {
+        sqlx::query!(
         r#"delete from item_tags t using items i
            where i.id = t.item_id and i.inventory_id = t.inventory_id
              and t.inventory_id = $1 and t.tag = any($2) and t.item_id <> $3
              and i.deleted_at is not null"#,
-        inventory_id,
-        tags,
-        item_id
-    )
-    .execute(&mut **tx)
-    .await?;
+            inventory_id,
+            tags,
+            item_id
+        )
+        .execute(&mut **tx)
+        .await?;
+    }
     if reuse_numbers {
         sqlx::query!(
             "delete from item_tags where inventory_id = $1 and tag = any($2) and item_id is null",
