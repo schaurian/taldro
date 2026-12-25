@@ -7,7 +7,9 @@ use crate::AppState;
 use crate::auth::extract::CurrentUser;
 use crate::error::{AppJson, AppResult, ErrorBody};
 use crate::inventories::extract::{Member, Owner, Viewer};
-use crate::inventories::model::{InventorySummary, Numbering, create_owned, summaries, summary};
+use crate::inventories::model::{
+    InventorySummary, Numbering, create_owned, lock_inventory_limit, summaries, summary,
+};
 use crate::items::model::Patch;
 use crate::items::numbers::NUMBER_SPACE;
 use crate::items::queries::lock_inventory;
@@ -101,8 +103,7 @@ pub async fn create_inventory(
     let settings = validate_numbering(&mut v, req);
     v.finish()?;
     let mut tx = state.pool.begin().await?;
-    crate::inventories::model::lock_inventory_limit(&mut tx, current.id, state.config.inventory_limit)
-        .await?;
+    lock_inventory_limit(&mut tx, current.id, state.config.inventory_limit).await?;
     let id = create_owned(
         &mut tx,
         current.id,

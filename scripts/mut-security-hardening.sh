@@ -142,8 +142,7 @@ mutate "F4c not normalised" api/src/validate.rs \
 
 # F5 -- the per-account inventory limit on create.
 mutate "F5 create ignores the inventory limit" api/src/inventories/handlers.rs \
-'    crate::inventories::model::lock_inventory_limit(&mut tx, current.id, state.config.inventory_limit)
-        .await?;' \
+'    lock_inventory_limit(&mut tx, current.id, state.config.inventory_limit).await?;' \
 '' \
   api --test it -E 'test(=import::the_inventory_limit_refuses_a_create_and_an_import_past_it)'
 
