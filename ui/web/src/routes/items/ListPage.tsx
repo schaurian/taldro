@@ -9,7 +9,7 @@ import {
   Title,
 } from '@mantine/core'
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { api, unwrap } from '@/api/client'
 import { qk } from '@/api/queryKeys'
@@ -24,6 +24,8 @@ import { EmptyState } from '@/components/EmptyState'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { ItemCard } from '@/components/ItemCard'
 import { ItemRow } from '@/components/ItemRow'
+import { VIRTUAL_FROM, VirtualItems } from '@/components/VirtualItems'
+import type { RenderItem } from '@/components/VirtualItems'
 import { SearchBox } from '@/components/SearchBox'
 import { AnchorLink, ButtonLink } from '@/components/links'
 import { RECEIPT_ENTRY_HERE } from '@/routes/receipts/receiptCopy'
@@ -208,8 +210,13 @@ export function ItemsView({
    */
   const [picking, setPicking] = useState(false)
   const [picked, setPicked] = useState<string[]>([])
-  const toggle = (id: string) =>
-    setPicked((was) => (was.includes(id) ? was.filter((p) => p !== id) : [...was, id]))
+  // Stable, so a memoised row (`ItemRow`/`ItemCard` are `memo`) is not re-rendered by a new
+  // closure on every render of the list.
+  const toggle = useCallback(
+    (id: string) =>
+      setPicked((was) => (was.includes(id) ? was.filter((p) => p !== id) : [...was, id])),
+    [],
+  )
 
   // The term lives in the URL; the input holds only what has been typed since the last settle.
   useEffect(() => {
@@ -271,7 +278,8 @@ export function ItemsView({
     return () => io.disconnect()
   }, [list.hasNextPage, list.fetchNextPage]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const items = sorted(list.items, search.sort ?? 'server')
+  const sortKey = search.sort ?? 'server'
+  const items = useMemo(() => sorted(list.items, sortKey), [list.items, sortKey])
   const term = search.q ?? ''
   const searching = term !== ''
   const ai = useAi()
@@ -316,6 +324,17 @@ export function ItemsView({
     : searching || items.length === 0
       ? null
       : contentsLine(items.length, boxes, list.hasNextPage)
+
+  const Tile = layout === 'rows' ? ItemRow : ItemCard
+  const renderItem = (i: ItemDto, extra: Parameters<RenderItem>[1] | Record<string, never>) => (
+    <Tile
+      key={i.id}
+      inv={inv}
+      item={i}
+      {...extra}
+      {...(picking ? { selected: picked.includes(i.id), onToggle: toggle } : {})}
+    />
+  )
 
   return (
     <Stack gap="md">
@@ -398,7 +417,7 @@ export function ItemsView({
         )
       ) : null}
 
-      <Group align="flex-end" gap="md" wrap="wrap">
+      <Group align="flex-end" gap="sm" wrap="wrap">
         <SearchBox
           value={typed}
           onChange={setTyped}
@@ -412,7 +431,7 @@ export function ItemsView({
             default -- so it is also the option that is offered first. A segmented pair, as on the
             apps, rather than a boxed fieldset of two radios. */}
         <Stack gap={4}>
-          <Text component="span" fw={500} id="scope-label">
+          <Text component="span" fw={500} id="scope-label" className="taldro-label-wide">
             Show
           </Text>
           <SegmentedControl
@@ -434,6 +453,7 @@ export function ItemsView({
         <NativeSelect
           id="sort"
           label="Sort"
+          labelProps={{ className: 'taldro-label-wide' }}
           value={search.sort ?? 'server'}
           onChange={(e) => onSearchChange({ ...search, sort: e.target.value as SortKey })}
           data={SORTS.map((value) => ({ value, label: SORT_LABEL[value] }))}
@@ -548,16 +568,17 @@ export function ItemsView({
       {/* Denser than the inventory grid: an item tile is a thumbnail, a name and a line of
           metadata, and two fit across a 400px phone comfortably. The old `.itemGrid` class that
           overrode `.cardGrid`'s track sizing is this `cols` prop now. */}
-      {items.length === 0 ? null : layout === 'rows' ? (
+      {items.length === 0 ? null : items.length >= VIRTUAL_FROM ? (
+        // Long lists render only what is near the screen (web audit #2); see `VirtualItems`.
+        <VirtualItems
+          items={items}
+          layout={layout}
+          cacheKey={`${inv}|${parent ?? ''}|${term}|${sortKey}`}
+          renderItem={renderItem}
+        />
+      ) : layout === 'rows' ? (
         <Stack component="ul" aria-label="Items" gap={0} p={0} m={0} style={{ listStyle: 'none' }}>
-          {items.map((i) => (
-            <ItemRow
-              key={i.id}
-              inv={inv}
-              item={i}
-              {...(picking ? { selected: picked.includes(i.id), onToggle: toggle } : {})}
-            />
-          ))}
+          {items.map((i) => renderItem(i, {}))}
         </Stack>
       ) : (
         <SimpleGrid
@@ -568,14 +589,7 @@ export function ItemsView({
           p={0}
           style={{ listStyle: 'none' }}
         >
-          {items.map((i) => (
-            <ItemCard
-              key={i.id}
-              inv={inv}
-              item={i}
-              {...(picking ? { selected: picked.includes(i.id), onToggle: toggle } : {})}
-            />
-          ))}
+          {items.map((i) => renderItem(i, {}))}
         </SimpleGrid>
       )}
 

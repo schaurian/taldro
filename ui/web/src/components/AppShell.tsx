@@ -78,7 +78,9 @@ export function AppShell({ children }: { children: ReactNode }) {
       navigated.current = true
       return
     }
-    main.current?.focus()
+    // `preventScroll`: on Back the router has just restored the old scroll position, and a plain
+    // focus() scrolls the landmark's top into view -- the top of the page (web audit #1).
+    main.current?.focus({ preventScroll: true })
   }, [pathname])
 
   /**
