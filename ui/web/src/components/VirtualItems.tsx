@@ -100,8 +100,6 @@ export function VirtualItems({
     useFlushSync: false,
   })
 
-  // Kept for the way back; read on every render, so the cache is never older than the screen.
-  measured.set(key, virtualizer.measurementsCache)
 
   const rows = virtualizer.getVirtualItems()
   const first = rows[0]
@@ -110,9 +108,20 @@ export function VirtualItems({
   // Before the virtualizer has read the window (the first render, which is the one the router
   // restores the scroll offset onto on Back) it has no rows to show: the list still has to be as
   // tall as all of them, or the restore is clamped to a short page and lands at the top.
+  // `getTotalSize()` is 0 until the virtualizer has a scroll element, so the first render takes
+  // the height from what was measured on the last visit, or from the estimate.
+  const cached = measured.get(key)
+  const firstHeight =
+    cached !== undefined && cached.length === count && count > 0
+      ? cached[count - 1]!.end - cached[0]!.start
+      : count * (estimate + gap)
   const bottom =
-    last === undefined ? virtualizer.getTotalSize() : virtualizer.getTotalSize() - (last.end - margin)
+    last === undefined
+      ? virtualizer.getTotalSize() || firstHeight
+      : virtualizer.getTotalSize() - (last.end - margin)
   const pad = { paddingTop: top, paddingBottom: Math.max(0, bottom) }
+  // Kept for the way back (see `measured`), once the virtualizer has measured anything at all.
+  if (virtualizer.measurementsCache.length > 0) measured.set(key, virtualizer.measurementsCache)
 
   const measure = useCallback(
     (el: HTMLLIElement | null) => {
@@ -138,9 +147,8 @@ export function VirtualItems({
       ref={list}
       aria-label="Items"
       gap={0}
-      p={0}
       m={0}
-      style={{ listStyle: 'none', ...pad }}
+      style={{ listStyle: 'none', paddingLeft: 0, paddingRight: 0, ...pad }}
     >
       {children}
     </Stack>
@@ -151,8 +159,7 @@ export function VirtualItems({
       aria-label="Items"
       cols={{ base: 2, xs: 3, sm: 4, lg: 5 }}
       spacing="sm"
-      p={0}
-      style={{ listStyle: 'none', ...pad }}
+      style={{ listStyle: 'none', paddingLeft: 0, paddingRight: 0, ...pad }}
     >
       {children}
     </SimpleGrid>
