@@ -15,13 +15,19 @@ import {
   SECTION_WHERE,
   draftedClear,
 } from '@/ai/copy'
-import { dropPhoto, handPhoto } from '@/ai/photoHandoff'
+import { dropPhoto, handPhoto, peekPhoto } from '@/ai/photoHandoff'
 import { InventoryContext, caps } from '@/api/roles'
 import type { ImageWrite, InventorySummary } from '@/api/types'
 import * as imageWrite from '@/lib/imageWrite'
 import { NewPage } from '@/routes/items/NewPage'
 import { PLACEMENT_DEBOUNCE_MS } from '@/routes/items/place'
 import { PLACE_CHANGE, PLACE_TOP } from '@/routes/items/placeCopy'
+import {
+  PURCHASE_ADD,
+  PURCHASE_PRICE,
+  PURCHASE_TITLE,
+  RECEIPT_ENTRY,
+} from '@/routes/receipts/receiptCopy'
 import {
   aiDraft,
   envelope,
@@ -957,5 +963,260 @@ describe('parity with the Android create panel', () => {
     expect(await screen.findByText(/already belongs to/)).toHaveTextContent(
       '000-009 already belongs to another item',
     )
+  })
+})
+
+/** Nightly #196 survivors in NewPage.tsx. */
+describe('NewPage, round two', () => {
+  const PHOTO: ImageWrite = { base64: 'QUJD', mime: 'image/jpeg' }
+
+  function withAi(over: Parameters<typeof serverWithAi>[0] = {}) {
+    server.use(http.get(`${base}/server`, () => HttpResponse.json(serverWithAi(over))))
+  }
+
+  function refuse(code: string, details?: unknown) {
+    server.use(
+      http.post(`${base}/inventories/:inv/items`, () =>
+        HttpResponse.json(envelope(code, 'the api says no', details), { status: 409 }),
+      ),
+    )
+  }
+
+  async function create(name = 'Bolt') {
+    await userEvent.type(screen.getByLabelText(/^name$/i), name)
+    await userEvent.click(screen.getByRole('button', { name: 'Create item' }))
+  }
+
+  // Mutations on `aboutNumber`, `numberTaken` and the banner's `numberTaken === null`: the
+  // number's refusal also lands under the tags, or as a banner, or not at all.
+  it('puts a refused number under the number box only', async () => {
+    refuse('tag_taken', { tag: '000-009', item_id: 'other' })
+    await mount(<NewPage />)
+    await userEvent.type(screen.getByLabelText(/^number$/i), '000-009')
+    await create()
+    const alerts = await screen.findAllByRole('alert')
+    expect(alerts.map((a) => a.textContent)).toEqual(['000-009 already belongs to another item'])
+    expect(within(alerts[0]!).getByRole('link')).toHaveAttribute(
+      'href',
+      `/inv/${inventory.id}/items/other`,
+    )
+    expect(screen.queryByText('the api says no')).not.toBeInTheDocument()
+  })
+
+  // Mutations on `tagConflict` and the banner's `tagConflict === null`.
+  it('puts a refused tag under the tags only', async () => {
+    refuse('tag_taken', { tag: 'shelf-b-3', item_id: 'other' })
+    await mount(<NewPage tags={['shelf-b-3']} />)
+    await create()
+    const alerts = await screen.findAllByRole('alert')
+    expect(alerts.map((a) => a.textContent)).toEqual([
+      'shelf-b-3 already belongs to another item. A tag can only be on one item per inventory.',
+    ])
+    expect(screen.queryByText('the api says no')).not.toBeInTheDocument()
+  })
+
+  // Mutations: `holder !== null` -> `true` in either conflict -> a refusal with no holder to link
+  // to is drawn as a conflict (linking nowhere) instead of the banner.
+  it('falls back to the banner when the refusal names no holder', async () => {
+    refuse('tag_taken', { tag: '000-009' })
+    await mount(<NewPage />)
+    await userEvent.type(screen.getByLabelText(/^number$/i), '000-009')
+    await create()
+    expect(await screen.findByText('the api says no')).toBeInTheDocument()
+    expect(screen.queryByText(/already belongs to/)).not.toBeInTheDocument()
+  })
+
+  // Mutations: `refusedTag ?? form.number.trim()` -> `&&`, or `.trim()` dropped; the banner's
+  // `numberRetired === null` -> `true`.
+  it('names the typed number, trimmed, when a retired refusal names none', async () => {
+    refuse('number_retired')
+    await mount(<NewPage />)
+    await userEvent.type(screen.getByLabelText(/^number$/i), ' 000-007 ')
+    await create()
+    expect(await screen.findByText(/belonged to an item that was deleted/)).toHaveTextContent(
+      /^000-007 belonged to an item that was deleted/,
+    )
+    expect(screen.queryByText('the api says no')).not.toBeInTheDocument()
+  })
+
+  // Mutation: `form.number.trim() !== ''` -> `form.number !== ''` -> a box of spaces loses the hint.
+  it('keeps the next-number hint over a box of spaces', async () => {
+    await mount(<NewPage />)
+    await userEvent.type(screen.getByLabelText(/^number$/i), '  ')
+    expect(screen.getByText('Next: 000-042')).toBeInTheDocument()
+  })
+
+  // Mutation: `tabIndex={-1}` -> `+1` -> the heading joins the tab order.
+  it('keeps the heading focusable by script only', async () => {
+    await mount(<NewPage />)
+    expect(await screen.findByRole('heading', { level: 1 })).toHaveAttribute('tabindex', '-1')
+  })
+
+  // Mutations: the receipt link's condition -> `true`, its `params` -> `{}`, its `search` and the
+  // condition inside it.
+  it('links to the receipt intake from here, carrying the box it was opened in', async () => {
+    withAi({ receipts: true })
+    await mount(<NewPage parent={PARENT} />)
+    expect(await screen.findByRole('link', { name: RECEIPT_ENTRY })).toHaveAttribute(
+      'href',
+      `/inv/${inventory.id}/receipts/new?parent=${PARENT}`,
+    )
+  })
+
+  it.each([['root' as const], [undefined]])(
+    'links to the receipt intake with no box for parent %s',
+    async (parent) => {
+      withAi({ receipts: true })
+      await mount(<NewPage {...(parent === undefined ? {} : { parent })} />)
+      expect(await screen.findByRole('link', { name: RECEIPT_ENTRY })).toHaveAttribute(
+        'href',
+        `/inv/${inventory.id}/receipts/new`,
+      )
+    },
+  )
+
+  it('offers no receipt intake on a server without it', async () => {
+    withAi({ receipts: false })
+    await mount(<NewPage />)
+    await screen.findByLabelText(/^name$/i)
+    expect(screen.queryByRole('link', { name: RECEIPT_ENTRY })).not.toBeInTheDocument()
+  })
+
+  // Mutations: the description's `onChange` -> `() => undefined`; its `fieldError` -> `''`.
+  it('sends the description typed, and binds its 422 to it', async () => {
+    const bodies: unknown[] = []
+    server.use(postRecorder(bodies))
+    await mount(<NewPage />)
+    await userEvent.type(screen.getByLabelText(/^description$/i), 'Blue case')
+    await create('Drill')
+    await vi.waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).toEqual({ name: 'Drill', description: 'Blue case' })
+  })
+
+  it.each([
+    ['description', /^description$/i],
+    ['quantity', /^quantity$/i],
+  ])('binds a 422 on %s to its own input', async (field, label) => {
+    server.use(
+      http.post(`${base}/inventories/:inv/items`, () =>
+        HttpResponse.json(
+          envelope('validation_failed', 'invalid', [{ field, message: 'is wrong here' }]),
+          { status: 422 },
+        ),
+      ),
+    )
+    await mount(<NewPage />)
+    await create()
+    await screen.findByText('is wrong here')
+    expect(screen.getByLabelText(label)).toHaveAttribute('aria-invalid', 'true')
+  })
+
+  // Mutations: `clearDrafted`'s field test -> `true`, its description branch -> `{}` or a
+  // different string; the description chip's `onClear` -> `() => undefined`.
+  it('dismissing the drafted description clears that field and no other', async () => {
+    withAi()
+    await mount(<NewPage />)
+    vi.spyOn(imageWrite, 'toImageWrite').mockResolvedValue(PHOTO)
+    await userEvent.upload(
+      screen.getByLabelText(/add a photo/i),
+      new File([new Uint8Array([9, 9, 9])], 'photo.jpg', { type: 'image/jpeg' }),
+    )
+    await screen.findByDisplayValue('Cordless drill')
+    await userEvent.click(screen.getByRole('button', { name: draftedClear('Description') }))
+    expect(screen.getByLabelText(/^description$/i)).toHaveValue('')
+    expect(screen.getByLabelText(/^name$/i)).toHaveValue('Cordless drill')
+    expect(
+      screen.queryByRole('button', { name: draftedClear('Description') }),
+    ).not.toBeInTheDocument()
+  })
+
+  // Mutation: `onRun` given for a form with no photo -> the action is offered on nothing.
+  it('offers the draft only once there is a photo', async () => {
+    withAi()
+    await mount(<NewPage />)
+    expect(await screen.findByRole('button', { name: DRAFT_ACTION })).toBeDisabled()
+  })
+
+  // Mutations: `if (handed === undefined) return fresh` -> `false`; the mount effect's
+  // `dropPhoto()` -> `() => undefined` or its deps changed.
+  it('opens blank with no draft handed, and lets go of a photo left behind', async () => {
+    handPhoto(inventory.id, PHOTO)
+    await mount(<NewPage />)
+    expect(screen.getByLabelText(/^name$/i)).toHaveValue('')
+    expect(screen.queryByRole('button', { name: /remove the photo/i })).not.toBeInTheDocument()
+    expect(peekPhoto(inventory.id)).toBeNull()
+  })
+
+  // Mutation: `'Creating…'` -> `''`.
+  it('says it is creating while the request is out', async () => {
+    server.use(
+      http.post(`${base}/inventories/:inv/items`, async () => {
+        await new Promise(() => {})
+        return HttpResponse.json({})
+      }),
+    )
+    await mount(<NewPage />)
+    await create()
+    expect(await screen.findByRole('button', { name: 'Creating…' })).toBeDisabled()
+  })
+
+  // Mutations: the Purchase button's `onClick` -> `() => undefined`; `purchase === null` ->
+  // `true`; a handed purchase ignored (`handedPurchase !== undefined`); `purchaseWrite` always
+  // `undefined`; the `{ purchase }` spread -> `{}`; `purchaseWrite === null` -> `false` on the
+  // button.
+  it('opens the purchase section on request', async () => {
+    await mount(<NewPage />)
+    expect(screen.queryByRole('heading', { name: PURCHASE_TITLE })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: PURCHASE_ADD }))
+    expect(screen.getByRole('heading', { name: PURCHASE_TITLE })).toBeInTheDocument()
+  })
+
+  it('opens with a handed purchase and sends it', async () => {
+    const bodies: unknown[] = []
+    server.use(postRecorder(bodies))
+    await mount(
+      <NewPage
+        purchase={{
+          price_minor: 1299,
+          currency: 'EUR',
+          purchased_on: null,
+          shop: 'Bauhaus',
+          warranty_until: null,
+          warranty_source: null,
+          receipt_id: null,
+        }}
+      />,
+    )
+    expect(screen.getByRole('heading', { name: PURCHASE_TITLE })).toBeInTheDocument()
+    await create('Drill')
+    await vi.waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).toMatchObject({
+      name: 'Drill',
+      purchase: { price_minor: 1299, currency: 'EUR', shop: 'Bauhaus' },
+    })
+  })
+
+  it('will not create with a price it cannot read', async () => {
+    await mount(<NewPage />)
+    await userEvent.type(screen.getByLabelText(/^name$/i), 'Drill')
+    await userEvent.click(screen.getByRole('button', { name: PURCHASE_ADD }))
+    await userEvent.type(screen.getByLabelText(PURCHASE_PRICE), 'twelve')
+    expect(screen.getByRole('button', { name: 'Create item' })).toBeDisabled()
+  })
+
+  // Mutations: the picker's `setPicking(false)` after a pick -> `true`; `onCancel` emptied.
+  it('closes the place picker on a pick and on Cancel', async () => {
+    await mount(<NewPage />)
+    const change = () =>
+      within(screen.getByTestId('new.place')).getByRole('button', { name: PLACE_CHANGE })
+    await userEvent.click(change())
+    let dialog = await screen.findByRole('dialog')
+    await userEvent.click(within(dialog).getByRole('button', { name: /^cancel$/i }))
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await userEvent.click(change())
+    dialog = await screen.findByRole('dialog')
+    await userEvent.click(within(dialog).getByText(PLACE_TOP))
+    await userEvent.click(within(dialog).getByRole('button', { name: /^put it here/i }))
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 })

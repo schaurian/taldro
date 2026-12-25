@@ -179,8 +179,9 @@ function NewItemForm({
   const [state, setState] = useState<DraftState>(() => {
     const fresh: DraftState = {
       form: {
+        // No `parentId` here: the save sends `place.parentId` (below), so the form's own is
+        // never read on this screen.
         ...EMPTY,
-        parentId: parent === undefined || parent === 'root' ? null : parent,
         tags: tags === undefined ? [] : [...tags],
         number: number ?? '',
       },

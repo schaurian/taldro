@@ -133,8 +133,8 @@ describe('importFailure on a 422', () => {
 
   // Nightly #196: `objectDetail()?.[...]` -> `objectDetail()[...]` threw on a 403 with no detail.
   it('reads a 403 with no detail as a plain failure', () => {
-    expect(
-      copy.importFailure(new ApiError({ status: 403, code: 'forbidden', message: 'x' })),
-    ).toBe(`${copy.FAILED} ${copy.NOTHING_KEPT}`)
+    expect(copy.importFailure(new ApiError({ status: 403, code: 'forbidden', message: 'x' }))).toBe(
+      `${copy.FAILED} ${copy.NOTHING_KEPT}`,
+    )
   })
 })

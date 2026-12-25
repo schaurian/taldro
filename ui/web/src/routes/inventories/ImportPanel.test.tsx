@@ -415,9 +415,11 @@ async function variant(edit: (items: Record<string, unknown>[]) => void) {
   return writeZip(files)
 }
 
-const noImage = (...ids: string[]) => (items: Record<string, unknown>[]) => {
-  for (const i of items) if (ids.includes(i['id'] as string)) i['image'] = null
-}
+const noImage =
+  (...ids: string[]) =>
+  (items: Record<string, unknown>[]) => {
+    for (const i of items) if (ids.includes(i['id'] as string)) i['image'] = null
+  }
 
 /** Holds every photo PATCH until `release()`; `arrived` counts the ones waiting. */
 function holdPatches() {

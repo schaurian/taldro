@@ -67,10 +67,7 @@ function spied(): {
 }
 
 function failure(status: number, code: string, details?: unknown) {
-  return HttpResponse.json(
-    { error: { code, message: 'x', details, request_id: 'r' } },
-    { status },
-  )
+  return HttpResponse.json({ error: { code, message: 'x', details, request_id: 'r' } }, { status })
 }
 
 /** Records the pathname (and query) of every request the handler answers. */
