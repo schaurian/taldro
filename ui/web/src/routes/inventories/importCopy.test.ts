@@ -98,3 +98,43 @@ describe('importFailure and the plan', () => {
     )
   })
 })
+
+function invalid(detail?: unknown): ApiError {
+  return new ApiError({ status: 422, code: 'validation_failed', message: 'x', detail })
+}
+
+describe('whenAgain', () => {
+  // Nightly #196: `seconds <= 0` -> `< 0` read "in 0 seconds"; `||` -> `&&` dropped both guards.
+  it('says "shortly" for nothing, zero and less, and counts whole seconds otherwise', () => {
+    expect(copy.whenAgain(null)).toBe('shortly')
+    expect(copy.whenAgain(0)).toBe('shortly')
+    expect(copy.whenAgain(-2)).toBe('shortly')
+    expect(copy.whenAgain(1)).toBe('in 1 second')
+    expect(copy.whenAgain(7)).toBe('in 7 seconds')
+  })
+})
+
+describe('importFailure on a 422', () => {
+  // Nightly #196: `first?.field` -> `first.field`, and `first !== undefined` -> `true`, threw on a
+  // 422 that carried no field at all.
+  it('reads a 422 with no field as "not an export", and names any other field as damage', () => {
+    const tail = ` ${copy.NOTHING_KEPT}`
+    expect(copy.importFailure(invalid())).toBe(copy.NOT_AN_EXPORT + tail)
+    expect(copy.importFailure(invalid([{ field: 'format', message: 'm' }]))).toBe(
+      copy.NOT_AN_EXPORT + tail,
+    )
+    expect(copy.importFailure(invalid([{ field: 'version', message: 'm' }]))).toBe(
+      copy.TOO_NEW + tail,
+    )
+    expect(copy.importFailure(invalid([{ field: 'items.json', message: 'bad' }]))).toBe(
+      copy.damaged('items.json: bad') + tail,
+    )
+  })
+
+  // Nightly #196: `objectDetail()?.[...]` -> `objectDetail()[...]` threw on a 403 with no detail.
+  it('reads a 403 with no detail as a plain failure', () => {
+    expect(
+      copy.importFailure(new ApiError({ status: 403, code: 'forbidden', message: 'x' })),
+    ).toBe(`${copy.FAILED} ${copy.NOTHING_KEPT}`)
+  })
+})
