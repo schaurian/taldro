@@ -78,6 +78,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -1029,6 +1030,36 @@ private fun SessionNoticeLine(
     }
 }
 
+/**
+ * Home's quick **Add** (app sweep 2, #1 on the quick path). The panel files a new item where **Goes in** says,
+ * suggestion included -- the owner's ruling for the draft form, "pre-filled, and saving untouched files the item
+ * there". But **Goes in** is the FIRST row of a bar that scrolls to its end, so at large text or with a banner up
+ * it was out of sight while **Add** was not, and the item went into a box nobody had seen. The place is now in
+ * the button itself: whenever **Add** can be tapped, it says where the item goes.
+ */
+@Composable
+fun CreateAddButton(
+    placeName: String?,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        shape = MaterialTheme.shapes.medium,
+        modifier =
+            modifier
+                .heightIn(min = PRIMARY_TARGET_DP.dp)
+                .testTag(Tags.BROWSE_CREATE_CONFIRM),
+    ) {
+        Text(addLabel(placeName), maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+    }
+}
+
+/** "Add to Video cables" for a box, "Add" for the top level, which files into nothing. */
+fun addLabel(placeName: String?): String = placeName?.let { "Add to $it" } ?: "Add"
+
 /** Which of Home's rows around the list are drawn; see [homeChrome]. */
 data class HomeChrome(
     /** The scan strip, the session notice and the verification banner. */
@@ -1189,16 +1220,12 @@ private fun HomeBar(
                 // Print label (#420): nothing at all while this inventory has no printer.
                 PrintLabelSwitch(state = vm.printState.collectAsState().value, onToggle = vm::setPrintOn)
                 CreateMoreRow(aiDrafts = aiDrafts, onDetails = onAddDetails, onDraftFromPhoto = onDraftFromPhoto) {
-                    Button(
-                        onClick = vm::create,
+                    CreateAddButton(
+                        placeName = state.placeName,
                         enabled = state.canCreate,
-                        shape = MaterialTheme.shapes.medium,
-                        modifier =
-                            Modifier
-                                .weight(1f)
-                                .heightIn(min = PRIMARY_TARGET_DP.dp)
-                                .testTag(Tags.BROWSE_CREATE_CONFIRM),
-                    ) { Text("Add") }
+                        onClick = vm::create,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             } else {
                 Button(
