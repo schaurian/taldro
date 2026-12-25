@@ -4,7 +4,7 @@ rust = "1.100.1"
 node = "26.15.1"
 helm = "4.3.3"
 kubeconform = "0.7.0"
-lefthook = "1.13.6"
+lefthook = "2.3.3"
 uv = "0.14.0"
 actionlint = "1.7.12"
 # actionlint shells out to shellcheck for every `run:` block when it finds one on PATH, and
