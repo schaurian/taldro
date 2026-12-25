@@ -417,6 +417,11 @@ describe('MembersPage, round two', () => {
       whiteSpace: 'nowrap',
     })
     expect(line.parentElement).toHaveStyle({ minWidth: '0' })
+    // The row's text column and the list: `{}` for either style is a survivor otherwise.
+    expect(line.parentElement?.getAttribute('style')).toContain('flex: 1 1 14rem')
+    expect(screen.getByRole('list', { name: 'People' }).getAttribute('style')).toContain(
+      'list-style: none',
+    )
   })
 
   // Mutation: `{' '}` -> `''` -> "in Kitchenfirst".
@@ -442,6 +447,13 @@ describe('MembersPage, round two', () => {
   it('closes the dialog after a removal, and opens no other', async () => {
     removable()
     wrapAs('owner')
+    await userEvent.click(await screen.findByRole('button', { name: /^remove Person 2$/i }))
+    // Mutations: the title's template -> `` ``; `display_name ?? 'They'` -> `&&`.
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByRole('heading', { name: 'Remove Person 2' })).toBeInTheDocument()
+    expect(dialog).toHaveTextContent('Person 2 loses access to Kitchen. Items they created stay.')
+    await userEvent.click(within(dialog).getByRole('button', { name: /^cancel$/i }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     await confirmRemoval('Person 2')
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
