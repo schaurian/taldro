@@ -1,6 +1,6 @@
 import { Text } from '@mantine/core'
 import { Suspense, lazy } from 'react'
-import type { ComponentType } from 'react'
+import type { ComponentType, ReactElement } from 'react'
 
 /**
  * A screen fetched as its own chunk the first time it is opened (web audit 2026-12-25, #13).
@@ -16,7 +16,7 @@ import type { ComponentType } from 'react'
  */
 export function lazyPage<P extends object>(
   load: () => Promise<ComponentType<P>>,
-): ComponentType<P> {
+): (props: P) => ReactElement {
   const Page = lazy(async () => ({ default: await load() }))
   return function LazyPage(props: P) {
     return (
