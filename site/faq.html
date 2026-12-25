@@ -29,7 +29,7 @@
 <main id="main" class="doc wrap">
   <div class="doc-head">
     <h1>Questions and answers</h1>
-    <p>Short answers about taldro. The details are in the <a href="/privacy">privacy notice</a>.</p>
+    <p>Short answers about taldro. Where an answer names “our server”, it means the instance at production.taldro.com; on a server you run yourself, you decide where the data lives, which AI provider is used and how much. The details are in the <a href="/privacy">privacy notice</a>.</p>
   </div>
   <nav class="toc" aria-label="On this page">
     <details class="toc-narrow">
@@ -93,7 +93,7 @@
   </ul>
 
   <h2 id="offline">Does it work offline? What does scanning need?</h2>
-  <p>taldro keeps your inventory on our server, so the app and the web need an internet connection to show or change anything. There is no offline mode. When the connection drops, the app shows “No connection”.</p>
+  <p>taldro keeps your inventory on a server (ours, or one you run yourself), so the app and the web need an internet connection to show or change anything. There is no offline mode. When the connection drops, the app shows “No connection”.</p>
   <p>The Android app reads NFC tags, taldro’s QR labels and the barcodes already printed on products. It recognises codes on the phone itself and sends no image anywhere to do so. The web app scans QR codes with the camera.</p>
 
   <h2 id="ai">What do the AI features do, and what is sent to Anthropic?</h2>
@@ -102,12 +102,12 @@
     <li><strong>Only with your permission.</strong> Before any AI feature sends anything for the first time, taldro asks you, and says what is sent and to whom. Until you agree, our server sends nothing to Anthropic. You can withdraw the permission at any time under “Allow AI features” in the settings.</li>
     <li><strong>What is sent:</strong> the photo, or your question with the names and places of up to 40 matching items, or the text of a receipt. Only what the feature needs. The requests come from our server, so Anthropic does not get your IP address, name, email address or account.</li>
     <li><strong>At Anthropic:</strong> the data is not used to train models and is deleted within 30 days. The exception is content that Anthropic’s systems flag as breaking its usage policy, which may be kept for up to 2 years. Processing happens partly in the USA.</li>
-    <li><strong>How much:</strong> on taldro.com, every account with a confirmed email address gets 25 AI actions to try, once. One action is, for example, one photo draft, one find by photo or one question. When they are used up, AI pauses and everything else keeps working.</li>
+    <li><strong>How much:</strong> on production.taldro.com, every account with a confirmed email address gets 25 AI actions to try, once. One action is, for example, one photo draft, one find by photo or one question. When they are used up, AI pauses and everything else keeps working. On your own server, you set the cap, or none.</li>
   </ul>
   <p>Search by meaning, duplicate hints and suggestions for which box a thing belongs in run only on our own server. They use no AI provider and do not count as AI actions. Section 9 of the <a href="/privacy">privacy notice</a> has the details.</p>
 
   <h2 id="data">Where is my data stored?</h2>
-  <p>On servers of Hetzner Online GmbH in Falkenstein, Germany. This covers the database with your inventories and photos, and the encrypted backups made every hour. Email goes through Proton in Switzerland. Data goes to Anthropic, partly in the USA, only when you use an AI feature. This website sets no cookies and has no tracking or analytics.</p>
+  <p>On your own server, it stays there. On production.taldro.com: on servers of Hetzner Online GmbH in Falkenstein, Germany. This covers the database with your inventories and photos, and the encrypted backups made every hour. Email goes through Proton in Switzerland. Data goes to Anthropic, partly in the USA, only when you use an AI feature. This website sets no cookies and has no tracking or analytics.</p>
 
   <h2 id="export">Can I take my data with me?</h2>
   <p>Yes. Any member can export an inventory as one zip file with its items, photos, numbers, purchase details and trash, however many photos it holds. You can import the file into another taldro server, including one you run yourself.</p>
@@ -134,6 +134,7 @@
   <nav class="foot-links" aria-label="More">
     <a href="https://github.com/schaurian/taldro">GitHub</a>
     <a href="https://github.com/schaurian/taldro/blob/main/docs/self-hosting.md">Self-hosting guide</a>
+    <a href="https://github.com/schaurian/taldro/releases/latest">Android app</a>
     <a href="/faq">FAQ</a>
     <a href="/privacy">Privacy</a>
     <a href="/delete-account">Delete your account</a>

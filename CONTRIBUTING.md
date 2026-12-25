@@ -18,7 +18,8 @@ Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md). Security
 
 ## Building it on your machine
 
-Everything builds on Linux or macOS with the toolchains pinned in `.mise.toml`; the iOS app needs macOS and Xcode.
+You need [mise](https://mise.jdx.dev), Docker with the compose plugin, and git. The toolchains are pinned in
+`.mise.toml`; the project is developed on Linux, and the iOS app needs macOS and Xcode.
 
 ```sh
 mise install          # Rust, Node, the JDK and the linters, at the pinned versions
@@ -46,8 +47,14 @@ mise run ui           # serve it on 127.0.0.1:8091, against the API
 | Self-hosting stack (`selfhost/`) | `mise run selfhost:test` |
 | Everything CI runs | `mise run check` |
 
-The API tests need the database from `mise run db`. The end-to-end flows (`mise run app:e2e`) need an Android
-emulator and are not required for a PR; CI and the nightly run cover them.
+The API tests need the database from `mise run db` (`DATABASE_URL` in `.env`). The end-to-end flows
+(`mise run app:e2e`) need an Android emulator; you do not have to run them yourself.
+
+**What CI runs on your pull request.** A pull request from a fork runs `ci-fork.yml` on GitHub-hosted machines:
+the PR title check, the web app's lint, typecheck and tests, and the API's and print agent's format and clippy
+checks (plus the print agent's tests). The database tests, the app and the emulator flows run on the project's
+own runners, which never run a fork's code directly: a maintainer runs the full CI by pushing your change to a
+branch of this repository. So please run the tests for what you changed locally before asking for review.
 
 ## Ground rules
 
