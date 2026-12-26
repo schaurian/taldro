@@ -17,6 +17,8 @@ use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use http_body_util::BodyExt;
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 use crate::AppState;
 use crate::auth::extract::CurrentUser;
@@ -152,63 +154,58 @@ pub async fn import_csv(
         return Err(AppError::UnsupportedMediaType);
     }
 
-    // A real import takes the slot and the minute before the body, exactly as the archive import
-    // does. A dry run takes neither: it writes nothing, and a person previews and then imports.
+    // The body first, whole and under its ceiling, and only then the slot and the minute: a
+    // client trickling its upload must not hold the one import slot while it does.
+    let bytes = read_limited(body, MAX_CSV_BYTES).await?;
+
+    // A real import takes the slot and the minute, as the archive import does. A dry run writes
+    // nothing and costs no minute, but reading and planning 8 MiB of table is real memory and
+    // CPU, so dry runs share a small gate of their own and the overflow is told to come back.
     let _slot = if q.dry_run {
-        None
+        state.csv_dry_runs.take()?
     } else {
         let slot = state.import_slots.take().await?;
         claim(&state.pool, current.id, COOLDOWN_SECONDS).await?;
-        Some(slot)
+        slot
     };
 
-    let bytes = read_limited(body, MAX_CSV_BYTES).await?;
-    let text = read::decode(&bytes)?;
-    let (header, rows) = read::rows(text, read::separator(text), MAX_CSV_ROWS)?;
-
-    let format = q
-        .format
-        .unwrap_or(if header.iter().any(|h| h == "HB.name") {
-            CsvFormat::Homebox
-        } else {
-            CsvFormat::Generic
-        });
-    let (cols, dialect) = match format {
-        CsvFormat::Homebox => (columns::homebox(&header)?, Dialect::Homebox),
-        CsvFormat::Generic => (
-            columns::generic(&header, q.columns.as_deref())?,
-            Dialect::Generic,
-        ),
-    };
-
-    let mut v = Validator::new();
-    let default_name = match format {
-        CsvFormat::Homebox => "Homebox",
-        CsvFormat::Generic => "Spreadsheet import",
-    };
-    let name = v.text("name", q.name.as_deref().unwrap_or(default_name), 1, 100);
-    let currency = q.currency.as_deref().map(|c| c.trim().to_ascii_uppercase());
-    if let Some(c) = &currency
-        && !crate::items::purchase::is_currency(c)
-    {
-        v.fail("currency", "must be three capital letters, like EUR");
-    }
-    v.finish()?;
-
-    let drafts = rows
-        .iter()
-        .map(|r| columns::draft(r, &cols, dialect))
-        .collect();
-    let now = time::OffsetDateTime::now_utc();
-    let plan = build::plan(
-        drafts,
-        &build::Settings {
-            inventory_name: &name,
-            currency: currency.as_deref(),
-            today: now.date(),
-            now,
-        },
+    // Parsing and planning are CPU-bound for as long as the file is long: off the async workers.
+    let (chosen_format, chosen, name_q, currency_q) = (
+        q.format,
+        q.columns.clone(),
+        q.name.clone(),
+        q.currency.clone(),
     );
+    let (format, cols, plan) = tokio::task::spawn_blocking(move || {
+        let (format, cols, drafts) = prepare(&bytes, chosen_format, chosen.as_deref())?;
+        let mut v = Validator::new();
+        let default_name = match format {
+            CsvFormat::Homebox => "Homebox",
+            CsvFormat::Generic => "Spreadsheet import",
+        };
+        let name = v.text("name", name_q.as_deref().unwrap_or(default_name), 1, 100);
+        let currency = currency_q.as_deref().map(|c| c.trim().to_ascii_uppercase());
+        if let Some(c) = &currency
+            && !crate::items::purchase::is_currency(c)
+        {
+            v.fail("currency", "must be three capital letters, like EUR");
+        }
+        v.finish()?;
+        let now = time::OffsetDateTime::now_utc();
+        let plan = build::plan(
+            drafts,
+            &build::Settings {
+                inventory_name: &name,
+                currency: currency.as_deref(),
+                today: now.date(),
+                now,
+            },
+        );
+        Ok::<_, AppError>((format, cols, plan))
+    })
+    .await
+    .map_err(|e| AppError::Internal(anyhow::anyhow!("the CSV reader stopped: {e}")))??;
+
     // The archive import's limit, on what this import would write: rows plus the places they make.
     let writes = u32::try_from(plan.doc.items.len()).unwrap_or(u32::MAX);
     item_limit::check_items(writes, state.config.import_item_limit)?;
@@ -282,6 +279,69 @@ pub async fn import_csv(
     Ok((StatusCode::CREATED, Json(report)))
 }
 
+/// Everything the import does to the attacker's bytes before it builds a plan: decode them, read
+/// the table, settle the format and the columns, and draft every row. It touches no database, so
+/// the seeded corpus in `tests` runs exactly the code the handler runs.
+fn prepare(
+    bytes: &[u8],
+    format: Option<CsvFormat>,
+    chosen: Option<&str>,
+) -> AppResult<(CsvFormat, Vec<columns::Column>, Vec<columns::Draft>)> {
+    let text = read::decode(bytes)?;
+    let (header, rows) = read::rows(text, read::separator(text), MAX_CSV_ROWS)?;
+
+    let format = format.unwrap_or(if header.iter().any(|h| h == "HB.name") {
+        CsvFormat::Homebox
+    } else {
+        CsvFormat::Generic
+    });
+    let (cols, dialect) = match format {
+        CsvFormat::Homebox => (columns::homebox(&header)?, Dialect::Homebox),
+        CsvFormat::Generic => (columns::generic(&header, chosen)?, Dialect::Generic),
+    };
+    let drafts = rows
+        .iter()
+        .map(|r| columns::draft(r, &cols, dialect))
+        .collect();
+    Ok((format, cols, drafts))
+}
+
+/// How many dry runs read and plan at once in this process. A dry run takes no import slot --
+/// it writes nothing, and a person previews before importing -- but it does hold up to 8 MiB of
+/// table and its plan, so they are gated too.
+pub const DRY_RUN_SLOTS: usize = 2;
+
+/// The dry runs' gate. Full is a 503 at once, as the export gate answers: the preview is a
+/// button a person presses again, not a queue to hold sockets open in.
+#[derive(Clone, Debug)]
+pub struct DryRuns {
+    permits: Arc<Semaphore>,
+}
+
+impl Default for DryRuns {
+    fn default() -> Self {
+        DryRuns::new()
+    }
+}
+
+impl DryRuns {
+    pub fn new() -> DryRuns {
+        DryRuns {
+            permits: Arc::new(Semaphore::new(DRY_RUN_SLOTS)),
+        }
+    }
+
+    pub fn take(&self) -> AppResult<OwnedSemaphorePermit> {
+        self.permits.clone().try_acquire_owned().map_err(|_| {
+            tracing::info!(
+                slots = DRY_RUN_SLOTS,
+                "a CSV dry run was refused: every dry-run slot is taken"
+            );
+            AppError::Unavailable
+        })
+    }
+}
+
 /// The body, whole, refused at `max` bytes without reading further.
 async fn read_limited(body: Body, max: usize) -> AppResult<Vec<u8>> {
     let mut out: Vec<u8> = Vec::new();
@@ -298,4 +358,334 @@ async fn read_limited(body: Body, max: usize) -> AppResult<Vec<u8>> {
         out.extend_from_slice(&chunk);
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const EXPORT: &[u8] = include_bytes!("../../../../tests/fixtures/homebox/export.csv");
+
+    /// Homebox's headers, the ones `columns::homebox` maps and two it ignores.
+    const HB_HEADERS: &[&str] = &[
+        "HB.name",
+        "HB.location",
+        "HB.description",
+        "HB.notes",
+        "HB.quantity",
+        "HB.asset_id",
+        "HB.labels",
+        "HB.tags",
+        "HB.purchase_price",
+        "HB.purchase_from",
+        "HB.purchase_date",
+        "HB.purchase_time",
+        "HB.warranty_expires",
+        "HB.import_ref",
+        "HB.parent_import_ref",
+        "HB.manufacturer",
+        "HB.serial_number",
+        "HB.sold_price",
+        "HB.sold_date",
+        "HB.insured",
+        "HB.archived",
+        "HB.field.Colour",
+        "HB.field.",
+        "HB.url",
+        "Unknown",
+    ];
+
+    /// Headers a spreadsheet has, for `columns::guess`, and junk it does not know.
+    const GENERIC_HEADERS: &[&str] = &[
+        "Name",
+        "Item",
+        "Location",
+        "Place",
+        "Room",
+        "Qty",
+        "Quantity",
+        "Price",
+        "Cost",
+        "Currency",
+        "Tags",
+        "Labels",
+        "Notes",
+        "Description",
+        "Bought",
+        "Purchase date",
+        "Shop",
+        "Warranty",
+        "Number",
+        "ID",
+        "Parent",
+        "Colour",
+        "",
+        " ",
+        "Name",
+    ];
+
+    /// Every `columns` word there is, and some there are not.
+    const TARGET_WORDS: &[&str] = &[
+        "name",
+        "location",
+        "description",
+        "notes",
+        "quantity",
+        "number",
+        "tags",
+        "labels",
+        "price",
+        "currency",
+        "purchased_on",
+        "shop",
+        "warranty_until",
+        "property",
+        "flag",
+        "import_ref",
+        "parent_ref",
+        "ignore",
+        "",
+        " name ",
+        "NAME",
+        "bogus",
+    ];
+
+    /// Cells chosen to be wrong in every way a cell can be: numbers past every integer width,
+    /// dates that do not exist or read two ways, Homebox's formula quoting, separators inside a
+    /// path, control characters, and refs that repeat, point at themselves or form a cycle.
+    const CELLS: &[&str] = &[
+        "",
+        " ",
+        "0",
+        "-0",
+        "1",
+        "-1",
+        "2147483647",
+        "2147483648",
+        "-2147483649",
+        "99999999999999999999999",
+        "1e309",
+        "NaN",
+        "inf",
+        "12,50",
+        "1.234,56",
+        "1,234.56",
+        "€ 12",
+        "12 €",
+        "$-3",
+        "0.001",
+        ".5",
+        "5.",
+        "2024-02-30",
+        "2024-13-01",
+        "0000-00-00",
+        "9999-12-31",
+        "31/12/2024",
+        "01/02/2024",
+        "2024-03-15T10:00:00Z",
+        "=\"000-001\"",
+        "=\"",
+        "=",
+        "\"",
+        "yes",
+        "No",
+        "TRUE",
+        "a / b // c",
+        " / / ",
+        "/",
+        ";;;",
+        "a;b; ;c",
+        "Ω≈ç√∫",
+        "\u{0}",
+        "\u{7f}\u{1b}[2J",
+        "\u{feff}name",
+        "a",
+        "b",
+        "c",
+        "EUR",
+        "eur",
+        "XXXX",
+        "https://x.example/i",
+    ];
+
+    /// xorshift64, so the corpus is the same on every machine and every run.
+    struct Rng(u64);
+    impl Rng {
+        fn next(&mut self) -> u64 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            self.0
+        }
+        fn below(&mut self, n: usize) -> usize {
+            (self.next() % n.max(1) as u64) as usize
+        }
+        fn pick<'a>(&mut self, from: &[&'a str]) -> &'a str {
+            from[self.below(from.len())]
+        }
+        fn cell(&mut self) -> String {
+            match self.below(8) {
+                // Long enough to pass every length limit a validator has.
+                0 => "x".repeat(1 + self.below(3000)),
+                1 => (0..self.below(40))
+                    .map(|_| char::from_u32(self.next() as u32 % 0x11_0000).unwrap_or('?'))
+                    .collect(),
+                _ => self.pick(CELLS).to_owned(),
+            }
+        }
+    }
+
+    /// A table written by hand: any cell may hold the separator, a quote or a line break, and
+    /// every line may be shorter or longer than the header.
+    fn table(rng: &mut Rng, header: &[String], sep: char) -> Vec<u8> {
+        let quote = |rng: &mut Rng, c: &str| -> String {
+            if rng.below(4) == 0 {
+                // Unbalanced on purpose, now and then.
+                format!("\"{c}")
+            } else if c.contains(['"', sep, '\n', '\r']) || rng.below(3) == 0 {
+                format!("\"{}\"", c.replace('"', "\"\""))
+            } else {
+                c.to_owned()
+            }
+        };
+        let newline = ["\n", "\r\n", "\r", "\n\n"];
+        let mut out = String::new();
+        let line: Vec<String> = header.iter().map(|h| quote(rng, h)).collect();
+        out.push_str(&line.join(&sep.to_string()));
+        for _ in 0..rng.below(40) {
+            out.push_str(newline[rng.below(newline.len())]);
+            let width = match rng.below(6) {
+                0 => rng.below(header.len() + 3),
+                _ => header.len(),
+            };
+            let cells: Vec<String> = (0..width)
+                .map(|_| {
+                    let c = rng.cell();
+                    quote(rng, &c)
+                })
+                .collect();
+            out.push_str(&cells.join(&sep.to_string()));
+        }
+        out.into_bytes()
+    }
+
+    /// The property the fuzzer was meant to check and cannot: Schemathesis has no serializer for
+    /// `text/csv`, so `scripts/fuzz.sh` holds `import_csv` out (as it does `import_inventory`).
+    /// **Whatever the bytes are, the answer is a sentence and never a crash.** A thousand seeded
+    /// files go through everything the handler does to them before the database: `prepare`, the
+    /// plan, the arithmetic the report does on it, and `replay::order` with its relabelling. Every
+    /// refusal must be `AppError::Validation` -- an `Internal` here is a 500 -- and nothing may
+    /// panic.
+    #[test]
+    fn a_thousand_malformed_csvs_are_all_sentences_and_none_is_a_crash() {
+        let mut rng = Rng(0x2026_1226_0241);
+        let settings = |currency| build::Settings {
+            inventory_name: "Fuzz",
+            currency,
+            today: time::macros::date!(2026 - 12 - 26),
+            now: time::macros::datetime!(2026-12-26 10:00 UTC),
+        };
+        let (mut refused, mut planned, mut ordered) = (0, 0, 0);
+
+        for case in 0..1000 {
+            let mut chosen: Option<String> = None;
+            let mut format: Option<CsvFormat> = None;
+            let bytes: Vec<u8> = match case % 6 {
+                // Noise, of every length up to a few kilobytes.
+                0 => (0..rng.below(4096)).map(|_| rng.next() as u8).collect(),
+                // A real export, cut anywhere: a half-finished upload.
+                1 => EXPORT[..rng.below(EXPORT.len())].to_vec(),
+                // A real export with bytes flipped.
+                2 => {
+                    let mut b = EXPORT.to_vec();
+                    for _ in 0..1 + rng.below(12) {
+                        let at = rng.below(b.len());
+                        b[at] ^= rng.next() as u8;
+                    }
+                    b
+                }
+                // A Homebox file made up: any subset of its columns, in any order, any cells.
+                3 => {
+                    let header: Vec<String> = (0..1 + rng.below(HB_HEADERS.len()))
+                        .map(|_| rng.pick(HB_HEADERS).to_owned())
+                        .collect();
+                    if rng.below(3) == 0 {
+                        format = Some(CsvFormat::Homebox);
+                    }
+                    table(&mut rng, &header, ',')
+                }
+                // A spreadsheet: guessed or chosen columns, any separator the reader sniffs.
+                4 => {
+                    let header: Vec<String> = (0..1 + rng.below(8))
+                        .map(|_| rng.pick(GENERIC_HEADERS).to_owned())
+                        .collect();
+                    if rng.below(2) == 0 {
+                        let n = match rng.below(5) {
+                            0 => rng.below(header.len() + 2),
+                            _ => header.len(),
+                        };
+                        let words: Vec<&str> = (0..n).map(|_| rng.pick(TARGET_WORDS)).collect();
+                        chosen = Some(words.join(","));
+                    }
+                    if rng.below(4) == 0 {
+                        format = Some(CsvFormat::Generic);
+                    }
+                    let sep = [',', ';', '\t', '|'][rng.below(4)];
+                    table(&mut rng, &header, sep)
+                }
+                // A real export behind a byte-order mark, a Latin-1 byte or noise.
+                _ => {
+                    let mut b = match rng.below(3) {
+                        0 => vec![0xEF, 0xBB, 0xBF],
+                        1 => vec![0xE9],
+                        _ => (0..rng.below(16)).map(|_| rng.next() as u8).collect(),
+                    };
+                    b.extend_from_slice(EXPORT);
+                    b
+                }
+            };
+
+            let currency = ["EUR", "USD"].get(rng.below(3)).copied();
+            let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let (_, _, drafts) = match prepare(&bytes, format, chosen.as_deref()) {
+                    Ok(prepared) => prepared,
+                    Err(e) => return Err(e),
+                };
+                let plan = build::plan(drafts, &settings(currency));
+                // The report's arithmetic: `skipped` is rows minus items.
+                assert!(
+                    plan.items <= plan.rows,
+                    "{} items from {} rows",
+                    plan.items,
+                    plan.rows
+                );
+                assert_eq!(plan.lines.len(), plan.doc.items.len());
+                if !plan.errors.is_empty() || plan.items == 0 {
+                    return Ok(false);
+                }
+                replay::order(&plan.doc).map_err(|e| build::relabel(e, &plan.lines))?;
+                Ok(true)
+            }));
+            match run {
+                Err(_) => panic!(
+                    "case {case} panicked on {:?}",
+                    String::from_utf8_lossy(&bytes)
+                ),
+                Ok(Err(e)) => {
+                    assert!(
+                        matches!(e, AppError::Validation(_)),
+                        "case {case}: a malformed CSV is a 422, got {e:?}"
+                    );
+                    refused += 1;
+                }
+                Ok(Ok(false)) => planned += 1,
+                Ok(Ok(true)) => ordered += 1,
+            }
+        }
+        // A corpus every case of which is refused at the first byte tests nothing past it.
+        assert!(
+            refused >= 100 && planned >= 100 && ordered >= 50,
+            "refused {refused}, planned with errors {planned}, ordered {ordered}"
+        );
+    }
 }

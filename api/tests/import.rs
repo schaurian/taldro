@@ -270,6 +270,7 @@ fn only_a_post_to_the_import_path_gets_the_long_deadline() {
             &Method::POST,
             import::sheet::CSV_IMPORT_PATH,
             configured,
+            taldro::config::DEFAULT_AI_TIMEOUT,
             taldro::config::DEFAULT_AI_TIMEOUT
         ),
         import::IMPORT_TIMEOUT

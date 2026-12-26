@@ -1,13 +1,15 @@
 //! Which column means what: Homebox's fixed headers, a generic spreadsheet's guessed or chosen
 //! targets, and one row turned into a [`Draft`] through them.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 use time::Date;
 
 use crate::error::{AppError, AppResult};
 use crate::inventories::import::sheet::read;
+use crate::items::queries::PROPERTY_VALUE_MAX;
+use crate::items::tags::MAX_TAGS;
 
 /// What a column becomes. One vocabulary for both formats, so the report can show a Homebox
 /// file's columns the same way it shows a spreadsheet's.
@@ -313,6 +315,8 @@ pub fn draft(row: &read::Row, columns: &[Column], dialect: Dialect) -> Draft {
     }
     let mut notes = String::new();
     let mut labels: Vec<String> = Vec::new();
+    let mut seen_tags: HashSet<String> = HashSet::new();
+    let mut seen_labels: HashSet<String> = HashSet::new();
     for (c, raw) in columns.iter().zip(&row.cells) {
         let cell = match dialect {
             Dialect::Homebox => read::unquote_formula(raw),
@@ -328,7 +332,13 @@ pub fn draft(row: &read::Row, columns: &[Column], dialect: Dialect) -> Draft {
             CsvTarget::Ignore => {}
             // Not trimmed here: the validator trims and counts, as on every other write.
             CsvTarget::Name => d.name = cell.to_owned(),
-            CsvTarget::Location => d.location = read::path(t, dialect.location_separator()),
+            CsvTarget::Location => {
+                d.location = read::path(t, dialect.location_separator());
+                if d.location.len() > read::MAX_PATH_DEPTH {
+                    d.location.clear();
+                    d.fail(h, &format!("has more than {} levels", read::MAX_PATH_DEPTH));
+                }
+            }
             CsvTarget::Description => d.description = cell.to_owned(),
             CsvTarget::Notes => notes = cell.to_owned(),
             CsvTarget::Quantity => match read::quantity(t) {
@@ -341,16 +351,30 @@ pub fn draft(row: &read::Row, columns: &[Column], dialect: Dialect) -> Draft {
                     d.number = Some(t.to_owned());
                 }
             }
+            // Counted and capped before anything else looks at them: the validators' limits
+            // (100 tags, 4096 characters a property) come later, after work that grows with
+            // the list.
             CsvTarget::Tags => {
-                for tag in read::list(t) {
-                    if !d.tags.contains(&tag) {
+                for tag in read::list(t, MAX_TAGS) {
+                    if seen_tags.insert(tag.clone()) {
                         d.tags.push(tag);
                     }
                 }
+                if d.tags.len() > MAX_TAGS {
+                    d.tags.clear();
+                    d.fail(h, &format!("has more than {MAX_TAGS} tags"));
+                }
             }
             CsvTarget::Labels => {
-                for l in read::list(t) {
-                    if !labels.contains(&l) {
+                if t.chars().count() > PROPERTY_VALUE_MAX {
+                    d.fail(
+                        h,
+                        &format!("is longer than {PROPERTY_VALUE_MAX} characters"),
+                    );
+                    continue;
+                }
+                for l in read::list(t, PROPERTY_VALUE_MAX) {
+                    if seen_labels.insert(l.clone()) {
                         labels.push(l);
                     }
                 }
@@ -559,5 +583,74 @@ mod tests {
         assert_eq!(d.errors.len(), 1, "a missing name is an error");
         let d = draft(&row(&["x", "1.5"]), &cols, Dialect::Generic);
         assert_eq!(d.errors[0].column.as_deref(), Some("qty"));
+    }
+
+    /// MUST-RUN (limits, adversary H1). A path past [`read::MAX_PATH_DEPTH`] levels is a row
+    /// error, in both dialects, and leaves no location behind for the plan to build.
+    /// Mutation: drop the depth check in `draft` -> the 33-level row drafts cleanly.
+    #[test]
+    fn a_location_deeper_than_the_cap_is_a_row_error() {
+        let levels = |n: usize, sep: &str| {
+            (0..n)
+                .map(|i| format!("L{i}"))
+                .collect::<Vec<_>>()
+                .join(sep)
+        };
+        let g = generic(&hdr(&["Name", "Location"]), None).unwrap();
+        let ok = draft(
+            &row(&["x", &levels(read::MAX_PATH_DEPTH, " > ")]),
+            &g,
+            Dialect::Generic,
+        );
+        assert!(ok.errors.is_empty(), "{:?}", ok.errors);
+        assert_eq!(ok.location.len(), read::MAX_PATH_DEPTH);
+        let deep = draft(&row(&["x", &levels(10_000, ">")]), &g, Dialect::Generic);
+        assert_eq!(deep.errors.len(), 1, "{:?}", deep.errors);
+        assert_eq!(deep.errors[0].column.as_deref(), Some("Location"));
+        assert!(deep.errors[0].message.contains("more than 32 levels"));
+        assert!(deep.location.is_empty());
+        let hb = homebox(&hdr(&["HB.name", "HB.location"])).unwrap();
+        let deep = draft(&row(&["x", &levels(33, "/")]), &hb, Dialect::Homebox);
+        assert_eq!(deep.errors.len(), 1, "{:?}", deep.errors);
+    }
+
+    /// MUST-RUN (limits, adversary H2). Tags past 100 and a labels cell past 4096 characters are
+    /// row errors in `draft`, before the list is deduplicated or joined -- across columns too.
+    /// Mutations: drop the tag-count check -> 101 tags draft cleanly; drop the labels length
+    /// check -> the long labels cell drafts cleanly.
+    #[test]
+    fn tags_and_labels_past_their_limits_are_row_errors() {
+        let tags = |from: usize, n: usize| {
+            (from..from + n)
+                .map(|i| format!("T{i}"))
+                .collect::<Vec<_>>()
+                .join(";")
+        };
+        let one = generic(&hdr(&["Name", "Scan tags"]), Some("name,tags")).unwrap();
+        let ok = draft(&row(&["x", &tags(0, 100)]), &one, Dialect::Generic);
+        assert!(ok.errors.is_empty(), "{:?}", ok.errors);
+        assert_eq!(ok.tags.len(), 100);
+        let over = draft(&row(&["x", &tags(0, 100_000)]), &one, Dialect::Generic);
+        assert_eq!(over.errors.len(), 1, "{:?}", over.errors);
+        assert!(over.errors[0].message.contains("more than 100 tags"));
+        let two = generic(&hdr(&["Name", "A", "B"]), Some("name,tags,tags")).unwrap();
+        let split = draft(
+            &row(&["x", &tags(0, 60), &tags(60, 60)]),
+            &two,
+            Dialect::Generic,
+        );
+        assert_eq!(
+            split.errors.len(),
+            1,
+            "tags count across columns: {:?}",
+            split.errors
+        );
+
+        let labels = generic(&hdr(&["Name", "Labels"]), Some("name,labels")).unwrap();
+        let long = draft(&row(&["x", &"ab;".repeat(1366)]), &labels, Dialect::Generic);
+        assert_eq!(long.errors.len(), 1, "{:?}", long.errors);
+        assert!(long.errors[0].message.contains("longer than 4096"));
+        let fine = draft(&row(&["x", &"ab;".repeat(1365)]), &labels, Dialect::Generic);
+        assert!(fine.errors.is_empty(), "{:?}", fine.errors);
     }
 }

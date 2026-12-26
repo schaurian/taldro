@@ -151,12 +151,17 @@ pub fn plan(drafts: Vec<Draft>, s: &Settings<'_>) -> Plan {
         });
     }
     errors.sort_by_key(|e| e.row);
-    let keep: Vec<bool> = (0..valid.len()).map(|i| !looped.contains(&i)).collect();
+    let mut keep = vec![true; valid.len()];
+    for &i in &looped {
+        keep[i] = false;
+    }
 
     // The document: containers first, in the order the rows name them, then the rows.
     let mut items: Vec<ImportItem> = Vec::new();
     let mut lines: Vec<u64> = Vec::new();
-    let mut places: BTreeMap<Vec<String>, Uuid> = BTreeMap::new();
+    // A place is its name under its parent: one level of a path at a time, never the whole
+    // prefix copied per level.
+    let mut places: HashMap<(Option<Uuid>, String), Uuid> = HashMap::new();
     let row_ids: Vec<Uuid> = valid.iter().map(|_| Uuid::now_v7()).collect();
     let names: Vec<String> = valid.iter().map(|v| v.name.clone()).collect();
     let mut preview = Vec::new();
@@ -171,18 +176,13 @@ pub fn plan(drafts: Vec<Draft>, s: &Settings<'_>) -> Plan {
             Some(p) => Some(row_ids[p]),
             None => {
                 let mut up: Option<Uuid> = None;
-                for depth in 1..=v.location.len() {
-                    let key = v.location[..depth].to_vec();
-                    let id = match places.get(&key) {
-                        Some(&id) => id,
-                        None => {
-                            let id = Uuid::now_v7();
-                            places.insert(key.clone(), id);
-                            items.push(item(id, up, key[depth - 1].clone(), s.now));
-                            lines.push(v.line);
-                            id
-                        }
-                    };
+                for segment in &v.location {
+                    let id = *places.entry((up, segment.clone())).or_insert_with(|| {
+                        let id = Uuid::now_v7();
+                        items.push(item(id, up, segment.clone(), s.now));
+                        lines.push(v.line);
+                        id
+                    });
                     up = Some(id);
                 }
                 up

@@ -491,3 +491,89 @@ async fn a_demo_refuses_the_csv_import(pool: PgPool) {
     assert_eq!(res.status, StatusCode::FORBIDDEN, "{}", res.text());
     assert_eq!(res.json()["error"]["details"]["reason"], "demo_disabled");
 }
+
+/// MUST-RUN (limits, adversary H3). Dry runs take no import slot, but they share a gate of
+/// their own: with every dry-run slot held, the next dry run is a 503 at once, and it gets in
+/// as soon as one comes back. Mutation: take the import slot for a dry run instead of the
+/// dry-run gate -> the dry run answers 200 while the gate is full.
+#[sqlx::test]
+async fn dry_runs_share_a_gate_and_the_overflow_is_a_503(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let held: Vec<_> = (0..taldro::inventories::import::sheet::DRY_RUN_SLOTS)
+        .map(|_| {
+            app.state
+                .csv_dry_runs
+                .take()
+                .expect("a dry-run slot is free")
+        })
+        .collect();
+    post_csv(&app, &s, "dry_run=true", "Name\nLamp\n")
+        .await
+        .expect(StatusCode::SERVICE_UNAVAILABLE);
+    drop(held);
+    post_csv(&app, &s, "dry_run=true", "Name\nLamp\n")
+        .await
+        .expect(StatusCode::OK);
+}
+
+/// MUST-RUN (limits, adversary L2). A real import reads its body, under the 8 MiB ceiling,
+/// before it takes the slot or the minute: an oversized upload is a 413 even while another
+/// import holds the slot, and it does not cost its sender the minute. Mutation: take the slot
+/// and claim the minute before `read_limited` -> a 503 while the slot is held, and a 429 for
+/// the import after the 413.
+#[sqlx::test]
+async fn the_body_is_read_before_the_slot_and_the_minute_are_taken(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let mut big = b"Name\n".to_vec();
+    big.resize(8 * 1024 * 1024 + 1, b'a');
+    let slot = app
+        .state
+        .import_slots
+        .take()
+        .await
+        .expect("the slot is free");
+    let res = app
+        .post_bytes("/inventories/import/csv", &s.token, "text/csv", big.clone())
+        .await;
+    assert_eq!(res.status, StatusCode::PAYLOAD_TOO_LARGE, "{}", res.text());
+    drop(slot);
+    let res = app
+        .post_bytes("/inventories/import/csv", &s.token, "text/csv", big)
+        .await;
+    assert_eq!(res.status, StatusCode::PAYLOAD_TOO_LARGE, "{}", res.text());
+    post_csv(&app, &s, "", "Name\nLamp\n")
+        .await
+        .expect(StatusCode::CREATED);
+}
+
+/// The dry run's limits, end to end: a path past 32 levels and more than 100 tags are row
+/// errors the report names, and a line wider than 512 cells refuses the file.
+#[sqlx::test]
+async fn a_dry_run_names_rows_past_the_limits_and_refuses_a_file_too_wide(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let deep = (0..33)
+        .map(|i| format!("L{i}"))
+        .collect::<Vec<_>>()
+        .join(" > ");
+    let tags = (0..101)
+        .map(|i| format!("T{i}"))
+        .collect::<Vec<_>>()
+        .join(";");
+    let csv = format!("Name,Location,Scan tags\nDeep,{deep},\nTagged,,{tags}\nFine,Hall,T1\n");
+    let r = post_csv(&app, &s, "dry_run=true&columns=name,location,tags", &csv)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    assert_eq!(r["errors_total"], 2, "{r}");
+    assert_eq!(r["errors"][0]["row"], 2);
+    assert_eq!(r["errors"][0]["column"], "Location");
+    assert_eq!(r["errors"][1]["row"], 3);
+    assert_eq!(r["errors"][1]["column"], "Scan tags");
+    assert_eq!(r["items"], 1);
+
+    let wide = format!("Name{}\nLamp\n", ",x".repeat(512));
+    expect_field(&post_csv(&app, &s, "dry_run=true", &wide).await, "file");
+}

@@ -3,6 +3,8 @@
 //! Everything here is pure. A cell parser answers `Err(sentence)`, and the caller files that
 //! sentence against the row and the column it came from.
 
+use std::collections::HashSet;
+
 use time::{Date, Month};
 
 use crate::error::{AppError, AppResult};
@@ -55,6 +57,10 @@ pub struct Row {
     pub cells: Vec<String>,
 }
 
+/// The most cells a line may have, the header's included. A row is drafted cell by cell into a
+/// column, so this bounds the work and the memory a single line can ask for.
+pub const MAX_CSV_COLUMNS: usize = 512;
+
 /// The header and every non-blank row after it. A blank row -- every cell empty, which is what a
 /// spreadsheet leaves below the data -- is dropped, not counted and not an error. At most
 /// `max_rows`: past that the file is refused whole, before any row is mapped.
@@ -92,6 +98,15 @@ pub fn rows(text: &str, sep: u8, max_rows: usize) -> AppResult<(Vec<String>, Vec
             .count() as u64;
         seen_bytes = at;
         let line = seen_lines + 1;
+        if record.len() > MAX_CSV_COLUMNS {
+            return Err(AppError::field(
+                "file",
+                &format!(
+                    "has a line with more than {MAX_CSV_COLUMNS} cells (line {line}): \
+                     check that it is a CSV and that its separator is the one it uses"
+                ),
+            ));
+        }
         let cells: Vec<String> = record.iter().map(str::to_owned).collect();
         match header {
             None => header = Some(cells.into_iter().map(|h| h.trim().to_owned()).collect()),
@@ -295,23 +310,33 @@ pub fn truthy(raw: &str) -> Option<bool> {
     }
 }
 
-/// A list cell, `a; b ;c`, trimmed, empties dropped, first occurrence kept.
-pub fn list(raw: &str) -> Vec<String> {
+/// A list cell, `a; b ;c`, trimmed, empties dropped, first occurrence kept. At most `max + 1`
+/// distinct entries: the caller refuses a cell that reaches `max + 1`, so reading on would only
+/// spend memory on a row that is already refused (an 8 MiB cell is a million entries).
+pub fn list(raw: &str, max: usize) -> Vec<String> {
+    let mut seen: HashSet<&str> = HashSet::new();
     let mut out: Vec<String> = Vec::new();
     for part in raw.split(';').map(str::trim).filter(|p| !p.is_empty()) {
-        if !out.iter().any(|o| o == part) {
+        if out.len() > max {
+            break;
+        }
+        if seen.insert(part) {
             out.push(part.to_owned());
         }
     }
     out
 }
 
+/// The most levels a location path may have. Each level is a container the import makes.
+pub const MAX_PATH_DEPTH: usize = 32;
+
 /// A location path, `Garage > Shelf 2 > Box A` (or Homebox's `Home / Garage`), trimmed, empty
-/// segments dropped.
+/// segments dropped. At most [`MAX_PATH_DEPTH`]` + 1` segments, for the same reason as [`list`].
 pub fn path(raw: &str, sep: char) -> Vec<String> {
     raw.split(sep)
         .map(str::trim)
         .filter(|p| !p.is_empty())
+        .take(MAX_PATH_DEPTH + 1)
         .map(str::to_owned)
         .collect()
 }
@@ -414,11 +439,56 @@ mod tests {
 
     #[test]
     fn lists_and_paths_trim_and_drop_empties() {
-        assert_eq!(list(" L1 ; L2;;L1 "), vec!["L1", "L2"]);
+        assert_eq!(list(" L1 ; L2;;L1 ", 100), vec!["L1", "L2"]);
         assert_eq!(
             path("Path /To/ Location 2", '/'),
             vec!["Path", "To", "Location 2"]
         );
         assert_eq!(path("Garage > Shelf 2 > ", '>'), vec!["Garage", "Shelf 2"]);
+    }
+
+    /// MUST-RUN (limits, adversary H1/H2). A list or a path stops one past its cap: an 8 MiB
+    /// cell of `a;b;c;...` or `a/b/c/...` is a refused row, not a million strings first.
+    /// Mutations: drop the `break` in `list` -> 1000 entries; drop the `take` in `path` -> 100.
+    #[test]
+    fn lists_and_paths_stop_one_past_their_cap() {
+        let many: Vec<String> = (0..1000).map(|i| format!("t{i}")).collect();
+        assert_eq!(list(&many.join(";"), 100).len(), 101);
+        assert_eq!(
+            list(&"a;".repeat(5000), 100),
+            vec!["a"],
+            "duplicates are not counted"
+        );
+        assert_eq!(
+            path(&many[..100].join(" / "), '/').len(),
+            MAX_PATH_DEPTH + 1
+        );
+    }
+
+    /// MUST-RUN (limits, adversary H3). A line wider than [`MAX_CSV_COLUMNS`] -- the header or
+    /// any row -- refuses the file. Mutation: drop the width check -> both wide files are read.
+    #[test]
+    fn a_line_wider_than_the_column_cap_refuses_the_file() {
+        let header = |n: usize| {
+            (0..n)
+                .map(|i| format!("c{i}"))
+                .collect::<Vec<_>>()
+                .join(",")
+        };
+        let fine = format!(
+            "{}\n{}\n",
+            header(MAX_CSV_COLUMNS),
+            "x,".repeat(MAX_CSV_COLUMNS - 1)
+        );
+        assert_eq!(rows(&fine, b',', 10).unwrap().0.len(), MAX_CSV_COLUMNS);
+        let wide_header = format!("{}\nx\n", header(MAX_CSV_COLUMNS + 1));
+        let wide_row = format!("Name\n{}\n", "x,".repeat(MAX_CSV_COLUMNS));
+        for text in [wide_header, wide_row] {
+            let Err(AppError::Validation(f)) = rows(&text, b',', 10) else {
+                panic!("a line past the cap is refused");
+            };
+            assert_eq!(f[0].field, "file");
+            assert!(f[0].message.contains("more than 512 cells"), "{f:?}");
+        }
     }
 }

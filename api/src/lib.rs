@@ -89,6 +89,8 @@ pub struct AppState {
     /// [`inventories::import::MAX_IMPORT_BYTES`] of the pod's `/tmp`, and the rebuild behind it
     /// pegs a worker for as long as it runs.
     pub import_slots: inventories::import::Slots,
+    /// How many CSV dry runs read and plan at once ([`inventories::import::sheet::DRY_RUN_SLOTS`]).
+    pub csv_dry_runs: inventories::import::sheet::DryRuns,
     /// How many exports stream at once in this process ([`inventories::export::SLOTS`]). Shared by
     /// every clone of the state, so a test holds the one gate the route takes from.
     pub export_slots: inventories::export::Slots,
@@ -224,6 +226,7 @@ impl AppState {
             ai_action_limiter,
             embeddings,
             import_slots: inventories::import::Slots::new(),
+            csv_dry_runs: inventories::import::sheet::DryRuns::new(),
             export_slots: inventories::export::Slots::new(),
             mail_tasks: mail::Background::default(),
             pairing_limiter,
