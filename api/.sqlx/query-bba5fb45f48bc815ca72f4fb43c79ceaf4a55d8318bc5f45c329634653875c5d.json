@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "delete from reminder_sent where user_id = $1 and day = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Date"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bba5fb45f48bc815ca72f4fb43c79ceaf4a55d8318bc5f45c329634653875c5d"
+}

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "delete from reminder_sent where kind = 'warranty' and due_on < $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Date"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "16d89b0f1ef8faa834ddc26b999f7e48da241a9bc73a5ea82c963ed514732fd6"
+}

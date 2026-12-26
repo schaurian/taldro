@@ -1,0 +1,102 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select id, item_id, title, every, unit, next_due, last_done from maintenance_tasks\n         where id = $1 and item_id = $2 and inventory_id = $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "maintenance_tasks",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "item_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "maintenance_tasks",
+            "name": "item_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "maintenance_tasks",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "every",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "maintenance_tasks",
+            "name": "every"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "unit",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "maintenance_tasks",
+            "name": "unit"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "next_due",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "maintenance_tasks",
+            "name": "next_due"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "last_done",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "maintenance_tasks",
+            "name": "last_done"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "a40ce52eaf384aad127046de568a393b1d90d7e8e24615ec368a66aac93fdc05"
+}
