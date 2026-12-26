@@ -49,6 +49,8 @@ run() {
 
 mutate() { # mutate <label> <file> <old> <new> <crate dir> <nextest args...>
   local label=$1 file=$2 old=$3 new=$4; shift 4
+  # ONLY=C runs the mutations whose label starts with C, and skips the rest.
+  if [ -n "${ONLY:-}" ] && [ "${label#"$ONLY"}" = "$label" ]; then return; fi
   echo -n "$label: "
   if swap "$file" "$old" "$new"; then run "$@"; else echo "SUBSTITUTION DID NOT APPLY"; fail=1; fi
   git checkout -q -- "$file"
