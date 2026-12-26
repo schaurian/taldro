@@ -143,15 +143,15 @@ export function VirtualItems({
   const children = !virtual
     ? items.map((item) => renderItem(item, {}))
     : rows.flatMap((row) => {
-    const from = row.index * cols
-    return items.slice(from, from + cols).map((item, k) =>
-      renderItem(item, {
-        position: { index: from + k, size: items.length, row: row.index },
-        // One element per virtual row is measured: the row's own `<li>`, or a grid row's first.
-        ...(k === 0 ? { liRef: measure } : {}),
-      }),
-    )
-  })
+        const from = row.index * cols
+        return items.slice(from, from + cols).map((item, k) =>
+          renderItem(item, {
+            position: { index: from + k, size: items.length, row: row.index },
+            // One element per virtual row is measured: the row's own `<li>`, or a grid row's first.
+            ...(k === 0 ? { liRef: measure } : {}),
+          }),
+        )
+      })
 
   return layout === 'rows' ? (
     <Stack
