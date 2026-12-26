@@ -1182,7 +1182,11 @@ describe('NewPage, round two', () => {
     )
     await mount(<NewPage />)
     await create()
-    expect(await screen.findByRole('button', { name: 'Creating…' })).toBeDisabled()
+    // PendingButton keeps focus while busy (#238): aria-disabled, not the disabled attribute.
+    expect(await screen.findByRole('button', { name: 'Creating…' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
   })
 
   // Mutations: the Purchase button's `onClick` -> `() => undefined`; `purchase === null` ->

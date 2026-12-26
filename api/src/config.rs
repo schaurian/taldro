@@ -352,6 +352,9 @@ pub struct Config {
     /// Threads untouched for this many days are swept by the hourly job. `0` keeps them for ever,
     /// the same convention `trash_retention_days` uses.
     pub ai_thread_retention_days: u32,
+    /// Warranty and maintenance reminders (`reminders`), or `None` when
+    /// `TALDRO_REMINDER_CHANNELS=off`: no loop runs and no channel is offered.
+    pub reminders: Option<ReminderConfig>,
     pub docs: bool,
     pub log_format: LogFormat,
     /// How long a request may take before the timeout layer answers 408. Not configurable: it is
@@ -515,6 +518,89 @@ pub const STATEMENT_TIMEOUT: Duration = Duration::from_secs(10);
 /// sweep fail rather than delete anything. Values that large are configuration mistakes either
 /// way, and rejecting them at startup is the only place that can still be loud about it.
 pub const MAX_TRASH_RETENTION_DAYS: u32 = 36_500;
+
+/// Reminders (spec 2026-12-25-reminders): which delivery channels this server offers, how often the
+/// run looks for something due, and the UTC hour before which it sends nothing.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReminderConfig {
+    pub email: bool,
+    pub ntfy: bool,
+    pub webhook: bool,
+    /// `TALDRO_REMINDER_INTERVAL`, default `1h`.
+    pub interval: Duration,
+    /// `TALDRO_REMINDER_HOUR`, 0..=23, default 7.
+    pub hour: u8,
+    /// `TALDRO_REMINDER_ALLOW_PRIVATE=on`: ntfy and webhook requests may go to loopback, private
+    /// and link-local addresses (a LAN ntfy). Off by default: the URLs are the users', and the
+    /// server's own network is not theirs to reach.
+    pub allow_private: bool,
+}
+
+/// `TALDRO_REMINDER_CHANNELS`: a comma list of `email`, `ntfy`, `webhook` (default all three), or
+/// `off`. An unknown name is a startup error rather than a channel silently missing.
+fn reminder_config(
+    get: &impl Fn(&str) -> Option<String>,
+) -> Result<Option<ReminderConfig>, ConfigError> {
+    let raw = get("TALDRO_REMINDER_CHANNELS").unwrap_or_else(|| "email,ntfy,webhook".to_owned());
+    let raw = raw.trim();
+    if raw.eq_ignore_ascii_case("off") || raw.is_empty() {
+        return Ok(None);
+    }
+    let (mut email, mut ntfy, mut webhook) = (false, false, false);
+    for name in raw.split(',').map(str::trim).filter(|n| !n.is_empty()) {
+        match name {
+            "email" => email = true,
+            "ntfy" => ntfy = true,
+            "webhook" => webhook = true,
+            other => {
+                return Err(ConfigError::Invalid(
+                    "TALDRO_REMINDER_CHANNELS",
+                    format!("unknown channel {other:?}; use email, ntfy, webhook or off"),
+                ));
+            }
+        }
+    }
+    let interval = match get("TALDRO_REMINDER_INTERVAL") {
+        None => Duration::from_secs(3600),
+        Some(raw) => {
+            parse_duration(&raw).map_err(|e| ConfigError::Invalid("TALDRO_REMINDER_INTERVAL", e))?
+        }
+    };
+    if interval.is_zero() {
+        return Err(ConfigError::Invalid(
+            "TALDRO_REMINDER_INTERVAL",
+            "must be at least 1s".to_owned(),
+        ));
+    }
+    let hour: u8 = parse(get, "TALDRO_REMINDER_HOUR", 7u8)?;
+    if hour > 23 {
+        return Err(ConfigError::Invalid(
+            "TALDRO_REMINDER_HOUR",
+            format!("expected 0 to 23, got {hour}"),
+        ));
+    }
+    let allow_private = match get("TALDRO_REMINDER_ALLOW_PRIVATE")
+        .as_deref()
+        .map(str::trim)
+    {
+        None | Some("off") | Some("") => false,
+        Some("on") => true,
+        Some(other) => {
+            return Err(ConfigError::Invalid(
+                "TALDRO_REMINDER_ALLOW_PRIVATE",
+                format!("expected `on` or `off`, got `{other}`"),
+            ));
+        }
+    };
+    Ok(Some(ReminderConfig {
+        email,
+        ntfy,
+        webhook,
+        interval,
+        hour,
+        allow_private,
+    }))
+}
 
 /// `<integer><unit>`: `45s`, `15m`, `24h`, `7d`. Whole numbers, one unit, nothing else.
 ///
@@ -1173,6 +1259,7 @@ impl Config {
             embeddings,
             embeddings_dir,
             ai_thread_retention_days,
+            reminders: reminder_config(&get)?,
             docs: parse(&get, "TALDRO_DOCS", true)?,
             log_format,
             request_timeout: REQUEST_TIMEOUT,
@@ -1237,6 +1324,18 @@ impl Config {
             embeddings: false,
             embeddings_dir: std::path::PathBuf::from("api/models/multilingual-e5-small"),
             ai_thread_retention_days: 30,
+            // Every channel offered, sending from 00:00 UTC: the reminder tests drive the run
+            // themselves (`reminders::sweep::run_once`) and choose their own `today`.
+            reminders: Some(ReminderConfig {
+                email: true,
+                ntfy: true,
+                webhook: true,
+                interval: Duration::from_secs(3600),
+                hour: 0,
+                // The tests' ntfy and webhook stand-ins listen on 127.0.0.1; the refusal has its
+                // own test, which turns this off.
+                allow_private: true,
+            }),
             docs: true,
             log_format: LogFormat::Text,
             // An hour, and absurd on purpose: under tests this layer must never fire by
@@ -1440,6 +1539,55 @@ mod tests {
             .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
             .collect();
         move |key| map.get(key).cloned()
+    }
+
+    /// Reminders spec, "Channels": the operator chooses which channels exist.
+    /// Mutation: drop the `ntfy` arm's assignment -> `ntfy` stays false for `email,ntfy`.
+    #[test]
+    fn reminder_channels_default_on_and_the_operator_can_narrow_or_disable_them() {
+        let base = ("DATABASE_URL", "postgres://x");
+        let all = Config::from_lookup(lookup(&[base]))
+            .unwrap()
+            .reminders
+            .unwrap();
+        assert!(all.email && all.ntfy && all.webhook);
+        assert_eq!(all.interval, Duration::from_secs(3600));
+        assert_eq!(all.hour, 7);
+        assert!(
+            !all.allow_private,
+            "private addresses are refused by default"
+        );
+        let some = Config::from_lookup(lookup(&[
+            base,
+            ("TALDRO_REMINDER_CHANNELS", "email, ntfy"),
+            ("TALDRO_REMINDER_INTERVAL", "30s"),
+            ("TALDRO_REMINDER_HOUR", "0"),
+        ]))
+        .unwrap()
+        .reminders
+        .unwrap();
+        assert!(some.email && some.ntfy && !some.webhook);
+        assert_eq!(some.interval, Duration::from_secs(30));
+        assert_eq!(some.hour, 0);
+        let lan = Config::from_lookup(lookup(&[base, ("TALDRO_REMINDER_ALLOW_PRIVATE", "on")]))
+            .unwrap()
+            .reminders
+            .unwrap();
+        assert!(lan.allow_private);
+        let off =
+            Config::from_lookup(lookup(&[base, ("TALDRO_REMINDER_CHANNELS", "off")])).unwrap();
+        assert!(off.reminders.is_none());
+        for (k, v) in [
+            ("TALDRO_REMINDER_CHANNELS", "email,telegram"),
+            ("TALDRO_REMINDER_HOUR", "24"),
+            ("TALDRO_REMINDER_INTERVAL", "0s"),
+            ("TALDRO_REMINDER_ALLOW_PRIVATE", "yes"),
+        ] {
+            assert!(
+                Config::from_lookup(lookup(&[base, (k, v)])).is_err(),
+                "{k}={v}"
+            );
+        }
     }
 
     /// Label printers, decided question 2: the address print agents reach.

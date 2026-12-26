@@ -153,7 +153,7 @@ const ON_ANY_OPERATION: [&str; 3] = ["timeout", "unavailable", "internal"];
 /// extractor rejects before the handler runs. That is the "unparsable path value" row of spec
 /// section 11 and it is now on their rows;
 /// `a_path_segment_that_is_not_utf8_is_a_documented_400` holds the behaviour to it.
-const RETURNS: [&str; 83] = [
+const RETURNS: [&str; 91] = [
     "GET    /server                               ",
     "POST   /auth/register                        bad_request forbidden not_found email_taken invite_expired payload_too_large validation_failed rate_limited",
     "POST   /auth/login                           bad_request invalid_credentials payload_too_large validation_failed",
@@ -246,6 +246,15 @@ const RETURNS: [&str; 83] = [
     // The demo (docs/superpowers/plans/2026-10-13-demo-instance.md). C publishes it answering 501;
     // S implements it and takes the 501 out of the document.
     "POST   /demo/session                         bad_request not_found payload_too_large rate_limited not_implemented",
+    // Reminders (docs/superpowers/specs/2026-12-25-reminders.md).
+    "GET    /me/reminders                         unauthorized",
+    "PUT    /me/reminders                         bad_request unauthorized forbidden payload_too_large validation_failed",
+    "POST   /me/reminders/test                    unauthorized forbidden rate_limited",
+    "GET    /inventories/{inv}/items/{id}/maintenance bad_request unauthorized not_found",
+    "POST   /inventories/{inv}/items/{id}/maintenance bad_request unauthorized forbidden not_found payload_too_large validation_failed",
+    "PATCH  /inventories/{inv}/items/{id}/maintenance/{task} bad_request unauthorized forbidden not_found payload_too_large validation_failed",
+    "DELETE /inventories/{inv}/items/{id}/maintenance/{task} bad_request unauthorized forbidden not_found",
+    "POST   /inventories/{inv}/items/{id}/maintenance/{task}/done bad_request unauthorized forbidden not_found",
 ];
 
 /// True when `text` carries `code` as a word of its own, not merely inside a longer one. The codes

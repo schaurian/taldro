@@ -156,6 +156,7 @@ data:
   TALDRO_LOG_FORMAT: "json"
   RUST_LOG: "info"
   TALDRO_REGISTRATION: "invite"
+  TALDRO_REMINDER_CHANNELS: "email"
   TMPDIR: /tmp
   TALDRO_EMBEDDINGS: "off"
 

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "delete from reminder_digests where day < $1::date - 7",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Date"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c6bc4ba6d1f00bda5efe9aad6dcbe5099620af9a7f1c1084aace8b66764eb847"
+}

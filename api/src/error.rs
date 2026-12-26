@@ -92,10 +92,11 @@ pub enum AppError {
     /// `GET /server` is where a client learns this before it offers the action at all.
     #[error("AI is not configured on this server")]
     AiDisabled,
-    /// The provider answered with something that is not a draft, or did not answer in time. The
-    /// message is logged with the request id; nothing of it reaches the caller, because it is a
-    /// third party's prose about a request the caller never made.
-    #[error("the AI provider did not answer with a draft")]
+    /// The provider answered with something that is not what was asked for (a draft, an answer,
+    /// a receipt), or did not answer in time. The message is logged with the request id; nothing
+    /// of it reaches the caller, because it is a third party's prose about a request the caller
+    /// never made.
+    #[error("the AI provider did not answer usably")]
     AiUpstream,
     /// A `taste` instance, and this account has spent every AI action it will ever have.
     #[error("this account has used its AI actions")]
@@ -155,6 +156,10 @@ pub enum AppError {
     /// a number under 2.5 mm. Refused before anything is stored or printed.
     #[error("the loaded labels are too small for this label")]
     LabelTooSmall,
+    /// Number only, and the text has a character the label font cannot set (a script other than
+    /// Latin, Greek or Cyrillic): no label size would help, so it is not `LabelTooSmall`.
+    #[error("the label's font cannot set this text")]
+    LabelUnsettable,
     /// The printer reported no media and nobody chose one for it, so there is nothing to draw for.
     #[error("the printer's loaded labels are unknown")]
     PrinterMediaUnknown,
@@ -246,7 +251,8 @@ pub struct ErrorDetail {
     /// `ai_consent_required`, `plan_item_limit` (an import over `TALDRO_IMPORT_ITEM_LIMIT`),
     /// `demo_item_limit`, `demo_disabled`), a `bad_request` (`pairing_invalid`), a
     /// `conflict` (`no_printer`,
-    /// `label_too_small`, `media_unknown`, `print_queue_full`, `job_not_waiting`), an `unauthorized`
+    /// `label_too_small`, `label_text_unsettable`, `media_unknown`, `print_queue_full`,
+    /// `job_not_waiting`), an `unauthorized`
     /// (`token_expired`), a `gone` (`token_expired`, `token_used`), an `unavailable`
     /// (`email_disabled`, `ai_disabled`, `ai_busy`, `export_busy`, `ai_actions_off`, `demo_full`,
     /// `demo_busy`, `signups_paused_today`), a `bad_gateway` (`ai_provider`) and a
@@ -313,7 +319,7 @@ impl AppError {
             | DemoBusy => StatusCode::SERVICE_UNAVAILABLE,
             ProposalClosed | ProposalStale(_) => StatusCode::CONFLICT,
             PairingInvalid => StatusCode::BAD_REQUEST,
-            NoPrinter | LabelTooSmall | PrinterMediaUnknown | PrintQueueFull
+            NoPrinter | LabelTooSmall | LabelUnsettable | PrinterMediaUnknown | PrintQueueFull
             | PrintJobNotWaiting => StatusCode::CONFLICT,
             NotImplemented => StatusCode::NOT_IMPLEMENTED,
             AiUpstream => StatusCode::BAD_GATEWAY,
@@ -359,7 +365,7 @@ impl AppError {
             ProposalClosed => "proposal_closed",
             ProposalStale(_) => "proposal_stale",
             PairingInvalid => "bad_request",
-            NoPrinter | LabelTooSmall | PrinterMediaUnknown | PrintQueueFull
+            NoPrinter | LabelTooSmall | LabelUnsettable | PrinterMediaUnknown | PrintQueueFull
             | PrintJobNotWaiting => "conflict",
             NotImplemented => "not_implemented",
             AiUpstream => "bad_gateway",
@@ -416,6 +422,7 @@ impl AppError {
             AppError::PairingInvalid => json!({ "reason": "pairing_invalid" }),
             AppError::NoPrinter => json!({ "reason": "no_printer" }),
             AppError::LabelTooSmall => json!({ "reason": "label_too_small" }),
+            AppError::LabelUnsettable => json!({ "reason": "label_text_unsettable" }),
             AppError::PrinterMediaUnknown => json!({ "reason": "media_unknown" }),
             AppError::PrintQueueFull => json!({ "reason": "print_queue_full" }),
             AppError::PrintJobNotWaiting => json!({ "reason": "job_not_waiting" }),
@@ -1193,6 +1200,12 @@ mod printing_tests {
                 StatusCode::CONFLICT,
                 "conflict",
                 "label_too_small",
+            ),
+            (
+                AppError::LabelUnsettable,
+                StatusCode::CONFLICT,
+                "conflict",
+                "label_text_unsettable",
             ),
             (
                 AppError::PrinterMediaUnknown,
