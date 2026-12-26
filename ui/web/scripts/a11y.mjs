@@ -485,7 +485,28 @@ const SCREENS = [
   {
     name: 'item: Move dialog',
     at: DRILL,
-    act: (page) => page.getByRole('button', { name: 'Move…' }).click(),
+    // On a phone Move… sits behind More (web audit 2026-12-25, #12); on a desktop it is a button.
+    act: async (page) => {
+      const more = page.getByRole('button', { name: 'More actions' })
+      if (await more.isVisible()) await more.click()
+      await page.locator('button:has-text("Move…"), [role=menuitem]:has-text("Move…")').first().click()
+    },
+  },
+  {
+    name: 'item: More menu open',
+    at: DRILL,
+    act: async (page) => {
+      const more = page.getByRole('button', { name: 'More actions' })
+      if (await more.isVisible()) await more.click()
+    },
+  },
+  {
+    name: 'items: drawer open',
+    at: `/inv/${INV}/items`,
+    act: async (page) => {
+      const burger = page.getByRole('button', { name: 'Inventory menu' })
+      if (await burger.isVisible()) await burger.click()
+    },
   },
   { at: `/inv/${INV}/lookup` },
   { at: `/inv/${INV}/lookup?tag=${TAG}` },
