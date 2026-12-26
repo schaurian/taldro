@@ -154,7 +154,7 @@ pub fn file_name(inventory: &str, at: OffsetDateTime, format: ReportFormat) -> S
 #[utoipa::path(get, path = "/inventories/{inv}/report", tag = "inventories", security(("bearer" = [])),
     params(("inv" = Uuid, Path), ReportQuery),
     responses((status = 200, description = "The report, `application/pdf` or `text/csv` by `format`; the file name is in Content-Disposition",
-                  content((Vec<u8> = "application/pdf"), (String = "text/csv"))),
+                  content(([u8] = "application/pdf"), (String = "text/csv"))),
               (status = 400, description = "bad_request: the inventory id, `box` or `format` is malformed", body = ErrorBody),
               (status = 401, description = "unauthorized", body = ErrorBody),
               (status = 404, description = "not_found: no such inventory, the caller is not a member, or `box` is not a live item of this inventory", body = ErrorBody),
