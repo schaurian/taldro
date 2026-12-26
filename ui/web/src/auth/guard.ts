@@ -34,6 +34,9 @@ export async function requireSignedIn(qc: QueryClient, href: string): Promise<Us
         queryKey: qk.server(),
         queryFn: () => unwrap(api.GET('/api/v1/server')),
         staleTime: Infinity,
+        // A failing /server must not hold the navigation through the client's backoff:
+        // `useServerInfo` asks again, with its own retry, once the screen is up.
+        retry: false,
       })
       .catch(() => null),
   ])
