@@ -1182,7 +1182,7 @@ describe('NewPage, round two', () => {
     )
     await mount(<NewPage />)
     await create()
-    // Pending is `aria-disabled`, not native `disabled`: PendingButton (#238) keeps focus on it.
+    // PendingButton keeps focus while busy (#238): aria-disabled, not the disabled attribute.
     expect(await screen.findByRole('button', { name: 'Creating…' })).toHaveAttribute(
       'aria-disabled',
       'true',

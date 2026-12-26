@@ -179,7 +179,16 @@ export function LookupView({
         <form
           onSubmit={(e) => {
             e.preventDefault()
-            onTagChange(typed.trim())
+            // The same normaliser as the camera's: a label's link typed or pasted into the box
+            // (`<public ui url>/t/<tt-…>`) is looked up by its tag, not as a URL that matches
+            // nothing. Anything else stands as typed, trimmed.
+            const read = normaliseCodePayload(typed)
+            if ('refused' in read) {
+              toast(read.refused)
+              return
+            }
+            setTyped(read.tag)
+            onTagChange(read.tag)
           }}
         >
           <Stack gap="sm">
