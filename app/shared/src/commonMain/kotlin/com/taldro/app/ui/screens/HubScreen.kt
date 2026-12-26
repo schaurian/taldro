@@ -35,7 +35,6 @@ import com.taldro.app.ui.components.ErrorLine
 import com.taldro.app.ui.components.ScreenHeader
 import com.taldro.app.ui.icons.TaldroIcons
 import com.taldro.app.ui.text.PrintersCopy
-import com.taldro.app.ui.text.formatRelative
 import com.taldro.app.vm.HubUiState
 import com.taldro.app.vm.HubViewModel
 
@@ -216,9 +215,13 @@ fun HubScreen(
 }
 
 /**
- * "You are the owner · 247 items · last changed 2 days ago". `InventorySummary` has carried all three since the
- * first release; the app rendered the first two and printed the role as the raw wire enum. The words are the
- * same ones the member rows use (3.7), so one vocabulary covers both screens.
+ * "You are the owner · 247 items". The words are the same ones the member rows use (3.7), so one vocabulary
+ * covers both screens.
+ *
+ * No "last changed …" (app sweep 2, #8): the only timestamp `InventorySummary` has is the inventory row's own
+ * `updated_at`, which moves on a rename and NOT when an item is added, edited or trashed -- so it told a person
+ * who had changed things a minute ago that nothing had changed in days. It comes back when the API has a
+ * content timestamp to say it with.
  */
 private fun summaryOf(state: HubUiState): String =
     listOfNotNull(
@@ -229,7 +232,6 @@ private fun summaryOf(state: HubUiState): String =
             null -> null
         },
         "${state.itemCount} ${if (state.itemCount == 1L) "item" else "items"}",
-        state.updatedAt?.let { "last changed ${formatRelative(it)}" },
     ).joinToString(" · ")
 
 /** "Trash (12)" once the listing lands, "Trash" until then: a count this screen does not know is not a zero. */

@@ -24,6 +24,7 @@ import com.taldro.app.scan.ScanInput
 import com.taldro.app.scan.ScanState
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.QueuedChip
+import com.taldro.app.ui.nav.DraftRoute
 import com.taldro.app.ui.nav.Navigator
 import com.taldro.app.vm.FindViewModel
 import com.taldro.app.vm.HomeViewModel
@@ -72,7 +73,7 @@ fun ScanScreen(
     aiDrafts: Boolean = false,
     onDraftFromPhoto: () -> Unit = {},
     /** **Add details** (review r1), forwarded to Home's create panel. */
-    onAddDetails: (parentId: String?, name: String) -> Unit = { _, _ -> },
+    onAddDetails: (DraftRoute) -> Unit = {},
     /**
      * **AI photo** (#342). The option appears on the look-up panel only when the server has the route AND this
      * screen was given what it takes to run one -- a view model and a picture source. All three are defaulted,

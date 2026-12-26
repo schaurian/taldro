@@ -6,7 +6,12 @@ import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { FIND_HINT, FIND_OPTION } from '@/ai/copy'
-import { LookupView } from '@/routes/lookup/LookupView'
+import {
+  LOOKUP_SCOPE_ALL,
+  LOOKUP_SCOPE_HERE,
+  LOOKUP_SCOPE_LABEL,
+  LookupView,
+} from '@/routes/lookup/LookupView'
 
 import type { ItemDto, ServerInfo } from '@/api/types'
 
@@ -497,6 +502,31 @@ describe('LookupView', () => {
     expect(screen.getByLabelText('Tag or code')).toHaveValue('tt-abcdefghijklmn23')
   })
 
+  /**
+   * The same link TYPED or PASTED into the box: before, only the camera ran the normaliser, so a
+   * pasted label link was looked up as a URL and matched nothing.
+   * Mutation: `onTagChange(typed.trim())` back in `onSubmit` -> the path ends in the encoded URL.
+   */
+  it('looks up the tag of a pasted label link, not the url', async () => {
+    const urls: string[] = []
+    server.use(
+      http.get(`${base}/inventories/:inv/lookup/:tag`, ({ request }) => {
+        urls.push(new URL(request.url).pathname)
+        return HttpResponse.json(item(1))
+      }),
+    )
+    await renderWithRouter(<Lookup inv={inventory.id} />)
+
+    await userEvent.type(
+      screen.getByLabelText('Tag or code'),
+      '  https://ui.taldro.com/t/tt-abcdefghijklmn23 {Enter}',
+    )
+
+    await vi.waitFor(() => expect(urls).toHaveLength(1))
+    expect(urls[0]).toBe(`/api/v1/inventories/${inventory.id}/lookup/tt-abcdefghijklmn23`)
+    expect(screen.getByLabelText('Tag or code')).toHaveValue('tt-abcdefghijklmn23')
+  })
+
   /** The one unusable code: a label of ours whose tag part is missing. It is said, never swallowed. */
   it('refuses a taldro link with no tag after it, and says why', async () => {
     cameraReading('https://ui.taldro.com/t/')
@@ -899,5 +929,113 @@ describe('LookupView and AI photo (#342)', () => {
     // Nothing has been spent and nothing has been sent: the action is dark until a photograph
     // has been chosen.
     expect(screen.getByRole('button', { name: FIND_OPTION })).toBeDisabled()
+  })
+})
+
+/** Nightly #196 survivors in LookupView.tsx. */
+describe('LookupView, round two', () => {
+  // Mutation: `tabIndex={-1}` -> `+1`.
+  it('keeps the heading focusable by script only', async () => {
+    await renderWithRouter(<Lookup inv={inventory.id} />)
+    expect(screen.getByRole('heading', { level: 1 })).toHaveAttribute('tabindex', '-1')
+  })
+
+  // Mutations: the switch's `value` (`'here'` -> `''`), its `onChange` (`v === 'all'` -> `true`),
+  // its `here` option (`{}` / `''`) and its `style`.
+  it('switches between this inventory and all of them', async () => {
+    const onChange = vi.fn()
+    function Switch() {
+      const [all, setAll] = useState(false)
+      return (
+        <LookupView
+          inv={all ? null : inventory.id}
+          tag=""
+          onTagChange={() => {}}
+          scope={{
+            inv: inventory.id,
+            all,
+            onChange: (next) => {
+              onChange(next)
+              setAll(next)
+            },
+          }}
+        />
+      )
+    }
+    await renderWithRouter(<Switch />)
+    const group = screen.getByRole('radiogroup', { name: LOOKUP_SCOPE_LABEL })
+    expect(group).toHaveStyle({ alignSelf: 'flex-start' })
+    expect(within(group).getByRole('radio', { name: LOOKUP_SCOPE_HERE })).toBeChecked()
+    await userEvent.click(within(group).getByRole('radio', { name: LOOKUP_SCOPE_ALL }))
+    expect(onChange).toHaveBeenLastCalledWith(true)
+    await userEvent.click(screen.getByRole('radio', { name: LOOKUP_SCOPE_HERE }))
+    expect(onChange).toHaveBeenLastCalledWith(false)
+  })
+
+  // Mutations: `typed.trim()` -> `typed` in the submit and in the button's `disabled`;
+  // `spellCheck={false}` -> `true`; the field's `style` -> `{}`.
+  it('looks up the typed tag trimmed, and not a box of spaces', async () => {
+    const asked: string[] = []
+    server.use(
+      http.get(`${base}/inventories/:inv/lookup/:tag`, ({ params }) => {
+        asked.push(String(params['tag']))
+        return HttpResponse.json(item(1))
+      }),
+    )
+    await renderWithRouter(<Lookup inv={inventory.id} />)
+    const field = screen.getByLabelText('Tag or code')
+    expect(field).toHaveAttribute('spellcheck', 'false')
+    expect(field.closest('.mantine-TextInput-root')).toHaveStyle({ flex: '1 1 16rem' })
+    await userEvent.type(field, '   ')
+    expect(screen.getByRole('button', { name: 'Look up' })).toBeDisabled()
+    await userEvent.type(field, `${LOOKUP_TAG}  {Enter}`)
+    await waitFor(() => expect(asked).toEqual([LOOKUP_TAG]))
+  })
+
+  // Mutations: `canWrite = false` / `reuseNumbers = false` defaults -> `true`: a caller that says
+  // nothing would be offered a create it may not make.
+  it('offers nothing to create when the caller says nothing about writing', async () => {
+    server.use(retired())
+    await renderWithRouter(<LookupView inv={inventory.id} tag="000-042" onTagChange={() => {}} />)
+    expect(await screen.findByText('That number is retired')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /new item/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /new item/i })).not.toBeInTheDocument()
+  })
+
+  // Mutation: `scopedError.code === 'not_found'` -> `true` in `retiredMiss`.
+  it('reads a failure that is not a 404 as a failure, whatever its details say', async () => {
+    server.use(
+      http.get(`${base}/inventories/:inv/lookup/:tag`, () =>
+        HttpResponse.json(envelope('validation_failed', 'not a tag', { reason: 'retired' }), {
+          status: 422,
+        }),
+      ),
+    )
+    await renderWithRouter(<Lookup inv={inventory.id} tag="000-042" />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('not a tag')
+    expect(screen.queryByText('That number is retired')).not.toBeInTheDocument()
+  })
+
+  // Mutation: `objectDetail()?.reason` -> `objectDetail().reason`, which threw on a bare 404.
+  it('reads a 404 with no details as a fresh tag', async () => {
+    server.use(
+      http.get(`${base}/inventories/:inv/lookup/:tag`, () =>
+        HttpResponse.json(envelope('not_found', 'no item holds that tag'), { status: 404 }),
+      ),
+    )
+    await renderWithRouter(<Lookup inv={inventory.id} tag="fresh" />)
+    expect(await screen.findByRole('heading', { name: 'New tag' })).toBeInTheDocument()
+  })
+
+  // Mutations: the cross-inventory failure's condition (`inv === null && global.isError`) and its
+  // `'failed'`.
+  it('says a cross-inventory look-up failed', async () => {
+    server.use(
+      http.get(`${base}/lookup/:tag`, () =>
+        HttpResponse.json(envelope('forbidden', 'no'), { status: 403 }),
+      ),
+    )
+    await renderWithRouter(<Lookup inv={null} tag={LOOKUP_TAG} />)
+    expect(await screen.findByText('Could not read that tag')).toBeInTheDocument()
   })
 })

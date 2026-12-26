@@ -504,6 +504,59 @@ describe('AppShell, at its edges', () => {
   })
 
   /**
+   * Web audit 2026-12-25, #5: the phone drawer said nothing about being open, Escape did not close
+   * it, and Tab walked out of it into the page behind. Mutations: drop `aria-expanded` -> the
+   * attribute is missing; drop the Escape arm -> the drawer stays open; drop the wrap at the last
+   * entry -> Tab leaves the drawer.
+   */
+  it('makes the phone drawer a modal: aria-expanded, Escape back to the burger, Tab kept inside', async () => {
+    await mountShell('owner')
+    const burger = screen.getByRole('button', { name: 'Inventory menu' })
+    expect(burger).toHaveAttribute('aria-expanded', 'false')
+    await userEvent.click(burger)
+    expect(burger).toHaveAttribute('aria-expanded', 'true')
+    // Focus goes into the drawer, on its first entry.
+    expect(within(inventoryNav()).getByRole('link', { name: 'Overview' })).toHaveFocus()
+
+    // Forward off the last control wraps to the burger; backward off the burger wraps to the last.
+    const signOut = within(screen.getByRole('navigation', { name: 'Account' })).getByRole(
+      'button',
+      { name: 'Sign out' },
+    )
+    signOut.focus()
+    await userEvent.tab()
+    expect(burger).toHaveFocus()
+    await userEvent.tab({ shift: true })
+    expect(signOut).toHaveFocus()
+    // And forward off the burger goes into the drawer, not on to the header's wordmark (the
+    // browser check found that one). Mutation: handle only the two ends of the list -> red.
+    burger.focus()
+    await userEvent.tab()
+    expect(within(inventoryNav()).getByRole('link', { name: 'Overview' })).toHaveFocus()
+
+    await userEvent.keyboard('{Escape}')
+    expect(burger).toHaveAttribute('aria-expanded', 'false')
+    expect(burger).toHaveFocus()
+  })
+
+  /**
+   * From `sm` up the navbar is a column beside the page, not a drawer over it, and Tab must be
+   * free to leave it. Mutation: trap on `opened` alone (drop `&& !wide`) -> Tab off the last nav
+   * entry wraps to the burger.
+   */
+  it('does not trap focus in the desktop nav column', async () => {
+    await asWide(async () => {
+      await mountShell('owner')
+      await userEvent.click(screen.getByRole('button', { name: 'Inventory menu' }))
+      const last = within(inventoryNav()).getByRole('link', { name: 'Inventory settings' })
+      last.focus()
+      await userEvent.tab()
+      expect(screen.getByRole('button', { name: 'Inventory menu' })).not.toHaveFocus()
+      expect(last).not.toHaveFocus()
+    })
+  })
+
+  /**
    * Sign out signs out and lands on the sign-in form.
    * Mutations: `signOutNow` -> `() => undefined` (:93); its options -> `{}`, `onSettled`'s body
    * -> `{}`, the navigation's `search` -> `{}`/`to` -> `''`/`replace` -> `false` (:94-96).

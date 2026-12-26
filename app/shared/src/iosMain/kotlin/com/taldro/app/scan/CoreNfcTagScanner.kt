@@ -37,10 +37,10 @@ import platform.darwin.NSObject
  * [ambient] is false and that gate arms an ambient scanner only.
  *
  * A tag's payload is its UID (API section 9), read from whichever protocol the tag conforms to, and
- * turned into lower-case hex by the shared [ScannedTag.nfc] — the same derivation the Android reader
- * uses, so a tag reads identically on both phones. A tag that also carries an NDEF Text or URI record
- * answers with that instead, through [NdefPayload]: a sticker written with #144's link form behaves
- * exactly like the printed QR of the same link, because both end up in `CodePayload.normalise`.
+ * turned into lower-case hex by the shared [ScannedTag.nfcRead] — the same rule the Android reader
+ * follows, so a sticker is the same tag on both phones. An NDEF Text or URI record it also carries
+ * (through [NdefPayload]) is its [ScannedTag.alternate]: builds before 2026-12 linked such a sticker by
+ * the record, and the resolver tries it when nothing carries the UID. A tag with no UID is its record.
  */
 class CoreNfcTagScanner(
     private val clock: AppClock = SystemClock,
@@ -123,27 +123,28 @@ class CoreNfcTagScanner(
                     if (error != null) {
                         session.invalidateSessionWithErrorMessage(UNREADABLE)
                     } else {
-                        emitNdefOrUid(session, tag)
+                        readRecordThenEmit(session, tag)
                     }
                 }
             }
         }
 
-    private fun emitNdefOrUid(
+    /** The first NDEF Text or URI record, when the tag has one, then the tag (its UID first). */
+    private fun readRecordThenEmit(
         session: NFCTagReaderSession,
         tag: NFCTagProtocol,
     ) {
         val ndef = tag as? NFCNDEFTagProtocol
         if (ndef == null) {
-            emitUid(session, tag)
+            emit(session, tag, record = null)
             return
         }
         ndef.queryNDEFStatusWithCompletionHandler { status, _, _ ->
             if (status == NFCNDEFStatusNotSupported) {
-                emitUid(session, tag)
+                emit(session, tag, record = null)
             } else {
                 ndef.readNDEFWithCompletionHandler { message, _ ->
-                    val payload =
+                    val record =
                         message?.records?.firstNotNullOfOrNull { record ->
                             (record as? NFCNDEFPayload)?.let {
                                 NdefPayload.of(
@@ -153,21 +154,17 @@ class CoreNfcTagScanner(
                                 )
                             }
                         }
-                    if (payload != null) {
-                        flow.tryEmit(ScannedTag(payload, ScanSource.NFC, clock.now()))
-                        session.invalidateSession()
-                    } else {
-                        emitUid(session, tag)
-                    }
+                    emit(session, tag, record)
                 }
             }
         }
     }
 
-    /** The UID, whichever protocol carries it. A tag with none emits nothing and the sheet says so. */
-    private fun emitUid(
+    /** The UID, whichever protocol carries it, with the record beside it. Neither: the sheet says so. */
+    private fun emit(
         session: NFCTagReaderSession,
         tag: NFCTagProtocol,
+        record: String?,
     ) {
         val uid =
             when (tag) {
@@ -177,11 +174,12 @@ class CoreNfcTagScanner(
                 is NFCFeliCaTagProtocol -> tag.currentIDm.toByteArray()
                 else -> ByteArray(0)
             }
-        if (uid.isEmpty()) {
+        val scanned = ScannedTag.nfcRead(uid, record, clock.now())
+        if (scanned == null) {
             session.invalidateSessionWithErrorMessage(NO_ID)
             return
         }
-        flow.tryEmit(ScannedTag.nfc(uid, clock.now()))
+        flow.tryEmit(scanned)
         session.invalidateSession()
     }
 

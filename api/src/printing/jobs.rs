@@ -59,7 +59,7 @@ async fn render(
     media: Media,
     opts: Options,
     text: LabelText,
-) -> AppResult<Result<labels::Rendered, labels::fit::TooSmall>> {
+) -> AppResult<Result<labels::Rendered, labels::fit::Unfit>> {
     tokio::task::spawn_blocking(move || labels::render(&media, &opts, &text))
         .await
         .map_err(|e| anyhow::Error::from(e).into())
@@ -94,7 +94,10 @@ pub(crate) async fn enqueue(
 ) -> AppResult<PrintJob> {
     let drawn = render(media.0, opts, text.clone())
         .await?
-        .map_err(|_| AppError::LabelTooSmall)?;
+        .map_err(|why| match why {
+            labels::fit::Unfit::TooSmall => AppError::LabelTooSmall,
+            labels::fit::Unfit::Unsettable => AppError::LabelUnsettable,
+        })?;
     let id = Uuid::now_v7();
     let options = serde_json::to_value(JobOptions {
         content: opts.content,
@@ -188,7 +191,7 @@ pub(crate) async fn get(conn: &mut PgConnection, inv: Uuid, id: Uuid) -> AppResu
               (status = 401, description = "unauthorized", body = ErrorBody),
               (status = 403, description = "forbidden: editor or owner required", body = ErrorBody),
               (status = 404, description = "not_found: no such inventory, item or printer", body = ErrorBody),
-              (status = 409, description = "conflict: details.reason no_printer, media_unknown, label_too_small or print_queue_full", body = ErrorBody),
+              (status = 409, description = "conflict: details.reason no_printer, media_unknown, label_too_small, label_text_unsettable or print_queue_full", body = ErrorBody),
               (status = 413, description = "payload_too_large", body = ErrorBody),
               (status = 422, description = "validation_failed: the item already holds the maximum number of tags", body = ErrorBody)))]
 pub async fn print_item(
@@ -248,7 +251,7 @@ pub async fn print_item(
               (status = 401, description = "unauthorized", body = ErrorBody),
               (status = 403, description = "forbidden: owner required", body = ErrorBody),
               (status = 404, description = "not_found: no such inventory or printer", body = ErrorBody),
-              (status = 409, description = "conflict: details.reason media_unknown, label_too_small or print_queue_full", body = ErrorBody)))]
+              (status = 409, description = "conflict: details.reason media_unknown, label_too_small, label_text_unsettable or print_queue_full", body = ErrorBody)))]
 pub async fn test_print(
     State(state): State<AppState>,
     m: Member<Owner>,
@@ -369,7 +372,9 @@ pub async fn get_print_job(
 /// Cancel a waiting job.
 ///
 /// An owner can also cancel a job its agent took more than 90 s ago without
-/// a result: one that would otherwise show "sent" for good.
+/// a result, once the agent itself has been silent for 90 s: one that would
+/// otherwise show "sent" for good. An agent that still reports is still
+/// waiting on CUPS, which may yet print the label.
 #[utoipa::path(delete, path = "/inventories/{inv}/print-jobs/{job}", tag = "printers", security(("bearer" = [])),
     params(("inv" = Uuid, Path), ("job" = Uuid, Path)),
     responses((status = 204, description = "Cancelled"),
@@ -377,7 +382,7 @@ pub async fn get_print_job(
               (status = 401, description = "unauthorized", body = ErrorBody),
               (status = 403, description = "forbidden: editor or owner required", body = ErrorBody),
               (status = 404, description = "not_found: no such inventory or job", body = ErrorBody),
-              (status = 409, description = "conflict: details.reason job_not_waiting -- the job finished, or its agent took it (an owner can cancel it once it has had no result for 90 s)", body = ErrorBody)))]
+              (status = 409, description = "conflict: details.reason job_not_waiting -- the job finished, or its agent took it (an owner can cancel it once it has had no result for 90 s and its agent has been silent for 90 s)", body = ErrorBody)))]
 pub async fn cancel_job(
     State(state): State<AppState>,
     m: Member<Editor>,
@@ -387,7 +392,11 @@ pub async fn cancel_job(
         "update print_jobs set state = 'cancelled', finished_at = now(), pdf = null, options = options - 'label'
          where id = $1 and inventory_id = $2
            and (state = 'waiting'
-                or ($3 and state = 'sent' and sent_at < now() - interval '90 seconds'))",
+                or ($3 and state = 'sent' and sent_at < now() - interval '90 seconds'
+                    and not exists (
+                        select 1 from printers p join print_agents a on a.id = p.agent_id
+                        where p.id = print_jobs.printer_id
+                          and a.last_seen_at > now() - interval '90 seconds')))",
         j.job,
         m.inventory_id,
         m.role == Role::Owner
@@ -539,7 +548,10 @@ pub(crate) async fn redraw(
             label,
         )
         .await?
-        .map_err(|_| "label_too_small")
+        .map_err(|why| match why {
+            labels::fit::Unfit::TooSmall => "label_too_small",
+            labels::fit::Unfit::Unsettable => "label_text_unsettable",
+        })
     };
     let options = serde_json::to_value(&opts).map_err(anyhow::Error::from)?;
     match drawn {

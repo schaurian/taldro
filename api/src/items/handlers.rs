@@ -272,11 +272,11 @@ pub async fn list_items(
     if !(1..=1000).contains(&limit) {
         return Err(AppError::field("limit", "must be between 1 and 1000"));
     }
-    let (root_only, parent) = match q.parent.as_deref() {
-        None => (false, None),
-        Some("root") => (true, None),
+    let scope = match q.parent.as_deref() {
+        None => queries::ListScope::All,
+        Some("root") => queries::ListScope::Root,
         Some(raw) => match Uuid::parse_str(raw) {
-            Ok(id) => (false, Some(id)),
+            Ok(id) => queries::ListScope::Children(id),
             Err(_) => {
                 return Err(AppError::BadRequest(
                     "parent must be 'root' or an item id".into(),
@@ -293,32 +293,15 @@ pub async fn list_items(
         None => None,
     };
 
-    let rows = sqlx::query_as!(
-        ItemRow,
-        r#"select id as "id!", inventory_id as "inventory_id!", parent_id, name as "name!", description as "description!",
-                  quantity as "quantity!", properties as "properties!: SqlJson<BTreeMap<String, String>>",
-                  deleted_at, deletion_id, created_at as "created_at!", updated_at as "updated_at!",
-                  tags as "tags!", child_count as "child_count!",
-                  image_mime, image_size, image_width, image_height, image_updated_at, number, has_purchase as "has_purchase!", purchase_price_minor, purchase_currency, purchase_purchased_on, purchase_shop, purchase_warranty_until, purchase_warranty_source, purchase_receipt_id
-           from items_view
-           where inventory_id = $1 and deleted_at is null
-             and (not $2 or parent_id is null)
-             and ($3::uuid is null or parent_id = $3)
-             and ($4::text is null or name ilike $4 escape '\' or description ilike $4 escape '\')
-             and ($5::uuid is null or id > $5)
-           order by id
-           limit $6"#,
+    let mut items = queries::list_page(
+        &state.pool,
         m.inventory_id,
-        root_only,
-        parent,
-        pattern,
+        scope,
+        pattern.as_deref(),
         q.cursor,
-        limit + 1
+        limit + 1,
     )
-    .fetch_all(&state.pool)
     .await?;
-
-    let mut items: Vec<ItemDto> = rows.into_iter().map(ItemDto::from).collect();
     let next_cursor = if items.len() as i64 > limit {
         items.truncate(limit as usize);
         items.last().map(|i| i.id)

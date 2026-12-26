@@ -28,6 +28,8 @@ export const FORGOT_LINK = 'Forgot password?'
 /** Sign in's line after Delete account (`/signin?deleted=1`); the app says the same. */
 export const ACCOUNT_DELETED = 'Your account was deleted.'
 export const SIGN_IN = 'Sign in'
+/** `invalid_credentials`, in the app's words (web audit 2026-12-25, #9). */
+export const SIGN_IN_WRONG = 'That email and password do not match. Check both and try again.'
 /**
  * Sign in's way to register. Without it a new server's owner, sent to "register" by the README,
  * lands on sign-in with nowhere to go but typing `/register` by hand.

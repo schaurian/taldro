@@ -361,3 +361,22 @@ nav[aria-label='Account'] .mantine-Anchor-root[aria-current='page'] {
 .taldro-tile:hover {
   border-color: var(--input);
 }
+
+/* Web audit 2026-12-25, #10: on a phone the item list's three control labels (Search, Show, Sort)
+   were three more rows above the first item, and the controls took ~600 of the 844 px. Below
+   Mantine's `sm` they are read and not shown -- each control still has its label in the
+   accessibility tree, and each shows what it is set to ("Everything", "As added", the
+   placeholder) -- and from `sm` up they are shown as before. */
+@media (max-width: 47.99em) {
+  .taldro-label-wide {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+}

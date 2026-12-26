@@ -1,5 +1,5 @@
 import { useInfiniteQuery } from '@tanstack/react-query'
-import { useCallback } from 'react'
+import { useCallback, useMemo } from 'react'
 
 import { api, unwrap } from '@/api/client'
 import type { ApiError } from '@/api/errors'
@@ -87,8 +87,12 @@ export function useInfiniteItems(
     void refetch()
   }, [refetch])
 
+  // One array per set of pages, not per render: the list sorts and renders off its identity
+  // (`useMemo` in ListPage, memoised rows), and a fresh `flatMap` every render defeated both.
+  const items = useMemo(() => (query.data ?? []).flatMap((p) => p.items), [query.data])
+
   return {
-    items: (query.data ?? []).flatMap((p) => p.items),
+    items,
     hasNextPage: query.hasNextPage,
     isFetchingNextPage: query.isFetchingNextPage,
     fetchNextPage: fetchNext,

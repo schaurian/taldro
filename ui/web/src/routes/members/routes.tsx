@@ -1,7 +1,12 @@
 import type { AnyRoute } from '@tanstack/react-router'
 import { createRoute, useNavigate } from '@tanstack/react-router'
 
-import { MembersPage } from '@/routes/members/MembersPage'
+import { lazyPage } from '@/lib/lazyPage'
+
+/** Its own chunk (web audit #13). */
+const MembersPage = lazyPage(() =>
+  import('@/routes/members/MembersPage').then((m) => m.MembersPage),
+)
 
 /**
  * No `beforeLoad` role guard. Every member may read this screen and every member may leave from

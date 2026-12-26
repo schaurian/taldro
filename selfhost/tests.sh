@@ -48,4 +48,13 @@ done
 # 5. It tells the reader what to do next, naming the command and the address.
 grep -q 'docker compose' "$scratch/setup.out" || fail "setup.sh does not say what to run next"
 
+# 6. The bundled Ollama keeps its model loaded, with a context that holds a photograph, one request
+#    at a time -- each overridable from .env. Without these a draft after five idle minutes reloads
+#    the model and a 2048-token default context truncates the photograph.
+for setting in 'OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:--1}' \
+  'OLLAMA_CONTEXT_LENGTH: ${OLLAMA_CONTEXT_LENGTH:-16384}' \
+  'OLLAMA_NUM_PARALLEL: ${OLLAMA_NUM_PARALLEL:-1}'; do
+  grep -qF "$setting" compose.yml || fail "compose.yml's ollama service lacks $setting"
+done
+
 echo "selfhost/tests.sh: ok"

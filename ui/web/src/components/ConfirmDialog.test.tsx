@@ -36,6 +36,42 @@ describe('ConfirmDialog', () => {
     expect(onConfirm).toHaveBeenCalledTimes(1)
   })
 
+  /**
+   * Web audit 2026-12-25, #4: a busy confirm stays focusable and ignores a second press, and a
+   * dialog whose opener is gone closes onto the element the screen names. Mutation: put back
+   * `disabled={!armed || busy} loading={busy}` -> the button is disabled. Mutation: drop the
+   * `returnFocusTo` effect -> focus does not reach the target.
+   */
+  it('keeps a busy confirm focusable and inert, and returns focus where it is told', async () => {
+    const onConfirm = vi.fn()
+    const target = document.createElement('input')
+    document.body.appendChild(target)
+    function Harness() {
+      const [open, setOpen] = useState(true)
+      return (
+        <ConfirmDialog
+          open={open}
+          title="Allow"
+          body="b"
+          confirmLabel="Allow"
+          busy
+          onConfirm={onConfirm}
+          onCancel={() => setOpen(false)}
+          returnFocusTo={() => target}
+        />
+      )
+    }
+    render(<Harness />)
+    const busy = screen.getByRole('button', { name: 'Working…' })
+    expect(busy).not.toBeDisabled()
+    expect(busy).toHaveAttribute('aria-disabled', 'true')
+    await userEvent.click(busy)
+    expect(onConfirm).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(target).toHaveFocus())
+    target.remove()
+  })
+
   it('disarms again when it is reopened after a cancel', async () => {
     /**
      * The empty-the-trash shape, and the reason this test exists in it rather than in the

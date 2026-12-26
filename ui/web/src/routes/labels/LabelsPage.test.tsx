@@ -117,9 +117,14 @@ describe('LabelsPage', () => {
     await vi.waitFor(() => expect(box).toHaveTextContent(unnumbered.name))
   })
 
-  it('says there is nothing to print rather than drawing an empty sheet', async () => {
+  /**
+   * Web audit 2026-12-25, #14: axe's page-has-heading-one failed on `/labels` with nothing picked.
+   * Mutation: render the bare `EmptyState` again -> there is no level-one heading.
+   */
+  it('says there is nothing to print rather than drawing an empty sheet, under an h1', async () => {
     await renderWithRouter(inInventory(<LabelsPage items={[]} />))
     expect(await screen.findByText('Nothing to print')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Print labels' })).toBeInTheDocument()
   })
 
   /**
