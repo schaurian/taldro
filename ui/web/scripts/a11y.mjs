@@ -489,7 +489,10 @@ const SCREENS = [
     act: async (page) => {
       const more = page.getByRole('button', { name: 'More actions' })
       if (await more.isVisible()) await more.click()
-      await page.locator('button:has-text("Move…"), [role=menuitem]:has-text("Move…")').first().click()
+      await page
+        .locator('button:has-text("Move…"), [role=menuitem]:has-text("Move…")')
+        .first()
+        .click()
     },
   },
   {
