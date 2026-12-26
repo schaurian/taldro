@@ -5,6 +5,8 @@
 //! streams, written by the same code, so a backup restores the way any export does: with Import.
 
 use std::path::{Path, PathBuf};
+
+use anyhow::Context;
 use std::time::Duration;
 
 use axum::Json;
@@ -87,13 +89,15 @@ pub enum Outcome {
 /// partial directory renamed only once everything in it is written and synced. `now` names the
 /// run; the scheduler passes the clock, a test a time of its choosing.
 pub async fn write(pool: &PgPool, dir: &Path, now: OffsetDateTime) -> anyhow::Result<Written> {
-    tokio::fs::create_dir_all(dir).await?;
+    // The path in every error the operator reads: "Permission denied" alone names no directory.
+    let at = || format!("in {}", dir.display());
+    tokio::fs::create_dir_all(dir).await.with_context(at)?;
     // A run that died half way, on this pod or another: never a backup, so it goes. Safe because
     // the caller holds the lock, so no other run is writing one right now.
-    let mut entries = tokio::fs::read_dir(dir).await?;
+    let mut entries = tokio::fs::read_dir(dir).await.with_context(at)?;
     while let Some(entry) = entries.next_entry().await? {
         if entry.file_name().to_string_lossy().starts_with(PARTIAL) {
-            tokio::fs::remove_dir_all(entry.path()).await?;
+            tokio::fs::remove_dir_all(entry.path()).await.with_context(at)?;
         }
     }
     let stamp = now.to_offset(time::UtcOffset::UTC).format(STAMP)?;
@@ -104,7 +108,7 @@ pub async fn write(pool: &PgPool, dir: &Path, now: OffsetDateTime) -> anyhow::Re
         "{} already exists",
         done.display()
     );
-    tokio::fs::create_dir(&partial).await?;
+    tokio::fs::create_dir(&partial).await.with_context(at)?;
 
     let rows: Vec<(Uuid, String)> =
         sqlx::query_as("select id, name from inventories order by created_at, id")
