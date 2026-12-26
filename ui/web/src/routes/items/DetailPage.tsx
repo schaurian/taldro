@@ -740,7 +740,13 @@ function ItemActions({
       {/* Spec "Printing": a 25 mm QR label for this one thing. Demo plan Task 13: the demo
             prints nothing, so the print action is greyed out. */}
       <DemoLock>
-        <ButtonLink to="/inv/$inv/labels" params={{ inv }} search={{ items: id }} variant="default" {...fit}>
+        <ButtonLink
+          to="/inv/$inv/labels"
+          params={{ inv }}
+          search={{ items: id }}
+          variant="default"
+          {...fit}
+        >
           Print label
         </ButtonLink>
       </DemoLock>
