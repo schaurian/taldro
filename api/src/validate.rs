@@ -566,6 +566,28 @@ mod tests {
         }
     }
 
+    /// A joiner is judged by BOTH neighbours: a non-ASCII character before it does not excuse an
+    /// ASCII one after it. Mutation (nightly #203): `i + 1` -> `i - 1` in `has_invisible` -> the
+    /// character before is checked twice and `é\u{200D}x` passes.
+    #[test]
+    fn a_joiner_needs_a_joinable_character_on_both_sides() {
+        assert!(has_invisible("\u{00E9}\u{200D}x"));
+        assert!(has_invisible("\u{00E9}\u{200C}x"));
+        assert!(has_invisible("x\u{200D}\u{00E9}"));
+        assert!(!has_invisible("\u{00E9}\u{200D}\u{00E9}"));
+    }
+
+    /// `is_all_blank` stands on its own (it is `pub`): a name made only of a zero-width space, or
+    /// only of a ZWNJ, is made of nothing a reader can see. Mutation (nightly #203): the `||`
+    /// before `is_refused_format` -> `&&` in `is_blank` -> neither counts as blank any more.
+    #[test]
+    fn refused_formatting_and_lone_joiners_are_blank() {
+        assert!(is_all_blank("\u{200B}"));
+        assert!(is_all_blank("\u{200C}"));
+        assert!(is_all_blank("\u{202E}\u{FEFF}"));
+        assert!(!is_all_blank("\u{200B}x"));
+    }
+
     #[test]
     fn no_nul_field_names_the_parameter_it_was_given() {
         assert_eq!(no_nul_field("tag", "shelf").unwrap(), "shelf");
