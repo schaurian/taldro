@@ -18,6 +18,7 @@ import type {
   ItemsPage,
   LookupMatch,
   LookupResponse,
+  MaintenanceTask,
   Media,
   MemberDto,
   MyAi,
@@ -34,6 +35,7 @@ import type {
   ReceiptAnswer,
   ReceiptInputs,
   ReceiptLine,
+  ReminderSettings,
   SearchHit,
   SearchResults,
   Role,
@@ -746,6 +748,43 @@ export function proposalView(over: Partial<ProposalView> = {}): ProposalView {
     expires_at: '2099-01-01T00:30:00Z',
     ops: [opView()],
     change: null,
+    ...over,
+  }
+}
+
+// --- Reminders (docs/superpowers/specs/2026-12-25-reminders.md) ---
+
+export const TASK_ID = '99999999-9999-7999-8999-999999999999'
+
+/**
+ * The account's reminder settings. By default the server offers NO channel -- reminders switched
+ * off by the operator -- so every screen renders what it rendered before reminders existed; a
+ * test about reminders passes `available_channels`.
+ */
+export function reminderSettings(over: Partial<ReminderSettings> = {}): ReminderSettings {
+  return {
+    warranty: false,
+    warranty_days: 30,
+    maintenance: false,
+    email: false,
+    ntfy_server: null,
+    ntfy_topic: null,
+    webhook_url: null,
+    available_channels: [],
+    send_hour_utc: 7,
+    ...over,
+  }
+}
+
+export function maintenanceTask(over: Partial<MaintenanceTask> = {}): MaintenanceTask {
+  return {
+    id: TASK_ID,
+    item_id: '11111111-1111-7111-8111-111111111111',
+    title: 'Replace filter',
+    every: 6,
+    unit: 'month',
+    next_due: '2027-06-25',
+    last_done: null,
     ...over,
   }
 }

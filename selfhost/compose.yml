@@ -64,6 +64,10 @@ services:
       # The first account on an empty instance is always allowed, in both modes; everybody after
       # it needs a code. See ../docs/self-hosting.md, "Who may make an account".
       TALDRO_REGISTRATION: ${TALDRO_REGISTRATION:-invite}
+      # Reminders: which channels are offered, and whether ntfy/webhook may reach addresses on
+      # your own network (a LAN ntfy). See ../docs/self-hosting.md, "Reminders".
+      TALDRO_REMINDER_CHANNELS: ${TALDRO_REMINDER_CHANNELS:-email,ntfy,webhook}
+      TALDRO_REMINDER_ALLOW_PRIVATE: ${TALDRO_REMINDER_ALLOW_PRIVATE:-off}
       # One variable, two readers. This is the base of every link in a mail and of every printed
       # label's QR here, and the proxy's Origin check below. They cannot drift apart.
       TALDRO_PUBLIC_UI_URL: ${TALDRO_PUBLIC_URL:-http://localhost:8080}

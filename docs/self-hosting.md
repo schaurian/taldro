@@ -85,6 +85,22 @@ passwords, set the `TALDRO_SMTP_*` block in `.env` and restart. Any relay will d
 a free transactional account, or a box of your own — as long as it will accept mail from the address
 in `TALDRO_SMTP_FROM`.
 
+## Reminders
+
+Each account can ask for a daily digest of warranties about to end and maintenance that is due, by
+email, by [ntfy](https://ntfy.sh) push or by webhook. `TALDRO_REMINDER_CHANNELS` is the list of
+channels this server offers: `email,ntfy,webhook` by default for the compose setup, `email` by
+default in the Helm chart (`config.reminders.channels`), or `off` for none. Email needs the
+`TALDRO_SMTP_*` block above; the digest goes out once a day after `TALDRO_REMINDER_HOUR` (UTC,
+default `7`).
+
+ntfy and webhook make the server send requests to addresses your users type in, so taldro reaches
+only **public** addresses with them: loopback, private (`10/8`, `172.16/12`, `192.168/16`,
+`100.64/10`, `fc00::/7`), link-local (including `169.254.169.254`) and the like are refused, also
+when a name resolves to one, and redirects are not followed. If your ntfy server lives on your own
+network and you trust everyone with an account, set `TALDRO_REMINDER_ALLOW_PRIVATE=on`
+(`config.reminders.allowPrivate: true` in the chart).
+
 ## Reaching it from a phone
 
 The apps talk to the API port directly. Whether that works over your network, and whether it should,

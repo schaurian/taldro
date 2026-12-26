@@ -16,6 +16,7 @@ import { AnchorLink } from '@/components/links'
 import { AppearanceCard } from '@/routes/account/AppearanceCard'
 import { EmailCard } from '@/routes/account/EmailCard'
 import { DemoLock } from '@/demo/DemoLock'
+import { RemindersCard } from '@/reminders/RemindersCard'
 import { useInventories } from '@/routes/inventories/useInventories'
 import { CircleAlert, Trash2, inline } from '@/components/icons'
 
@@ -311,6 +312,8 @@ export function AccountPage({ onDeleted }: { onDeleted: () => void }) {
       </Paper>
 
       <AiSettings />
+
+      <RemindersCard />
 
       {/* After the account's own cards, as on the app's Account screen (review r2): name, email,
           password, AI, appearance, then the danger zone -- one order on both clients. */}

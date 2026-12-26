@@ -116,6 +116,7 @@ data:
   TALDRO_LOG_FORMAT: "json"
   RUST_LOG: "info,taldro=debug"
   TALDRO_REGISTRATION: "invite"
+  TALDRO_REMINDER_CHANNELS: "email"
   TALDRO_PRIVACY_URL: "https://taldro.com/privacy"
   TALDRO_PRIVACY_AI_URL: "https://taldro.com/privacy#en-9"
   TALDRO_SMTP_HOST: "smtp.example.com"

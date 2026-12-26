@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update reminder_settings set test_email_at = now()\n         where user_id = $1\n           and (test_email_at is null or test_email_at <= now() - make_interval(secs => $2))\n         returning user_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "reminder_settings",
+            "name": "user_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Float8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "bae9f457bf4e126c3f6a3e56eb7c487f89543068b1d11b69c6046f49410ae08e"
+}

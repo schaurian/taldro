@@ -100,6 +100,7 @@ mod receipts;
 mod receipts_pdf;
 mod recovery_grief;
 mod registration_mode;
+mod reminders;
 mod reset;
 mod search_calibrate;
 mod search_floor;
