@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import com.taldro.app.auth.AuthCopy
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.SECONDARY_TARGET_DP
+import com.taldro.app.vm.EMAIL_PASSWORD_FIELD
 import com.taldro.app.vm.SettingsUiState
 
 /**
@@ -91,7 +92,7 @@ fun EmailBlock(
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    EmailFieldError(state, "current_password")
+    EmailFieldError(state, EMAIL_PASSWORD_FIELD)
     state.emailNotice?.let {
         Text(
             text = it,

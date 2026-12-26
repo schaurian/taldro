@@ -49,6 +49,12 @@ const val NUMBERING_FIELD: String = "numbering"
 const val NEXT_NUMBER_FIELD: String = "next_number"
 const val REUSE_NUMBERS_FIELD: String = "reuse_numbers"
 
+/**
+ * The Change email block's password box. Not the API's `current_password`: that key is the Change password
+ * form's, and sharing it drew one form's refusal under the other form's box (app sweep 2, #6).
+ */
+const val EMAIL_PASSWORD_FIELD: String = "email_password"
+
 data class SettingsUiState(
     val inventoryName: String? = null,
     val role: Role? = null,
@@ -142,6 +148,20 @@ data class SettingsUiState(
     val errorMessage: String? = null,
 ) {
     val displayNameDirty: Boolean get() = displayName.trim() != savedDisplayName
+
+    /**
+     * The screen-level line, or null when [error] is already said under the box that can fix it (app sweep 2,
+     * #6). A wrong password and a taken address only ever land on a field here, and a validation answer whose
+     * fields were all mapped leaves no [errorMessage]; printing the API's own "invalid email or password" and
+     * `invalid_credentials` at the top as well was a second, rawer copy of the same sentence.
+     */
+    val bannerError: TaldroError?
+        get() =
+            when (val e = error) {
+                is TaldroError.InvalidCredentials, is TaldroError.EmailTaken -> null
+                is TaldroError.Validation -> e.takeIf { errorMessage != null || it.fields.isEmpty() }
+                else -> e
+            }
 
     /** Both boxes filled: the API needs the password on every change, so one without the other sends nothing. */
     val emailDirty: Boolean get() = newEmail.isNotBlank() && emailPassword.isNotEmpty()
@@ -378,7 +398,7 @@ class SettingsViewModel(
 
     fun setEmailPassword(value: String) {
         mutable.update {
-            it.copy(emailPassword = value, emailNotice = null, fieldErrors = it.fieldErrors - "current_password")
+            it.copy(emailPassword = value, emailNotice = null, fieldErrors = it.fieldErrors - EMAIL_PASSWORD_FIELD)
         }
     }
 
@@ -408,7 +428,7 @@ class SettingsViewModel(
                     emailNotice = null,
                     error = null,
                     errorMessage = null,
-                    fieldErrors = it.fieldErrors - "new_email" - "current_password",
+                    fieldErrors = it.fieldErrors - "new_email" - EMAIL_PASSWORD_FIELD,
                 )
             }
             when (val result = account.changeEmail(target, snapshot.emailPassword)) {
@@ -436,7 +456,9 @@ class SettingsViewModel(
         val sentence = AuthCopy.changeEmailFailure(error)
         val field =
             when {
-                error is TaldroError.InvalidCredentials -> "current_password"
+                // Its OWN key, not the password form's `current_password` (app sweep 2, #6): one key drew the
+                // email block's refusal under Change password's box too, and the other way round.
+                error is TaldroError.InvalidCredentials -> EMAIL_PASSWORD_FIELD
                 error is TaldroError.EmailTaken -> "new_email"
                 error is TaldroError.Validation && error.fields.any { it.field == "new_email" } -> "new_email"
                 else -> null

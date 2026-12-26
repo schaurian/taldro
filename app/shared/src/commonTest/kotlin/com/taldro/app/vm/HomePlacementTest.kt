@@ -1,6 +1,7 @@
 package com.taldro.app.vm
 
 import com.taldro.app.fake.TestGraph
+import com.taldro.app.ui.screens.addLabel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -100,6 +101,8 @@ class HomePlacementTest {
             assertEquals(1, s.asked())
             assertEquals("Video cables", s.vm.state.value.placeName)
             assertEquals("7 of the 8 things most like this are in it", s.vm.state.value.placeReason)
+            // App sweep 2: the button the person taps says where the untouched suggestion files the item.
+            assertEquals("Add to Video cables", addLabel(s.vm.state.value.placeName))
             s.vm.create()
             advanceUntilIdle()
             assertEquals(s.box, s.createdIn())

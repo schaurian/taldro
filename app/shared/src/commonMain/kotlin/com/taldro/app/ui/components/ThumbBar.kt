@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
@@ -37,17 +39,28 @@ fun ThumbBar(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    // Past the cap the bar scrolls, and it starts scrolled to the END: the last child is the primary (every
+    // screen puts it last), and a scroll that opened at the top hid exactly that control on any screen whose bar
+    // overflowed -- Settings for an owner with a dirty field did, at the default font. `ScrollState` clamps the
+    // initial value to its max on the first measure, so MAX_VALUE is "the end".
+    val scroll = rememberScrollState(initial = Int.MAX_VALUE)
+    // ...and it STAYS at the end when the content grows under it (app sweep 2, #2). The clamp happens once, so
+    // a panel that opened inside an existing bar (Home's New item), a banner that arrived above it, or a large
+    // Dynamic Type left the scroll where the shorter content had put it, and **Add** below the fold.
+    LaunchedEffect(scroll) {
+        var lastMax = scroll.maxValue
+        snapshotFlow { scroll.maxValue }.collect { max ->
+            if (max > lastMax) scroll.scrollTo(max)
+            lastMax = max
+        }
+    }
     Column(
         modifier =
             modifier
                 .fillMaxWidth()
                 .thumbBarHeight()
                 .padding(horizontal = 16.dp, vertical = 12.dp)
-                // Past the cap the bar scrolls, and it starts scrolled to the END: the last child is the primary
-                // (every screen puts it last), and a scroll that opened at the top hid exactly that control on any
-                // screen whose bar overflowed -- Settings for an owner with a dirty field did, at the default font.
-                // `ScrollState` clamps the initial value to its max on the first measure, so MAX_VALUE is "the end".
-                .verticalScroll(rememberScrollState(initial = Int.MAX_VALUE)),
+                .verticalScroll(scroll),
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.Bottom),
         content = content,
     )

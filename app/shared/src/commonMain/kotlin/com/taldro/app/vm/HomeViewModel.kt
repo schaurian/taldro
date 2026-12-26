@@ -29,6 +29,7 @@ import com.taldro.app.ui.components.LocateLine
 import com.taldro.app.ui.components.locateLineOf
 import com.taldro.app.ui.components.locateLineOfPath
 import com.taldro.app.ui.nav.BrowseRoute
+import com.taldro.app.ui.nav.DraftRoute
 import com.taldro.app.ui.screens.numberHint
 import com.taldro.app.ui.text.compareNumbers
 import kotlinx.coroutines.FlowPreview
@@ -176,6 +177,11 @@ class HomeViewModel(
     private val capabilities: ServerCapabilities,
     /** Null in hand-built test fixtures: no switch, no print after the save. */
     private val autoPrint: AutoPrint? = null,
+    /**
+     * Re-reads the active inventory's summary (`Session.refreshInventories`), so the header's item count and
+     * **Next number** follow a create here, and a trash or restore elsewhere, instead of the launch's snapshot.
+     */
+    private val refreshSummary: suspend () -> Unit = {},
 ) : ViewModel() {
     private val _state =
         MutableStateFlow(
@@ -215,8 +221,21 @@ class HomeViewModel(
         // the debounce's own first emission of the empty query, each started a second and a third request that
         // the generation guard then threw away.
         viewModelScope.launch {
+            var shownId: String? = null
+            var first = true
             active.current.collect { inv ->
                 _state.update { it.withInventory(inv) }
+                // A refreshed summary of the SAME inventory (a new count, a moved counter) is only the header:
+                // reloading the list for it would throw the rows away under the person after every create.
+                if (!first && inv?.id == shownId) return@collect
+                val switched = !first
+                first = false
+                shownId = inv?.id
+                // A search typed in one inventory is not a question about the next one (app sweep 2, #5).
+                if (switched && query.value.isNotEmpty()) {
+                    query.value = ""
+                    _state.update { it.copy(query = "") }
+                }
                 // A switched inventory is a different list AND a different index; nothing loaded survives it.
                 load(reset = true)
             }
@@ -305,6 +324,8 @@ class HomeViewModel(
         }
         if (_state.value.busy) return
         load(reset = true, keepRows = true, limit = loaded.size.coerceIn(PAGE_SIZE, MAX_PAGE))
+        // Back from an item that was trashed, the trash after a restore, a draft form that created: the count.
+        viewModelScope.launch { refreshSummary() }
     }
 
     fun retry() {
@@ -567,6 +588,8 @@ class HomeViewModel(
                     // A second request; the save never waits for or depends on it (spec *Printing*).
                     autoPrint?.launchAfterCreate(r.value.id)
                     load(reset = true)
+                    // The header's count and **Next number** moved with this create (app sweep 2, #7).
+                    refreshSummary()
                 }
                 is ApiResult.Err -> _state.update { it.copy(busy = false, error = r.error) }
             }
@@ -647,6 +670,23 @@ internal fun sorted(
                 compareByDescending<ItemDto> { it.quantity }.thenBy { it.name.lowercase() },
             )
     }
+
+/**
+ * **Add details** from the panel (app sweep 2, #1). Only a place the person PICKED could ever have been a fixed
+ * parent, and even that one stays visible: the form opens at the top level of the route (`parentId` null, so
+ * its place row is drawn) and carries what **Goes in** said -- pinned when picked, a plain suggestion with
+ * **Change** otherwise. A suggestion in a scrolled-away line used to become an invisible, unchangeable parent.
+ */
+fun HomeUiState.detailsRoute(): DraftRoute =
+    DraftRoute(
+        parentId = null,
+        manual = true,
+        name = createName,
+        placeId = createParentId,
+        placeName = placeName,
+        placeReason = placeReason,
+        placePinned = placePinned,
+    )
 
 /** The panel emptied: no name, no number, back to the top level with nothing pinned and no picker. */
 private fun HomeUiState.closedCreate(): HomeUiState =
