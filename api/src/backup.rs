@@ -97,7 +97,9 @@ pub async fn write(pool: &PgPool, dir: &Path, now: OffsetDateTime) -> anyhow::Re
     let mut entries = tokio::fs::read_dir(dir).await.with_context(at)?;
     while let Some(entry) = entries.next_entry().await? {
         if entry.file_name().to_string_lossy().starts_with(PARTIAL) {
-            tokio::fs::remove_dir_all(entry.path()).await.with_context(at)?;
+            tokio::fs::remove_dir_all(entry.path())
+                .await
+                .with_context(at)?;
         }
     }
     let stamp = now.to_offset(time::UtcOffset::UTC).format(STAMP)?;

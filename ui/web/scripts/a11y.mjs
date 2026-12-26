@@ -302,6 +302,21 @@ const I = `/api/v1/inventories/${INV}`
 const API = [
   ['GET', /^\/api\/v1\/me$/, ME],
   ['GET', /^\/api\/v1\/server$/, SERVER],
+  // The operator's backup card on /account, in its warning state: the one with the most to audit.
+  [
+    'GET',
+    /^\/api\/v1\/server\/backup$/,
+    {
+      state: 'failing',
+      interval_seconds: 86400,
+      keep: 7,
+      inventories: 1,
+      last_attempt_at: '2026-12-25T03:00:00Z',
+      last_success_at: '2026-12-24T03:00:00Z',
+      last_error: 'Permission denied (os error 13) in /backups',
+      last_error_at: '2026-12-25T03:00:00Z',
+    },
+  ],
   [
     'GET',
     /^\/api\/v1\/me\/ai$/,
