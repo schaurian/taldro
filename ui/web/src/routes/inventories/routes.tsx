@@ -24,7 +24,12 @@ import { VerifyBanner } from '@/components/VerifyBanner'
 import { lastInventory, rememberInventory } from '@/lib/lastInventory'
 import { IndexPage } from '@/routes/inventories/IndexPage'
 import { OverviewPage } from '@/routes/inventories/OverviewPage'
-import { SettingsPage } from '@/routes/inventories/SettingsPage'
+import { lazyPage } from '@/lib/lazyPage'
+
+/** Its own chunk (web audit #13): the export, the numbering block and the delete. */
+const SettingsPage = lazyPage(() =>
+  import('@/routes/inventories/SettingsPage').then((m) => m.SettingsPage),
+)
 import { useInventoryQuery } from '@/routes/inventories/useInventories'
 import { InfoIcon } from '@/routes/inventories/icons'
 import { rootRoute } from '@/routes/registry'
