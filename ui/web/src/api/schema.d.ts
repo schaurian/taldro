@@ -7277,13 +7277,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The report; the file name is in Content-Disposition */
+            /** @description The report, `application/pdf` or `text/csv` by `format`; the file name is in Content-Disposition */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/pdf": unknown;
+                    "application/pdf": number[];
+                    "text/csv": string;
                 };
             };
             /** @description bad_request: the inventory id, `box` or `format` is malformed */

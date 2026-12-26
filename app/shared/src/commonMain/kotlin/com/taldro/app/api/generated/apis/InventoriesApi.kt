@@ -229,9 +229,10 @@ open class InventoriesApi : ApiClient {
      * @param inv 
      * @param format &#x60;pdf&#x60; (the default) or &#x60;csv&#x60;. (optional)
      * @param box An item of this inventory: the report covers it and everything inside it. Absent for the whole inventory. (optional)
-     * @return void
+     * @return kotlin.collections.List<kotlin.Int>
      */
-    open suspend fun inventoryReport(inv: kotlin.String, format: FormatInventoryReport? = null, box: kotlin.String? = null): HttpResponse<Unit> {
+    @Suppress("UNCHECKED_CAST")
+    open suspend fun inventoryReport(inv: kotlin.String, format: FormatInventoryReport? = null, box: kotlin.String? = null): HttpResponse<kotlin.collections.List<kotlin.Int>> {
 
         val localVariableAuthNames = listOf<String>("bearer")
 
@@ -255,9 +256,18 @@ open class InventoriesApi : ApiClient {
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        ).wrap<InventoryReportResponse>().map { value }
     }
 
+    @Serializable(InventoryReportResponse.Companion::class)
+    private class InventoryReportResponse(val value: List<kotlin.Int>) {
+        companion object : KSerializer<InventoryReportResponse> {
+            private val serializer: KSerializer<List<kotlin.Int>> = serializer<List<kotlin.Int>>()
+            override val descriptor = serializer.descriptor
+            override fun serialize(encoder: Encoder, value: InventoryReportResponse) = serializer.serialize(encoder, value.value)
+            override fun deserialize(decoder: Decoder) = InventoryReportResponse(serializer.deserialize(decoder))
+        }
+    }
 
     /**
      * The caller&#39;s inventories, each with their role and live item count.

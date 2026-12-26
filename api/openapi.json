@@ -6107,9 +6107,23 @@
         ],
         "responses": {
           "200": {
-            "description": "The report; the file name is in Content-Disposition",
+            "description": "The report, `application/pdf` or `text/csv` by `format`; the file name is in Content-Disposition",
             "content": {
-              "application/pdf": {}
+              "application/pdf": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "400": {
