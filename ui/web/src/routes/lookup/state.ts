@@ -15,13 +15,7 @@ import type { StatusIconName } from '@/components/StatusIcon'
  * that sentence carries the count — `Resolution.Several` renders `r.matches.size`.
  */
 export type LookupState =
-  | 'here'
-  | 'trashed'
-  | 'elsewhere'
-  | 'unknown'
-  | 'retired'
-  | 'failed'
-  | { several: number }
+  'here' | 'trashed' | 'elsewhere' | 'unknown' | 'retired' | 'failed' | { several: number }
 
 /**
  * The state line above the answer (`SheetCopy.kt::resolutionLabel`). It says the state IN
