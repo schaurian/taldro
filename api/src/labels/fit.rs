@@ -718,9 +718,10 @@ impl Ctx<'_> {
                 Ok(out)
             }
             (true, true) => {
-                // The page stops at `CONT_MAX`: on a roll wider than ~110 mm a QR code as wide
+                // The page stops at `CONT_MAX`: on a roll wider than ~100 mm a QR code as wide
                 // as the roll would leave the text no room at all (a 409 for a label that fits).
-                let big = big.min(CONT_MAX - p.h() - GAP - line_h(CAP_MIN));
+                // Kept: room for the first line at `CAP_MIN` in its share beside a name.
+                let big = big.min(CONT_MAX - p.h() - GAP - line_h(CAP_MIN) / FIRST_SHARE - EPS);
                 let room = self.block_room().min(CONT_MAX - p.h() - big - GAP);
                 let lines = self.text(aw, room)?;
                 let len = feed_length(
@@ -1475,7 +1476,7 @@ pub(crate) mod tests {
                 },
                 &unnumbered
             ),
-            Err(TooSmall)
+            Err(Unsettable)
         );
     }
 

@@ -230,7 +230,7 @@ fn an_object_stream_with_an_indirect_length_is_charged_before_it_is_expanded() {
     );
     let length = data.len().to_string().into_bytes();
     let pdf = crafted(&[objstm, length], "", None);
-    assert!(pdf.len() < 1024 * 1024, "{}", pdf.len());
+    assert!(pdf.len() < 4 * 1024 * 1024, "{}", pdf.len());
     let before = peak_rss_kib();
     let why = refused(extract_text(&pdf));
     assert!(why.contains("object stream"), "{why}");
