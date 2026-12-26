@@ -51,10 +51,21 @@ pub struct Prepared {
 
 /// Decode, orient, shrink to at most [`SENT_LONG_EDGE`] (never enlarge), encode JPEG q85.
 /// Blocking: run it in `spawn_blocking` under the budget's permits.
+///
+/// [`SENT_LONG_EDGE`] and not `TALDRO_AI_IMAGE_MAX_EDGE`: the crops are cut from what this
+/// returns, and a receipt's small print has to stay legible.
 pub fn prepare(bytes: &[u8], probe: &Probe) -> AppResult<Prepared> {
+    shrink(bytes, probe, SENT_LONG_EDGE)
+}
+
+/// Decode, orient, shrink to at most `long_edge` (never enlarge), encode JPEG q85: the one way a
+/// photograph is made smaller for a provider -- bulk, receipt, and a draft or find over
+/// `TALDRO_AI_IMAGE_MAX_EDGE` (`ai::handlers::photo_for_provider`). Blocking: run it in
+/// `spawn_blocking` under the budget's permits.
+pub fn shrink(bytes: &[u8], probe: &Probe, long_edge: u32) -> AppResult<Prepared> {
     let img = decode::oriented(bytes, probe)?;
-    let img = if img.width().max(img.height()) > SENT_LONG_EDGE {
-        img.resize(SENT_LONG_EDGE, SENT_LONG_EDGE, FilterType::Triangle)
+    let img = if img.width().max(img.height()) > long_edge {
+        img.resize(long_edge, long_edge, FilterType::Triangle)
     } else {
         img
     };

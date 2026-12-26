@@ -259,6 +259,7 @@ fn only_a_post_to_the_import_path_gets_the_long_deadline() {
             &Method::POST,
             import::IMPORT_PATH,
             configured,
+            taldro::config::DEFAULT_AI_TIMEOUT,
             taldro::config::DEFAULT_AI_TIMEOUT
         ),
         import::IMPORT_TIMEOUT
@@ -269,6 +270,7 @@ fn only_a_post_to_the_import_path_gets_the_long_deadline() {
             &Method::GET,
             import::IMPORT_PATH,
             configured,
+            taldro::config::DEFAULT_AI_TIMEOUT,
             taldro::config::DEFAULT_AI_TIMEOUT
         ),
         configured,
@@ -279,6 +281,7 @@ fn only_a_post_to_the_import_path_gets_the_long_deadline() {
             &Method::POST,
             "/api/v1/inventories",
             configured,
+            taldro::config::DEFAULT_AI_TIMEOUT,
             taldro::config::DEFAULT_AI_TIMEOUT
         ),
         configured
@@ -288,6 +291,7 @@ fn only_a_post_to_the_import_path_gets_the_long_deadline() {
             &Method::POST,
             "/api/v1/inventories/import/x",
             configured,
+            taldro::config::DEFAULT_AI_TIMEOUT,
             taldro::config::DEFAULT_AI_TIMEOUT
         ),
         configured,
