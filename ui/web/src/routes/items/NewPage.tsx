@@ -1,6 +1,6 @@
 import { Button, Group, Paper, Stack, Textarea, TextInput, Title } from '@mantine/core'
 import { useNavigate } from '@tanstack/react-router'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 
 import { toApiError } from '@/api/errors'
@@ -31,7 +31,12 @@ import type { AiDraft, ImageWrite, PurchaseWrite } from '@/api/types'
 import { useAi } from '@/api/useServerInfo'
 import { EmptyState } from '@/components/EmptyState'
 import { ErrorBanner } from '@/components/ErrorBanner'
-import { fieldError, useFieldErrors } from '@/components/FieldErrors'
+import {
+  codeError,
+  fieldError,
+  useFieldErrors,
+  useFocusFirstInvalid,
+} from '@/components/FieldErrors'
 import { ImagePicker } from '@/components/ImagePicker'
 import { photoAlt } from '@/components/photoAlt'
 import { ItemPicker } from '@/components/ItemPicker'
@@ -40,6 +45,7 @@ import { PropertiesEditor } from '@/components/PropertiesEditor'
 import { TagInput } from '@/components/TagInput'
 import { useToast } from '@/components/Toasts'
 import { ButtonLink } from '@/components/links'
+import { PendingButton } from '@/components/PendingButton'
 import { PURCHASE_ADD, PURCHASE_TITLE, RECEIPT_ENTRY } from '@/routes/receipts/receiptCopy'
 import { counterNumber } from '@/lib/itemNumber'
 import { PrintSwitch } from '@/routes/printers/PrintSwitch'
@@ -60,6 +66,7 @@ import { PlaceField } from './PlaceField'
 import { useDuplicates } from './useDuplicates'
 import { usePlacement } from './usePlacement'
 import { useCreateItem } from './useItem'
+import { NAME_REQUIRED } from './status'
 
 const EMPTY: ItemForm = {
   name: '',
@@ -248,7 +255,20 @@ function NewItemForm({
   const [autoDraft] = useAutoDraft()
   const mine = useMyAi(ai.drafts)
   const draft = useDraftFromPhoto(inv)
-  const consent = useAiConsent()
+  const nameRef = useRef<HTMLInputElement>(null)
+  const formRef = useRef<HTMLFormElement>(null)
+  /**
+   * The consent asked on a photo pick closes onto a picker button the preview has replaced, so
+   * focus would land on `<body>` (web audit 2026-12-25, #4). Name is the next thing to fill in,
+   * whatever the answer was -- and on Allow it is the field the draft is about to fill.
+   */
+  const consent = useAiConsent({ returnFocusTo: () => nameRef.current })
+  /**
+   * Create item stays pressable with no name, and says why it refuses (web audit #7): a button
+   * that sat disabled with no reason given, and an Enter in the Name field that did nothing, read
+   * as a broken form.
+   */
+  const [nameMissing, setNameMissing] = useState(false)
   /**
    * Hidden rather than disabled for a viewer, which is this app's rule for every capability:
    * a viewer cannot create an item at all, so there is nothing here for a Draft button to do.
@@ -288,6 +308,7 @@ function NewItemForm({
     draft.mutate(image, { onSuccess: (d) => setState((s) => applyDraft(s, d)) })
   }
   const errors = useFieldErrors(create.error)
+  useFocusFirstInvalid(errors, formRef)
 
   /**
    * What an empty box will do, which is the whole question this field raises and the one the API
@@ -361,27 +382,17 @@ function NewItemForm({
             IS the top level, so it keeps the plain noun. */}
         {parent === undefined || parent === 'root' ? 'New item' : 'New item here'}
       </Title>
-      {/* Receipts (#377): the other way to add things, from what was bought. */}
-      {ai.receipts === true && caps.write ? (
-        <Group>
-          <DemoLock>
-            <ButtonLink
-              to="/inv/$inv/receipts/new"
-              params={{ inv }}
-              search={parent === undefined || parent === 'root' ? {} : { parent }}
-              variant="default"
-            >
-              {RECEIPT_ENTRY}
-            </ButtonLink>
-          </DemoLock>
-          <AiDisclosure generic={ai.generic} testId="new.receiptDisclosure" />
-        </Group>
-      ) : null}
       <form
+        ref={formRef}
         noValidate
         onSubmit={(e) => {
           e.preventDefault()
           if (purchaseWrite === null) return
+          if (form.name.trim() === '') {
+            setNameMissing(true)
+            nameRef.current?.focus()
+            return
+          }
           create.mutate(
             {
               ...buildCreateItem({ ...form, parentId: place.parentId }),
@@ -442,6 +453,34 @@ function NewItemForm({
               onRemoved={() => update({ ...form, image: undefined })}
               disabled={create.isPending}
             />
+          </Section>
+
+          <Section title={SECTION_WHAT}>
+            <TextInput
+              id="name"
+              label="Name"
+              type="text"
+              required
+              maxLength={200}
+              autoFocus
+              ref={nameRef}
+              value={form.name}
+              onChange={(e) => {
+                setNameMissing(false)
+                update({ ...form, name: e.target.value })
+              }}
+              {...(nameMissing ? codeError(true, NAME_REQUIRED) : fieldError(errors, 'name'))}
+              {...draftedChip(marks, 'name', 'Name', () => clearDrafted('name'))}
+            />
+            <DuplicateHints
+              inv={inv}
+              matches={dupRows}
+              quantity={form.quantity}
+              onDismiss={(id) => setDismissed((d) => new Set(d).add(id))}
+            />
+            {/* The AI draft fills Name and Description, so it sits between the two rather than
+                under the photo, where it and its disclosure stood between the photograph and the
+                Name field (web audit #6: Name was ~1100 px down on a phone). */}
             {canDraft ? (
               <AiAction
                 label={DRAFT_ACTION}
@@ -458,27 +497,6 @@ function NewItemForm({
                 testId="new.aiAction"
               />
             ) : null}
-          </Section>
-
-          <Section title={SECTION_WHAT}>
-            <TextInput
-              id="name"
-              label="Name"
-              type="text"
-              required
-              maxLength={200}
-              autoFocus
-              value={form.name}
-              onChange={(e) => update({ ...form, name: e.target.value })}
-              {...fieldError(errors, 'name')}
-              {...draftedChip(marks, 'name', 'Name', () => clearDrafted('name'))}
-            />
-            <DuplicateHints
-              inv={inv}
-              matches={dupRows}
-              quantity={form.quantity}
-              onDismiss={(id) => setDismissed((d) => new Set(d).add(id))}
-            />
 
             <Textarea
               id="description"
@@ -576,16 +594,35 @@ function NewItemForm({
           <PrintSwitch inv={inv} disabled={create.isPending} />
 
           <Group>
-            <Button
+            <PendingButton
               type="submit"
-              disabled={create.isPending || form.name.trim() === '' || purchaseWrite === null}
-              loading={create.isPending}
+              disabled={purchaseWrite === null}
+              pending={create.isPending}
             >
               {create.isPending ? 'Creating…' : 'Create item'}
-            </Button>
+            </PendingButton>
           </Group>
         </Stack>
       </form>
+      {/* Receipts (#377): the other way to add things, from what was bought. Under the form, not
+          above it: `useAi()` answers after the first paint, and a row that arrived above the form
+          pushed every field down -- most of the screen's layout shift on a phone (web audit
+          2026-12-25, #6). Here it moves nothing. */}
+      {ai.receipts === true && caps.write ? (
+        <Group>
+          <DemoLock>
+            <ButtonLink
+              to="/inv/$inv/receipts/new"
+              params={{ inv }}
+              search={parent === undefined || parent === 'root' ? {} : { parent }}
+              variant="default"
+            >
+              {RECEIPT_ENTRY}
+            </ButtonLink>
+          </DemoLock>
+          <AiDisclosure generic={ai.generic} testId="new.receiptDisclosure" />
+        </Group>
+      ) : null}
       <ItemPicker
         open={picking}
         inv={inv}

@@ -1,4 +1,4 @@
-import { Button, Fieldset, Stack, Text } from '@mantine/core'
+import { Button, Fieldset, Group, Stack, Text } from '@mantine/core'
 import type { ReactNode } from 'react'
 import { useRef, useState } from 'react'
 
@@ -115,27 +115,52 @@ export function ImagePicker({
             away that the page was not designed. So: the platform's control, clipped rather than
             hidden so it keeps its place in the tab order, with the label as the visible button
             and `:focus-within` on the wrapper drawing the ring the clipped input cannot. */}
-      <div className="fileInputWrap">
-        <Button component="label" htmlFor="photoFile" variant="default" disabled={disabled || busy}>
-          {showing === null && shown === null ? 'Add a photo' : 'Replace the photo'}
-        </Button>
-        <input
-          id="photoFile"
-          className="fileInput"
-          ref={input}
-          type="file"
-          // `image/*` last, so a browser that honours the specific types offers those first
-          // while one that does not still opens the picker. `capture` makes a phone open the
-          // camera.
-          accept="image/jpeg,image/png,image/*"
-          capture="environment"
-          disabled={disabled || busy}
-          onChange={(e) => {
-            const file = e.target.files?.[0]
-            if (file !== undefined) void pick(file)
-          }}
-        />
-      </div>
+      {/* Replace and Remove on one row: stacked, they were two more rows between the photograph
+          and the Name field on a phone (web audit 2026-12-25, #6). */}
+      <Group gap="sm" wrap="wrap">
+        <div className="fileInputWrap">
+          <Button
+            component="label"
+            htmlFor="photoFile"
+            variant="default"
+            disabled={disabled || busy}
+          >
+            {showing === null && shown === null ? 'Add a photo' : 'Replace the photo'}
+          </Button>
+          <input
+            id="photoFile"
+            className="fileInput"
+            ref={input}
+            type="file"
+            // `image/*` last, so a browser that honours the specific types offers those first
+            // while one that does not still opens the picker. `capture` makes a phone open the
+            // camera.
+            accept="image/jpeg,image/png,image/*"
+            capture="environment"
+            disabled={disabled || busy}
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              if (file !== undefined) void pick(file)
+            }}
+          />
+        </div>
+        {showing === null && shown === null ? null : (
+          <Button
+            type="button"
+            variant="default"
+            disabled={disabled || busy}
+            onClick={() => {
+              setPreview(null)
+              setError(null)
+              // The one other place in the UI that sends a null: `image: null` removes the photo.
+              // This is also what makes `removed` above true -- there is nothing else to set.
+              onRemoved()
+            }}
+          >
+            Remove the photo
+          </Button>
+        )}
+      </Group>
       {busy ? <Text role="status">Resizing the photo…</Text> : null}
       {error === null ? null : (
         <Text size="sm" c="danger" role="alert">
@@ -144,22 +169,6 @@ export function ImagePicker({
         </Text>
       )}
 
-      {showing === null && shown === null ? null : (
-        <Button
-          type="button"
-          variant="default"
-          disabled={disabled || busy}
-          onClick={() => {
-            setPreview(null)
-            setError(null)
-            // The one other place in the UI that sends a null: `image: null` removes the photo.
-            // This is also what makes `removed` above true -- there is nothing else to set.
-            onRemoved()
-          }}
-        >
-          Remove the photo
-        </Button>
-      )}
       {note === null ? null : (
         <Text size="sm" c="dimmed">
           {note}

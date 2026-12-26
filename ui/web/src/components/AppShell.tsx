@@ -92,6 +92,46 @@ export function AppShell({ children }: { children: ReactNode }) {
   // and no real pathname can start with it, so every entry reads as inactive.
   const base = `/inv/${inv ?? ''}`
 
+  /**
+   * The phone's drawer behaves as the modal it looks like (web audit 2026-12-25, #5): the burger
+   * says whether it is open, Escape closes it and puts focus back on the burger, and Tab cycles
+   * through the burger and the drawer instead of walking into the page hidden behind it. Only
+   * below `sm` -- from `sm` up the same navbar is a permanent column, and trapping focus in a
+   * sidebar would lock a desktop reader out of the page.
+   */
+  const burger = useRef<HTMLButtonElement>(null)
+  const drawer = useRef<HTMLDivElement>(null)
+  const trapped = opened && !wide
+  useEffect(() => {
+    if (!trapped) return
+    const focusables = () => [
+      ...(burger.current === null ? [] : [burger.current]),
+      ...(drawer.current?.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), select:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      ) ?? []),
+    ]
+    drawer.current?.querySelector<HTMLElement>('a[href], button:not([disabled])')?.focus()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        close()
+        burger.current?.focus()
+        return
+      }
+      if (e.key !== 'Tab') return
+      // Every step is taken here rather than only the two at the ends: the burger sits in the
+      // header, so the browser's own next stop after it is the wordmark, not the drawer.
+      const list = focusables()
+      if (list.length === 0) return
+      e.preventDefault()
+      const at = list.indexOf(document.activeElement as HTMLElement)
+      const next = at === -1 ? 0 : (at + (e.shiftKey ? -1 : 1) + list.length) % list.length
+      list[next]!.focus()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [trapped, close])
+
   const signOutNow = () =>
     signOut.mutate(undefined, {
       onSettled: () => {
@@ -123,8 +163,11 @@ export function AppShell({ children }: { children: ReactNode }) {
       <MantineAppShell.Header>
         <Group h="100%" px="md" gap="sm" wrap="nowrap" align="center">
           <Burger
+            ref={burger}
             opened={opened}
             onClick={toggle}
+            aria-expanded={opened}
+            aria-controls="app-navbar"
             hiddenFrom="sm"
             size="sm"
             aria-label={inv === undefined ? 'Menu' : 'Inventory menu'}
@@ -163,7 +206,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </Group>
       </MantineAppShell.Header>
 
-      <MantineAppShell.Navbar component="div" p="xs">
+      <MantineAppShell.Navbar component="div" p="xs" id="app-navbar" ref={drawer}>
         <Stack gap="md" h="100%" style={{ overflowY: 'auto' }}>
           {inv === undefined ? null : (
             <InventoryNav

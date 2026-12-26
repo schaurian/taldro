@@ -22,6 +22,7 @@ import * as imageWrite from '@/lib/imageWrite'
 import { NewPage } from '@/routes/items/NewPage'
 import { PLACEMENT_DEBOUNCE_MS } from '@/routes/items/place'
 import { PLACE_CHANGE, PLACE_TOP } from '@/routes/items/placeCopy'
+import { NAME_REQUIRED } from '@/routes/items/status'
 import {
   aiDraft,
   envelope,
@@ -190,11 +191,35 @@ describe('NewPage', () => {
     expect(router.history.length).toBe(before)
   })
 
-  it('will not submit a blank name', async () => {
+  /**
+   * Web audit 2026-12-25, #7: Create item sat disabled until a name existed, with no reason given,
+   * and Enter in the Name field did nothing. It is pressable now, and a blank name is refused
+   * under the field, with focus on it and nothing sent. Mutation: drop the
+   * `form.name.trim() === ''` guard in `onSubmit` -> a POST goes out. Mutation: put back
+   * `form.name.trim() === ''` in `disabled` -> the button is disabled.
+   */
+  it('will not submit a blank name, and says why under the field', async () => {
+    const posts: unknown[] = []
+    server.use(
+      http.post(`${base}/inventories/:inv/items`, async ({ request }) => {
+        posts.push(await request.json())
+        return HttpResponse.json(MADE, { status: 201 })
+      }),
+    )
     await mount(<NewPage />)
-    expect(screen.getByRole('button', { name: /create item/i })).toBeDisabled()
-    await userEvent.type(screen.getByLabelText(/^name$/i), '   ')
-    expect(screen.getByRole('button', { name: /create item/i })).toBeDisabled()
+    const create = screen.getByRole('button', { name: /create item/i })
+    expect(create).toBeEnabled()
+    const name = screen.getByLabelText(/^name$/i)
+    await userEvent.type(name, '   {Enter}')
+    expect(await screen.findByText(NAME_REQUIRED)).toBeInTheDocument()
+    expect(name).toHaveFocus()
+    expect(name).toHaveAttribute('aria-invalid', 'true')
+    await userEvent.click(create)
+    expect(name).toHaveFocus()
+    expect(posts).toEqual([])
+    // Typing takes the refusal away.
+    await userEvent.type(name, 'Drill')
+    expect(screen.queryByText(NAME_REQUIRED)).not.toBeInTheDocument()
   })
 
   // --- task 07: the photo, where removing a not-yet-chosen one is absent, never null ---
