@@ -1,5 +1,80 @@
 # Changelog
 
+## [0.25.0](https://github.com/schaurian/taldro/compare/v0.24.1...v0.25.0) (2026-12-26)
+
+
+### Features
+
+* **api:** harden the openai-compatible provider for local models ([f497027](https://github.com/schaurian/taldro/commit/f497027a466b89136b2b522a697f9b10cd9e1abb))
+* **api:** import a Homebox CSV export or a spreadsheet ([a00860f](https://github.com/schaurian/taldro/commit/a00860fc066b454d2df6bc2241dbbe00d6154662))
+* **api:** insurance report as PDF and CSV ([93c0a23](https://github.com/schaurian/taldro/commit/93c0a2323cb5d103ba942ad5afce2027da57f361))
+* **api:** scheduled backups of every inventory's export archive ([718bd3a](https://github.com/schaurian/taldro/commit/718bd3afcdb06cf250a73de5fa894d7f7daac808))
+* **api:** warranty and maintenance reminders over email, ntfy and webhook ([036ec62](https://github.com/schaurian/taldro/commit/036ec6270484fdce6cb2d2bc46ce08e62c3dbec5))
+* backups in compose, the chart and the web account page ([282e906](https://github.com/schaurian/taldro/commit/282e906bb44d66cbe8bd07e5365dd33a58e7ac31))
+* regenerate clients for the CSV import; file line numbers past blank lines ([0b2654f](https://github.com/schaurian/taldro/commit/0b2654f508be3c16efbf314956b0270db976d238))
+* **selfhost:** operator legal links and a meaningful self-built version ([fb9cbb5](https://github.com/schaurian/taldro/commit/fb9cbb503479a2819b7a30ab4edfcbee4480eb48))
+* **selfhost:** web and apps link the operator's privacy policy and help address ([dbfc13f](https://github.com/schaurian/taldro/commit/dbfc13f360342334a4b38a038a3be03e0acea8ff))
+* **web:** import from Homebox or a spreadsheet, preview then confirm ([5b661e7](https://github.com/schaurian/taldro/commit/5b661e7fdd14215d28f0d9fe1dbd4c364322b750))
+* **web:** insurance report links on the overview and a box ([a157dd8](https://github.com/schaurian/taldro/commit/a157dd83c0d9b12c0efdc2ec372bd8ead71e767b))
+* **web:** reminders card on the account and on the item ([d293f59](https://github.com/schaurian/taldro/commit/d293f59d7483127564252aa04ddff615961ecb2e))
+
+
+### Bug Fixes
+
+* **api:** bound the CSV import; hold it out of the fuzzer, fuzz it in a test ([e9635dc](https://github.com/schaurian/taldro/commit/e9635dccc45f73aeb41c6124d5527cd069fe88b4))
+* **api:** bound the insurance report (adversary H1-H3, M4-M6, low) ([271926d](https://github.com/schaurian/taldro/commit/271926dc553fd20d0507ae41932c5e531781ecf0))
+* **api:** bound what lopdf inflates; consent before a receipt PDF; label NFC and wide rolls; typed lookup links ([cb75734](https://github.com/schaurian/taldro/commit/cb75734a72ccb7e8e3bc78427428c1135f4e6395))
+* **api:** cover Unsettable in the stock sweep; pdf unit tests ([4884712](https://github.com/schaurian/taldro/commit/488471293475c00b1e0344afc459bf11a6da9dba))
+* **api:** CSV row numbers past blank lines; document the CSV route's errors ([3b4d4f0](https://github.com/schaurian/taldro/commit/3b4d4f064cd203c064e4240fc9a42e9e991e0555))
+* **api:** keep the archive writer's signature; write backups through a borrowed file ([e973fec](https://github.com/schaurian/taldro/commit/e973fecb7360462120a7e7fb46260652b4c10e84))
+* **api:** keep the first line's share beside a name on wide rolls; unsettable Number only is its own refusal ([9eb8f59](https://github.com/schaurian/taldro/commit/9eb8f592a53ff8b8e23a0d1713cc578bb1d15f12))
+* **api:** name the backup directory in every filesystem error the operator reads ([1a7813e](https://github.com/schaurian/taldro/commit/1a7813e67f1d80661edcaf5a31faa85e8a43ffbe))
+* **api:** reasoning test fixture escapes; clippy auto-deref ([b96ea51](https://github.com/schaurian/taldro/commit/b96ea510b0c545923ecdf32844026d6be200f612))
+* **api:** reminders migration is 0031; an empty string clears a channel, as documented ([401e8ca](https://github.com/schaurian/taldro/commit/401e8cac55c3a571f7f29663d94677c3a7a802ae))
+* **api:** reminders reach only public addresses, survive one account's failure and a panic ([a8b700f](https://github.com/schaurian/taldro/commit/a8b700f76392063f6ef33d98423e61fc838dd8b7))
+* **api:** the PDF is binary in the document ([877531c](https://github.com/schaurian/taldro/commit/877531c79231bcb74869deaab8673a192f6830ec))
+* **api:** the report documents its CSV content type ([7b77ee9](https://github.com/schaurian/taldro/commit/7b77ee9310525940442998e85221a0cd139be315))
+* **app:** a restored camera-first draft opens on the form ([97a465e](https://github.com/schaurian/taldro/commit/97a465e371fb5dcba7310624ca1978a874f35e58))
+* **app:** quick Add names the box it files into ([dac186a](https://github.com/schaurian/taldro/commit/dac186a6fd11947d93d697b774ed0a3182432f25))
+* **app:** sweep 2 — no unchosen parent, visible Add, search room, saved draft words ([10cf190](https://github.com/schaurian/taldro/commit/10cf190911125516c917c3a6e310b808d8afc498))
+* **app:** sweep 2 — unchosen parent, hidden Add, search room, saved draft words, settings keys ([3139d95](https://github.com/schaurian/taldro/commit/3139d95ded3ffad80c50ce258a0c14f03ec9381d))
+* **backup:** address the adversary's findings on [#244](https://github.com/schaurian/taldro/issues/244) ([dac1557](https://github.com/schaurian/taldro/commit/dac1557575697dabd1982ceb1fe98439b9ad16b2))
+* **print-agent, app:** CUPS-down jobs wait, 404 backs off, heartbeat while printing; one NFC rule on both phones ([422e498](https://github.com/schaurian/taldro/commit/422e498ed95fb03c7df58cff8f18d69bd0611705))
+* **print-agent, app:** CUPS-down jobs wait, 404 backs off, heartbeat while printing; one NFC rule on both phones ([0c73bc6](https://github.com/schaurian/taldro/commit/0c73bc66afdb6d834ac71ff9ab2496c3382bbf38))
+* rustfmt the backup sweep line and give the a11y script a /server/backup fixture ([8b98eeb](https://github.com/schaurian/taldro/commit/8b98eeb8e2d6ce9b7b4d36c648ad1d94b571b106))
+* **selfhost:** AI link as a prop, TALDRO_PRIVACY_AI_URL outside the TALDRO_AI_ namespace ([0b9fcdb](https://github.com/schaurian/taldro/commit/0b9fcdb47097fbc3df7a05a46a3b7cb8d7fc6cbf))
+* **web:** a virtual list is full height before its first rows, so Back restores onto it ([55d2034](https://github.com/schaurian/taldro/commit/55d2034e95e230ad358af324620a9df61e6eecc5))
+* **web:** full list height on the virtual list's first render; padding owned by style ([cf49874](https://github.com/schaurian/taldro/commit/cf4987465cf81819a0d20afe49e525de1304a93d))
+* **web:** keep focus through pending and edit states; drawer, export, sign-in and new-item fixes ([f7c1e1d](https://github.com/schaurian/taldro/commit/f7c1e1d1b93b5fb416cdc465fc8488f8d8b9c1a0))
+* **web:** keep focus through pending buttons, edit and failed saves; drawer, export and copy fixes ([fe98623](https://github.com/schaurian/taldro/commit/fe98623e76bcb94e361b39b77310f9f1fa443ae6))
+* **web:** lazyPage returns a function component ([34b374a](https://github.com/schaurian/taldro/commit/34b374ae9438741d6f5afb6b778b175dd08b93a2))
+* **web:** load server capabilities with the session; compact the verification banner ([a520c9b](https://github.com/schaurian/taldro/commit/a520c9bb9a7919eb9c2b220ac4f68db3c501acaf))
+* **web:** More menu passes axe (contrast, no divider); spinner colour without a palette name ([a3e8ec5](https://github.com/schaurian/taldro/commit/a3e8ec5ab4ce2fbd6c616ea78b2155acde6b89a4))
+* **web:** one list element across the virtual threshold, so focus survives page two ([b258bb1](https://github.com/schaurian/taldro/commit/b258bb1d82496ea5a218e6941bf9c7be65bdf157))
+* **web:** phone More is a disclosure panel, not a Mantine Menu (axe aria-required-children) ([b839b84](https://github.com/schaurian/taldro/commit/b839b842d58e2a26df25c1e78cf200dd97111856))
+* **web:** the drawer takes every Tab step, so the burger leads into it ([ef89feb](https://github.com/schaurian/taldro/commit/ef89febd52ecaefb42bd83286f97124f9eae50a0))
+* **web:** the guard's /server warm-up does not retry ([30b61c0](https://github.com/schaurian/taldro/commit/30b61c092edf2f69398d2ec2eda737680782197d))
+
+
+### Performance
+
+* **api:** keep the two-column parent index for item counts ([a5cf7dd](https://github.com/schaurian/taldro/commit/a5cf7dd1f7986c214a6c13e729e7b8e9ac4b2071))
+* **api:** keyset list pages, one tag lookup per search, fewer import round trips ([0ff7b34](https://github.com/schaurian/taldro/commit/0ff7b34311607d9f481e1161ff05ac37e79c824d))
+* **api:** page lists by keyset, match search tags once, trim import round trips ([301259d](https://github.com/schaurian/taldro/commit/301259d2066f148d6f3be02a1dd6d6c0e3ea535c))
+* **web:** split trash, people, invites and settings too; fix the list ref type ([7885b49](https://github.com/schaurian/taldro/commit/7885b49120b1afe0c210dd1c51f9cf9f3b7e89a0))
+* **web:** virtualise long item lists, restore scroll on Back, split rare routes, drop public source maps ([a1c50ea](https://github.com/schaurian/taldro/commit/a1c50eace73acb994e0b9726494f757fc9a68d6a))
+* **web:** virtualise long item lists, restore scroll on Back, split rare screens, stop serving source maps ([55797a2](https://github.com/schaurian/taldro/commit/55797a2d1275c20c831f861c67cc74d5b2c3af62))
+
+
+### Refactoring
+
+* **app:** keep HomeScreen under detekt's complexity bar ([867c175](https://github.com/schaurian/taldro/commit/867c1757b516375195e1229bfa3b82f64ca3292e))
+
+
+### Build
+
+* **web:** add @tanstack/react-virtual 3.14.34 ([c334477](https://github.com/schaurian/taldro/commit/c3344776187211d560d5bf219290cfb58825e8a6))
+
 ## [0.24.1](https://github.com/schaurian/taldro/compare/v0.24.0...v0.24.1) (2026-12-23)
 
 
