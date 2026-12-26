@@ -1,6 +1,9 @@
 import { Button, Loader } from '@mantine/core'
 import type { ButtonProps, ElementProps } from '@mantine/core'
-import type { MouseEvent } from 'react'
+import type { CSSProperties, MouseEvent } from 'react'
+
+/** The label's own colour on any variant, through Mantine's variable rather than a palette name. */
+const SPINNER = { '--loader-color': 'currentColor' } as CSSProperties
 
 export type PendingButtonProps = ButtonProps &
   ElementProps<'button', keyof ButtonProps> & {
@@ -25,7 +28,7 @@ export function PendingButton({ pending, onClick, leftSection, ...rest }: Pendin
     <Button
       {...rest}
       {...(pending ? { 'aria-disabled': true, 'data-disabled': true, 'aria-busy': true } : {})}
-      leftSection={pending ? <Loader size={14} color="currentColor" /> : leftSection}
+      leftSection={pending ? <Loader size={14} style={SPINNER} /> : leftSection}
       onClick={(e: MouseEvent<HTMLButtonElement>) => {
         if (pending) {
           e.preventDefault()

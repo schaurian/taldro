@@ -792,9 +792,12 @@ function ItemActions({
               Print label
             </MenuItemLink>
           </DemoLock>
-          <Menu.Divider />
+          {/* `--destructive` rather than `color="danger"`: Mantine's menu shade of the palette was
+              2.97:1 on the dark dropdown (axe, a11y.mjs). No `Menu.Divider`: it renders
+              `role="presentation"` inside `role="menu"`, which axe's aria-required-children
+              fails. */}
           <Menu.Item
-            color="danger"
+            c="var(--destructive)"
             leftSection={<TrashIcon />}
             onClick={onTrash}
             data-destructive="true"
