@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -146,6 +147,38 @@ class ThumbBarHeightTest {
     @Test
     fun theLastChildSitsTwelveDpAboveTheBottomEdgeWhenTheBarOverflows() {
         show(buttons = 12)
+        assertEquals(px(PADDING_DP).toFloat(), bottomOf(bar) - bottomOf(last), ROUNDING_PX)
+    }
+
+    /**
+     * App sweep 2, #2: the bar's content GROWS after it was first laid out -- Home's New item opening its panel
+     * inside the bar that held one button, a banner arriving above it, a larger text size. The initial clamp to
+     * the end happens once, so the scroll stayed where the short content had put it (0) and the last child, the
+     * screen's primary (**Add**), was below the bar's edge -- the iOS capture with the verify banner showed
+     * **Goes in** and no Add at all.
+     *
+     * Mutation: delete the `LaunchedEffect` that follows `maxValue` in `ThumbBar` -> the last child's bottom is
+     * hundreds of dp below the bar's and the assertion fails.
+     */
+    @Test
+    fun theLastChildStaysInSightWhenTheContentGrowsPastTheCap() {
+        val buttons = mutableStateOf(1)
+        compose.setContent {
+            Box(Modifier.requiredSize(width = 360.dp, height = HOST_DP.dp).testTag(host)) {
+                ThumbBar(modifier = Modifier.align(Alignment.BottomCenter).testTag(bar)) {
+                    repeat(buttons.value) { index ->
+                        val tag = if (index == buttons.value - 1) Modifier.testTag(last) else Modifier
+                        Box(Modifier.fillMaxWidth().height(PRIMARY_TARGET_DP.dp).then(tag)) {
+                            BasicText("child $index")
+                        }
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        buttons.value = 12
+        compose.waitForIdle()
+        assertEquals((hostHeightPx() * THUMB_MAX_FRACTION).roundToInt(), barHeightPx())
         assertEquals(px(PADDING_DP).toFloat(), bottomOf(bar) - bottomOf(last), ROUNDING_PX)
     }
 

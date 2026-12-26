@@ -1,5 +1,5 @@
 import { Button, Card, Code, Group, NativeSelect, Paper, Stack, Text, Title } from '@mantine/core'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { copyToClipboard } from '@/lib/clipboard'
 import { roleSentence, roleWord, useInventory } from '@/api/roles'
@@ -7,6 +7,7 @@ import type { InventorySummary, InviteDto, InviteWrite, Role } from '@/api/types
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { EmptyState } from '@/components/EmptyState'
 import { ErrorBanner } from '@/components/ErrorBanner'
+import { PendingButton } from '@/components/PendingButton'
 import { QrCode } from '@/components/QrCode'
 import { useToast } from '@/components/Toasts'
 import { formatRelative } from '@/lib/format'
@@ -80,6 +81,16 @@ function OwnerInvites({ inventory }: { inventory: InventorySummary }) {
   const [expiry, setExpiry] = useState<Expiry>('168')
   const [cap, setCap] = useState<Cap>('1')
   const [revoking, setRevoking] = useState<InviteDto | null>(null)
+  /**
+   * The code just created, whose Copy link takes focus once its row is on screen (web audit
+   * 2026-12-25, #4): the result of the press, rather than the button that made it.
+   */
+  const [created, setCreated] = useState<string | null>(null)
+  const copyRef = useRef<HTMLButtonElement>(null)
+  const shown = created !== null && (list.data ?? []).some((i) => i.id === created)
+  useEffect(() => {
+    if (shown) copyRef.current?.focus()
+  }, [shown])
 
   const copy = (url: string): void => {
     void copyToClipboard(url).then(
@@ -106,7 +117,10 @@ function OwnerInvites({ inventory }: { inventory: InventorySummary }) {
           onSubmit={(e) => {
             e.preventDefault()
             create.mutate(writeOf(role, expiry, cap), {
-              onSuccess: () => toast('Invite created.'),
+              onSuccess: (made) => {
+                toast('Invite created.')
+                setCreated(made.id)
+              },
             })
           }}
         >
@@ -151,9 +165,9 @@ function OwnerInvites({ inventory }: { inventory: InventorySummary }) {
                   { value: 'unlimited', label: 'Unlimited' },
                 ]}
               />
-              <Button type="submit" disabled={create.isPending} loading={create.isPending}>
+              <PendingButton type="submit" pending={create.isPending}>
                 {create.isPending ? 'Creating…' : 'Create the code'}
-              </Button>
+              </PendingButton>
             </Group>
           </Stack>
         </form>
@@ -189,6 +203,7 @@ function OwnerInvites({ inventory }: { inventory: InventorySummary }) {
                   variant="default"
                   size="compact-md"
                   onClick={() => copy(inviteUrl(i.code))}
+                  {...(i.id === created ? { ref: copyRef } : {})}
                 >
                   Copy link
                 </Button>

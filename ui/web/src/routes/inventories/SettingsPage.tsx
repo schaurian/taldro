@@ -10,7 +10,7 @@ import {
   TextInput,
   Title,
 } from '@mantine/core'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { roleSentence, useInventory } from '@/api/roles'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
@@ -46,6 +46,8 @@ import { TrashIcon } from './icons'
  */
 function ExportPanel({ inventoryId }: { inventoryId: string }) {
   const demo = useDemo() !== null
+  const [left, startCooldown] = useExportCooldown(inventoryId)
+  const cooling = left > 0
   return (
     <Paper withBorder radius="lg" p="md" bg="var(--card)">
       <Stack gap="sm">
@@ -63,18 +65,73 @@ function ExportPanel({ inventoryId }: { inventoryId: string }) {
               <Button variant="default">Export inventory</Button>
             </DemoLock>
           ) : (
+            // The same element whether cooling or not, so the focus a click left on it stays
+            // there: an anchor swapped for a disabled button would drop it to the body.
             <Anchor
               href={`/api/v1/inventories/${inventoryId}/export`}
               target="_blank"
               rel="noopener noreferrer"
+              {...(cooling ? { 'aria-disabled': true, c: 'dimmed' } : {})}
+              onClick={(e) => {
+                if (cooling) {
+                  e.preventDefault()
+                  return
+                }
+                startCooldown()
+              }}
             >
-              Export inventory
+              {cooling ? `Try again in ${left} s` : 'Export inventory'}
             </Anchor>
           )}
         </Group>
       </Stack>
     </Paper>
   )
+}
+
+/**
+ * The API's `COOLDOWN_SECONDS` (`api/src/inventories/export/mod.rs`): one export per member per
+ * inventory per minute (#201). A second click inside it opened a tab holding the raw JSON
+ * `rate_limited` document (web audit 2026-12-25, #8), so the page counts the minute down itself.
+ */
+export const EXPORT_COOLDOWN_SECONDS = 60
+const exportKey = (inv: string) => `taldro.exportAt.${inv}`
+
+/**
+ * Seconds left on this browser's last export of `inv`, and the call that starts the minute.
+ *
+ * Kept in `localStorage`, a per-viewer convenience only (the server's row is the rule), so a
+ * reload inside the minute still counts down instead of offering a click that can only fail.
+ * An export from another device is not seen here: that one still meets the server's answer.
+ */
+function useExportCooldown(inv: string): readonly [number, () => void] {
+  const [at, setAt] = useState<number | null>(() => {
+    try {
+      const raw = window.localStorage.getItem(exportKey(inv))
+      return raw === null ? null : Number(raw)
+    } catch {
+      return null
+    }
+  })
+  const [now, setNow] = useState(() => Date.now())
+  const left = at === null ? 0 : Math.ceil((at + EXPORT_COOLDOWN_SECONDS * 1000 - now) / 1000)
+  const running = left > 0
+  useEffect(() => {
+    if (!running) return
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [running])
+  const start = () => {
+    const t = Date.now()
+    setAt(t)
+    setNow(t)
+    try {
+      window.localStorage.setItem(exportKey(inv), String(t))
+    } catch {
+      // Not remembered across a reload; the countdown on this page still runs.
+    }
+  }
+  return [Math.min(Math.max(left, 0), EXPORT_COOLDOWN_SECONDS), start] as const
 }
 
 /** One name for the screen on every platform (review r1, #7): not "Home settings". */

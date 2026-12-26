@@ -1,7 +1,10 @@
 import type { AnyRoute } from '@tanstack/react-router'
 import { createRoute } from '@tanstack/react-router'
 
-import { LabelsPage } from '@/routes/labels/LabelsPage'
+import { lazyPage } from '@/lib/lazyPage'
+
+/** Its own chunk (web audit #13): the label sheet, its QR encoder and its number inputs. */
+const LabelsPage = lazyPage(() => import('@/routes/labels/LabelsPage').then((m) => m.LabelsPage))
 
 /**
  * `?items=<id>,<id>` — a comma-separated list, so the sheet is a link somebody can send or bookmark.

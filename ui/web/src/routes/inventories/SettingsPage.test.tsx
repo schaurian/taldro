@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { act, fireEvent, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HttpResponse, http } from 'msw'
 import type { ReactNode } from 'react'
@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { InventoryContext, caps } from '@/api/roles'
 import type { InventorySummary, Role } from '@/api/types'
-import { SettingsPage } from '@/routes/inventories/SettingsPage'
+import { EXPORT_COOLDOWN_SECONDS, SettingsPage } from '@/routes/inventories/SettingsPage'
 import { PRINTERS_TITLE } from '@/routes/printers/printCopy'
 
 import { envelope, inventory } from '../../../test/fixtures'
@@ -82,6 +82,40 @@ describe('SettingsPage', () => {
         'Everything in this inventory as one zip file: items, photos, numbers, trash.',
       ),
     ).toBeInTheDocument()
+  })
+
+  /**
+   * Web audit 2026-12-25, #8: a second export inside the API's minute opened a tab of raw JSON.
+   * The link now counts the minute down on the same element (so focus stays), refuses a click
+   * while it does, and comes back after it. Mutation: drop `startCooldown()` from the click ->
+   * the label never changes. Mutation: drop the `preventDefault` while cooling -> the second
+   * click is not cancelled.
+   */
+  it('counts the export cooldown down on the link and refuses a click inside it', async () => {
+    window.localStorage.clear()
+    vi.useFakeTimers()
+    try {
+      await wrapAs('viewer', <SettingsPage onDeleted={() => {}} />)
+      const link = screen.getByRole('link', { name: /export inventory/i })
+      link.focus()
+      fireEvent.click(link)
+      expect(link).toHaveTextContent(`Try again in ${EXPORT_COOLDOWN_SECONDS} s`)
+      expect(link).toHaveAttribute('aria-disabled', 'true')
+      expect(link).toHaveFocus()
+      expect(fireEvent.click(link)).toBe(false)
+      act(() => {
+        vi.advanceTimersByTime(30_000)
+      })
+      expect(link).toHaveTextContent('Try again in 30 s')
+      act(() => {
+        vi.advanceTimersByTime(30_000)
+      })
+      expect(link).toHaveTextContent('Export inventory')
+      expect(link).not.toHaveAttribute('aria-disabled')
+    } finally {
+      vi.useRealTimers()
+      window.localStorage.clear()
+    }
   })
 
   it('offers an owner the same export', async () => {

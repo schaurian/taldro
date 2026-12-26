@@ -2,7 +2,12 @@ import type { AnyRoute } from '@tanstack/react-router'
 import { createRoute } from '@tanstack/react-router'
 
 import { DemoGate } from '@/demo/DemoLock'
-import { InvitesPage } from '@/routes/invites/InvitesPage'
+import { lazyPage } from '@/lib/lazyPage'
+
+/** Its own chunk (web audit #13). */
+const InvitesPage = lazyPage(() =>
+  import('@/routes/invites/InvitesPage').then((m) => m.InvitesPage),
+)
 
 /**
  * `inventoryInviteRoutes`, not `inviteRoutes`: `inviteRoute` in `routes/auth/routes.tsx` is the

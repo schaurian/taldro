@@ -35,6 +35,9 @@ class HubScreenTest {
     /**
      * Two days before whenever this runs, not a literal date: `formatRelative` is relative to the system clock,
      * and a fixture date would have read "2 days ago" on the day it was written and something else ever after.
+     * It stays set although nothing draws it now (app sweep 2, #8): the summary's EXACT text is what proves no
+     * "last changed" is drawn. Mutation: put `last changed ${formatRelative(it)}` back in `summaryOf` -> the
+     * three `… · 247 items` matches fail.
      */
     private fun state(role: Role) =
         HubUiState(
@@ -76,7 +79,7 @@ class HubScreenTest {
         show(Role.OWNER)
         compose.onNodeWithTag(Tags.HUB_NAME).assertIsDisplayed()
         compose.onNodeWithText("Home").assertIsDisplayed()
-        compose.onNodeWithText("You are the owner · 247 items · last changed 2 days ago").assertIsDisplayed()
+        compose.onNodeWithText("You are the owner · 247 items").assertIsDisplayed()
         compose.onNodeWithText("Everything in here").assertIsDisplayed()
         compose.onNodeWithText("Trash (12)").assertIsDisplayed()
         compose.onNodeWithText("People (3)").assertIsDisplayed()
@@ -113,7 +116,7 @@ class HubScreenTest {
             0,
             compose.onAllNodesWithTag(Tags.HUB_INVITES).fetchSemanticsNodes().size,
         )
-        compose.onNodeWithText("You can view · 247 items · last changed 2 days ago").assertIsDisplayed()
+        compose.onNodeWithText("You can view · 247 items").assertIsDisplayed()
     }
 
     @Test
@@ -123,7 +126,7 @@ class HubScreenTest {
         compose.onNodeWithTag(Tags.HUB_TRASH).performClick()
         compose.waitForIdle()
         assertEquals(1, opened)
-        compose.onNodeWithText("You can edit · 247 items · last changed 2 days ago").assertIsDisplayed()
+        compose.onNodeWithText("You can edit · 247 items").assertIsDisplayed()
     }
 
     /**

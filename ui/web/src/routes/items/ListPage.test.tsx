@@ -114,7 +114,78 @@ describe('ItemsView', () => {
     await screen.findByText('Item 0')
     expect(screen.queryByText('Item 100')).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /load more/i }))
-    expect(await screen.findByText('Item 100')).toBeInTheDocument()
+    // Two hundred loaded is a virtual list (`VIRTUAL_FROM`): Item 100 is off screen and not in
+    // the DOM, and every row says how long the whole list now is.
+    await waitFor(() =>
+      expect(
+        screen.getByRole('list', { name: 'Items' }).querySelector('li[aria-setsize]'),
+      ).toHaveAttribute('aria-setsize', '200'),
+    )
+  })
+
+  /**
+   * Web audit 2026-12-25, #2: 490 rows were 7 000 DOM nodes; a sort took 1.8 s and the switch to
+   * cards 1.7 s on a 4x-throttled CPU. A long list renders only the rows near the viewport, keeps
+   * `ul > li` and says where each row sits, and pads the `<ul>` to the full list's height.
+   * Mutation: `VIRTUAL_FROM = Infinity` -> all 400 rows render and the count assertion fails.
+   */
+  it('renders only the rows near the screen of a long list, in both layouts', async () => {
+    const many = Array.from({ length: 400 }, (_, i) => item(i))
+    server.use(
+      http.get(`${base}/inventories/:inv/items`, () =>
+        HttpResponse.json({ items: many, next_cursor: null }),
+      ),
+    )
+    await view({})
+    await screen.findByText('Item 0')
+    const list = screen.getByRole('list', { name: 'Items' })
+    const rows = list.querySelectorAll(':scope > li')
+    expect(rows.length).toBeGreaterThan(5)
+    expect(rows.length).toBeLessThan(60)
+    expect(rows[0]).toHaveAttribute('aria-posinset', '1')
+    expect(rows[0]).toHaveAttribute('aria-setsize', '400')
+    expect(parseFloat(list.style.paddingBottom)).toBeGreaterThan(10_000)
+    expect(screen.getByText("400 items. That's all of them.")).toBeInTheDocument()
+
+    await userEvent.click(screen.getByTestId('items.layout'))
+    const grid = screen.getByRole('list', { name: 'Items' })
+    const cards = grid.querySelectorAll(':scope > li')
+    expect(cards.length).toBeGreaterThan(1)
+    expect(cards.length).toBeLessThan(60)
+    expect(cards[0]).toHaveAttribute('aria-setsize', '400')
+  })
+
+  /**
+   * The list crosses `VIRTUAL_FROM` when a page lands, under a reader who may be tabbing down the
+   * rows; the `<ul>` and its `<li>`s stay the same elements, so focus stays where it was.
+   * Mutation: render a separate `<ul>` below the threshold again (the old ternary in ListPage)
+   * -> every row remounts and focus falls to the body.
+   */
+  it('keeps focus on a row when the list turns virtual under it', async () => {
+    await view({})
+    const row = await screen.findByRole('link', { name: 'Item 3' })
+    row.focus()
+    fireEvent.click(screen.getByRole('button', { name: /load more/i }))
+    await waitFor(() =>
+      expect(
+        screen.getByRole('list', { name: 'Items' }).querySelector('li[aria-setsize]'),
+      ).toHaveAttribute('aria-setsize', '200'),
+    )
+    expect(row).toHaveFocus()
+  })
+
+  /**
+   * Web audit #10: below `sm` the three control labels are read, not shown (components.css).
+   * jsdom applies no media query, so what is pinned is the hook the stylesheet keys on.
+   * Mutation: drop `labelProps={{ className: 'taldro-label-wide' }}` from Sort -> it fails.
+   */
+  it('marks the list control labels as hidden on a phone', async () => {
+    await view({})
+    await screen.findByText('Item 0')
+    for (const label of ['Search', 'Sort']) {
+      expect(screen.getByText(label, { selector: 'label' })).toHaveClass('taldro-label-wide')
+    }
+    expect(document.getElementById('scope-label')).toHaveClass('taldro-label-wide')
   })
 
   it('writes the search term into the URL rather than into state', async () => {
@@ -333,7 +404,8 @@ describe('ItemsView', () => {
     vi.stubGlobal('IntersectionObserver', EagerObserver)
     try {
       await view({})
-      await screen.findByText('Item 100')
+      // Item 100 itself may be off screen: from 200 loaded the list is virtual (`VIRTUAL_FROM`).
+      await screen.findByText('Item 0')
       await waitFor(() => expect(cursors.length).toBeGreaterThan(1))
       expect(new Set(cursors).size).toBe(cursors.length)
     } finally {

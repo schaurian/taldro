@@ -3,7 +3,10 @@ import { createRoute } from '@tanstack/react-router'
 
 import { DemoGate } from '@/demo/DemoLock'
 
-import { ReceiptPage } from './ReceiptPage'
+import { lazyPage } from '@/lib/lazyPage'
+
+/** Its own chunk (web audit #13): the receipt reader is opened from a few places, rarely. */
+const ReceiptPage = lazyPage(() => import('./ReceiptPage').then((m) => m.ReceiptPage))
 
 /**
  * `?item=` is the item the receipt is for (D5: its line attaches to it); `?parent=` is where new

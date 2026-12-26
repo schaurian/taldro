@@ -283,14 +283,27 @@ const WORD_PATTERNS: usize = 4;
 ///
 /// No `escape` clause: `ilike any(array)` is the operator form and takes none, and backslash is
 /// LIKE's default escape character anyway -- which is what [`escape_like`] already escapes with.
-async fn word(pool: &PgPool, inventory_id: Uuid, term: &str, limit: i64) -> AppResult<Vec<Uuid>> {
+///
+/// The tags are matched in `item_tags` as ONE set -- the inventory's tags that match, hashed once
+/// -- and not through `items_view.tags`, which is a per-row subquery: a term that matched no name
+/// ran it for every item of the inventory, 18 871 index scans and about 60 of the 80 ms a search
+/// took at 20 000 items (perf-api PR). `kind = 'tag'` is the view's own filter, so a number is no
+/// more a word here than it was. `pub` for `tests/search_plan.rs`, which counts those scans.
+pub async fn word(
+    exec: impl sqlx::PgExecutor<'_>,
+    inventory_id: Uuid,
+    term: &str,
+    limit: i64,
+) -> AppResult<Vec<Uuid>> {
     let patterns = patterns_for(term);
     let whole = escape_like(term);
     let rows = sqlx::query_scalar!(
-        r#"select id as "id!" from items_view
+        r#"select id as "id!" from items
             where inventory_id = $1 and deleted_at is null
               and (name ilike any($2::text[]) or description ilike any($2::text[])
-                   or exists (select 1 from unnest(tags) t where t ilike any($2::text[])))
+                   or id in (select t.item_id from item_tags t
+                              where t.inventory_id = $1 and t.kind = 'tag'
+                                and t.tag ilike any($2::text[])))
             order by (lower(name) = lower($3)) desc,
                      (lower(name) like lower($3) || '%') desc,
                      (name ilike $4) desc,
@@ -303,7 +316,7 @@ async fn word(pool: &PgPool, inventory_id: Uuid, term: &str, limit: i64) -> AppR
         whole,
         limit
     )
-    .fetch_all(pool)
+    .fetch_all(exec)
     .await?;
     Ok(rows)
 }

@@ -136,19 +136,8 @@ pub async fn find(
             retry_after_seconds,
         })?;
 
-    let max_bytes = state.config.max_image_bytes;
-    let image = req.image;
-    let photo = tokio::task::spawn_blocking(move || {
-        let bytes = crate::images::decode::decode_base64(&image.base64, max_bytes)?;
-        drop(image);
-        let probe = crate::images::decode::probe(&bytes)?;
-        Ok::<_, AppError>(Photo {
-            mime: probe.mime,
-            bytes,
-        })
-    })
-    .await
-    .map_err(|e| AppError::Internal(e.into()))??;
+    let photo =
+        crate::ai::handlers::photo_for_provider(&state, ai.image_max_edge, req.image).await?;
 
     // The sample of this inventory's own names, read before anything is reserved so a database
     // that cannot answer costs nobody an AI action. Names only, live only, capped -- see

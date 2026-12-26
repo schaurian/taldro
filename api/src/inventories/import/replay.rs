@@ -1,8 +1,10 @@
 //! The archive, written -- through the same doors an ordinary write goes through.
 //!
-//! Nothing here inserts a tag or a number by hand. `tags::replace_tags` and `numbers::set_number`
-//! are what the item routes call, and calling anything else would mean a second implementation of
-//! rules that already have one. A photograph is not replayed at all any more: it arrives after the
+//! Nothing here inserts a tag or a number by hand. `tags::claim` is where every rule about who
+//! may hold a string lives -- `tags::replace_tags` and `numbers::set_number`, what the item routes
+//! call, are a claim after clearing what the item held before, which an item minted here never
+//! has -- and calling anything else would mean a second implementation of rules that already
+//! have one. A photograph is not replayed at all any more: it arrives after the
 //! import, over `PATCH /inventories/{inv}/items/{id}`, through the same door every other upload
 //! goes through (issue #281). The three things this
 //! module does add are the three an ordinary write never has to do: order a whole tree so that
@@ -276,7 +278,14 @@ pub async fn inventory_and_items(
 
         // Tags before the number, exactly as `create_item` does: the counter has to walk past a
         // tag that looks like a number.
-        tags::replace_tags(tx, inventory_id, new_id, &tag_list)
+        //
+        // `claim`, not `replace_tags` / `set_number`, because `new_id` was minted three lines up
+        // and holds nothing: what those two add -- deleting the item's old tags, reading and
+        // deleting its old number -- is three statements per item that can only find nothing, and
+        // at twenty thousand items they were sixty thousand round trips of a 33-second import
+        // (perf-api PR). The claim, which is where every rule about a string lives, is the same
+        // call either way. `an_import_spends_a_few_statements_per_item` counts them.
+        tags::claim(tx, inventory_id, new_id, &tag_list, tags::Kind::Tag)
             .await
             .map_err(|e| self_conflict(e, &field("tags")))?;
         if let Some(number) = item.number.as_deref() {
@@ -288,9 +297,15 @@ pub async fn inventory_and_items(
                 numbers::NUMBER_MAX,
             );
             v.finish()?;
-            numbers::set_number(tx, inventory_id, new_id, &number)
-                .await
-                .map_err(|e| self_conflict(e, &field("number")))?;
+            tags::claim(
+                tx,
+                inventory_id,
+                new_id,
+                std::slice::from_ref(&number),
+                tags::Kind::Number,
+            )
+            .await
+            .map_err(|e| self_conflict(e, &field("number")))?;
         }
 
         if let Some(p) = purchase {

@@ -105,10 +105,12 @@ pub const IMPORT_PATH: &str = "/api/v1/inventories/import";
 /// with its code and its request id, rather than by this proxy's bare 504.
 pub const IMPORT_UPSTREAM_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(620);
 
-/// What the proxy gives the three AI routes over `TALDRO_AI_TIMEOUT`. The API gives them 5 s
-/// (draft, ask) or 15 s (find) over the same value (`api/src/lib.rs`, `deadline_for`); 20 s keeps
-/// this one the outer deadline, so a slow model is the API's own 502, not this proxy's bare 504.
-/// At the default 25 s it is the 45 s every route has.
+/// What the proxy gives the three AI routes over TWICE `TALDRO_AI_TIMEOUT`. On a local
+/// (`openai-compatible`) host the API retries the first call after idle once, so it gives them
+/// 5 s (draft, ask) or 15 s (find) over twice the value (`api/src/lib.rs`, `deadline_for`,
+/// `AiConfig::provider_budget`); this proxy does not know the provider, so it assumes the retry,
+/// and 20 s keeps it the outer deadline: a slow model is the API's own 502, not this proxy's bare
+/// 504. At the default 25 s it is 70 s.
 pub const AI_PROXY_MARGIN: std::time::Duration = std::time::Duration::from_secs(20);
 
 /// What the proxy gives `ai/receipt` over `TALDRO_AI_TIMEOUT` (#377). The API calls the provider
@@ -117,8 +119,8 @@ pub const AI_PROXY_MARGIN: std::time::Duration = std::time::Duration::from_secs(
 /// outside it. At the default 25 s that is 75 s against the API's 70 s.
 pub const RECEIPT_PROXY_MARGIN: std::time::Duration = std::time::Duration::from_secs(50);
 
-/// The upstream deadline for one request: the import's for a `POST` to the import path, the AI
-/// timeout plus [`AI_PROXY_MARGIN`] (never less than the configured one) for a `POST` to an
+/// The upstream deadline for one request: the import's for a `POST` to the import path, twice the
+/// AI timeout plus [`AI_PROXY_MARGIN`] (never less than the configured one) for a `POST` to an
 /// inventory's `ai/draft`, `ai/ask` or `ai/find`, the configured one for everything else. Keyed on
 /// the exact method and path: 620 s on every route would let one wedged upstream hold a browser
 /// connection for ten minutes, which is the thing the configured timeout exists to stop. The body
@@ -127,7 +129,8 @@ pub fn deadline_for(method: &Method, path: &str, cfg: &Config) -> std::time::Dur
     if method == Method::POST && path == IMPORT_PATH {
         IMPORT_UPSTREAM_TIMEOUT
     } else if method == Method::POST && is_ai_path(path) {
-        cfg.upstream_timeout.max(cfg.ai_timeout + AI_PROXY_MARGIN)
+        cfg.upstream_timeout
+            .max(cfg.ai_timeout * 2 + AI_PROXY_MARGIN)
     } else if method == Method::POST && is_inventory_route(path, "/ai/receipt") {
         cfg.upstream_timeout
             .max(cfg.ai_timeout + RECEIPT_PROXY_MARGIN)
