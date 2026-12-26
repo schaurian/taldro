@@ -1,5 +1,9 @@
 # Going public: the launch checklist
 
+> **Status 2026-12-25:** the repository is public and the licence stays AGPL-3.0. taldro has no paid plans since
+> 2026-12-22 (owner: "There should be no paid plans. It's open source and self hosted only."), so the BUSL and
+> pricing items below are history, not open decisions.
+
 *2026-10-02, issue #188. Work top to bottom: each step assumes the ones above it are done. The last step, the
 password coming off taldro.com, is the launch. Steps marked **owner** need the owner's details, accounts or
 decision; everything else is prepared and needs only to be done.*

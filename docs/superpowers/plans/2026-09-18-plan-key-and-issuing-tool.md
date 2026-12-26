@@ -1,5 +1,8 @@
 # The plan key and the issuing tool — Implementation Plan
 
+> **Superseded 2026-12-22: no paid plans; open source, self-hosted only.** The plan surfaces this describes were
+> removed (migration `0027_drop_paid_plans`). Kept as history.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Give taldro the two halves of its plan mechanism that touch no route, no DTO, no document and no migration: `api/src/plan/key.rs`, the pure module that turns a `taldro-plan-v1.<payload>.<sig>` string into verified claims and a status, and `api/src/bin/plan_key.rs`, the owner's command line that generates a signing pair, issues a key with a ready-to-send mail body, inspects one without the private key, and records every issue in a ledger that lives outside this repository. When both are merged, a customer's key can be minted and read; nothing yet enforces anything, and `main` is unchanged for every deployment.
