@@ -409,7 +409,14 @@ pub struct BackupConfig {
     pub interval: Duration,
     /// `TALDRO_BACKUP_KEEP`, default 7, at least 1: complete backups kept after a successful run.
     pub keep: u32,
+    /// Free space a run must leave on the backup disk beyond the size of the last run, or it does
+    /// not start: the default volume shares its disk with the database. [`MIN_BACKUP_FREE_BYTES`];
+    /// not a variable of its own -- a field so a test can ask for the impossible.
+    pub min_free_bytes: u64,
 }
+
+/// 256 MiB: what a run leaves free on the backup disk, on top of the last run's size.
+pub const MIN_BACKUP_FREE_BYTES: u64 = 256 * 1024 * 1024;
 
 /// Shorter than a minute is a loop, not a schedule: every pod ticks once a minute.
 pub const MIN_BACKUP_INTERVAL: Duration = Duration::from_secs(60);
@@ -444,6 +451,7 @@ fn backup_config(
         dir: std::path::PathBuf::from(dir.trim()),
         interval,
         keep,
+        min_free_bytes: MIN_BACKUP_FREE_BYTES,
     }))
 }
 
@@ -2581,6 +2589,7 @@ mod tests {
                 dir: "/var/lib/taldro/backups".into(),
                 interval: Duration::from_secs(86_400),
                 keep: 7,
+                min_free_bytes: MIN_BACKUP_FREE_BYTES,
             })
         );
     }

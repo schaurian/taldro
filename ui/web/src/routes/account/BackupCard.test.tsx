@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { describe, expect, it } from 'vitest'
 
@@ -72,6 +72,33 @@ describe('BackupCard', () => {
     // The default handler answers 403; wait for the request to settle before looking.
     await new Promise((r) => setTimeout(r, 50))
     expect(screen.queryByRole('heading', { name: 'Backups' })).not.toBeInTheDocument()
+  })
+
+  /** Mutation: drop the `state === 'off'` check -> the heading shows on an instance without backups. */
+  it('is absent when scheduled backups are off on the server', async () => {
+    server.use(
+      http.get(`${base}/server/backup`, () =>
+        HttpResponse.json(
+          status({
+            state: 'off',
+            interval_seconds: null,
+            keep: null,
+            last_attempt_at: null,
+            last_success_at: null,
+            inventories: null,
+          }),
+        ),
+      ),
+    )
+    let seen = false
+    server.events.on('response:mocked', ({ request }) => {
+      if (request.url.endsWith('/server/backup')) seen = true
+    })
+    await renderWithRouter(<BackupCard />)
+    await waitFor(() => expect(seen).toBe(true))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByRole('heading', { name: 'Backups' })).not.toBeInTheDocument()
+    server.events.removeAllListeners()
   })
 
   it('shows the operator the line', async () => {

@@ -100,7 +100,7 @@ services:
       # for the last TALDRO_BACKUP_KEEP runs. ../docs/self-hosting.md, "Backups". Empty turns it off.
       TALDRO_BACKUP_DIR: ${TALDRO_BACKUP_DIR-/var/lib/taldro/backups}
       TALDRO_BACKUP_INTERVAL: ${TALDRO_BACKUP_INTERVAL:-24h}
-      TALDRO_BACKUP_KEEP: ${TALDRO_BACKUP_KEEP:-7}
+      TALDRO_BACKUP_KEEP: ${TALDRO_BACKUP_KEEP:-3}
     volumes:
       # A named volume by default. To keep the copies off this disk, bind-mount another one -- a
       # USB disk, a NAS share, an rclone mount -- with TALDRO_BACKUP_VOLUME=/path/on/the/host.

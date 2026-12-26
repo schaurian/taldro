@@ -4,6 +4,7 @@
 //! with the newest `keep` runs kept. The archive is the one `GET /inventories/{inv}/export`
 //! streams, written by the same code, so a backup restores the way any export does: with Import.
 
+use std::future::Future;
 use std::path::{Path, PathBuf};
 
 use anyhow::Context;
@@ -39,6 +40,12 @@ pub const PARTIAL: &str = ".partial-";
 pub const MANIFEST: &str = "manifest.json";
 /// The longest error the status keeps. An error that long is a chain, and its head says enough.
 pub const ERROR_CHARS: usize = 500;
+/// A run's directory: the owner only. The archives hold every member's receipts.
+pub const DIR_MODE: u32 = 0o700;
+/// Every file a run writes.
+pub const FILE_MODE: u32 = 0o600;
+/// What the status shows in place of the backup directory: the variable that names it.
+pub const DIR_PLACEHOLDER: &str = "TALDRO_BACKUP_DIR";
 
 /// UTC, sortable as text, and valid in a file name on every platform.
 const STAMP: &[FormatItem<'static>] =
@@ -56,6 +63,9 @@ pub struct Manifest {
     #[serde(with = "time::serde::rfc3339")]
     pub finished_at: OffsetDateTime,
     pub inventories: Vec<ManifestEntry>,
+    /// The inventories this run could not back up, and why. Empty in a complete run.
+    #[serde(default)]
+    pub skipped: Vec<SkippedEntry>,
 }
 
 #[derive(Debug, Serialize, serde::Deserialize)]
@@ -67,7 +77,14 @@ pub struct ManifestEntry {
     pub bytes: u64,
 }
 
-/// One complete run.
+#[derive(Debug, Serialize, serde::Deserialize)]
+pub struct SkippedEntry {
+    pub id: Uuid,
+    pub name: String,
+    pub error: String,
+}
+
+/// One run, renamed into place. Complete unless `manifest.skipped` names an inventory.
 #[derive(Debug)]
 pub struct Written {
     pub dir: PathBuf,
@@ -85,21 +102,90 @@ pub enum Outcome {
     NotDue,
 }
 
+/// A file only the server's own user reads.
+async fn create_private(path: &Path) -> std::io::Result<tokio::fs::File> {
+    tokio::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(FILE_MODE)
+        .open(path)
+        .await
+}
+
+/// Writes one inventory's archive to `path`; `Ok(false)` when the inventory is gone. What
+/// [`write`] uses for each inventory; [`write_with`] takes another, so a test can fail one.
+pub async fn archive_one(pool: PgPool, id: Uuid, path: PathBuf) -> anyhow::Result<bool> {
+    // Receipts included: a backup is the owners' copy.
+    let head = match model::head_as(&pool, id, EXPORTED_BY.to_owned(), true).await {
+        Ok(head) => head,
+        // Deleted since the list was read: nothing left to back up.
+        Err(AppError::NotFound(_)) => return Ok(false),
+        Err(e) => return Err(e.into()),
+    };
+    let mut out = create_private(&path).await?;
+    // By reference, so the file is still ours to flush and sync once the zip is closed.
+    archive::write(&mut out, pool, id, head).await?;
+    out.flush().await?;
+    out.sync_all().await?;
+    Ok(true)
+}
+
+/// Whether an inventory's failure is the destination's -- a full or read-only disk -- which no
+/// other inventory would get past either, rather than that one inventory's. A file-system error
+/// with no database error under it is the destination's.
+fn is_destination_error(e: &anyhow::Error) -> bool {
+    let io = e.chain().any(|c| c.downcast_ref::<std::io::Error>().is_some());
+    let db = e.chain().any(|c| c.downcast_ref::<sqlx::Error>().is_some());
+    io && !db
+}
+
 /// Writes every inventory's archive and the manifest into `<dir>/<PREFIX><stamp>/`, through a
 /// partial directory renamed only once everything in it is written and synced. `now` names the
 /// run; the scheduler passes the clock, a test a time of its choosing.
 pub async fn write(pool: &PgPool, dir: &Path, now: OffsetDateTime) -> anyhow::Result<Written> {
-    // The path in every error the operator reads: "Permission denied" alone names no directory.
+    write_with(pool, dir, now, archive_one).await
+}
+
+/// [`write`], with `one` writing each inventory's archive.
+///
+/// An inventory `one` fails on is skipped -- its half-written file deleted, its error in the
+/// manifest's `skipped` -- and the run goes on with the rest, unless the failure is the
+/// destination's: then the run fails. A run that fails deletes its partial directory at once, so
+/// a full disk is not left fuller.
+pub async fn write_with<F, Fut>(
+    pool: &PgPool,
+    dir: &Path,
+    now: OffsetDateTime,
+    one: F,
+) -> anyhow::Result<Written>
+where
+    F: Fn(PgPool, Uuid, PathBuf) -> Fut,
+    Fut: Future<Output = anyhow::Result<bool>>,
+{
+    // The path in every error the log reads: "Permission denied" alone names no directory. The
+    // status the operator's card shows has it replaced (`redact`).
     let at = || format!("in {}", dir.display());
-    tokio::fs::create_dir_all(dir).await.with_context(at)?;
+    tokio::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(DIR_MODE)
+        .create(dir)
+        .await
+        .with_context(at)?;
     // A run that died half way, on this pod or another: never a backup, so it goes. Safe because
-    // the caller holds the lock, so no other run is writing one right now.
+    // the caller holds the lock, so no other run is writing one right now. A plain file of that
+    // name is not ours either way, and must not stop every run from now on.
     let mut entries = tokio::fs::read_dir(dir).await.with_context(at)?;
-    while let Some(entry) = entries.next_entry().await? {
+    while let Some(entry) = entries.next_entry().await.with_context(at)? {
         if entry.file_name().to_string_lossy().starts_with(PARTIAL) {
-            tokio::fs::remove_dir_all(entry.path())
-                .await
-                .with_context(at)?;
+            if entry.file_type().await.with_context(at)?.is_dir() {
+                tokio::fs::remove_dir_all(entry.path())
+                    .await
+                    .with_context(at)?;
+            } else {
+                tokio::fs::remove_file(entry.path())
+                    .await
+                    .with_context(at)?;
+            }
         }
     }
     let stamp = now.to_offset(time::UtcOffset::UTC).format(STAMP)?;
@@ -110,29 +196,56 @@ pub async fn write(pool: &PgPool, dir: &Path, now: OffsetDateTime) -> anyhow::Re
         "{} already exists",
         done.display()
     );
-    tokio::fs::create_dir(&partial).await.with_context(at)?;
+    tokio::fs::DirBuilder::new()
+        .mode(DIR_MODE)
+        .create(&partial)
+        .await
+        .with_context(at)?;
+    match fill(pool, &partial, &done, now, one).await {
+        Ok(written) => Ok(written),
+        Err(e) => {
+            let _ = tokio::fs::remove_dir_all(&partial).await;
+            Err(e)
+        }
+    }
+}
 
+async fn fill<F, Fut>(
+    pool: &PgPool,
+    partial: &Path,
+    done: &Path,
+    now: OffsetDateTime,
+    one: F,
+) -> anyhow::Result<Written>
+where
+    F: Fn(PgPool, Uuid, PathBuf) -> Fut,
+    Fut: Future<Output = anyhow::Result<bool>>,
+{
     let rows: Vec<(Uuid, String)> =
         sqlx::query_as("select id, name from inventories order by created_at, id")
             .fetch_all(pool)
             .await?;
     let mut inventories = Vec::with_capacity(rows.len());
+    let mut skipped = Vec::new();
     for (id, name) in rows {
-        // Receipts included: a backup is the owners' copy.
-        let head = match model::head_as(pool, id, EXPORTED_BY.to_owned(), true).await {
-            Ok(head) => head,
-            // Deleted since the list was read: nothing left to back up.
-            Err(AppError::NotFound(_)) => continue,
-            Err(e) => return Err(e.into()),
-        };
         // The id keeps two inventories with one name apart.
         let file = format!("{}-{id}.zip", model::slug(&name));
-        let mut out = tokio::fs::File::create(partial.join(&file)).await?;
-        // By reference, so the file is still ours to flush and sync once the zip is closed.
-        archive::write(&mut out, pool.clone(), id, head).await?;
-        out.flush().await?;
-        out.sync_all().await?;
-        let bytes = out.metadata().await?.len();
+        let path = partial.join(&file);
+        match one(pool.clone(), id, path.clone()).await {
+            Ok(true) => {}
+            Ok(false) => continue,
+            Err(e) if is_destination_error(&e) => return Err(e),
+            Err(e) => {
+                let _ = tokio::fs::remove_file(&path).await;
+                skipped.push(SkippedEntry {
+                    id,
+                    name,
+                    error: format!("{e:#}"),
+                });
+                continue;
+            }
+        }
+        let bytes = tokio::fs::metadata(&path).await?.len();
         inventories.push(ManifestEntry {
             id,
             name,
@@ -147,16 +260,17 @@ pub async fn write(pool: &PgPool, dir: &Path, now: OffsetDateTime) -> anyhow::Re
         started_at: now,
         finished_at: OffsetDateTime::now_utc(),
         inventories,
+        skipped,
     };
-    let mut out = tokio::fs::File::create(partial.join(MANIFEST)).await?;
+    let mut out = create_private(&partial.join(MANIFEST)).await?;
     out.write_all(&serde_json::to_vec_pretty(&manifest)?)
         .await?;
     out.flush().await?;
     out.sync_all().await?;
     drop(out);
-    tokio::fs::rename(&partial, &done).await?;
+    tokio::fs::rename(partial, done).await?;
     Ok(Written {
-        dir: done,
+        dir: done.to_owned(),
         manifest,
     })
 }
@@ -181,6 +295,76 @@ pub async fn rotate(dir: &Path, keep: u32) -> std::io::Result<Vec<PathBuf>> {
         removed.push(path);
     }
     Ok(removed)
+}
+
+/// Whether a run may start: what is free must hold another run the size of the last one and
+/// still leave `floor` for the database that shares the disk.
+pub fn enough_space(free: u64, estimate: u64, floor: u64) -> bool {
+    free >= estimate.saturating_add(floor)
+}
+
+/// Free bytes on the file system `dir` is on, for an unprivileged writer.
+// The two fields are u64 on Linux, which makes `from` a no-op there; not on every target.
+#[allow(clippy::useless_conversion)]
+fn free_bytes(dir: &Path) -> std::io::Result<u64> {
+    use std::os::unix::ffi::OsStrExt;
+    let path = std::ffi::CString::new(dir.as_os_str().as_bytes())
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
+    // SAFETY: `path` is a NUL-terminated string that outlives the call, and `stat` is a plain
+    // struct statvfs fills in; it is read only when the call says it succeeded.
+    let mut stat: libc::statvfs = unsafe { std::mem::zeroed() };
+    // SAFETY: as above.
+    if unsafe { libc::statvfs(path.as_ptr(), &mut stat) } != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(u64::from(stat.f_bavail).saturating_mul(u64::from(stat.f_frsize)))
+}
+
+/// The size of the newest complete run in `dir`: what the next one will need, about. 0 when
+/// there is none yet.
+async fn last_run_bytes(dir: &Path) -> std::io::Result<u64> {
+    let mut newest: Option<String> = None;
+    let mut entries = tokio::fs::read_dir(dir).await?;
+    while let Some(entry) = entries.next_entry().await? {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with(PREFIX)
+            && entry.file_type().await?.is_dir()
+            && newest.as_ref().is_none_or(|n| name > *n)
+        {
+            newest = Some(name);
+        }
+    }
+    let Some(newest) = newest else { return Ok(0) };
+    let mut total = 0u64;
+    let mut files = tokio::fs::read_dir(dir.join(newest)).await?;
+    while let Some(file) = files.next_entry().await? {
+        total = total.saturating_add(file.metadata().await?.len());
+    }
+    Ok(total)
+}
+
+/// Refuses a run the disk cannot hold, before a byte of it is written.
+async fn ensure_space(dir: &Path, floor: u64) -> anyhow::Result<()> {
+    let at = || format!("in {}", dir.display());
+    tokio::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(DIR_MODE)
+        .create(dir)
+        .await
+        .with_context(at)?;
+    let estimate = last_run_bytes(dir).await.with_context(at)?;
+    let free = free_bytes(dir).with_context(at)?;
+    const MIB: u64 = 1024 * 1024;
+    anyhow::ensure!(
+        enough_space(free, estimate, floor),
+        "not enough free space for a backup in {}: {} MiB free, the last run took {} MiB and \
+         {} MiB must stay free",
+        dir.display(),
+        free / MIB,
+        estimate / MIB,
+        floor / MIB
+    );
+    Ok(())
 }
 
 /// Starts the run's clock if a run is due: one statement, so of two runners asking at once only
@@ -226,6 +410,19 @@ async fn record_failure(conn: &mut PgConnection, error: &anyhow::Error) -> sqlx:
 /// whatever happens -- an error, a panic, the pod killed -- the lock goes with the connection and
 /// never stays behind on a pooled one a request would inherit.
 pub async fn run_if_due(pool: &PgPool, config: &BackupConfig) -> anyhow::Result<Outcome> {
+    run_if_due_with(pool, config, archive_one).await
+}
+
+/// [`run_if_due`], with `one` writing each inventory's archive (see [`write_with`]).
+pub async fn run_if_due_with<F, Fut>(
+    pool: &PgPool,
+    config: &BackupConfig,
+    one: F,
+) -> anyhow::Result<Outcome>
+where
+    F: Fn(PgPool, Uuid, PathBuf) -> Fut,
+    Fut: Future<Output = anyhow::Result<bool>>,
+{
     let mut conn = pool.acquire().await?.detach();
     let locked: bool = sqlx::query_scalar("select pg_try_advisory_lock($1)")
         .bind(LOCK_KEY)
@@ -235,26 +432,53 @@ pub async fn run_if_due(pool: &PgPool, config: &BackupConfig) -> anyhow::Result<
         let _ = conn.close().await;
         return Ok(Outcome::Locked);
     }
-    let outcome = locked_run(pool, &mut conn, config).await;
+    let outcome = locked_run(pool, &mut conn, config, one).await;
     let _ = conn.close().await;
     outcome
 }
 
-async fn locked_run(
+async fn locked_run<F, Fut>(
     pool: &PgPool,
     conn: &mut PgConnection,
     config: &BackupConfig,
-) -> anyhow::Result<Outcome> {
+    one: F,
+) -> anyhow::Result<Outcome>
+where
+    F: Fn(PgPool, Uuid, PathBuf) -> Fut,
+    Fut: Future<Output = anyhow::Result<bool>>,
+{
     if !claim(conn, config.interval).await? {
         return Ok(Outcome::NotDue);
     }
-    let written = match write(pool, &config.dir, OffsetDateTime::now_utc()).await {
+    let run = async {
+        ensure_space(&config.dir, config.min_free_bytes).await?;
+        write_with(pool, &config.dir, OffsetDateTime::now_utc(), one).await
+    };
+    let written = match run.await {
         Ok(written) => written,
         Err(e) => {
             record_failure(conn, &e).await?;
             return Err(e);
         }
     };
+    // A run that skipped an inventory is kept but is no success: the status says which and why,
+    // and nothing is rotated, so the older runs -- the only copies of that inventory -- stay.
+    if !written.manifest.skipped.is_empty() {
+        let list: Vec<String> = written
+            .manifest
+            .skipped
+            .iter()
+            .map(|s| format!("{}: {}", s.name, s.error))
+            .collect();
+        let e = anyhow::anyhow!(
+            "{} of {} inventories were not backed up ({}); older backups are kept",
+            written.manifest.skipped.len(),
+            written.manifest.skipped.len() + written.manifest.inventories.len(),
+            list.join("; ")
+        );
+        record_failure(conn, &e).await?;
+        return Err(e);
+    }
     record_success(conn, &written).await?;
     // After the success is recorded: the backup exists whether or not the old ones could go, and
     // a rotation that fails is still a failure the operator has to see -- it fills the disk.
@@ -272,6 +496,24 @@ pub fn tick(config: &BackupConfig) -> Duration {
     config.interval.min(Duration::from_secs(60))
 }
 
+/// One run in a task of its own, so a panic in it is a failure like any other -- recorded, and
+/// the loop goes on -- rather than the end of backups until the pod restarts.
+pub async fn supervised<Fut>(pool: &PgPool, run: Fut) -> anyhow::Result<Outcome>
+where
+    Fut: Future<Output = anyhow::Result<Outcome>> + Send + 'static,
+{
+    match tokio::spawn(run).await {
+        Ok(outcome) => outcome,
+        Err(join) => {
+            let e = anyhow::anyhow!("the backup run stopped: {join}");
+            if let Ok(mut conn) = pool.acquire().await {
+                let _ = record_failure(&mut conn, &e).await;
+            }
+            Err(e)
+        }
+    }
+}
+
 /// The backup loop, on every pod; the lock and the claim pick the one that runs.
 pub fn spawn(pool: PgPool, config: BackupConfig) -> JoinHandle<()> {
     tracing::info!(
@@ -285,7 +527,11 @@ pub fn spawn(pool: PgPool, config: BackupConfig) -> JoinHandle<()> {
         interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             interval.tick().await;
-            match run_if_due(&pool, &config).await {
+            let run = {
+                let (pool, config) = (pool.clone(), config.clone());
+                async move { run_if_due(&pool, &config).await }
+            };
+            match supervised(&pool, run).await {
                 Ok(Outcome::Ran(dir)) => {
                     metrics::counter!("taldro_backup_runs_total").increment(1);
                     tracing::info!(dir = %dir.display(), "backup written");
@@ -310,7 +556,8 @@ pub enum BackupState {
     Pending,
     /// The last run succeeded, within twice the interval.
     Ok,
-    /// The last success is older than twice the interval: the job is not running.
+    /// The last success -- or, with none yet, the last attempt -- is older than twice the
+    /// interval: the job is not running.
     Stale,
     /// The latest run failed; `last_error` says how.
     Failing,
@@ -318,9 +565,11 @@ pub enum BackupState {
 
 /// The state rule: a recorded error wins (it is cleared by the next success), then the age of
 /// the last success against twice the interval -- one missed run is a slow disk, two are a job
-/// that stopped.
+/// that stopped. With no success yet, the last attempt's age decides between `pending` and
+/// `stale`: a first run that never finished is not "pending" for ever.
 pub fn state(
     config: Option<&BackupConfig>,
+    last_attempt_at: Option<OffsetDateTime>,
     last_success_at: Option<OffsetDateTime>,
     has_error: bool,
     now: OffsetDateTime,
@@ -331,11 +580,44 @@ pub fn state(
     if has_error {
         return BackupState::Failing;
     }
-    match last_success_at {
-        None => BackupState::Pending,
-        Some(at) if now - at > config.interval * 2 => BackupState::Stale,
-        Some(_) => BackupState::Ok,
+    let too_old = |at: OffsetDateTime| now - at > config.interval * 2;
+    match (last_success_at, last_attempt_at) {
+        (Some(at), _) if too_old(at) => BackupState::Stale,
+        (Some(_), _) => BackupState::Ok,
+        (None, Some(at)) if too_old(at) => BackupState::Stale,
+        (None, _) => BackupState::Pending,
     }
+}
+
+/// `error` as the operator's card shows it: the backup directory named by its variable, and any
+/// other absolute path left out. The log keeps the paths.
+pub fn redact(error: &str, dir: Option<&Path>) -> String {
+    let dir = dir.map(|d| d.to_string_lossy().trim_end_matches('/').to_owned());
+    let mut out = String::with_capacity(error.len());
+    for (i, word) in error.split(' ').enumerate() {
+        if i > 0 {
+            out.push(' ');
+        }
+        if !word.starts_with('/') {
+            out.push_str(word);
+            continue;
+        }
+        // Keep what follows the path: "in /x/y:" reads "in <path>:".
+        let path = word.trim_end_matches([':', ',', ';', ')', '.']);
+        let tail = &word[path.len()..];
+        match dir.as_deref() {
+            Some(dir)
+                if !dir.is_empty()
+                    && path.strip_prefix(dir).is_some_and(|r| r.is_empty() || r.starts_with('/')) =>
+            {
+                out.push_str(DIR_PLACEHOLDER);
+                out.push_str(&path[dir.len()..]);
+            }
+            _ => out.push_str("<path>"),
+        }
+        out.push_str(tail);
+    }
+    out
 }
 
 /// `GET /server/backup`.
@@ -406,6 +688,7 @@ pub async fn backup_status(
     Ok(Json(BackupStatus {
         state: self::state(
             config,
+            row.last_attempt_at,
             row.last_success_at,
             row.last_error.is_some(),
             OffsetDateTime::now_utc(),
@@ -415,7 +698,9 @@ pub async fn backup_status(
         last_attempt_at: row.last_attempt_at,
         last_success_at: row.last_success_at,
         inventories: row.inventories,
-        last_error: row.last_error,
+        last_error: row
+            .last_error
+            .map(|e| redact(&e, config.map(|c| c.dir.as_path()))),
         last_error_at: row.last_error_at,
     }))
 }
@@ -433,20 +718,21 @@ mod tests {
             dir: "/b".into(),
             interval: Duration::from_secs(interval_secs),
             keep: 7,
+            min_free_bytes: 0,
         }
     }
 
     #[test]
     fn the_state_is_off_without_configuration_whatever_the_row_says() {
         let now = OffsetDateTime::now_utc();
-        assert_eq!(state(None, Some(now), true, now), BackupState::Off);
+        assert_eq!(state(None, Some(now), Some(now), true, now), BackupState::Off);
     }
 
     #[test]
     fn a_recorded_error_is_failing_even_beside_a_fresh_success() {
         let now = OffsetDateTime::now_utc();
         assert_eq!(
-            state(Some(&config(3600)), Some(now), true, now),
+            state(Some(&config(3600)), Some(now), Some(now), true, now),
             BackupState::Failing
         );
     }
@@ -456,10 +742,56 @@ mod tests {
         let now = OffsetDateTime::now_utc();
         let c = config(3600);
         let ago = |s: i64| Some(now - time::Duration::seconds(s));
-        assert_eq!(state(Some(&c), None, false, now), BackupState::Pending);
-        assert_eq!(state(Some(&c), ago(3601), false, now), BackupState::Ok);
-        assert_eq!(state(Some(&c), ago(7200), false, now), BackupState::Ok);
-        assert_eq!(state(Some(&c), ago(7201), false, now), BackupState::Stale);
+        assert_eq!(state(Some(&c), None, None, false, now), BackupState::Pending);
+        assert_eq!(state(Some(&c), ago(1), ago(3601), false, now), BackupState::Ok);
+        assert_eq!(state(Some(&c), ago(1), ago(7200), false, now), BackupState::Ok);
+        assert_eq!(
+            state(Some(&c), ago(1), ago(7201), false, now),
+            BackupState::Stale
+        );
+    }
+
+    /// Mutation: drop the `(None, Some(at)) if too_old(at)` arm -> a first run that never
+    /// finished reads `pending` for ever and the second assertion fails.
+    #[test]
+    fn with_no_success_yet_an_attempt_older_than_twice_the_interval_is_stale() {
+        let now = OffsetDateTime::now_utc();
+        let c = config(3600);
+        let ago = |s: i64| Some(now - time::Duration::seconds(s));
+        assert_eq!(state(Some(&c), ago(7200), None, false, now), BackupState::Pending);
+        assert_eq!(state(Some(&c), ago(7201), None, false, now), BackupState::Stale);
+    }
+
+    /// Mutation: `free >= estimate` (no floor) -> the second assertion fails.
+    #[test]
+    fn a_run_needs_room_for_the_last_runs_size_and_the_floor() {
+        assert!(enough_space(300, 100, 200));
+        assert!(!enough_space(299, 100, 200));
+        assert!(!enough_space(u64::MAX - 1, 1, u64::MAX));
+    }
+
+    /// Mutation: skip the replacement of other absolute paths -> `/etc/x` shows.
+    #[test]
+    fn the_status_names_the_variable_and_no_path() {
+        let dir = Path::new("/srv/backups/taldro");
+        assert_eq!(
+            redact(
+                "Permission denied (os error 13) in /srv/backups/taldro",
+                Some(dir)
+            ),
+            "Permission denied (os error 13) in TALDRO_BACKUP_DIR"
+        );
+        assert_eq!(
+            redact(
+                "/srv/backups/taldro/taldro-backup-20261225T090000Z already exists",
+                Some(dir)
+            ),
+            "TALDRO_BACKUP_DIR/taldro-backup-20261225T090000Z already exists"
+        );
+        assert_eq!(
+            redact("cannot open /etc/x: denied", Some(dir)),
+            "cannot open <path>: denied"
+        );
     }
 
     #[test]

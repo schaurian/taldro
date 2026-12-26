@@ -564,7 +564,9 @@ fn backups_are_on_by_default_and_an_empty_dir_turns_them_off() {
         backup.dir,
         std::path::PathBuf::from("/var/lib/taldro/backups")
     );
-    assert_eq!(backup.keep, 7);
+    // Three, not the binary's seven: the default volume shares its disk with the database.
+    // Mutation: `${TALDRO_BACKUP_KEEP:-7}` in compose.yml -> this fails.
+    assert_eq!(backup.keep, 3);
     assert!(
         repo_file("selfhost/compose.yml").contains(":/var/lib/taldro/backups"),
         "the directory the API writes to is a mounted volume, not the container's own layer"

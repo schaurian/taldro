@@ -63,7 +63,9 @@ export function BackupLine({ status, now }: { status: BackupStatus; now?: Date }
 
 export function BackupCard() {
   const status = useBackupStatus()
-  if (status.data === undefined) return null
+  // Off: nothing to see and nothing to do here -- an instance without scheduled backups (prod,
+  // staging) keeps the account page it had.
+  if (status.data === undefined || status.data.state === 'off') return null
   return (
     <Paper withBorder radius="lg" p="md" bg="var(--card)">
       <Stack gap="xs">

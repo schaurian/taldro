@@ -249,6 +249,8 @@ backup:
     storageClass: ""
     # Every API replica mounts it and one writes (an advisory lock picks it), so with
     # replicaCount above 1 this must be ReadWriteMany; the chart refuses to render otherwise.
+    # Without ReadWriteMany here the Deployment updates by Recreate (a short outage per rollout),
+    # since a surge pod could not mount the claim. Set it for an existingClaim that is RWX, too.
     accessModes: [ReadWriteOnce]
     # A claim of your own instead of the chart's, e.g. an NFS or rclone-backed volume.
     existingClaim: ""

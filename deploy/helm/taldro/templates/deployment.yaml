@@ -8,10 +8,16 @@ metadata:
 spec:
   replicas: {{ .Values.replicaCount }}
   strategy:
+    {{- /* A ReadWriteOnce backup claim mounts on one node at a time: a surge pod on another node
+         would wait for it for ever, and the rollout with it. So the old pod goes first. */}}
+    {{- if and .Values.backup.enabled (not (has "ReadWriteMany" .Values.backup.persistence.accessModes)) }}
+    type: Recreate
+    {{- else }}
     type: RollingUpdate
     rollingUpdate:
       maxUnavailable: 0
       maxSurge: 1
+    {{- end }}
   selector:
     matchLabels:
       {{- include "taldro.selectorLabels" . | nindent 6 }}

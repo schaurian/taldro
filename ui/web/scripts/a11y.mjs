@@ -313,7 +313,7 @@ const API = [
       inventories: 1,
       last_attempt_at: '2026-12-25T03:00:00Z',
       last_success_at: '2026-12-24T03:00:00Z',
-      last_error: 'Permission denied (os error 13) in /backups',
+      last_error: 'Permission denied (os error 13) in TALDRO_BACKUP_DIR',
       last_error_at: '2026-12-25T03:00:00Z',
     },
   ],

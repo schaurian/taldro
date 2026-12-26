@@ -38,7 +38,20 @@ fn config(dir: &Path, keep: u32) -> BackupConfig {
         dir: dir.to_owned(),
         interval: Duration::from_secs(3600),
         keep,
+        min_free_bytes: 0,
     }
+}
+
+fn mode(path: &Path) -> u32 {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(path).unwrap().permissions().mode() & 0o777
+}
+
+async fn status_row_error(pool: &PgPool) -> Option<String> {
+    sqlx::query_scalar("select last_error from backup_status")
+        .fetch_one(pool)
+        .await
+        .unwrap()
 }
 
 /// The names in `dir`, sorted.
@@ -97,6 +110,25 @@ async fn a_run_writes_every_inventory_and_a_manifest_and_spends_no_cooldown(pool
     )
     .await;
     create_item(&app, &s, garage, json!({ "name": "Ladder" })).await;
+    let receipt = app
+        .post(
+            &format!("/inventories/{}/receipts", s.inventory_id),
+            &s.token,
+            json!({ "source": { "kind": "text", "text": "Baumarkt Kessler\nBohrer 129,00" } }),
+        )
+        .await
+        .expect(StatusCode::CREATED)
+        .json()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    create_item(
+        &app,
+        &s,
+        s.inventory_id,
+        json!({ "name": "Bohrer", "purchase": { "receipt_id": receipt } }),
+    )
+    .await;
     let scratch = Scratch::new();
 
     let written = backup::write(&pool, &scratch.0, datetime!(2026-12-25 09:00:00 UTC))
@@ -135,6 +167,19 @@ async fn a_run_writes_every_inventory_and_a_manifest_and_spends_no_cooldown(pool
         home.keys().any(|k| k.starts_with("images/")),
         "the photographs ride along: {:?}",
         home.keys()
+    );
+    // MUST-RUN mutation (B1): `head_as(.., false)` in `archive_one` -> no receipt in the archive.
+    assert!(
+        home.contains_key(&format!("receipts/{receipt}.txt")),
+        "the receipts ride along too: a backup is the owners' copy: {:?}",
+        home.keys()
+    );
+    // Mutation: DIR_MODE 0o755 / FILE_MODE 0o644 -> these fail. Receipts are in there.
+    assert_eq!(mode(&written.dir), 0o700, "the run's directory");
+    assert_eq!(mode(&written.dir.join(backup::MANIFEST)), 0o600);
+    assert_eq!(
+        mode(&written.dir.join(&manifest.inventories[0].file)),
+        0o600
     );
     let garage_doc =
         entries(&std::fs::read(written.dir.join(&manifest.inventories[1].file)).unwrap());
@@ -212,6 +257,9 @@ async fn rotation_keeps_the_newest_runs_and_a_new_run_clears_a_dead_partial(pool
         backup::write(&pool, &scratch.0, at).await.unwrap();
     }
     std::fs::create_dir(scratch.0.join(".partial-20261225T050000Z")).unwrap();
+    // A FILE of a partial's name: not a run either, and it must not stop every run from now on.
+    // Mutation: drop the `remove_file` branch -> the run below fails on it.
+    std::fs::write(scratch.0.join(".partial-stray"), b"x").unwrap();
     // Not a run: rotation leaves whatever it did not write alone.
     std::fs::write(scratch.0.join("notes.txt"), b"mine").unwrap();
 
@@ -221,6 +269,7 @@ async fn rotation_keeps_the_newest_runs_and_a_new_run_clears_a_dead_partial(pool
         names(&scratch.0),
         vec![
             ".partial-20261225T050000Z".to_owned(),
+            ".partial-stray".to_owned(),
             "notes.txt".to_owned(),
             "taldro-backup-20261225T030000Z".to_owned(),
             "taldro-backup-20261225T040000Z".to_owned(),
@@ -293,16 +342,19 @@ async fn a_failing_run_deletes_nothing_and_the_operator_sees_why(pool: PgPool) {
             .unwrap();
         backup::write(&pool, &scratch.0, at).await.unwrap();
     }
-    // A run cannot clear this away: a file where a dead partial directory would be.
-    std::fs::write(scratch.0.join(".partial-blocker"), b"x").unwrap();
-    let cfg = config(&scratch.0, 1);
+    // A disk that cannot hold another run: no run starts, and none is half written.
+    let mut cfg = config(&scratch.0, 1);
+    cfg.min_free_bytes = u64::MAX;
 
     let failed = backup::run_if_due(&pool, &cfg).await;
-    assert!(failed.is_err(), "the run fails");
+    let failed = failed.expect_err("the run fails");
+    assert!(
+        format!("{failed:#}").contains("not enough free space"),
+        "{failed:#}"
+    );
     assert_eq!(
         names(&scratch.0),
         vec![
-            ".partial-blocker".to_owned(),
             "taldro-backup-20261225T010000Z".to_owned(),
             "taldro-backup-20261225T020000Z".to_owned(),
         ],
@@ -323,9 +375,13 @@ async fn a_failing_run_deletes_nothing_and_the_operator_sees_why(pool: PgPool) {
         .expect(StatusCode::OK)
         .json();
     assert_eq!(status["state"], "failing");
+    // Mutation: return `row.last_error` unredacted -> the scratch path shows.
+    let shown = status["last_error"].as_str().unwrap();
+    assert!(shown.contains("not enough free space"), "{status}");
+    assert!(shown.contains("TALDRO_BACKUP_DIR"), "{status}");
     assert!(
-        !status["last_error"].as_str().unwrap().is_empty(),
-        "{status}"
+        !shown.contains(&*scratch.0.to_string_lossy()),
+        "no path on the card: {status}"
     );
     assert!(status["last_error_at"].is_string());
     assert!(status["last_success_at"].is_null());
@@ -333,7 +389,7 @@ async fn a_failing_run_deletes_nothing_and_the_operator_sees_why(pool: PgPool) {
     assert_eq!(status["interval_seconds"], 3600);
 
     // Fixed, and due again: the success clears the error.
-    std::fs::remove_file(scratch.0.join(".partial-blocker")).unwrap();
+    let cfg = config(&scratch.0, 1);
     sqlx::query("update backup_status set last_attempt_at = now() - interval '2 hours'")
         .execute(&pool)
         .await
@@ -372,4 +428,101 @@ async fn only_the_operator_sees_the_backup_status(pool: PgPool) {
     app.req("GET", "/api/v1/server/backup", None, None)
         .await
         .expect(StatusCode::UNAUTHORIZED);
+}
+
+/// MUST-RUN mutation (data): drop the `remove_dir_all(&partial)` on failure -> the half-written
+/// run stays on a disk that may be full.
+#[sqlx::test]
+async fn a_run_that_fails_deletes_its_partial_directory_at_once(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let _s = bootstrap(&app).await;
+    let scratch = Scratch::new();
+    let full = |_pool: PgPool, _id: uuid::Uuid, path: PathBuf| async move {
+        std::fs::write(&path, b"half an archive").unwrap();
+        Err::<bool, _>(anyhow::Error::new(std::io::Error::other(
+            "No space left on device",
+        )))
+    };
+    let failed = backup::write_with(&pool, &scratch.0, datetime!(2026-12-25 09:00:00 UTC), full)
+        .await
+        .expect_err("a full disk fails the run");
+    assert!(format!("{failed:#}").contains("No space left"));
+    assert!(
+        names(&scratch.0).is_empty(),
+        "nothing of the run is left: {:?}",
+        names(&scratch.0)
+    );
+}
+
+/// MUST-RUN mutations (data): `Err(e) => return Err(e)` for every inventory error -> the other
+/// inventory is not backed up; rotate after a run that skipped one -> the older run, the bad
+/// inventory's only copy with keep = 1, is deleted.
+#[sqlx::test]
+async fn one_inventory_that_fails_is_skipped_recorded_and_rotates_nothing(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let garage = create_inventory(&app, &s, "Garage").await;
+    create_item(&app, &s, garage, json!({ "name": "Ladder" })).await;
+    let scratch = Scratch::new();
+    backup::write(&pool, &scratch.0, datetime!(2026-12-25 01:00:00 UTC))
+        .await
+        .unwrap();
+    let cfg = config(&scratch.0, 1);
+
+    let bad = s.inventory_id;
+    let one = move |pool: PgPool, id: uuid::Uuid, path: PathBuf| async move {
+        if id == bad {
+            std::fs::write(&path, b"half").unwrap();
+            // A database error, not the destination's: that inventory only.
+            return Err(anyhow::Error::new(sqlx::Error::RowNotFound).context("reading the items"));
+        }
+        backup::archive_one(pool, id, path).await
+    };
+    let failed = backup::run_if_due_with(&pool, &cfg, one)
+        .await
+        .expect_err("a run that skipped an inventory is no success");
+    assert!(format!("{failed:#}").contains("1 of 2 inventories"), "{failed:#}");
+
+    let runs = names(&scratch.0);
+    assert_eq!(runs.len(), 2, "the older run is kept: {runs:?}");
+    let newest = scratch.0.join(&runs[1]);
+    let manifest = read_manifest(&newest);
+    assert_eq!(
+        manifest.inventories.iter().map(|i| i.id).collect::<Vec<_>>(),
+        vec![garage],
+        "the rest is written"
+    );
+    assert_eq!(manifest.skipped.len(), 1);
+    assert_eq!(manifest.skipped[0].id, bad);
+    assert!(manifest.skipped[0].error.contains("reading the items"));
+    assert_eq!(
+        names(&newest),
+        {
+            let mut v = vec![manifest.inventories[0].file.clone(), backup::MANIFEST.to_owned()];
+            v.sort();
+            v
+        },
+        "the skipped inventory's half-written file is gone"
+    );
+    let error = status_row_error(&pool).await.expect("an error recorded");
+    assert!(error.contains("not backed up"), "{error}");
+}
+
+/// MUST-RUN mutation: `Ok(run.await)` in place of `tokio::spawn(run).await` in `supervised` -> the
+/// panic reaches the loop (this test) and ends it.
+#[sqlx::test]
+async fn a_panicking_run_is_a_recorded_failure_and_the_next_tick_runs(pool: PgPool) {
+    let failed = backup::supervised(&pool, async {
+        panic!("boom");
+        #[allow(unreachable_code)]
+        Ok(Outcome::NotDue)
+    })
+    .await
+    .expect_err("a panic is a failure");
+    assert!(format!("{failed:#}").contains("boom"), "{failed:#}");
+    let error = status_row_error(&pool).await.expect("an error recorded");
+    assert!(error.contains("boom"), "{error}");
+
+    let next = backup::supervised(&pool, async { Ok(Outcome::NotDue) }).await;
+    assert!(matches!(next, Ok(Outcome::NotDue)));
 }
