@@ -32,6 +32,11 @@
       "groupName": "web dependencies"
     },
     {
+      "description": "axe-core gets its own PR, out of the web dependencies group: a new axe can enable a rule (4.14 turned on label-content-name-mismatch, which the items layout button fails), and the a11y fix has to land with that bump, not block every other web update",
+      "matchPackageNames": ["axe-core"],
+      "groupName": "axe-core"
+    },
+    {
       "description": "Java in .mise.toml is bumped by hand: Renovate proposes temurin versions that do not exist (25.0.5+100000002.0.LTS broke mise installs on main and the iOS job), and CI pins Java 21 via setup-java, so the two must move together",
       "matchManagers": ["mise"],
       "matchDepNames": ["java"],
