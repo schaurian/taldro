@@ -76,6 +76,11 @@ pub fn jpeg_info(b: &[u8]) -> Option<JpegInfo> {
     None
 }
 
+#[cfg(test)]
+thread_local! {
+    static MEASURED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// The glyphs a document uses: each one's advance, and the character it stands for.
 #[derive(Default)]
 struct Glyphs {
@@ -91,6 +96,8 @@ impl Glyphs {
     }
 
     fn advance(gid: u16) -> f32 {
+        #[cfg(test)]
+        MEASURED.with(|n| n.set(n.get() + 1));
         let f = face();
         f32::from(f.glyph_hor_advance(ttf_parser::GlyphId(gid)).unwrap_or(0)) * 1000.0
             / f32::from(f.units_per_em())
@@ -118,20 +125,31 @@ impl Glyphs {
 }
 
 /// `s` cut to fit `max` points at `size`, with an ellipsis when it was cut.
+///
+/// One pass over at most a budget of characters: no glyph that sets text is narrower than
+/// [`MIN_ADVANCE_EM`], so more than `max / (size × that)` characters can never fit, and each one is
+/// measured once (the cut that leaves room for the ellipsis is remembered on the way).
 fn fit(s: &str, size: f32, max: f32) -> String {
-    if Glyphs::width(s, size) <= max {
-        return s.to_owned();
-    }
-    let mut chars: Vec<char> = s.chars().collect();
-    while !chars.is_empty() {
-        chars.pop();
-        let t: String = chars.iter().collect::<String>() + "…";
-        if Glyphs::width(&t, size) <= max {
-            return t;
+    let budget = (max / (size * MIN_ADVANCE_EM)).ceil() as usize + 1;
+    let ellipsis = Glyphs::width("…", size);
+    let mut width = 0.0;
+    let mut cut = 0;
+    for (n, (i, c)) in s.char_indices().enumerate() {
+        let w = Glyphs::advance(Glyphs::glyph(c).0) * size / 1000.0;
+        if n == budget || width + w > max {
+            return format!("{}…", &s[..cut]);
+        }
+        width += w;
+        if width + ellipsis <= max {
+            cut = i + c.len_utf8();
         }
     }
-    String::new()
+    s.to_owned()
 }
+
+/// The narrowest advance of a printable glyph in DejaVu Sans, in ems, rounded down: a space and the
+/// narrow letters are about 0.28.
+const MIN_ADVANCE_EM: f32 = 0.2;
 
 enum Op {
     Text {
@@ -308,16 +326,20 @@ impl Layout<'_> {
         self.rule(y, 0.88);
     }
 
+    /// One line per currency, each placed on its own: a section with more currencies than a page
+    /// holds lines continues on the next page instead of running off the bottom of this one.
     fn totals(&mut self, label: &str, t: &Totals, cont: Option<&str>) {
-        let lines = t.by_currency.len().max(1) as f32;
-        self.ensure(lines * 12.0 + 10.0, cont);
+        self.ensure(12.0 + 10.0, cont);
         let what = format!("{label} · {} items, {} not valued", t.items, t.not_valued);
         self.text(76.0, self.y - 12.0, 8.5, 0.0, fit(&what, 8.5, 480.0));
         if t.by_currency.is_empty() {
             self.right(W - M, self.y - 12.0, 8.5, 0.5, "no values");
             self.y -= 12.0;
         }
-        for (currency, minor) in &t.by_currency {
+        for (i, (currency, minor)) in t.by_currency.iter().enumerate() {
+            if i > 0 {
+                self.ensure(12.0, cont);
+            }
             let m = super::model::Money {
                 minor: *minor,
                 currency: currency.clone(),
@@ -332,13 +354,25 @@ impl Layout<'_> {
 /// The PDF. `thumbs` holds the JPEG thumbnail of every item whose photo goes in (already capped
 /// by the caller); `photos_left_out` is how many photos the cap kept out, said in the summary.
 pub fn write(r: &Report, thumbs: &HashMap<Uuid, Vec<u8>>, photos_left_out: usize) -> Vec<u8> {
+    let (pages, images) = lay_out(r, thumbs, photos_left_out);
+    emit(r, pages, &images)
+}
+
+type Images<'a> = Vec<(&'a [u8], JpegInfo)>;
+
+/// Every page's drawing operations, footers included, and the thumbnails they place.
+fn lay_out<'a>(
+    r: &Report,
+    thumbs: &'a HashMap<Uuid, Vec<u8>>,
+    photos_left_out: usize,
+) -> (Vec<Vec<Op>>, Images<'a>) {
     let mut layout = Layout {
         report: r,
         pages: Vec::new(),
         y: TOP,
     };
     layout.new_page();
-    let mut images: Vec<(&[u8], JpegInfo)> = Vec::new();
+    let mut images: Images<'a> = Vec::new();
     for s in &r.sections {
         layout.ensure(22.0 + ROW, None);
         layout.heading(&s.title);
@@ -363,6 +397,11 @@ pub fn write(r: &Report, thumbs: &HashMap<Uuid, Vec<u8>>, photos_left_out: usize
         "Values are purchase prices as recorded, multiplied by the quantity; totals are per currency."
             .to_owned(),
     ];
+    if let Some(n) = r.truncated_at {
+        notes.push(format!(
+            "This scope holds more than {n} items; only the first {n} are in this report. Report one box at a time for the rest."
+        ));
+    }
     if photos_left_out > 0 {
         notes.push(format!(
             "{photos_left_out} photos were left out of this PDF to keep it small; the CSV and the app still have them."
@@ -395,8 +434,7 @@ pub fn write(r: &Report, thumbs: &HashMap<Uuid, Vec<u8>>, photos_left_out: usize
             s: "taldro".to_owned(),
         });
     }
-
-    emit(r, layout.pages, &images)
+    (layout.pages, images)
 }
 
 fn emit(r: &Report, pages: Vec<Vec<Op>>, images: &[(&[u8], JpegInfo)]) -> Vec<u8> {
@@ -578,7 +616,7 @@ mod tests {
         let room = row("Küche", None);
         let mut drill = priced(row("Bohrmaschine Größe 3", Some(room.id)), 12900, "EUR");
         drill.quantity = 2;
-        drill.properties.insert("serial".into(), "SN-4711".into());
+        drill.serial = Some("SN-4711".into());
         let pdf = write(&report(vec![room, drill]), &HashMap::new(), 0);
         assert!(pdf.starts_with(b"%PDF-"));
         let t = text_of(&pdf);
@@ -615,6 +653,54 @@ mod tests {
             0,
         );
         assert!(text_of(&pdf).contains('?'));
+    }
+
+    /// H2: cutting a 200 000-character name measures a bounded number of glyphs, once each.
+    /// Mutation (MR14): drop `n == budget ||` -> every character of the run is measured and the
+    /// count assertion fails. (The pop-and-remeasure loop this replaced measured ~2·10^10.)
+    #[test]
+    fn fitting_a_huge_name_measures_a_bounded_number_of_glyphs() {
+        // Narrow letters, and combining marks, which advance by nothing: without the budget the
+        // second string is measured to its end however narrow the column.
+        for long in ["i".repeat(200_000), "\u{301}".repeat(200_000)] {
+            let before = MEASURED.with(std::cell::Cell::get);
+            let out = fit(&long, 8.5, 196.0);
+            let measured = MEASURED.with(std::cell::Cell::get) - before;
+            assert!(measured < 300, "{measured} glyphs measured");
+            assert!(out.ends_with('…'), "{:?}", out.chars().last());
+            assert!(Glyphs::width(&out, 8.5) <= 196.0);
+        }
+        assert_eq!(fit("Bohrer", 8.5, 196.0), "Bohrer");
+        let cut = fit(&"W".repeat(100), 8.5, 50.0);
+        assert!(cut.ends_with('…') && Glyphs::width(&cut, 8.5) <= 50.0, "{cut}");
+    }
+
+    /// A section with more currencies than a page holds lines: every line stays on a page.
+    /// Mutation (MR15): drop the per-line `self.ensure(12.0, cont)` in `totals` -> the lines run
+    /// below the bottom margin and the assertion fails.
+    #[test]
+    fn a_totals_block_taller_than_a_page_continues_on_the_next() {
+        let room = row("Tresor", None);
+        let mut rows = vec![room.clone()];
+        for i in 0..80u32 {
+            let code = format!(
+                "{}{}{}",
+                char::from(b'A' + (i / 26 % 26) as u8),
+                char::from(b'A' + (i % 26) as u8),
+                'X'
+            );
+            rows.push(priced(row(&format!("Münze {i}"), Some(room.id)), 100, &code));
+        }
+        let r = report(rows);
+        assert_eq!(r.totals.by_currency.len(), 80);
+        let (pages, _) = lay_out(&r, &HashMap::new(), 0);
+        for (p, ops) in pages.iter().enumerate() {
+            for op in ops {
+                if let Op::Text { y, s, .. } = op {
+                    assert!(*y >= M - 0.01, "page {p}: {s:?} at y {y}");
+                }
+            }
+        }
     }
 
     #[test]

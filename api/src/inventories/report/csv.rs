@@ -22,24 +22,36 @@ pub const HEADER: [&str; 16] = [
     "Photo",
 ];
 
-/// A text cell, defused and quoted. A cell a spreadsheet would read as a formula gets a leading
-/// `'` (CSV injection); every cell with a quote, a comma or a line break is quoted.
-pub fn text_cell(s: &str) -> String {
-    let defused = if s.starts_with(['=', '+', '-', '@', '\t', '\r']) {
-        format!("'{s}")
-    } else {
-        s.to_owned()
-    };
-    number_cell(&defused)
+/// `s` with a `'` before every character a spreadsheet would start a formula with (`=`, `+`, `-`,
+/// `@`, a tab, a carriage return), wherever a cell can start: at the beginning, and after a `;`, a
+/// tab or a line break -- the separators a spreadsheet in another locale, or one that ignores the
+/// quotes, splits on (CSV injection).
+fn defuse(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    let mut at_start = true;
+    for c in s.chars() {
+        if at_start && matches!(c, '=' | '+' | '-' | '@' | '\t' | '\r') {
+            out.push('\'');
+        }
+        out.push(c);
+        at_start = matches!(c, ';' | '\t' | '\n' | '\r');
+    }
+    out
 }
 
-/// A cell this module wrote itself (a number, a date): quoted if it has to be, never defused, so
-/// a negative number stays a number.
+/// A text cell: defused, and always quoted, quotes doubled.
+pub fn text_cell(s: &str) -> String {
+    format!("\"{}\"", defuse(s).replace('"', "\"\""))
+}
+
+/// A cell this module wrote itself (a number, a date): defused like any other, unquoted so a
+/// spreadsheet reads it as a number. Prices and quantities are never negative.
 fn number_cell(s: &str) -> String {
-    if s.contains(['"', ',', '\n', '\r']) {
-        format!("\"{}\"", s.replace('"', "\"\""))
+    let d = defuse(s);
+    if d.contains(['"', ',', ';', '\n', '\r']) {
+        format!("\"{}\"", d.replace('"', "\"\""))
     } else {
-        s.to_owned()
+        d
     }
 }
 
@@ -122,10 +134,21 @@ pub fn write(r: &Report) -> Vec<u8> {
             number_cell(&generated),
         ],
     );
+    if let Some(n) = r.truncated_at {
+        row(
+            &mut out,
+            &[
+                text_cell("Note"),
+                text_cell(&format!(
+                    "This scope holds more than {n} items; only the first {n} are in this report. Report one box at a time for the rest."
+                )),
+            ],
+        );
+    }
     out.push_str("\r\n");
     row(
         &mut out,
-        &HEADER.iter().map(|h| (*h).to_owned()).collect::<Vec<_>>(),
+        &HEADER.iter().map(|h| text_cell(h)).collect::<Vec<_>>(),
     );
     for s in &r.sections {
         for l in &s.lines {
@@ -141,15 +164,21 @@ pub fn write(r: &Report) -> Vec<u8> {
 mod tests {
     use super::*;
 
-    /// Mutation (MR6): `text_cell` without the defusing branch -> `=HYPERLINK(...)` goes out as a
-    /// live formula and the first assertion fails.
+    /// M5: every text cell is quoted; a formula start is defused at the start and after `;`.
+    /// Mutation (MR6): `defuse` returning `s.to_owned()` -> `=HYPERLINK(...)` goes out live and
+    /// the first assertion fails. Mutation (MR16): `at_start = false` after every character -> the
+    /// `;=` case fails.
     #[test]
-    fn a_formula_is_defused_and_quotes_are_doubled() {
+    fn a_formula_is_defused_everywhere_and_every_text_cell_is_quoted() {
         assert_eq!(text_cell("=HYPERLINK(\"x\")"), "\"'=HYPERLINK(\"\"x\"\")\"");
-        assert_eq!(text_cell("-1"), "'-1");
-        assert_eq!(text_cell("@cmd"), "'@cmd");
+        assert_eq!(text_cell("-1"), "\"'-1\"");
+        assert_eq!(text_cell("@cmd"), "\"'@cmd\"");
         assert_eq!(text_cell("a, b"), "\"a, b\"");
-        assert_eq!(text_cell("Größe 3"), "Größe 3");
-        assert_eq!(text_cell("line\nbreak"), "\"line\nbreak\"");
+        assert_eq!(text_cell("Größe 3"), "\"Größe 3\"");
+        assert_eq!(text_cell("Bosch;=cmd|' /C calc'!A0"), "\"Bosch;'=cmd|' /C calc'!A0\"");
+        assert_eq!(text_cell("a\n+b"), "\"a\n'+b\"");
+        assert_eq!(text_cell("\tx"), "\"'\tx\"");
+        assert_eq!(text_cell("1-2"), "\"1-2\"", "a dash inside a cell is no formula");
+        assert_eq!(number_cell("129.00"), "129.00");
     }
 }

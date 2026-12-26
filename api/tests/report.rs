@@ -9,17 +9,46 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-/// The CSV's data rows (after the two head lines, the blank line and the header), split on
-/// commas -- the fixtures below have no comma or quote in them.
-fn csv_rows(body: &str) -> Vec<Vec<String>> {
+/// Every record of a CSV body, quotes undone (RFC 4180: `""` is a quote inside a quoted cell).
+fn records(body: &str) -> Vec<Vec<String>> {
     let body = body.trim_start_matches('\u{feff}');
-    let lines: Vec<&str> = body.split("\r\n").filter(|l| !l.is_empty()).collect();
-    assert!(lines[0].starts_with("Insurance report,"), "{body}");
-    assert!(lines[2].starts_with("Room,Location,Name,"), "{body}");
-    lines[3..]
+    let mut out = Vec::new();
+    let (mut rec, mut cell) = (Vec::new(), String::new());
+    let (mut quoted, mut chars) = (false, body.chars().peekable());
+    while let Some(c) = chars.next() {
+        match (quoted, c) {
+            (true, '"') if chars.peek() == Some(&'"') => {
+                chars.next();
+                cell.push('"');
+            }
+            (true, '"') => quoted = false,
+            (true, c) => cell.push(c),
+            (false, '"') => quoted = true,
+            (false, ',') => rec.push(std::mem::take(&mut cell)),
+            (false, '\r') => {}
+            (false, '\n') => {
+                rec.push(std::mem::take(&mut cell));
+                out.push(std::mem::take(&mut rec));
+            }
+            (false, c) => cell.push(c),
+        }
+    }
+    if !cell.is_empty() || !rec.is_empty() {
+        rec.push(cell);
+        out.push(rec);
+    }
+    out
+}
+
+/// The CSV's data rows: every record after the header row.
+fn csv_rows(body: &str) -> Vec<Vec<String>> {
+    let all = records(body);
+    assert_eq!(all[0][0], "Insurance report", "{body}");
+    let header = all
         .iter()
-        .map(|l| l.split(',').map(str::to_owned).collect())
-        .collect()
+        .position(|r| r.len() > 2 && r[0] == "Room" && r[2] == "Name")
+        .unwrap_or_else(|| panic!("no header in {body}"));
+    all[header + 1..].to_vec()
 }
 
 fn named<'a>(rows: &'a [Vec<String>], name: &str) -> &'a Vec<String> {
@@ -53,7 +82,8 @@ async fn seed(app: &App, s: &Session) -> (Uuid, Uuid, Uuid) {
         app,
         s,
         json!({ "name": "Mixer", "parent_id": shelf, "quantity": 2,
-                "properties": { "Brand": "Bosch", "serial number": "SN-1" },
+                "properties": { "make": "Other", "Brand": "Bosch", "serial number": "SN-1",
+                                "Modell": "  ", "Typ": "MUM5", "colour": "white" },
                 "purchase": { "price_minor": 12900, "currency": "EUR", "purchased_on": "2024-03-15",
                               "receipt_id": receipt } }),
     )
@@ -79,6 +109,13 @@ async fn seed(app: &App, s: &Session) -> (Uuid, Uuid, Uuid) {
     .await
     .expect(StatusCode::NO_CONTENT);
     item(app, s, json!({ "name": "Bike" })).await;
+    let gone = item(app, s, json!({ "name": "Gone" })).await;
+    app.delete(
+        &format!("/inventories/{}/items/{gone}", s.inventory_id),
+        &s.token,
+    )
+    .await
+    .expect(StatusCode::NO_CONTENT);
     (kitchen, shelf, mixer)
 }
 
@@ -92,6 +129,9 @@ async fn csv(app: &App, token: &str, inv: Uuid, query: &str) -> Resp {
 
 /// Mutation (MR7, must-run): drop `and deleted_at is null` from the recursive member of
 /// `report::rows` -> "Old" is a row and the Kitchen EUR total reads 1257.99.
+/// Mutation (MR11): drop `and deleted_at is null` from the anchor -> the trashed top-level "Gone"
+/// is a row. Brand, model and serial are picked in SQL: the first alias with a value wins
+/// (`Brand` before `make`), an empty one is skipped (`Modell` -> `Typ`).
 /// Mutation (MR3, must-run): value without `* quantity` -> 129.00 instead of 258.00.
 #[sqlx::test]
 async fn the_csv_groups_by_room_and_totals_per_currency(pool: PgPool) {
@@ -114,6 +154,10 @@ async fn the_csv_groups_by_room_and_totals_per_currency(pool: PgPool) {
         "a trashed item is not in the report"
     );
     assert!(
+        rows.iter().all(|r| r[2] != "Gone"),
+        "a trashed top-level item is not in the report"
+    );
+    assert!(
         rows.iter().all(|r| r[2] != "Shelf"),
         "a box without a purchase is a place"
     );
@@ -121,6 +165,7 @@ async fn the_csv_groups_by_room_and_totals_per_currency(pool: PgPool) {
     assert_eq!(mixer[0], "Kitchen");
     assert_eq!(mixer[1], "Shelf");
     assert_eq!(mixer[4], "Bosch");
+    assert_eq!(mixer[5], "MUM5");
     assert_eq!(mixer[6], "SN-1");
     assert_eq!(mixer[7], "2");
     assert_eq!(mixer[8], "2024-03-15");
@@ -185,7 +230,7 @@ async fn a_box_scope_is_its_subtree_and_nothing_else(pool: PgPool) {
         .await
         .expect(StatusCode::OK);
     let text = res.text();
-    assert!(text.contains("Scope,Kitchen › Shelf,"), "{text}");
+    assert_eq!(records(&text)[1][..2], ["Scope", "Kitchen › Shelf"], "{text}");
     let rows = csv_rows(&text);
     let names: Vec<&str> = rows
         .iter()
@@ -276,6 +321,111 @@ async fn the_pdf_reads_back(pool: PgPool) {
         assert!(text.contains(want), "{want:?} not in {text:?}");
     }
     assert!(!text.contains("Old"), "a trashed item is not in the PDF");
+}
+
+/// H3: one report per member, inventory and format per ten seconds -- the other format is its
+/// own turn, so "PDF, then CSV" works.
+/// Mutation (MR19): drop the refusal in `Cooldowns::claim` -> the second CSV is a 200.
+#[sqlx::test]
+async fn a_second_report_of_the_same_format_waits(pool: PgPool) {
+    let app = App::new(pool);
+    let s = bootstrap(&app).await;
+    item(&app, &s, json!({ "name": "Bike" })).await;
+    csv(&app, &s.token, s.inventory_id, "")
+        .await
+        .expect(StatusCode::OK);
+    let again = csv(&app, &s.token, s.inventory_id, "").await;
+    assert_eq!(again.status, StatusCode::TOO_MANY_REQUESTS, "{}", again.text());
+    assert_eq!(again.code(), "rate_limited");
+    app.get(
+        &format!("/inventories/{}/report?format=pdf", s.inventory_id),
+        &s.token,
+    )
+    .await
+    .expect(StatusCode::OK);
+}
+
+/// H3 / "PDF takes no slot": both formats hold an export slot, so a server whose slots are all
+/// taken refuses both, and spends nobody's cooldown doing it.
+/// Mutation (MR20): `Some(state.export_slots.take()?)` -> `state.export_slots.take().ok()` ->
+/// both reports are built and the 503 assertions fail.
+#[sqlx::test]
+async fn a_busy_server_refuses_both_formats(pool: PgPool) {
+    let app = App::new(pool);
+    let s = bootstrap(&app).await;
+    let held: Vec<_> = (0..taldro::inventories::export::SLOTS)
+        .map(|_| app.state.export_slots.take().unwrap())
+        .collect();
+    for format in ["pdf", "csv"] {
+        let res = app
+            .get(
+                &format!("/inventories/{}/report?format={format}", s.inventory_id),
+                &s.token,
+            )
+            .await
+            .expect(StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(res.json()["error"]["details"]["reason"], "export_busy");
+    }
+    drop(held);
+    csv(&app, &s.token, s.inventory_id, "")
+        .await
+        .expect(StatusCode::OK);
+}
+
+/// M6: the slot is held until the body has been read, not only until the document is built: the
+/// document stays in memory for as long as the client takes to read it.
+/// Mutation (MR21): `_slot: slot` -> `_slot: None` (the permit dropped with the handler) -> the
+/// slot is back before the body is read and the first assertion fails.
+#[sqlx::test]
+async fn the_slot_is_held_until_the_body_is_read(pool: PgPool) {
+    use http_body_util::BodyExt as _;
+    let app = App::new(pool);
+    let s = bootstrap(&app).await;
+    item(&app, &s, json!({ "name": "Bike" })).await;
+    let slots = taldro::inventories::export::SLOTS;
+    let req = http::Request::get(format!(
+        "/api/v1/inventories/{}/report?format=csv",
+        s.inventory_id
+    ))
+    .header("authorization", format!("Bearer {}", s.token))
+    .body(axum::body::Body::empty())
+    .unwrap();
+    let res = tower::ServiceExt::oneshot(app.router.clone(), req)
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    assert_eq!(app.state.export_slots.available(), slots - 1, "held while unread");
+    let body = res.into_body().collect().await.unwrap().to_bytes();
+    assert!(body.len() > 10);
+    assert_eq!(app.state.export_slots.available(), slots, "back once read");
+}
+
+/// H3: a scope of more than `MAX_ROWS` items is cut there, and the report says so.
+/// Mutation (MR22): `rows.truncate(MAX_ROWS)` removed -> 20 001 data rows and the count fails.
+#[sqlx::test]
+async fn a_huge_scope_is_cut_and_says_so(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let n = taldro::inventories::report::MAX_ROWS;
+    sqlx::query(
+        "insert into items (id, inventory_id, name)
+         select gen_random_uuid(), $1, 'Ding ' || g from generate_series(1, $2) g",
+    )
+    .bind(s.inventory_id)
+    .bind(i32::try_from(n + 1).unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let text = csv(&app, &s.token, s.inventory_id, "")
+        .await
+        .expect(StatusCode::OK)
+        .text();
+    let all = records(&text);
+    assert_eq!(all[2][0], "Note", "{:?}", &all[..3]);
+    assert!(all[2][1].contains(&format!("more than {n} items")));
+    let rows = csv_rows(&text);
+    let items = rows.iter().filter(|r| !r[2].contains("otal (")).count();
+    assert_eq!(items, n);
 }
 
 /// A coloured photo, so the sample's thumbnails are visible.

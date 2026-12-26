@@ -68,17 +68,34 @@ Rendering runs in `spawn_blocking`.
 
 The CSV is UTF-8 with a BOM (so spreadsheets read umlauts correctly), RFC 4180 quoting, and one
 header row. Each section's rows are followed by a `Total` row for each currency, and the file ends
-with the report total for each currency. A text cell that starts with `=`, `+`, `-`, `@`, a tab or
-a carriage return gets a leading `'` (CSV injection). The quoting is written by hand, with no new
-crate.
+with the report total for each currency. Every text cell is quoted. Wherever a cell could begin,
+a `=`, `+`, `-`, `@`, tab or carriage return gets a leading `'` (CSV injection). A cell can begin
+at the start of a value, and after a `;`, a tab or a line break, the separators that a spreadsheet
+in another locale, or one that ignores quotes, splits on. The quoting is written by hand, with no
+new crate.
 
 ### Weight
 
-A PDF holds one of the export's slots (`export::Slots`, 3 per process). If all three are taken,
-the answer is a 503 `export_busy`. The CSV reads text only and needs no slot. There is no
-cooldown: the export's per-member minute would turn "PDF, then CSV" into a 429 and would also
-block the zip export. The PDF's memory is bounded by the thumbnail cap above. On a demo instance
-the route is blocked, as the export is (demo spec D7).
+Both formats hold one of the export's slots (`export::Slots`, 3 per process) from the start of
+the work until the last byte of the body has been sent, because the finished document stays in
+memory while a slow client reads it. If all three slots are taken, the answer is a 503
+`export_busy`.
+
+A member gets one report per inventory and format every 10 seconds (429 `rate_limited`). The
+cooldown is per format, so "PDF, then CSV" works, and it is separate from the export's minute.
+It lives in the process, which is enough for the chart's single replica.
+
+The report's size is bounded by four caps, not by the thumbnail cap alone:
+- **Items.** At most 20 000 per report (`MAX_ROWS`). A larger scope is cut there, and the PDF and
+  the CSV both say so and suggest reporting one box at a time.
+- **Text fields.** Each is capped at 256 characters (`FIELD_MAX`) before layout.
+- **Location.** A row's location names at most the 3 nearest containers, after a `…`, so a chain
+  of boxes thousands deep (an import can make one) costs constant memory per row.
+- **Thumbnails.** The cap above. The first thumbnail it refuses stops further reading.
+
+Brand, model and serial are picked from the properties in SQL. No item's full property map is
+loaded. The tree walk uses an explicit stack, and building and rendering run in
+`spawn_blocking`. On a demo instance the route is blocked, as the export is (demo spec D7).
 
 ### Web
 

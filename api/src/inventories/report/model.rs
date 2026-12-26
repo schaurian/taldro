@@ -17,7 +17,11 @@ pub struct ItemRow {
     pub parent_id: Option<Uuid>,
     pub name: String,
     pub quantity: i32,
-    pub properties: BTreeMap<String, String>,
+    /// The first non-empty property under one of [`BRAND`], [`MODEL`], [`SERIAL`], picked in SQL
+    /// (`report::rows`) so a report never holds an item's whole property map.
+    pub brand: Option<String>,
+    pub model: Option<String>,
+    pub serial: Option<String>,
     pub number: Option<String>,
     pub has_image: bool,
     pub has_purchase: bool,
@@ -58,7 +62,8 @@ pub struct Money {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Line {
     pub id: Uuid,
-    /// The containers between the section's room and the item, outermost first.
+    /// The containers between the section's room and the item, outermost first: at most
+    /// [`LOCATION_LEVELS`] of them, the nearest ones, after a leading `…` when there are more.
     pub location: Vec<String>,
     pub name: String,
     pub number: Option<String>,
@@ -118,11 +123,34 @@ pub struct Report {
     pub generated_at: OffsetDateTime,
     pub sections: Vec<Section>,
     pub totals: Totals,
+    /// Set by the caller when the scope held more than this many items and only that many were
+    /// read (`report::MAX_ROWS`); both layouts say so.
+    pub truncated_at: Option<usize>,
 }
 
-const BRAND: &[&str] = &["brand", "make", "manufacturer", "marke", "hersteller"];
-const MODEL: &[&str] = &["model", "modell", "modelnumber", "modelno", "type", "typ"];
-const SERIAL: &[&str] = &[
+/// How many containers a row's location names: the nearest ones. A chain of boxes thousands deep
+/// (an import can make one) would otherwise make every row carry every ancestor -- memory square in
+/// the depth.
+pub const LOCATION_LEVELS: usize = 3;
+
+/// The longest text a report carries in one field, in characters. Names and properties may be far
+/// longer; neither layout has room for them, and a cap here bounds the work of laying them out.
+pub const FIELD_MAX: usize = 256;
+
+/// `s` cut to [`FIELD_MAX`] characters, with an ellipsis when it was cut.
+pub fn cap(s: &str) -> String {
+    match s.char_indices().nth(FIELD_MAX) {
+        None => s.to_owned(),
+        Some((at, _)) => format!("{}…", &s[..at]),
+    }
+}
+
+/// The property keys each column reads, after lower-casing and dropping everything that is not a
+/// letter or a digit; the first alias in a list that has a non-empty value wins (spec "Brand, model
+/// and serial"). Matched in SQL by `report::rows`.
+pub const BRAND: &[&str] = &["brand", "make", "manufacturer", "marke", "hersteller"];
+pub const MODEL: &[&str] = &["model", "modell", "modelnumber", "modelno", "type", "typ"];
+pub const SERIAL: &[&str] = &[
     "serial",
     "serialnumber",
     "serialno",
@@ -130,27 +158,6 @@ const SERIAL: &[&str] = &[
     "seriennummer",
     "seriennr",
 ];
-
-/// A property key reduced to what the alias lists compare: lower case, letters and digits only.
-fn key(k: &str) -> String {
-    k.chars()
-        .filter(|c| c.is_alphanumeric())
-        .flat_map(char::to_lowercase)
-        .collect()
-}
-
-/// The value of the first alias, in the list's order, that some non-empty property matches.
-fn pick(props: &BTreeMap<String, String>, aliases: &[&str]) -> Option<String> {
-    let by_key: HashMap<String, &String> = props
-        .iter()
-        .filter(|(_, v)| !v.trim().is_empty())
-        .map(|(k, v)| (key(k), v))
-        .collect();
-    aliases
-        .iter()
-        .find_map(|a| by_key.get(*a))
-        .map(|v| v.trim().to_owned())
-}
 
 /// Whole months from `from` to `to`; never negative.
 pub fn age_months(from: Date, to: Date) -> i32 {
@@ -222,11 +229,11 @@ fn line(row: &ItemRow, location: Vec<String>, receipts_visible: bool, today: Dat
     Line {
         id: row.id,
         location,
-        name: row.name.clone(),
-        number: row.number.clone(),
-        brand: pick(&row.properties, BRAND),
-        model: pick(&row.properties, MODEL),
-        serial: pick(&row.properties, SERIAL),
+        name: cap(&row.name),
+        number: row.number.as_deref().map(cap),
+        brand: row.brand.as_deref().map(cap),
+        model: row.model.as_deref().map(cap),
+        serial: row.serial.as_deref().map(cap),
         quantity: row.quantity,
         purchased_on: row.purchased_on,
         age_months: row.purchased_on.map(|d| age_months(d, today)),
@@ -274,34 +281,47 @@ pub fn build(
         });
     }
 
-    // Depth first below (and including) `top`; `path` is the containers between the section's
-    // room and the item.
-    fn walk(
-        item: &ItemRow,
-        path: &mut Vec<String>,
-        children: &HashMap<Option<Uuid>, Vec<&ItemRow>>,
-        out: &mut Vec<Line>,
-        visible: bool,
-        today: Date,
-        is_top: bool,
-    ) {
-        let kids = children
-            .get(&Some(item.id))
-            .map(Vec::as_slice)
-            .unwrap_or(&[]);
-        if kids.is_empty() || item.has_purchase {
-            out.push(line(item, path.clone(), visible, today));
+    // The containers between `top` and `item`, nearest [`LOCATION_LEVELS`] only: a walk up of at
+    // most that many steps, so the work and the memory per row are constant whatever the depth.
+    let location = |item: &ItemRow, top: Uuid| -> Vec<String> {
+        let mut out = Vec::new();
+        let mut at = item.parent_id;
+        while let Some(p) = at {
+            if p == top {
+                break;
+            }
+            let Some(parent) = by_id.get(&p) else { break };
+            if out.len() == LOCATION_LEVELS {
+                out.push("…".to_owned());
+                break;
+            }
+            out.push(cap(&parent.name));
+            at = parent.parent_id;
         }
-        if !is_top {
-            path.push(item.name.clone());
+        out.reverse();
+        out
+    };
+
+    // Depth first below (and including) `top`, on an explicit stack: an import can nest boxes tens
+    // of thousands deep, and a recursive walk would overflow the thread's stack.
+    let walk = |top: &ItemRow, out: &mut Vec<Line>| {
+        let mut stack: Vec<&ItemRow> = vec![top];
+        while let Some(item) = stack.pop() {
+            let kids = children
+                .get(&Some(item.id))
+                .map(Vec::as_slice)
+                .unwrap_or(&[]);
+            if kids.is_empty() || item.has_purchase {
+                let at = if item.id == top.id {
+                    Vec::new()
+                } else {
+                    location(item, top.id)
+                };
+                out.push(line(item, at, receipts_visible, today));
+            }
+            stack.extend(kids.iter().rev());
         }
-        for k in kids {
-            walk(k, path, children, out, visible, today, false);
-        }
-        if !is_top {
-            path.pop();
-        }
-    }
+    };
 
     let tops: Vec<&ItemRow> = children.get(&None).cloned().unwrap_or_default();
     let mut sections = Vec::new();
@@ -313,19 +333,11 @@ pub fn build(
             continue;
         }
         let mut lines = Vec::new();
-        walk(
-            top,
-            &mut Vec::new(),
-            &children,
-            &mut lines,
-            receipts_visible,
-            today,
-            true,
-        );
+        walk(top, &mut lines);
         let title = if root.is_some() {
-            scope.clone()
+            cap(&scope)
         } else {
-            top.name.clone()
+            cap(&top.name)
         };
         sections.push(Section {
             title,
@@ -348,11 +360,12 @@ pub fn build(
         totals.merge(&s.totals);
     }
     Report {
-        inventory,
-        scope,
+        inventory: cap(&inventory),
+        scope: cap(&scope),
         generated_at,
         sections,
         totals,
+        truncated_at: None,
     }
 }
 
@@ -505,19 +518,38 @@ pub(crate) mod tests {
         assert_eq!(shown.sections[0].lines[0].receipt, ReceiptCell::Yes);
     }
 
+    /// H1: a chain of boxes 50 000 deep -- an import can make one -- builds on a test thread's
+    /// 2 MiB stack, and every row names at most `LOCATION_LEVELS` containers plus the ellipsis.
+    /// Mutation (MR12): `if out.len() == LOCATION_LEVELS` -> `if false` -> the deepest row carries
+    /// the whole chain and the length assertion fails. (The recursive walk this replaced overflowed
+    /// the stack here.)
     #[test]
-    fn brand_model_and_serial_come_from_aliased_properties() {
-        let mut r = row("Drill", None);
-        r.properties = BTreeMap::from([
-            ("Hersteller".into(), "Bosch".into()),
-            ("Model".into(), " PSR 18 ".into()),
-            ("Serial Number".into(), "SN-4711".into()),
-            ("sn".into(), "".into()),
-        ]);
+    fn a_very_deep_chain_builds_with_short_locations() {
+        let mut rows = vec![row("Keller", None)];
+        for i in 0..50_000 {
+            let parent = rows.last().unwrap().id;
+            rows.push(row(&format!("Box {i}"), Some(parent)));
+        }
+        let r = report(rows, None);
+        assert_eq!(r.totals.items, 1, "only the innermost box is a row");
+        let deepest = &r.sections[0].lines[0];
+        assert_eq!(deepest.name, "Box 49999");
+        assert_eq!(
+            deepest.location,
+            ["…", "Box 49996", "Box 49997", "Box 49998"]
+        );
+    }
+
+    /// H2: every text field is capped before layout.
+    /// Mutation (MR13): `cap` returning `s.to_owned()` -> the 4 096-character name survives.
+    #[test]
+    fn long_fields_are_capped() {
+        let mut r = row(&"x".repeat(4096), None);
+        r.serial = Some("S".repeat(4096));
         let l = &report(vec![r], None).sections[0].lines[0];
-        assert_eq!(l.brand.as_deref(), Some("Bosch"));
-        assert_eq!(l.model.as_deref(), Some("PSR 18"));
-        assert_eq!(l.serial.as_deref(), Some("SN-4711"));
+        assert_eq!(l.name.chars().count(), FIELD_MAX + 1);
+        assert!(l.name.ends_with('…'));
+        assert_eq!(l.serial.as_ref().unwrap().chars().count(), FIELD_MAX + 1);
     }
 
     #[test]
