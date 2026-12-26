@@ -20,7 +20,9 @@ swap() {
 import sys
 path, old, new = sys.argv[1], sys.argv[2], sys.argv[3]
 s = open(path).read()
-if s.count(old) != 1:
+import os
+want_all = os.environ.get("MUT_ALL") == "1"
+if (s.count(old) < 1) if want_all else (s.count(old) != 1):
     print(f"ANCHOR NOT FOUND ({s.count(old)} matches) in {path}", file=sys.stderr)
     sys.exit(1)
 open(path, "w").write(s.replace(old, new))
@@ -145,5 +147,36 @@ mutate "F5 create ignores the inventory limit" api/src/inventories/handlers.rs \
 '    lock_inventory_limit(&mut tx, current.id, state.config.inventory_limit).await?;' \
 '' \
   api --test it -E 'test(=import::the_inventory_limit_refuses_a_create_and_an_import_past_it)'
+
+SHEET=api/src/inventories/import/sheet/mod.rs
+
+# C1 -- the CSV body under the upload deadline.
+mutate "C1 CSV body without a deadline" "$SHEET" \
+'    let bytes = match tokio::time::timeout(
+        state.config.import_upload_deadline,
+        read_limited(body, MAX_CSV_BYTES),
+    )
+    .await
+    {' \
+'    let bytes = match Ok::<_, ()>(read_limited(body, MAX_CSV_BYTES).await) {' \
+  api --test it -E 'test(=import_csv::a_trickling_csv_upload_ends_at_its_deadline)'
+
+# C2 -- the CSV import counts against the inventory limit (both checks off).
+MUT_ALL=1 mutate "C2 CSV ignores the inventory limit" "$SHEET" \
+'state.config.inventory_limit,' \
+'None,' \
+  api --test it -E 'test(=import_csv::a_csv_import_past_the_inventory_limit_is_refused)'
+
+# C3 -- the CSV planner compares tags and numbers on their key.
+mutate "C3 CSV planner on exact text" api/src/inventories/import/sheet/build.rs \
+'                if let Some(other) = claimed.get(&fold_key(string)) {' \
+'                if let Some(other) = claimed.get(string) {' \
+  api --lib -E 'test(=inventories::import::sheet::build::tests::a_number_in_another_width_is_an_error_on_the_later_row)'
+
+# C4 -- the CSV import bounds tags.
+mutate "C4 CSV without the tag bound" "$SHEET" \
+'    item_limit::check_strings(&plan.doc, state.config.import_item_limit)?;' \
+'' \
+  api --test it -E 'test(=import_csv::a_csv_with_more_tags_than_the_limit_admits_is_refused)'
 
 exit $fail

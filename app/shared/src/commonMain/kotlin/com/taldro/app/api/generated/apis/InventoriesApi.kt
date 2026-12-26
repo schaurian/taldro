@@ -15,6 +15,8 @@
 
 package com.taldro.app.api.generated.apis
 
+import com.taldro.app.api.generated.models.CsvFormat
+import com.taldro.app.api.generated.models.CsvImportReport
 import com.taldro.app.api.generated.models.ErrorBody
 import com.taldro.app.api.generated.models.ImportSummary
 import com.taldro.app.api.generated.models.InventorySummary
@@ -173,6 +175,51 @@ open class InventoriesApi : ApiClient {
             localVariableAuthNames
         ).wrap()
     }
+
+
+    /**
+     * A Homebox CSV export, or any spreadsheet saved as CSV, into a new inventory owned by the caller.
+     * Run it with &#x60;dry_run&#x3D;true&#x60; first: the report says what would be made and names every bad row, and nothing is written or rate-limited. Without &#x60;dry_run&#x60; it imports, all or nothing -- or the valid rows only, with &#x60;skip_invalid&#x3D;true&#x60;.
+     * @param body UTF-8 CSV (comma, semicolon or TAB), header first, at most 8 MiB.
+     * @param format &#x60;homebox&#x60; or &#x60;generic&#x60;. Absent: &#x60;homebox&#x60; when the header has &#x60;HB.name&#x60;, else &#x60;generic&#x60;. (optional)
+     * @param dryRun Validate and report, write nothing, and take no cooldown. (optional)
+     * @param name The new inventory&#39;s name. Default &#x60;Homebox&#x60;, or &#x60;Spreadsheet import&#x60;. (optional)
+     * @param currency Three capital letters: the currency of every price in a file without a currency column. (optional)
+     * @param columns Generic only: one target per column, comma-separated, in column order (&#x60;name&#x60;, &#x60;location&#x60;, &#x60;description&#x60;, &#x60;notes&#x60;, &#x60;quantity&#x60;, &#x60;number&#x60;, &#x60;tags&#x60;, &#x60;labels&#x60;, &#x60;price&#x60;, &#x60;currency&#x60;, &#x60;purchased_on&#x60;, &#x60;shop&#x60;, &#x60;warranty_until&#x60;, &#x60;property&#x60;, &#x60;flag&#x60;, &#x60;import_ref&#x60;, &#x60;parent_ref&#x60;, &#x60;ignore&#x60;). Absent: guessed from the headers. (optional)
+     * @param skipInvalid Import the rows that are valid and skip the rest. Default: any row error refuses the file. (optional)
+     * @return CsvImportReport
+     */
+    @Suppress("UNCHECKED_CAST")
+    open suspend fun importCsv(body: kotlin.String, format: CsvFormat? = null, dryRun: kotlin.Boolean? = null, name: kotlin.String? = null, currency: kotlin.String? = null, columns: kotlin.String? = null, skipInvalid: kotlin.Boolean? = null): HttpResponse<CsvImportReport> {
+
+        val localVariableAuthNames = listOf<String>("bearer")
+
+        val localVariableBody = body
+
+        val localVariableQuery = mutableMapOf<String, List<String>>()
+        format?.apply { localVariableQuery["format"] = listOf("${ format.value }") }
+        dryRun?.apply { localVariableQuery["dry_run"] = listOf("$dryRun") }
+        name?.apply { localVariableQuery["name"] = listOf("$name") }
+        currency?.apply { localVariableQuery["currency"] = listOf("$currency") }
+        columns?.apply { localVariableQuery["columns"] = listOf("$columns") }
+        skipInvalid?.apply { localVariableQuery["skip_invalid"] = listOf("$skipInvalid") }
+        val localVariableHeaders = mutableMapOf<String, String>()
+
+        val localVariableConfig = RequestConfig<kotlin.Any?>(
+            RequestMethod.POST,
+            "/api/v1/inventories/import/csv",
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+        )
+
+        return jsonRequest(
+            localVariableConfig,
+            localVariableBody,
+            localVariableAuthNames
+        ).wrap()
+    }
+
 
 
     /**

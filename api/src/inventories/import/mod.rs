@@ -11,6 +11,7 @@ pub mod document;
 pub mod entry;
 pub mod plan;
 pub mod replay;
+pub mod sheet;
 pub mod spool;
 
 use std::collections::BTreeMap;

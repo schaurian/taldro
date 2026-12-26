@@ -158,6 +158,13 @@ python3 scripts/fuzz-seed.py "$BASE" "$TOKEN" "$SEED_DIR" "$FUZZ_EMAIL" "$FUZZ_P
 # `inventories::import::archive::tests::a_thousand_malformed_archives_are_all_sentences_and_none_is_a_crash`,
 # which is seeded, reproducible and runs in the ordinary test suite.
 #
+# `import_csv` (#241) is here for the same reason, and as permanently: it consumes `text/csv`,
+# and Schemathesis answers "No supported serializers for media types: text/csv" and errors the
+# operation (measured on the PR that built the CSV import). Its property -- a thousand malformed
+# files, not one of them a panic or a 5xx -- is
+# `inventories::import::sheet::tests::a_thousand_malformed_csvs_are_all_sentences_and_none_is_a_crash`,
+# seeded the same way and run in the ordinary test suite.
+#
 # Label printers (#420, docs/superpowers/plans/2026-09-28-label-printers.md): PR P1 published
 # thirteen operations that answered 501 after their role check and held them out here; PR P2 landed
 # every handler and took all thirteen off, so the printing routes are fuzzed like any other. The
@@ -179,7 +186,7 @@ python3 scripts/fuzz-seed.py "$BASE" "$TOKEN" "$SEED_DIR" "$FUZZ_EMAIL" "$FUZZ_P
 # changes for them (compose.test.yml turns TALDRO_AI_ACTIONS on for this stack).
 EXCLUDE=()
 for op in logout change_password delete_me revoke_token \
-          import_inventory; do
+          import_inventory import_csv; do
   if ! python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); ids={o.get("operationId") for p in d["paths"].values() for o in p.values() if isinstance(o, dict)}; sys.exit(0 if sys.argv[2] in ids else 1)' "$SCHEMA" "$op"; then
     echo "operationId '$op' not found in /openapi.json; refusing to fuzz with a token that could be revoked" >&2
     python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(sorted({o.get("operationId") for p in d["paths"].values() for o in p.values() if isinstance(o, dict)}))' "$SCHEMA" >&2

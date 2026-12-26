@@ -94,6 +94,8 @@ pub struct AppState {
     /// How many import bodies are being read, or held, at once
     /// ([`inventories::import::UPLOAD_SLOTS`]). Taken before the body, held to the end.
     pub import_uploads: inventories::import::UploadSlots,
+    /// How many CSV dry runs read and plan at once ([`inventories::import::sheet::DRY_RUN_SLOTS`]).
+    pub csv_dry_runs: inventories::import::sheet::DryRuns,
     /// How many exports stream at once in this process ([`inventories::export::SLOTS`]). Shared by
     /// every clone of the state, so a test holds the one gate the route takes from.
     pub export_slots: inventories::export::Slots,
@@ -233,6 +235,7 @@ impl AppState {
             embeddings,
             import_slots: inventories::import::Slots::new(),
             import_uploads: inventories::import::UploadSlots::default(),
+            csv_dry_runs: inventories::import::sheet::DryRuns::new(),
             export_slots: inventories::export::Slots::new(),
             mail_tasks: mail::Background::default(),
             pairing_limiter,
@@ -538,7 +541,10 @@ pub fn deadline_for(
     ai_timeout: Duration,
     ai_budget: Duration,
 ) -> Duration {
-    if method == Method::POST && path == crate::inventories::import::IMPORT_PATH {
+    if method == Method::POST
+        && (path == crate::inventories::import::IMPORT_PATH
+            || path == crate::inventories::import::sheet::CSV_IMPORT_PATH)
+    {
         crate::inventories::import::IMPORT_TIMEOUT
     } else if method == Method::POST && is_ai_path(path, "find") {
         configured.max(ai_budget + FIND_MARGIN)

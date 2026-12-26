@@ -10,6 +10,7 @@ import { receiptImportMissed } from '@/routes/receipts/receiptCopy'
 import { DemoLock } from '@/demo/DemoLock'
 import { useDemo } from '@/demo/useDemo'
 
+import { CsvImport } from './CsvImport'
 import { ImportRefusal, readExport, zipManifest } from './importArchive'
 import type { ExportFile } from './importArchive'
 import * as copy from './importCopy'
@@ -342,6 +343,9 @@ function Panel({ user }: { user: string }) {
             {copy.wrongFile(owed.name)}
           </Alert>
         ) : null}
+
+        {/* Homebox or a spreadsheet: its own file, preview and confirm (2026-12-25 spec). */}
+        <CsvImport />
       </Stack>
     </Paper>
   )

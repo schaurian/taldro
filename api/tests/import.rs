@@ -264,6 +264,17 @@ fn only_a_post_to_the_import_path_gets_the_long_deadline() {
         ),
         import::IMPORT_TIMEOUT
     );
+    // Mutation: drop the `CSV_IMPORT_PATH` clause in `deadline_for` -> 30 s, and this fails.
+    assert_eq!(
+        taldro::deadline_for(
+            &Method::POST,
+            import::sheet::CSV_IMPORT_PATH,
+            configured,
+            taldro::config::DEFAULT_AI_TIMEOUT,
+            taldro::config::DEFAULT_AI_TIMEOUT
+        ),
+        import::IMPORT_TIMEOUT
+    );
     // Every other request keeps the configured one.
     assert_eq!(
         taldro::deadline_for(

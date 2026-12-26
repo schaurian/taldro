@@ -51,6 +51,9 @@ candle-core = { version = "0.11.1", default-features = false }
 candle-nn = { version = "0.11.1", default-features = false }
 candle-transformers = { version = "0.11.1", default-features = false }
 clap = { version = "4", features = ["derive"] }
+# RFC 4180 reading for the Homebox and spreadsheet import (inventories::import::sheet): quoted
+# cells, embedded newlines and separators. MIT OR Unlicense, no unsafe in the reader we use.
+csv = "1"
 dotenvy = "0.15"
 # `AsyncWriteExt`, and only that. `async_zip`'s entry writer is a FUTURES `AsyncWrite`, not a tokio
 # one -- `ZipFileWriter::with_tokio` adapts the sink it writes into, not the handle it hands back --
