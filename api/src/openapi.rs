@@ -55,7 +55,8 @@ use utoipa::{Modify, OpenApi};
             and a print agent exchanges it for a credential at `POST /api/v1/agent/pair`. The agent \
             credential is accepted on `/api/v1/agent/*` only (security scheme `agent`), and a user's \
             bearer is never accepted there. Printing answers `409 conflict` with `details.reason` \
-            `no_printer`, `media_unknown`, `label_too_small`, `print_queue_full` or \
+            `no_printer`, `media_unknown`, `label_too_small`, `label_text_unsettable`, \
+            `print_queue_full` or \
             `job_not_waiting`, and pairing `400 bad_request` with `pairing_invalid`."
     ),
     servers((url = "/", description = "The host this document was served from")),
