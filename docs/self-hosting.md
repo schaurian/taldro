@@ -350,6 +350,24 @@ Either way the database needs **pgvector** from migration `0007` on — the bund
 ships it, and a Postgres without it fails that migration at boot rather than quietly serving a
 schema it cannot hold.
 
+## Your privacy policy and help address
+
+The web UI and the apps carry a **Privacy** link, a **What is sent** link beside the AI controls,
+and **Help & feedback**. On your server they are yours to set, in `.env`:
+
+```sh
+TALDRO_PRIVACY_URL=https://example.org/taldro-privacy
+#TALDRO_PRIVACY_AI_URL=https://example.org/taldro-privacy#ai   # defaults to the line above
+#TALDRO_SUPPORT_EMAIL=you@example.org
+```
+
+then `docker compose up -d api`. Unset, there is **no** privacy link: taldro.com's policy describes
+taldro.com's servers, not yours, and pointing your users at it would tell them something untrue.
+**Help & feedback** then mails the taldro project, which is who can fix the software; set
+`TALDRO_SUPPORT_EMAIL` to have your people write to you instead. The phone apps follow the server
+they are signed in to; before one has answered, the sign-in screen links the published app's own
+policy. The Helm chart's defaults are the hosted instance's; `examples/selfhost.yaml` clears them.
+
 ## No plans, no keys
 
 taldro has no paid plans (2026-12-22): it is open source and self-hosted only. Every feature works
@@ -471,10 +489,19 @@ file, not a backup.
 ## Upgrades
 
 ```sh
-git pull                              # or: edit TALDRO_IMAGE_TAG in .env to the new release
-docker compose build                  # or: docker compose pull
+git pull                              # or: git checkout v<x.y.z> for exactly a release
+docker compose build
 docker compose up -d --wait
 ```
+
+The images are built from your checkout until they are published (*The images are private for
+now*, below), so an upgrade is a pull and a build. `docker compose pull` is the step for later.
+
+**Which version am I running?** `curl http://localhost:8081/api/v1/server` names it. An image built
+from a checkout says `v<x.y.z>-source`: built from the source of release x.y.z or of a commit after
+it (the repository's `version.txt`). For the exact commit, build with
+`TALDRO_VERSION=$(git describe --tags --always --dirty) docker compose build`; a published image
+names its release, `v<x.y.z>`.
 
 On Kubernetes, `helm upgrade taldro oci://ghcr.io/schaurian/charts/taldro --version <x.y.z> --reuse-values`.
 
@@ -485,8 +512,8 @@ what makes the next section possible. Take a backup first anyway; it costs secon
 
 ## Rolling back
 
-Put the previous `TALDRO_IMAGE_TAG` back (or `git checkout` the previous release and
-`docker compose build`) and `docker compose up -d --wait`; on Kubernetes,
+`git checkout` the previous release and `docker compose build` (once the images are published:
+put the previous `TALDRO_IMAGE_TAG` back) and `docker compose up -d --wait`; on Kubernetes,
 `helm rollback taldro` or `helm upgrade` with the previous `--version`. The old binary runs
 against the newer schema, which is why migrations stay additive. **The database is not rolled back**:
 rolling back the image or the chart leaves the schema and everything written by the newer version

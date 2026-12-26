@@ -13,9 +13,14 @@ FROM chef AS builder
 COPY --from=planner /app/recipe.json recipe.json
 RUN cargo chef cook --release --recipe-path recipe.json
 COPY api/ .
-ARG TALDRO_VERSION=dev
-ENV SQLX_OFFLINE=true TALDRO_VERSION=${TALDRO_VERSION}
-RUN cargo build --release --locked --bin taldro \
+# What the binary reports (`taldro::version()`, GET /api/v1/server). CI and the release pass the
+# image tag. A build from a checkout passes nothing and names itself after the release its source
+# is at or after, `v<version.txt>-source` -- never a bare `dev` a bug report cannot place.
+COPY version.txt /version.txt
+ARG TALDRO_VERSION=
+ENV SQLX_OFFLINE=true
+RUN TALDRO_VERSION="${TALDRO_VERSION:-v$(cat /version.txt)-source}" \
+    cargo build --release --locked --bin taldro \
  && strip target/release/taldro
 
 # ---- the embedding model, in a layer of its own

@@ -36,6 +36,24 @@ pub struct ServerInfo {
     /// fixtures keep compiling.
     #[schema(required = false)]
     pub retention: RetentionInfo,
+    /// Where this instance's privacy policy and help live. Always sent; declared optional so a
+    /// client can tell a server older than the field (absent: keep its own built-in links) from
+    /// one whose operator set none (present, with nulls: draw no link).
+    #[schema(required = false)]
+    pub legal: LegalInfo,
+}
+
+/// The operator's own links (`TALDRO_PRIVACY_URL`, `TALDRO_PRIVACY_AI_URL`,
+/// `TALDRO_SUPPORT_EMAIL`). `null` means the operator set none, and a client draws no link rather
+/// than taldro.com's, whose policy does not speak for this server.
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct LegalInfo {
+    /// This instance's privacy policy, an http(s) URL.
+    pub privacy_url: Option<String>,
+    /// The part of it about the AI provider; the privacy policy itself unless set apart.
+    pub ai_privacy_url: Option<String>,
+    /// Where "Help & feedback" mails go. `null`: the taldro project's own address.
+    pub support_email: Option<String>,
 }
 
 /// The two clocks the hourly job runs (`tasks::retention`), in days. `0` means the job is off
@@ -115,6 +133,11 @@ pub async fn server_info(State(state): State<AppState>) -> Json<ServerInfo> {
         retention: RetentionInfo {
             trash_days: state.config.trash_retention_days,
             ask_thread_days: state.config.ai_thread_retention_days,
+        },
+        legal: LegalInfo {
+            privacy_url: state.config.legal.privacy_url.clone(),
+            ai_privacy_url: state.config.legal.ai_privacy_url.clone(),
+            support_email: state.config.legal.support_email.clone(),
         },
     })
 }

@@ -7,7 +7,7 @@ import type { ReactNode } from 'react'
 import { api, unwrap, unwrapVoid } from '@/api/client'
 import type { ApiError } from '@/api/errors'
 import { qk } from '@/api/queryKeys'
-import { useAi } from '@/api/useServerInfo'
+import { useAi, useLegal } from '@/api/useServerInfo'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 
 import {
@@ -15,7 +15,6 @@ import {
   AI_CONSENT_NOT_NOW,
   AI_CONSENT_TITLE,
   PRIVACY_POLICY,
-  PRIVACY_URL,
   consentWhat,
   consentWho,
 } from './copy'
@@ -67,6 +66,7 @@ export function useAiConsent(opts?: {
 }): AiConsentGate {
   const qc = useQueryClient()
   const ai = useAi()
+  const { privacyUrl } = useLegal()
   const set = useSetAiConsent()
   const [pending, setPending] = useState<Pending | null>(null)
   const declinedAuto = useRef(false)
@@ -116,9 +116,11 @@ export function useAiConsent(opts?: {
         <Stack gap="sm">
           <Text>{pending === null ? null : consentWhat(pending.what, ai.generic)}</Text>
           <Text size="sm">{consentWho(ai.generic)}</Text>
-          <Anchor href={PRIVACY_URL} target="_blank" rel="noopener noreferrer" size="sm">
-            {PRIVACY_POLICY}
-          </Anchor>
+          {privacyUrl === null ? null : (
+            <Anchor href={privacyUrl} target="_blank" rel="noopener noreferrer" size="sm">
+              {PRIVACY_POLICY}
+            </Anchor>
+          )}
         </Stack>
       }
       confirmLabel={AI_CONSENT_ALLOW}

@@ -37,6 +37,11 @@ describe('useServerInfo', () => {
         actions: false,
       },
       demo: null,
+      legal: {
+        privacy_url: 'https://taldro.com/privacy',
+        ai_privacy_url: 'https://taldro.com/privacy#en-9',
+        support_email: null,
+      },
     })
   })
 })

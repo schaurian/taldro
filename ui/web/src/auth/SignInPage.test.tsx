@@ -273,6 +273,6 @@ describe('SignInPage', () => {
 
   it('links the privacy policy', async () => {
     await wrap(<SignInPage onSignedIn={() => {}} />)
-    expectLegalLinks()
+    await expectLegalLinks()
   })
 })

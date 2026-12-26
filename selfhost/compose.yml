@@ -50,6 +50,11 @@ services:
     build:
       context: ..
       dockerfile: deploy/Dockerfile
+      # What GET /api/v1/server reports. Empty, the image names itself from ../version.txt as
+      # `v<version>-source`; `TALDRO_VERSION=$(git describe --tags --always --dirty) docker compose
+      # build` names the exact commit instead.
+      args:
+        TALDRO_VERSION: ${TALDRO_VERSION:-}
     restart: unless-stopped
     environment:
       DATABASE_URL: postgres://taldro:${POSTGRES_PASSWORD:?run ./setup.sh first}@postgres:5432/taldro
@@ -68,6 +73,13 @@ services:
       TALDRO_PUBLIC_UI_URL: ${TALDRO_PUBLIC_URL:-http://localhost:8080}
       # The API's own address, for print agents (docs/printing.md). Empty is allowed.
       TALDRO_PUBLIC_API_URL: ${TALDRO_PUBLIC_API_URL:-}
+      # Your own privacy policy and help address, which the web UI and the apps link instead of
+      # taldro.com's (taldro.com's policy does not speak for your server). Empty: no privacy link,
+      # and "Help & feedback" mails the taldro project. See ../docs/self-hosting.md,
+      # "Your privacy policy and help address".
+      TALDRO_PRIVACY_URL: ${TALDRO_PRIVACY_URL:-}
+      TALDRO_PRIVACY_AI_URL: ${TALDRO_PRIVACY_AI_URL:-}
+      TALDRO_SUPPORT_EMAIL: ${TALDRO_SUPPORT_EMAIL:-}
       # Mail is off until a host is set, which is the API's own rule. Empty reaches the API as
       # "absent" for all four of these.
       TALDRO_SMTP_HOST: ${TALDRO_SMTP_HOST:-}
@@ -130,6 +142,8 @@ services:
     build:
       context: ..
       dockerfile: deploy/Dockerfile.ui
+      args:
+        TALDRO_VERSION: ${TALDRO_VERSION:-}
     restart: unless-stopped
     environment:
       TALDRO_UI_BIND: 0.0.0.0:8080
