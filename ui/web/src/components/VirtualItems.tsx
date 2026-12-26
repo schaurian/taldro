@@ -24,7 +24,7 @@ const CARD_ESTIMATE = 290
 
 export type RenderItem = (
   item: ItemDto,
-  extra: { position: VirtualPosition; liRef?: Ref<HTMLLIElement> },
+  extra: { position: VirtualPosition; liRef?: Ref<HTMLLIElement> } | Record<string, never>,
 ) => ReactElement
 
 /**
@@ -86,7 +86,13 @@ export function VirtualItems({
     setGap(layout === 'rows' ? 0 : parseFloat(getComputedStyle(el).rowGap) || 0)
   })
 
-  const count = Math.ceil(items.length / cols)
+  /**
+   * Below `VIRTUAL_FROM` every row is rendered, in the SAME `<ul>`: the list crosses the
+   * threshold when a page lands (100 -> 200), and a different element there would remount every
+   * `<li>` and drop the focus of somebody tabbing down the rows onto `<body>`.
+   */
+  const virtual = items.length >= VIRTUAL_FROM
+  const count = virtual ? Math.ceil(items.length / cols) : 0
   const estimate = layout === 'rows' ? ROW_ESTIMATE : CARD_ESTIMATE
   const virtualizer = useWindowVirtualizer({
     count,
@@ -119,9 +125,13 @@ export function VirtualItems({
     last === undefined
       ? virtualizer.getTotalSize() || firstHeight
       : virtualizer.getTotalSize() - (last.end - margin)
-  const pad = { paddingTop: top, paddingBottom: Math.max(0, bottom) }
+  const pad = virtual
+    ? { paddingTop: top, paddingBottom: Math.max(0, bottom) }
+    : { paddingTop: 0, paddingBottom: 0 }
   // Kept for the way back (see `measured`), once the virtualizer has measured anything at all.
-  if (virtualizer.measurementsCache.length > 0) measured.set(key, virtualizer.measurementsCache)
+  if (virtual && virtualizer.measurementsCache.length > 0) {
+    measured.set(key, virtualizer.measurementsCache)
+  }
 
   const measure = useCallback(
     (el: HTMLLIElement | null) => {
@@ -130,7 +140,9 @@ export function VirtualItems({
     [virtualizer],
   )
 
-  const children = rows.flatMap((row) => {
+  const children = !virtual
+    ? items.map((item) => renderItem(item, {}))
+    : rows.flatMap((row) => {
     const from = row.index * cols
     return items.slice(from, from + cols).map((item, k) =>
       renderItem(item, {

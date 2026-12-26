@@ -3,7 +3,6 @@ import {
   Group,
   NativeSelect,
   SegmentedControl,
-  SimpleGrid,
   Stack,
   Text,
   Title,
@@ -24,7 +23,7 @@ import { EmptyState } from '@/components/EmptyState'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { ItemCard } from '@/components/ItemCard'
 import { ItemRow } from '@/components/ItemRow'
-import { VIRTUAL_FROM, VirtualItems } from '@/components/VirtualItems'
+import { VirtualItems } from '@/components/VirtualItems'
 import type { RenderItem } from '@/components/VirtualItems'
 import { SearchBox } from '@/components/SearchBox'
 import { AnchorLink, ButtonLink } from '@/components/links'
@@ -326,7 +325,7 @@ export function ItemsView({
       : contentsLine(items.length, boxes, list.hasNextPage)
 
   const Tile = layout === 'rows' ? ItemRow : ItemCard
-  const renderItem = (i: ItemDto, extra: Parameters<RenderItem>[1] | Record<string, never>) => (
+  const renderItem: RenderItem = (i, extra) => (
     <Tile
       key={i.id}
       inv={inv}
@@ -568,29 +567,15 @@ export function ItemsView({
       {/* Denser than the inventory grid: an item tile is a thumbnail, a name and a line of
           metadata, and two fit across a 400px phone comfortably. The old `.itemGrid` class that
           overrode `.cardGrid`'s track sizing is this `cols` prop now. */}
-      {items.length === 0 ? null : items.length >= VIRTUAL_FROM ? (
-        // Long lists render only what is near the screen (web audit #2); see `VirtualItems`.
+      {items.length === 0 ? null : (
+        // Long lists render only what is near the screen (web audit #2); see `VirtualItems`,
+        // which also draws a short list whole, in the same `<ul>`.
         <VirtualItems
           items={items}
           layout={layout}
           cacheKey={`${inv}|${parent ?? ''}|${term}|${sortKey}`}
           renderItem={renderItem}
         />
-      ) : layout === 'rows' ? (
-        <Stack component="ul" aria-label="Items" gap={0} p={0} m={0} style={{ listStyle: 'none' }}>
-          {items.map((i) => renderItem(i, {}))}
-        </Stack>
-      ) : (
-        <SimpleGrid
-          component="ul"
-          aria-label="Items"
-          cols={{ base: 2, xs: 3, sm: 4, lg: 5 }}
-          spacing="sm"
-          p={0}
-          style={{ listStyle: 'none' }}
-        >
-          {items.map((i) => renderItem(i, {}))}
-        </SimpleGrid>
       )}
 
       {searching ? (

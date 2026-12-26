@@ -156,6 +156,25 @@ describe('ItemsView', () => {
   })
 
   /**
+   * The list crosses `VIRTUAL_FROM` when a page lands, under a reader who may be tabbing down the
+   * rows; the `<ul>` and its `<li>`s stay the same elements, so focus stays where it was.
+   * Mutation: render a separate `<ul>` below the threshold again (the old ternary in ListPage)
+   * -> every row remounts and focus falls to the body.
+   */
+  it('keeps focus on a row when the list turns virtual under it', async () => {
+    await view({})
+    const row = await screen.findByRole('link', { name: 'Item 3' })
+    row.focus()
+    fireEvent.click(screen.getByRole('button', { name: /load more/i }))
+    await waitFor(() =>
+      expect(
+        screen.getByRole('list', { name: 'Items' }).querySelector('li[aria-setsize]'),
+      ).toHaveAttribute('aria-setsize', '200'),
+    )
+    expect(row).toHaveFocus()
+  })
+
+  /**
    * Web audit #10: below `sm` the three control labels are read, not shown (components.css).
    * jsdom applies no media query, so what is pinned is the hook the stylesheet keys on.
    * Mutation: drop `labelProps={{ className: 'taldro-label-wide' }}` from Sort -> it fails.
