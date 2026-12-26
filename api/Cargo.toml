@@ -146,10 +146,16 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 # Advances and glyph outlines of the embedded DejaVu Sans: the label's text is drawn as paths, so
 # no font is embedded in any PDF. Zero dependencies; MIT OR Apache-2.0.
 ttf-parser = "0.25"
+# NFC before a label's text is set (labels::font): a decomposed accent is one glyph of DejaVu
+# Sans, not a letter and a mark it has no glyph for. Already in the lock file (idna's).
+unicode-normalization = "0.1"
 utoipa = { version = "6", features = ["axum_extras", "uuid", "time"] }
 utoipa-axum = "0.3"
 utoipa-swagger-ui = { version = "10", features = ["axum", "vendored"] }
 uuid = { version = "1", features = ["v7", "serde"] }
+# LZW as `lopdf` decodes it, bounded (receipts::pdf): the copy lopdf itself depends on, so it is in
+# the lock file already.
+weezl = "0.1"
 
 [dev-dependencies]
 base64 = "0.23"
