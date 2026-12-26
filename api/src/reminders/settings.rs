@@ -289,13 +289,17 @@ pub async fn put_reminders(
     Ok(Json(dto(&state, s)))
 }
 
+/// One test mail per account per this many seconds.
+pub const TEST_EMAIL_EVERY_SECS: i32 = 600;
+
 /// Send a sample digest to every channel the account has set up, now. Says only whether each one
-/// took it, never what the far end answered. Five a minute per account.
+/// took it, never what the far end answered. Five a minute per account, and with email on, one
+/// every ten minutes: a 429 then, and nothing is sent on any channel.
 #[utoipa::path(post, path = "/me/reminders/test", tag = "reminders", security(("bearer" = [])),
     responses((status = 200, description = "Per configured channel, whether it was delivered", body = ReminderTestResult),
               (status = 401, description = "unauthorized", body = ErrorBody),
               (status = 403, description = "forbidden: details.reason token_read_only", body = ErrorBody),
-              (status = 429, description = "rate_limited: details.retry_after_seconds", body = ErrorBody)))]
+              (status = 429, description = "rate_limited: details.retry_after_seconds; five a minute, and one test mail per ten minutes", body = ErrorBody)))]
 pub async fn test_reminders(
     State(state): State<AppState>,
     user: CurrentUser,
@@ -338,13 +342,23 @@ pub async fn test_reminders(
         payload: digest.payload(today, true),
         click: state.config.public_ui_url.clone(),
     };
-    let client = deliver::client();
+    let mail_now = s.email && offered.contains(&ReminderChannel::Email);
+    if mail_now {
+        email_test_slot(&state.pool, user.id).await?;
+    }
+    let client = deliver::client(
+        state
+            .config
+            .reminders
+            .as_ref()
+            .is_some_and(|r| r.allow_private),
+    );
     let mut result = ReminderTestResult {
         email: None,
         ntfy: None,
         webhook: None,
     };
-    if s.email && offered.contains(&ReminderChannel::Email) {
+    if mail_now {
         let to = verified_email(&state.pool, user.id).await?;
         let delivered = match to {
             Some(to) => deliver::email(&state, &to, &msg).await,
@@ -367,6 +381,36 @@ pub async fn test_reminders(
         });
     }
     Ok(Json(result))
+}
+
+/// Takes the account's test-mail slot, or answers 429 with the seconds until it is free again.
+async fn email_test_slot(pool: &sqlx::PgPool, user: Uuid) -> AppResult<()> {
+    let took = sqlx::query_scalar!(
+        "update reminder_settings set test_email_at = now()
+         where user_id = $1
+           and (test_email_at is null or test_email_at <= now() - make_interval(secs => $2))
+         returning user_id",
+        user,
+        f64::from(TEST_EMAIL_EVERY_SECS)
+    )
+    .fetch_optional(pool)
+    .await?;
+    if took.is_some() {
+        return Ok(());
+    }
+    let wait = sqlx::query_scalar!(
+        r#"select ceil(extract(epoch from test_email_at + make_interval(secs => $2) - now()))::int8 as "wait"
+           from reminder_settings where user_id = $1"#,
+        user,
+        f64::from(TEST_EMAIL_EVERY_SECS)
+    )
+    .fetch_optional(pool)
+    .await?
+    .flatten()
+    .unwrap_or(1);
+    Err(AppError::RateLimited {
+        retry_after_seconds: u64::try_from(wait).unwrap_or(1).max(1),
+    })
 }
 
 /// The account's address, when it is verified; reminders never mail an unproven address.

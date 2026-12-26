@@ -12,6 +12,9 @@ create table reminder_settings (
   ntfy_topic    text check (char_length(ntfy_topic) <= 64),
   webhook_url   text check (char_length(webhook_url) <= 500),
   updated_at    timestamptz not null default now(),
+  -- The last test mail (`POST /me/reminders/test`): one per ten minutes, because each is a mail
+  -- the server's own sender reputation pays for.
+  test_email_at timestamptz,
   check ((ntfy_server is null) = (ntfy_topic is null))
 );
 

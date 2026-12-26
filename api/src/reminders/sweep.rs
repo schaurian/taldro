@@ -68,38 +68,26 @@ pub async fn run_once(state: &AppState, now: OffsetDateTime) -> AppResult<Report
         ..Report::default()
     };
     let recipients = recipients(state, today, &offered).await?;
-    let client = deliver::client();
+    let client = deliver::client(cfg.allow_private);
     for r in recipients {
-        let digest = digest_for(&state.pool, &r, today).await?;
-        if digest.is_empty() {
-            continue;
-        }
-        if !claim(&state.pool, r.user_id, today, &digest).await? {
-            continue;
-        }
-        let msg = Message {
-            title: digest.title(),
-            text: digest.text(state.config.public_ui_url.as_deref()),
-            payload: digest.payload(today, false),
-            click: state.config.public_ui_url.clone(),
-        };
-        let mut delivered = false;
-        if let Some(to) = &r.email {
-            delivered |= deliver::email(state, to, &msg).await;
-        }
-        if let Some((server, topic)) = &r.ntfy {
-            delivered |= deliver::ntfy(&client, server, topic, &msg).await;
-        }
-        if let Some(url) = &r.webhook_url {
-            delivered |= deliver::webhook(&client, url, &msg).await;
-        }
-        if delivered {
-            report.sent += 1;
-            metrics::counter!("taldro_reminder_digests_total").increment(1);
-        } else {
-            release(&state.pool, r.user_id, today).await?;
-            report.failed += 1;
-            metrics::counter!("taldro_reminder_failures_total").increment(1);
+        // One account's failure (a database error on its digest, its claim or its release) is
+        // logged and counted, and the run goes on to the next: aborting here would leave every
+        // later account unreminded for as long as the first one keeps failing.
+        match remind(state, &client, &r, today).await {
+            Ok(None) => {}
+            Ok(Some(true)) => {
+                report.sent += 1;
+                metrics::counter!("taldro_reminder_digests_total").increment(1);
+            }
+            Ok(Some(false)) => {
+                report.failed += 1;
+                metrics::counter!("taldro_reminder_failures_total").increment(1);
+            }
+            Err(e) => {
+                report.failed += 1;
+                metrics::counter!("taldro_reminder_failures_total").increment(1);
+                tracing::error!(user = %r.user_id, error = %e, "a reminder digest failed");
+            }
         }
     }
     // Housekeeping of the claims themselves: a day's digest row matters only on that day, and a
@@ -118,6 +106,40 @@ pub async fn run_once(state: &AppState, now: OffsetDateTime) -> AppResult<Report
     .await?;
     lock.rollback().await?;
     Ok(report)
+}
+
+/// One account's digest: `None` when nothing is due or another run took the day, otherwise
+/// whether at least one channel took it (when none did, the claim is released for the next run).
+async fn remind(
+    state: &AppState,
+    client: &deliver::Outbound,
+    r: &Recipient,
+    today: Date,
+) -> AppResult<Option<bool>> {
+    let digest = digest_for(&state.pool, r, today).await?;
+    if digest.is_empty() || !claim(&state.pool, r.user_id, today, &digest).await? {
+        return Ok(None);
+    }
+    let msg = Message {
+        title: digest.title(),
+        text: digest.text(state.config.public_ui_url.as_deref()),
+        payload: digest.payload(today, false),
+        click: state.config.public_ui_url.clone(),
+    };
+    let mut delivered = false;
+    if let Some(to) = &r.email {
+        delivered |= deliver::email(state, to, &msg).await;
+    }
+    if let Some((server, topic)) = &r.ntfy {
+        delivered |= deliver::ntfy(client, server, topic, &msg).await;
+    }
+    if let Some(url) = &r.webhook_url {
+        delivered |= deliver::webhook(client, url, &msg).await;
+    }
+    if !delivered {
+        release(&state.pool, r.user_id, today).await?;
+    }
+    Ok(Some(delivered))
 }
 
 /// Every user with a reminder on, a channel this server still offers, and no digest yet today.

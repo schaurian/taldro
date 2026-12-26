@@ -172,19 +172,32 @@ pub fn spawn_reminders(state: crate::AppState) -> Option<JoinHandle<()>> {
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             tick.tick().await;
-            match crate::reminders::sweep::run_once(&state, time::OffsetDateTime::now_utc()).await {
-                Ok(report) => {
+            let run = crate::reminders::sweep::run_once(&state, time::OffsetDateTime::now_utc());
+            match survive_panic(run).await {
+                Some(Ok(report)) => {
                     if report.sent > 0 || report.failed > 0 {
                         tracing::info!(sent = report.sent, failed = report.failed, "reminder run");
                     }
                 }
-                Err(e) => {
+                Some(Err(e)) => {
                     metrics::counter!("taldro_reminder_run_failures_total").increment(1);
                     tracing::error!(error = %e, "the reminder run failed");
+                }
+                None => {
+                    metrics::counter!("taldro_reminder_run_failures_total").increment(1);
+                    tracing::error!("the reminder run panicked; the next one runs on schedule");
                 }
             }
         }
     }))
+}
+
+/// `fut`'s output, or `None` when it panicked. A panic in a spawned task ends that task, and for a
+/// loop that is every later run too, silently; this keeps the loop alive (the panic hook has
+/// already logged where it happened).
+pub async fn survive_panic<T>(fut: impl std::future::Future<Output = T>) -> Option<T> {
+    use futures_lite::FutureExt;
+    std::panic::AssertUnwindSafe(fut).catch_unwind().await.ok()
 }
 
 /// The demo instance's minute loop (spec D4, D11): every 60 seconds the guests whose 30 minutes
@@ -217,4 +230,22 @@ pub fn spawn_demo(state: crate::AppState) -> JoinHandle<()> {
             }
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Mutation: `Some(fut.await)` in `survive_panic` -> the panic unwinds through this test.
+    #[tokio::test]
+    async fn a_panicking_run_is_survived() {
+        assert_eq!(survive_panic(async { 7 }).await, Some(7));
+        let boom = async {
+            if std::hint::black_box(true) {
+                panic!("a reminder run panics");
+            }
+            7
+        };
+        assert_eq!(survive_panic(boom).await, None);
+    }
 }

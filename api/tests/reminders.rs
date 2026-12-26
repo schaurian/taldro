@@ -667,3 +667,180 @@ async fn an_empty_string_clears_a_channel_and_the_document_allows_it(pool: PgPoo
         assert_eq!(put[field], Value::Null, "{field}");
     }
 }
+
+/// A server with private addresses refused, as every server is unless its operator says otherwise.
+fn public_only(pool: PgPool) -> App {
+    let mut config = taldro::config::Config::for_tests();
+    config.reminders.as_mut().expect("reminders on").allow_private = false;
+    App::with_config(pool, config)
+}
+
+/// MUST-RUN (SSRF). A user's ntfy server or webhook may not point at the API's own network:
+/// loopback by address, and loopback by a name that resolves to it.
+/// Mutation: skip the literal-address check in `deliver::post` -> the webhook at 127.0.0.1 is
+/// reached; drop `dns_resolver(PublicOnly)` -> ntfy at `localhost` is reached.
+#[sqlx::test]
+async fn a_private_address_is_never_reached(pool: PgPool) {
+    let app = public_only(pool.clone());
+    let (hook, url) = Hook::start().await;
+    let port = url.rsplit(':').next().unwrap().to_owned();
+    let owner = bootstrap(&app).await;
+    put_settings(
+        &app,
+        &owner,
+        json!({ "warranty": true, "warranty_days": 30, "maintenance": false, "email": false,
+                "ntfy_server": format!("http://localhost:{port}"), "ntfy_topic": "t1",
+                "webhook_url": format!("{url}/hook") }),
+    )
+    .await
+    .expect(StatusCode::OK);
+    let res = app
+        .post("/me/reminders/test", &owner.token, json!({}))
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    assert_eq!(
+        res,
+        json!({ "ntfy": { "delivered": false }, "webhook": { "delivered": false } })
+    );
+    item_with_warranty(
+        &app,
+        &owner,
+        owner.inventory_id,
+        "Dishwasher",
+        today() + Duration::days(10),
+    )
+    .await;
+    let report = sweep::run_once(&app.state, noon(today())).await.unwrap();
+    assert_eq!((report.sent, report.failed), (0, 1));
+    assert!(hook.seen.lock().unwrap().is_empty(), "a private address was reached");
+}
+
+/// MUST-RUN (SSRF). A redirect is not followed: a public URL cannot hand the request on to
+/// somewhere else (a 307 keeps the method and the body).
+/// Mutation: drop `.redirect(Policy::none())` from `deliver::client` -> the target gets the POST.
+#[sqlx::test]
+async fn a_redirect_is_not_followed(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let (target, target_url) = Hook::start().await;
+    let to = format!("{target_url}/stolen");
+    let redirector = axum::Router::new().route(
+        "/{*rest}",
+        post(move || {
+            let to = to.clone();
+            async move { (StatusCode::TEMPORARY_REDIRECT, [(http::header::LOCATION, to)]) }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, redirector).await.unwrap() });
+    let owner = bootstrap(&app).await;
+    put_settings(
+        &app,
+        &owner,
+        settings(Some(&format!("http://{addr}/hook"))),
+    )
+    .await
+    .expect(StatusCode::OK);
+    let res = app
+        .post("/me/reminders/test", &owner.token, json!({}))
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    assert_eq!(res, json!({ "webhook": { "delivered": false } }));
+    assert!(target.bodies("/stolen").is_empty(), "the redirect was followed");
+}
+
+/// A test mail is one per ten minutes per account: each costs the server's sender reputation.
+/// Mutation: skip `email_test_slot` -> the second test mails again and answers 200.
+#[sqlx::test]
+async fn a_test_mail_is_once_per_ten_minutes(pool: PgPool) {
+    let app = App::with_mail(pool.clone());
+    let owner = bootstrap_verified(&app).await;
+    put_settings(
+        &app,
+        &owner,
+        json!({ "warranty": true, "warranty_days": 30, "maintenance": false, "email": true }),
+    )
+    .await
+    .expect(StatusCode::OK);
+    let res = app
+        .post("/me/reminders/test", &owner.token, json!({}))
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    assert_eq!(res, json!({ "email": { "delivered": true } }));
+    let mails = app.mail().sent().len();
+    let again = app
+        .post("/me/reminders/test", &owner.token, json!({}))
+        .await
+        .expect(StatusCode::TOO_MANY_REQUESTS)
+        .json();
+    let wait = again["error"]["details"]["retry_after_seconds"]
+        .as_u64()
+        .unwrap();
+    assert!((1..=600).contains(&wait), "{again}");
+    assert_eq!(app.mail().sent().len(), mails, "a second test mail went out");
+}
+
+/// One account's failure does not stop the run for the others.
+/// Mutation: `?` instead of the `match` on `remind(...)` in `run_once` -> the run returns the
+/// owner's error and the member is never reminded.
+#[sqlx::test]
+async fn one_failing_account_does_not_stop_the_run(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let (hook, url) = Hook::start().await;
+    let owner = bootstrap(&app).await;
+    let home = owner.inventory_id;
+    let member = direct_member(&pool, home, "kim@example.com", "editor").await;
+    item_with_warranty(
+        &app,
+        &owner,
+        home,
+        "Dishwasher",
+        today() + Duration::days(10),
+    )
+    .await;
+    for (s, path) in [(&owner, "owner"), (&member, "member")] {
+        put_settings(&app, s, settings(Some(&format!("{url}/{path}"))))
+            .await
+            .expect(StatusCode::OK);
+    }
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "create function fail_owner() returns trigger language plpgsql as $$
+         begin if new.user_id = '{}' then raise exception 'boom'; end if; return new; end $$;
+         create trigger fail_owner before insert on reminder_digests
+         for each row execute function fail_owner();",
+        owner.user_id
+    )))
+    .execute(&pool)
+    .await
+    .unwrap();
+    let report = sweep::run_once(&app.state, noon(today())).await.unwrap();
+    assert_eq!((report.sent, report.failed), (1, 1));
+    assert_eq!(hook.bodies("/member").len(), 1);
+    assert!(hook.bodies("/owner").is_empty());
+}
+
+/// MUST-RUN (privacy). A task on an item in the trash is not reminded about: trashed is gone to
+/// everyone but the trash page.
+/// Mutation: drop `i.deleted_at is null` from the maintenance query in `digest_for` -> the
+/// trashed item's task is sent.
+#[sqlx::test]
+async fn a_task_on_a_trashed_item_is_not_reminded(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let (hook, url) = Hook::start().await;
+    let owner = bootstrap(&app).await;
+    let home = owner.inventory_id;
+    let kettle = create_item(&app, &owner, home, json!({ "name": "Kettle" })).await;
+    task(&app, &owner, home, kettle, "Descale", today()).await;
+    app.delete(&format!("/inventories/{home}/items/{kettle}"), &owner.token)
+        .await
+        .expect(StatusCode::NO_CONTENT);
+    put_settings(&app, &owner, settings(Some(&format!("{url}/owner"))))
+        .await
+        .expect(StatusCode::OK);
+    let report = sweep::run_once(&app.state, noon(today())).await.unwrap();
+    assert_eq!(report.sent, 0);
+    assert!(hook.bodies("/owner").is_empty());
+}

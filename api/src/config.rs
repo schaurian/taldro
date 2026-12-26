@@ -514,6 +514,10 @@ pub struct ReminderConfig {
     pub interval: Duration,
     /// `TALDRO_REMINDER_HOUR`, 0..=23, default 7.
     pub hour: u8,
+    /// `TALDRO_REMINDER_ALLOW_PRIVATE=on`: ntfy and webhook requests may go to loopback, private
+    /// and link-local addresses (a LAN ntfy). Off by default: the URLs are the users', and the
+    /// server's own network is not theirs to reach.
+    pub allow_private: bool,
 }
 
 /// `TALDRO_REMINDER_CHANNELS`: a comma list of `email`, `ntfy`, `webhook` (default all three), or
@@ -559,12 +563,23 @@ fn reminder_config(
             format!("expected 0 to 23, got {hour}"),
         ));
     }
+    let allow_private = match get("TALDRO_REMINDER_ALLOW_PRIVATE").as_deref().map(str::trim) {
+        None | Some("off") | Some("") => false,
+        Some("on") => true,
+        Some(other) => {
+            return Err(ConfigError::Invalid(
+                "TALDRO_REMINDER_ALLOW_PRIVATE",
+                format!("expected `on` or `off`, got `{other}`"),
+            ));
+        }
+    };
     Ok(Some(ReminderConfig {
         email,
         ntfy,
         webhook,
         interval,
         hour,
+        allow_private,
     }))
 }
 
@@ -1278,6 +1293,9 @@ impl Config {
                 webhook: true,
                 interval: Duration::from_secs(3600),
                 hour: 0,
+                // The tests' ntfy and webhook stand-ins listen on 127.0.0.1; the refusal has its
+                // own test, which turns this off.
+                allow_private: true,
             }),
             docs: true,
             log_format: LogFormat::Text,
@@ -1462,6 +1480,7 @@ mod tests {
         assert!(all.email && all.ntfy && all.webhook);
         assert_eq!(all.interval, Duration::from_secs(3600));
         assert_eq!(all.hour, 7);
+        assert!(!all.allow_private, "private addresses are refused by default");
         let some = Config::from_lookup(lookup(&[
             base,
             ("TALDRO_REMINDER_CHANNELS", "email, ntfy"),
@@ -1474,6 +1493,11 @@ mod tests {
         assert!(some.email && some.ntfy && !some.webhook);
         assert_eq!(some.interval, Duration::from_secs(30));
         assert_eq!(some.hour, 0);
+        let lan = Config::from_lookup(lookup(&[base, ("TALDRO_REMINDER_ALLOW_PRIVATE", "on")]))
+            .unwrap()
+            .reminders
+            .unwrap();
+        assert!(lan.allow_private);
         let off =
             Config::from_lookup(lookup(&[base, ("TALDRO_REMINDER_CHANNELS", "off")])).unwrap();
         assert!(off.reminders.is_none());
@@ -1481,6 +1505,7 @@ mod tests {
             ("TALDRO_REMINDER_CHANNELS", "email,telegram"),
             ("TALDRO_REMINDER_HOUR", "24"),
             ("TALDRO_REMINDER_INTERVAL", "0s"),
+            ("TALDRO_REMINDER_ALLOW_PRIVATE", "yes"),
         ] {
             assert!(
                 Config::from_lookup(lookup(&[base, (k, v)])).is_err(),
