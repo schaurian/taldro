@@ -78,6 +78,12 @@ async fn serve() -> anyhow::Result<()> {
         config.ai_thread_retention_days,
     );
     let state = AppState::new(pool, config)?;
+    // A demo's guests come and go in thirty minutes; reminders are for households.
+    let reminders = if state.config.demo.is_none() {
+        taldro::tasks::spawn_reminders(state.clone())
+    } else {
+        None
+    };
     // A demo instance builds (or re-verifies) its two template inventories before it listens:
     // a start without them would fail, so a boot that cannot build them must not come up.
     let demo_loop = if state.config.demo.is_some() {
@@ -146,6 +152,9 @@ async fn serve() -> anyhow::Result<()> {
         } => tracing::warn!("grace period elapsed with requests in flight; exiting"),
     }
     housekeeping.abort();
+    if let Some(reminders) = reminders {
+        reminders.abort();
+    }
     if let Some(demo_loop) = demo_loop {
         demo_loop.abort();
     }

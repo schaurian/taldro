@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update maintenance_tasks set title = $1, every = $2, unit = $3, next_due = $4, updated_at = now()\n         where id = $5 and item_id = $6 and inventory_id = $7",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int4",
+        "Text",
+        "Date",
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "481efb859b74812be3959fb440cd902aafb71d7cf28b6f0040a947e23d684d7b"
+}

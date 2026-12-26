@@ -23,6 +23,10 @@ data:
   TALDRO_LOG_FORMAT: {{ .Values.config.logFormat | quote }}
   RUST_LOG: {{ .Values.config.rustLog | quote }}
   TALDRO_REGISTRATION: {{ .Values.config.registration | quote }}
+  TALDRO_REMINDER_CHANNELS: {{ .Values.config.reminders.channels | quote }}
+  {{- if .Values.config.reminders.allowPrivate }}
+  TALDRO_REMINDER_ALLOW_PRIVATE: "on"
+  {{- end }}
   {{- if ne (toString .Values.config.blockDisposableEmail) "" }}
   TALDRO_BLOCK_DISPOSABLE_EMAIL: {{ .Values.config.blockDisposableEmail | toString | quote }}
   {{- end }}
