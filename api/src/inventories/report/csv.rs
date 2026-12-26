@@ -109,7 +109,10 @@ pub fn write(r: &Report) -> Vec<u8> {
         .to_offset(time::UtcOffset::UTC)
         .format(&time::format_description::well_known::Rfc3339)
         .unwrap_or_default();
-    row(&mut out, &[text_cell("Insurance report"), text_cell(&r.inventory)]);
+    row(
+        &mut out,
+        &[text_cell("Insurance report"), text_cell(&r.inventory)],
+    );
     row(
         &mut out,
         &[

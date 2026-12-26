@@ -813,7 +813,9 @@ describe('parity with the Android Item screen', () => {
     )
     expect(pdf).toHaveAttribute('target', '_blank')
     expect(
-      screen.getByRole('link', { name: 'Insurance report as CSV (spreadsheet)' }).getAttribute('href'),
+      screen
+        .getByRole('link', { name: 'Insurance report as CSV (spreadsheet)' })
+        .getAttribute('href'),
     ).toContain(`format=csv&box=${ITEM.id}`)
   })
 

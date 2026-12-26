@@ -98,7 +98,11 @@ impl Glyphs {
 
     /// Width of `s` at `size`, without recording anything.
     fn width(s: &str, size: f32) -> f32 {
-        s.chars().map(|c| Self::advance(Self::glyph(c).0)).sum::<f32>() * size / 1000.0
+        s.chars()
+            .map(|c| Self::advance(Self::glyph(c).0))
+            .sum::<f32>()
+            * size
+            / 1000.0
     }
 
     /// `s` as Identity-H codes, every glyph recorded for the widths and the ToUnicode map.
@@ -166,7 +170,13 @@ impl Layout<'_> {
     fn text(&mut self, x: f32, y: f32, size: f32, gray: f32, s: impl Into<String>) {
         let s = s.into();
         if !s.is_empty() {
-            self.ops().push(Op::Text { x, y, size, gray, s });
+            self.ops().push(Op::Text {
+                x,
+                y,
+                size,
+                gray,
+                s,
+            });
         }
     }
 
@@ -187,7 +197,11 @@ impl Layout<'_> {
     fn new_page(&mut self) {
         self.pages.push(Vec::new());
         let r = self.report;
-        let title = fit(&format!("Insurance report · {}", r.inventory), 14.0, W - 2.0 * M);
+        let title = fit(
+            &format!("Insurance report · {}", r.inventory),
+            14.0,
+            W - 2.0 * M,
+        );
         self.text(M, H - M - 14.0, 14.0, 0.0, title);
         let generated = r
             .generated_at
@@ -418,7 +432,13 @@ fn emit(r: &Report, pages: Vec<Vec<Op>>, images: &[(&[u8], JpegInfo)]) -> Vec<u8
         let mut used_images = Vec::new();
         for op in ops {
             match op {
-                Op::Text { x, y, size, gray, s } => {
+                Op::Text {
+                    x,
+                    y,
+                    size,
+                    gray,
+                    s,
+                } => {
                     let bytes = glyphs.encode(s);
                     c.set_fill_gray(*gray);
                     c.begin_text();
@@ -562,7 +582,13 @@ mod tests {
         let pdf = write(&report(vec![room, drill]), &HashMap::new(), 0);
         assert!(pdf.starts_with(b"%PDF-"));
         let t = text_of(&pdf);
-        for want in ["Wohnung Müller", "Küche", "Bohrmaschine Größe 3", "SN-4711", "258.00 EUR"] {
+        for want in [
+            "Wohnung Müller",
+            "Küche",
+            "Bohrmaschine Größe 3",
+            "SN-4711",
+            "258.00 EUR",
+        ] {
             assert!(t.contains(want), "{want:?} not in {t:?}");
         }
     }
@@ -583,7 +609,11 @@ mod tests {
 
     #[test]
     fn a_glyphless_name_still_renders() {
-        let pdf = write(&report(vec![row("電動ドリル 🔧", None)]), &HashMap::new(), 0);
+        let pdf = write(
+            &report(vec![row("電動ドリル 🔧", None)]),
+            &HashMap::new(),
+            0,
+        );
         assert!(text_of(&pdf).contains('?'));
     }
 

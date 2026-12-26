@@ -125,7 +125,8 @@ async fn thumbs(
         )
         .fetch_all(pool)
         .await?;
-        let mut by: HashMap<Uuid, Vec<u8>> = rows.into_iter().map(|r| (r.item_id, r.thumb)).collect();
+        let mut by: HashMap<Uuid, Vec<u8>> =
+            rows.into_iter().map(|r| (r.item_id, r.thumb)).collect();
         for id in chunk {
             let Some(t) = by.remove(id) else { continue };
             if out.len() >= pdf::MAX_THUMBS || bytes + t.len() > pdf::MAX_THUMB_BYTES {
@@ -170,10 +171,11 @@ pub async fn inventory_report(
         ReportFormat::Csv => None,
     };
     let pool = &state.pool;
-    let inventory = sqlx::query_scalar!("select name from inventories where id = $1", m.inventory_id)
-        .fetch_optional(pool)
-        .await?
-        .ok_or(AppError::NotFound("inventory"))?;
+    let inventory =
+        sqlx::query_scalar!("select name from inventories where id = $1", m.inventory_id)
+            .fetch_optional(pool)
+            .await?
+            .ok_or(AppError::NotFound("inventory"))?;
     let scope = match q.box_id {
         None => "Whole inventory".to_owned(),
         Some(id) => {
@@ -246,6 +248,9 @@ mod tests {
             file_name("Wohnung Müller", at, ReportFormat::Pdf),
             "wohnung-m-ller-insurance-2026-12-25.pdf"
         );
-        assert_eq!(file_name("Home", at, ReportFormat::Csv), "home-insurance-2026-12-25.csv");
+        assert_eq!(
+            file_name("Home", at, ReportFormat::Csv),
+            "home-insurance-2026-12-25.csv"
+        );
     }
 }

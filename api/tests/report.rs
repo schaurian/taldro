@@ -83,8 +83,11 @@ async fn seed(app: &App, s: &Session) -> (Uuid, Uuid, Uuid) {
 }
 
 async fn csv(app: &App, token: &str, inv: Uuid, query: &str) -> Resp {
-    app.get(&format!("/inventories/{inv}/report?format=csv{query}"), token)
-        .await
+    app.get(
+        &format!("/inventories/{inv}/report?format=csv{query}"),
+        token,
+    )
+    .await
 }
 
 /// Mutation (MR7, must-run): drop `and deleted_at is null` from the recursive member of
@@ -106,8 +109,14 @@ async fn the_csv_groups_by_room_and_totals_per_currency(pool: PgPool) {
             .contains("-insurance-")
     );
     let rows = csv_rows(&res.text());
-    assert!(rows.iter().all(|r| r[2] != "Old"), "a trashed item is not in the report");
-    assert!(rows.iter().all(|r| r[2] != "Shelf"), "a box without a purchase is a place");
+    assert!(
+        rows.iter().all(|r| r[2] != "Old"),
+        "a trashed item is not in the report"
+    );
+    assert!(
+        rows.iter().all(|r| r[2] != "Shelf"),
+        "a box without a purchase is a place"
+    );
     let mixer = named(&rows, "Mixer");
     assert_eq!(mixer[0], "Kitchen");
     assert_eq!(mixer[1], "Shelf");
@@ -210,7 +219,10 @@ async fn a_box_scope_is_its_subtree_and_nothing_else(pool: PgPool) {
     let res = csv(&app, &s.token, s.inventory_id, &format!("&box={shelf}")).await;
     assert_eq!(res.status, StatusCode::NOT_FOUND, "a trashed box");
     let res = app
-        .get(&format!("/inventories/{}/report?format=xls", s.inventory_id), &s.token)
+        .get(
+            &format!("/inventories/{}/report?format=xls", s.inventory_id),
+            &s.token,
+        )
         .await;
     assert_eq!(res.status, StatusCode::BAD_REQUEST);
 }
@@ -247,9 +259,20 @@ async fn the_pdf_reads_back(pool: PgPool) {
         .expect(StatusCode::OK);
     assert_eq!(res.headers["content-type"], "application/pdf");
     assert!(res.body.starts_with(b"%PDF-"));
-    assert!(String::from_utf8_lossy(&res.body).contains("/DCTDecode"), "the thumbnail");
+    assert!(
+        String::from_utf8_lossy(&res.body).contains("/DCTDecode"),
+        "the thumbnail"
+    );
     let text = pdf_extract::extract_text_from_mem(&res.body).expect("the PDF parses");
-    for want in ["Home", "Kitchen", "Größe Kamera", "Mixer", "258.00 EUR", "50.00 USD", "Not in a room"] {
+    for want in [
+        "Home",
+        "Kitchen",
+        "Größe Kamera",
+        "Mixer",
+        "258.00 EUR",
+        "50.00 USD",
+        "Not in a room",
+    ] {
         assert!(text.contains(want), "{want:?} not in {text:?}");
     }
     assert!(!text.contains("Old"), "a trashed item is not in the PDF");
@@ -283,14 +306,36 @@ async fn render_sample(pool: PgPool) {
     let s = bootstrap(&app).await;
     let mut n = 0u8;
     let rooms = [
-        ("Küche", vec!["Kaffeevollautomat", "Standmixer", "Messerblock"]),
-        ("Wohnzimmer", vec!["Fernseher OLED 65\"", "Soundbar", "Plattenspieler", "Sofa"]),
-        ("Arbeitszimmer", vec!["Laptop", "Monitor 27\"", "Bürostuhl", "Drucker"]),
-        ("Keller", vec!["Akku-Bohrschrauber", "Schlagbohrmaschine", "Werkzeugkoffer", "Fahrrad-Montageständer"]),
+        (
+            "Küche",
+            vec!["Kaffeevollautomat", "Standmixer", "Messerblock"],
+        ),
+        (
+            "Wohnzimmer",
+            vec!["Fernseher OLED 65\"", "Soundbar", "Plattenspieler", "Sofa"],
+        ),
+        (
+            "Arbeitszimmer",
+            vec!["Laptop", "Monitor 27\"", "Bürostuhl", "Drucker"],
+        ),
+        (
+            "Keller",
+            vec![
+                "Akku-Bohrschrauber",
+                "Schlagbohrmaschine",
+                "Werkzeugkoffer",
+                "Fahrrad-Montageständer",
+            ],
+        ),
     ];
     for (room, things) in rooms {
         let r = item(&app, &s, json!({ "name": room })).await;
-        let shelf = item(&app, &s, json!({ "name": format!("Regal {room}"), "parent_id": r })).await;
+        let shelf = item(
+            &app,
+            &s,
+            json!({ "name": format!("Regal {room}"), "parent_id": r }),
+        )
+        .await;
         for (i, t) in things.iter().enumerate() {
             n += 1;
             let parent = if i % 2 == 0 { r } else { shelf };
@@ -326,6 +371,8 @@ async fn render_sample(pool: PgPool) {
         .await
         .expect(StatusCode::OK);
     std::fs::write(&out, &pdf.body).unwrap();
-    let csv = csv(&app, &s.token, s.inventory_id, "").await.expect(StatusCode::OK);
+    let csv = csv(&app, &s.token, s.inventory_id, "")
+        .await
+        .expect(StatusCode::OK);
     std::fs::write(format!("{out}.csv"), &csv.body).unwrap();
 }

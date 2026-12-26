@@ -122,7 +122,14 @@ pub struct Report {
 
 const BRAND: &[&str] = &["brand", "make", "manufacturer", "marke", "hersteller"];
 const MODEL: &[&str] = &["model", "modell", "modelnumber", "modelno", "type", "typ"];
-const SERIAL: &[&str] = &["serial", "serialnumber", "serialno", "sn", "seriennummer", "seriennr"];
+const SERIAL: &[&str] = &[
+    "serial",
+    "serialnumber",
+    "serialno",
+    "sn",
+    "seriennummer",
+    "seriennr",
+];
 
 /// A property key reduced to what the alias lists compare: lower case, letters and digits only.
 fn key(k: &str) -> String {
@@ -147,7 +154,8 @@ fn pick(props: &BTreeMap<String, String>, aliases: &[&str]) -> Option<String> {
 
 /// Whole months from `from` to `to`; never negative.
 pub fn age_months(from: Date, to: Date) -> i32 {
-    let mut m = (to.year() - from.year()) * 12 + (i32::from(u8::from(to.month())) - i32::from(u8::from(from.month())));
+    let mut m = (to.year() - from.year()) * 12
+        + (i32::from(u8::from(to.month())) - i32::from(u8::from(from.month())));
     if to.day() < from.day() {
         m -= 1;
     }
@@ -172,13 +180,20 @@ pub fn decimal(minor: i128, currency: &str) -> String {
     let scale = 10i128.pow(digits);
     let sign = if minor < 0 { "-" } else { "" };
     let a = minor.abs();
-    format!("{sign}{}.{:0width$}", a / scale, a % scale, width = digits as usize)
+    format!(
+        "{sign}{}.{:0width$}",
+        a / scale,
+        a % scale,
+        width = digits as usize
+    )
 }
 
 /// `1,234.50 EUR` -- for people.
 pub fn money_text(m: &Money) -> String {
     let plain = decimal(m.minor, &m.currency);
-    let (int, frac) = plain.split_once('.').map_or((plain.as_str(), None), |(i, f)| (i, Some(f)));
+    let (int, frac) = plain
+        .split_once('.')
+        .map_or((plain.as_str(), None), |(i, f)| (i, Some(f)));
     let mut grouped = String::new();
     for (i, ch) in int.chars().enumerate() {
         if i > 0 && (int.len() - i) % 3 == 0 && ch != '-' && !grouped.ends_with('-') {
@@ -270,7 +285,10 @@ pub fn build(
         today: Date,
         is_top: bool,
     ) {
-        let kids = children.get(&Some(item.id)).map(Vec::as_slice).unwrap_or(&[]);
+        let kids = children
+            .get(&Some(item.id))
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
         if kids.is_empty() || item.has_purchase {
             out.push(line(item, path.clone(), visible, today));
         }
@@ -295,8 +313,20 @@ pub fn build(
             continue;
         }
         let mut lines = Vec::new();
-        walk(top, &mut Vec::new(), &children, &mut lines, receipts_visible, today, true);
-        let title = if root.is_some() { scope.clone() } else { top.name.clone() };
+        walk(
+            top,
+            &mut Vec::new(),
+            &children,
+            &mut lines,
+            receipts_visible,
+            today,
+            true,
+        );
+        let title = if root.is_some() {
+            scope.clone()
+        } else {
+            top.name.clone()
+        };
         sections.push(Section {
             title,
             lines,
@@ -377,7 +407,14 @@ pub(crate) mod tests {
         let bowl = row("bowl", Some(cabinet.id));
         let bike = row("Bike", None);
         let r = report(
-            vec![bike.clone(), mixer.clone(), kitchen.clone(), shelf, cabinet, bowl],
+            vec![
+                bike.clone(),
+                mixer.clone(),
+                kitchen.clone(),
+                shelf,
+                cabinet,
+                bowl,
+            ],
             None,
         );
         let titles: Vec<&str> = r.sections.iter().map(|s| s.title.as_str()).collect();
@@ -409,7 +446,11 @@ pub(crate) mod tests {
     #[test]
     fn a_huge_value_does_not_overflow() {
         let room = row("Vault", None);
-        let mut gold = priced(row("Gold", Some(room.id)), crate::items::purchase::PRICE_MAX, "EUR");
+        let mut gold = priced(
+            row("Gold", Some(room.id)),
+            crate::items::purchase::PRICE_MAX,
+            "EUR",
+        );
         gold.quantity = i32::MAX;
         let r = report(vec![room, gold], None);
         assert_eq!(
@@ -444,9 +485,23 @@ pub(crate) mod tests {
     fn a_viewer_sees_not_shown_never_no() {
         let mut r = row("Drill", None);
         r.has_receipt = true;
-        let hidden = build("H".into(), "S".into(), None, vec![r.clone()], false, datetime!(2026-12-25 0:00 UTC));
+        let hidden = build(
+            "H".into(),
+            "S".into(),
+            None,
+            vec![r.clone()],
+            false,
+            datetime!(2026-12-25 0:00 UTC),
+        );
         assert_eq!(hidden.sections[0].lines[0].receipt, ReceiptCell::NotShown);
-        let shown = build("H".into(), "S".into(), None, vec![r], true, datetime!(2026-12-25 0:00 UTC));
+        let shown = build(
+            "H".into(),
+            "S".into(),
+            None,
+            vec![r],
+            true,
+            datetime!(2026-12-25 0:00 UTC),
+        );
         assert_eq!(shown.sections[0].lines[0].receipt, ReceiptCell::Yes);
     }
 
@@ -480,7 +535,10 @@ pub(crate) mod tests {
         assert_eq!(decimal(123450, "EUR"), "1234.50");
         assert_eq!(decimal(5, "EUR"), "0.05");
         assert_eq!(decimal(1200, "JPY"), "1200");
-        let m = |minor, c: &str| Money { minor, currency: c.into() };
+        let m = |minor, c: &str| Money {
+            minor,
+            currency: c.into(),
+        };
         assert_eq!(money_text(&m(123456789, "EUR")), "1,234,567.89 EUR");
         assert_eq!(money_text(&m(12900, "EUR")), "129.00 EUR");
         assert_eq!(money_text(&m(1200, "JPY")), "1,200 JPY");

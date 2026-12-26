@@ -41,7 +41,11 @@ import { useAi } from '@/api/useServerInfo'
 import { PrintNote } from '@/routes/printers/PrintNote'
 import { RECEIPT_ENTRY_ITEM } from '@/routes/receipts/receiptCopy'
 import { DemoLock } from '@/demo/DemoLock'
-import { BOX_REPORT_SENTENCE, REPORT_TITLE, ReportLinks } from '@/routes/inventories/InsuranceReport'
+import {
+  BOX_REPORT_SENTENCE,
+  REPORT_TITLE,
+  ReportLinks,
+} from '@/routes/inventories/InsuranceReport'
 
 import { AddedLine } from './DuplicateHints'
 import { PurchaseSection } from './PurchaseSection'
