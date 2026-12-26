@@ -1,7 +1,6 @@
 import {
   Button,
   Group,
-  Menu,
   Paper,
   SimpleGrid,
   Stack,
@@ -13,7 +12,7 @@ import {
 } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
 import { useNavigate } from '@tanstack/react-router'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 
 import { toApiError } from '@/api/errors'
 import { buildUpdateItem, formOf } from '@/api/patch'
@@ -39,7 +38,7 @@ import { PropertiesEditor } from '@/components/PropertiesEditor'
 import { QrScanner } from '@/components/QrScanner'
 import { TagInput } from '@/components/TagInput'
 import { useToast } from '@/components/Toasts'
-import { AnchorLink, ButtonLink, MenuItemLink } from '@/components/links'
+import { AnchorLink, ButtonLink } from '@/components/links'
 import { PendingButton } from '@/components/PendingButton'
 import { normaliseCodePayload } from '@/lib/codePayload'
 import { formatDate, formatRelative } from '@/lib/format'
@@ -707,9 +706,23 @@ function ItemActions({
   // 880 px, left Edit alone on a row and Trash… floating in a cell (design review r2).
   const wide =
     useMediaQuery('(min-width: 48em)', false, { getInitialValueInEffect: false }) === true
+  const [more, setMore] = useState(false)
+  const panelId = useId()
+  // In the phone's More panel every button fills its cell and may wrap its label onto a second
+  // line: a Mantine label never wraps and clips, so at 390 px "Put things in this…" read "Put
+  // things in t" (final verification 2026-12-11).
+  const fit = wide
+    ? {}
+    : ({
+        fullWidth: true,
+        h: 'auto',
+        mih: 'var(--button-height)',
+        py: 6,
+        styles: { label: { whiteSpace: 'normal', textAlign: 'center' } },
+      } as const)
   const secondaries = (
     <>
-      <Button type="button" variant="default" onClick={onMove}>
+      <Button type="button" variant="default" onClick={onMove} {...fit}>
         Move…
       </Button>
       <ButtonLink
@@ -717,16 +730,17 @@ function ItemActions({
         params={{ inv }}
         search={{ parent: id }}
         variant="default"
+        {...fit}
       >
         Add inside
       </ButtonLink>
-      <Button type="button" variant="default" onClick={onPutThingsIn}>
+      <Button type="button" variant="default" onClick={onPutThingsIn} {...fit}>
         Put things in this…
       </Button>
       {/* Spec "Printing": a 25 mm QR label for this one thing. Demo plan Task 13: the demo
             prints nothing, so the print action is greyed out. */}
       <DemoLock>
-        <ButtonLink to="/inv/$inv/labels" params={{ inv }} search={{ items: id }} variant="default">
+        <ButtonLink to="/inv/$inv/labels" params={{ inv }} search={{ items: id }} variant="default" {...fit}>
           Print label
         </ButtonLink>
       </DemoLock>
@@ -742,7 +756,8 @@ function ItemActions({
       leftSection={<TrashIcon />}
       onClick={onTrash}
       data-destructive="true"
-      ml="auto"
+      {...fit}
+      {...(wide ? { ml: 'auto' } : {})}
     >
       Trash…
     </Button>
@@ -759,54 +774,43 @@ function ItemActions({
     )
   }
   /**
-   * The phone: Edit, and everything else behind one More menu (web audit 2026-12-25, #12). The
+   * The phone: Edit, and everything else behind one More button (web audit 2026-12-25, #12). The
    * two-column grid of six buttons was four rows -- about 290 px -- between the name and the
-   * photograph, which pushed the photograph below the fold on a 390 x 844 screen. The words are
-   * the same as the wide bar's, so a person who learnt one finds the other.
+   * photograph, which pushed the photograph below the fold on a 390 x 844 screen. More is a
+   * disclosure (`aria-expanded` + the panel it controls) holding the same buttons as the wide bar,
+   * not a Mantine `Menu`: that renders a `role="presentation"` focus target inside `role="menu"`,
+   * which axe fails as aria-required-children (critical) in a11y.mjs.
    */
   return (
-    <Group role="toolbar" aria-label="Item actions" gap="xs" wrap="nowrap">
-      <Button
-        type="button"
-        variant="filled"
-        leftSection={<PencilIcon />}
-        onClick={onEdit}
-        style={{ flex: 1 }}
-      >
-        Edit
-      </Button>
-      <Menu position="bottom-end" withinPortal>
-        <Menu.Target>
-          <Button type="button" variant="default" aria-label="More actions">
-            More
-          </Button>
-        </Menu.Target>
-        <Menu.Dropdown>
-          <Menu.Item onClick={onMove}>Move…</Menu.Item>
-          <MenuItemLink to="/inv/$inv/items/new" params={{ inv }} search={{ parent: id }}>
-            Add inside
-          </MenuItemLink>
-          <Menu.Item onClick={onPutThingsIn}>Put things in this…</Menu.Item>
-          <DemoLock>
-            <MenuItemLink to="/inv/$inv/labels" params={{ inv }} search={{ items: id }}>
-              Print label
-            </MenuItemLink>
-          </DemoLock>
-          {/* `--destructive` rather than `color="danger"`: Mantine's menu shade of the palette was
-              2.97:1 on the dark dropdown (axe, a11y.mjs). No `Menu.Divider`: it renders
-              `role="presentation"` inside `role="menu"`, which axe's aria-required-children
-              fails. */}
-          <Menu.Item
-            c="var(--destructive)"
-            leftSection={<TrashIcon />}
-            onClick={onTrash}
-            data-destructive="true"
-          >
-            Trash…
-          </Menu.Item>
-        </Menu.Dropdown>
-      </Menu>
-    </Group>
+    <Stack gap="xs">
+      <Group role="toolbar" aria-label="Item actions" gap="xs" wrap="nowrap">
+        <Button
+          type="button"
+          variant="filled"
+          leftSection={<PencilIcon />}
+          onClick={onEdit}
+          style={{ flex: 1 }}
+        >
+          Edit
+        </Button>
+        <Button
+          type="button"
+          variant="default"
+          aria-label="More actions"
+          aria-expanded={more}
+          aria-controls={panelId}
+          onClick={() => setMore((m) => !m)}
+        >
+          More
+        </Button>
+      </Group>
+      {more ? (
+        <SimpleGrid id={panelId} cols={2} spacing="xs" verticalSpacing="xs">
+          {secondaries}
+          {trash}
+        </SimpleGrid>
+      ) : null}
+    </Stack>
   )
 }
 
