@@ -11,8 +11,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The next job for this agent's printers, held open up to `wait` seconds and answered the
-         *     moment one arrives. */
+        /**
+         * The next job for this agent's printers, held open up to `wait` seconds and answered the
+         *     moment one arrives.
+         */
         get: operations["next_job"];
         put?: never;
         post?: never;
@@ -52,8 +54,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Pair an agent with the inventory a pairing code belongs to. Five wrong codes per address per
-         *     ten minutes, then 429. */
+        /**
+         * Pair an agent with the inventory a pairing code belongs to. Five wrong codes per address per
+         *     ten minutes, then 429.
+         */
         post: operations["pair_agent"];
         delete?: never;
         options?: never;
@@ -193,8 +197,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Confirm an email address from its link -- or, for an email-change link, move the account to
-         *     the new address. */
+        /**
+         * Confirm an email address from its link -- or, for an email-change link, move the account to
+         *     the new address.
+         */
         post: operations["verify"];
         delete?: never;
         options?: never;
@@ -316,8 +322,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Undo a confirmed change, by the person who confirmed it, within 24 hours. An item changed
-         *     since is left as it is and named in `left`. */
+        /**
+         * Undo a confirmed change, by the person who confirmed it, within 24 hours. An item changed
+         *     since is left as it is and named in `left`.
+         */
         post: operations["undo_change"];
         delete?: never;
         options?: never;
@@ -431,8 +439,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Read a receipt, an invoice or an order confirmation into lines to review. One AI action per
-         *     document; nothing is stored. */
+        /**
+         * Read a receipt, an invoice or an order confirmation into lines to review. One AI action per
+         *     document; nothing is stored.
+         */
         post: operations["read_receipt"];
         delete?: never;
         options?: never;
@@ -485,8 +495,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Does this inventory already hold what is being created? One answer per probe, read from the
-         *     stored inventory only; nothing is written and nothing leaves the server. */
+        /**
+         * Does this inventory already hold what is being created? One answer per probe, read from the
+         *     stored inventory only; nothing is written and nothing leaves the server.
+         */
         post: operations["find_duplicates"];
         delete?: never;
         options?: never;
@@ -609,9 +621,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Print the item's label on the default printer, or on `printer_id`. Gives the item a taldro QR
+        /**
+         * Print the item's label on the default printer, or on `printer_id`. Gives the item a taldro QR
          *     tag if it has none (as `tags/generate` does), draws the label for the printer's loaded labels
-         *     and queues it. */
+         *     and queues it.
+         */
         post: operations["print_item"];
         delete?: never;
         options?: never;
@@ -660,8 +674,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Item holding `tag` in this inventory, as a tag or as its number, trashed or not. Clients
-         *     percent-encode the tag. */
+        /**
+         * Item holding `tag` in this inventory, as a tag or as its number, trashed or not. Clients
+         *     percent-encode the tag.
+         */
         get: operations["lookup_in_inventory"];
         put?: never;
         post?: never;
@@ -776,8 +792,10 @@ export interface paths {
         /** The inventory's printers, and its agents with the queues they reported. */
         get: operations["list_printers"];
         put?: never;
-        /** **Use this printer**: a printer from one of an agent's reported queues. The inventory's first
-         *     printer becomes its default. */
+        /**
+         * **Use this printer**: a printer from one of an agent's reported queues. The inventory's first
+         *     printer becomes its default.
+         */
         post: operations["use_printer"];
         delete?: never;
         options?: never;
@@ -812,8 +830,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Remove a printer and its jobs. When it was its agent's last printer, the agent's credential is
-         *     revoked at once. */
+        /**
+         * Remove a printer and its jobs. When it was its agent's last printer, the agent's credential is
+         *     revoked at once.
+         */
         delete: operations["delete_printer"];
         options?: never;
         head?: never;
@@ -898,8 +918,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The receipt's bytes. Served with `Content-Security-Policy: sandbox` and `nosniff`; a PDF as an
-         *     attachment (`receipt-<date>.pdf`), an image or text inline. */
+        /**
+         * The receipt's bytes. Served with `Content-Security-Policy: sandbox` and `nosniff`; a PDF as an
+         *     attachment (`receipt-<date>.pdf`), an image or text inline.
+         */
         get: operations["receipt_document"];
         put?: never;
         post?: never;
@@ -1006,8 +1028,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Every item holding `tag`, as a tag or as its number, across the caller's inventories. An empty
-         *     list is a 200; a retired number matches nothing. */
+        /**
+         * Every item holding `tag`, as a tag or as its number, across the caller's inventories. An empty
+         *     list is a 200; a retired number matches nothing.
+         */
         get: operations["lookup_everywhere"];
         put?: never;
         post?: never;
@@ -1043,8 +1067,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The caller's AI access and what is left of it, so a client can show "12 AI actions left"
-         *     before the person takes the photograph rather than after. */
+        /**
+         * The caller's AI access and what is left of it, so a client can show "12 AI actions left"
+         *     before the person takes the photograph rather than after.
+         */
         get: operations["my_ai"];
         put?: never;
         post?: never;
@@ -1068,8 +1094,10 @@ export interface paths {
          */
         put: operations["grant_ai_consent"];
         post?: never;
-        /** Take the permission back. Every AI route answers `403 ai_consent_required` from the next
-         *     request on; nothing already sent is recalled (the provider's own retention applies to it). */
+        /**
+         * Take the permission back. Every AI route answers `403 ai_consent_required` from the next
+         *     request on; nothing already sent is recalled (the provider's own retention applies to it).
+         */
         delete: operations["revoke_ai_consent"];
         options?: never;
         head?: never;
@@ -1128,9 +1156,11 @@ export interface paths {
         /** List the caller's tokens. */
         get: operations["list_tokens"];
         put?: never;
-        /** Create an API token: a named credential that acts as the account, optionally read-only,
+        /**
+         * Create an API token: a named credential that acts as the account, optionally read-only,
          *     optionally expiring. Only a login session may; a token that could mint tokens would be a
-         *     token that cannot be revoked. */
+         *     token that cannot be revoked.
+         */
         post: operations["create_token"];
         delete?: never;
         options?: never;
@@ -1179,8 +1209,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The server's public settings: its version, its registration mode, whether it sends mail, and
-         *     which AI features it has. Only these values, deliberately. */
+        /**
+         * The server's public settings: its version, its registration mode, whether it sends mail, and
+         *     which AI features it has. Only these values, deliberately.
+         */
         get: operations["server_info"];
         put?: never;
         post?: never;
@@ -1236,8 +1268,10 @@ export interface components {
          * @enum {string}
          */
         AiAccess: "all" | "taste";
-        /** @description The draft a client fills its form from. `model` and `generic` are the server's own answer, not
-         *     the provider's: a "generic model" label has to say what the operator configured. */
+        /**
+         * @description The draft a client fills its form from. `model` and `generic` are the server's own answer, not
+         *     the provider's: a "generic model" label has to say what the operator configured.
+         */
         AiDraft: {
             /** @description Only when the characters are visible in the photo. */
             barcode?: string | null;
@@ -1264,50 +1298,66 @@ export interface components {
             /** @description At most three, lowercase. */
             tags: string[];
         };
-        /** @description Which AI features this server has: booleans, and which receipt inputs ship. A client draws a
+        /**
+         * @description Which AI features this server has: booleans, and which receipt inputs ship. A client draws a
          *     button or it does not, and nothing here says which provider or which model -- that is the
-         *     operator's business, and `generic` is the only part of it anyone needs. */
+         *     operator's business, and `generic` is the only part of it anyone needs.
+         */
         AiInfo: {
             /** @description Whether an editor's ask may propose changes (`TALDRO_AI_ACTIONS`). */
             actions: boolean;
-            /** @description Whether "ask taldro" exists on this server: true exactly when a provider is configured.
+            /**
+             * @description Whether "ask taldro" exists on this server: true exactly when a provider is configured.
              *     Not affected by `smart_search` -- ask with embeddings off is ask working, on a narrower
-             *     retrieval, and a client draws the same chat either way. */
+             *     retrieval, and a client draws the same chat either way.
+             */
             ask: boolean;
             /** @description Whether `POST /inventories/{inv}/ai/draft` exists on this server. */
             drafts: boolean;
-            /** @description Whether `POST /inventories/{inv}/ai/find` exists on this server: Look up's **AI photo**
+            /**
+             * @description Whether `POST /inventories/{inv}/ai/find` exists on this server: Look up's **AI photo**
              *     option, which drafts a photograph and matches the draft against this inventory (#342).
              *
              *     The same value as `drafts` today -- both are "a provider is configured" -- and a field of
              *     its own so the two can be gated apart without a client change. The Look up screen depends
              *     on `find` and the create form on `drafts`: the day anything gates one and not the other --
              *     a provider whose model cannot see, an operator switch --
-             *     must be a change in one server and not in three clients. */
+             *     must be a change in one server and not in three clients.
+             */
             find: boolean;
             /** @description Whether the apps should show the "generic model" label beside AI results. */
             generic: boolean;
-            /** @description Which receipt inputs ship, as the calibration measured them: a client offers exactly
-             *     these. Always sent, whether or not `receipts` is true. */
+            /**
+             * @description Which receipt inputs ship, as the calibration measured them: a client offers exactly
+             *     these. Always sent, whether or not `receipts` is true.
+             */
             receipt_inputs?: components["schemas"]["ReceiptInputs"];
-            /** @description Whether `POST /inventories/{inv}/ai/receipt` reads receipts on this server: a provider is
+            /**
+             * @description Whether `POST /inventories/{inv}/ai/receipt` reads receipts on this server: a provider is
              *     configured and at least one input in `receipt_inputs` ships (#377). Declared optional so
-             *     the clients' own fixtures still compile; always sent. */
+             *     the clients' own fixtures still compile; always sent.
+             */
             receipts?: boolean;
-            /** @description Whether this server searches by meaning, so a client knows whether to draw the "by
+            /**
+             * @description Whether this server searches by meaning, so a client knows whether to draw the "by
              *     meaning" section beneath the word matches at all. Independent of `drafts` and `ask` once
              *     it is real: embeddings need no provider and nothing leaves the server.
              *
              *     It is `TALDRO_EMBEDDINGS` and nothing else: a server with no provider at all still
-             *     searches by meaning, because embeddings are computed here and never leave. */
+             *     searches by meaning, because embeddings are computed here and never leave.
+             */
             smart_search: boolean;
         };
         AskAnswer: {
-            /** @description The answer, in the language of the question. Never an instruction and never a promise to
-             *     change anything: this release answers questions and performs no actions. */
+            /**
+             * @description The answer, in the language of the question. Never an instruction and never a promise to
+             *     change anything: this release answers questions and performs no actions.
+             */
             answer: string;
-            /** @description The items the answer rests on, in the order the answer mentions them. Always items of this
-             *     inventory that the caller may read. */
+            /**
+             * @description The items the answer rests on, in the order the answer mentions them. Always items of this
+             *     inventory that the caller may read.
+             */
             items: components["schemas"]["AskItem"][];
             proposal?: components["schemas"]["ProposalView"] | null;
             /**
@@ -1351,8 +1401,10 @@ export interface components {
             new_email: string;
         };
         ChangePasswordRequest: {
-            /** @description Unbounded for the reason `LoginRequest::password` is: it is verified, not validated, and a
-             *     wrong one is a 401. */
+            /**
+             * @description Unbounded for the reason `LoginRequest::password` is: it is verified, not validated, and a
+             *     wrong one is a 401.
+             */
             current_password: string;
             new_password: string;
         };
@@ -1376,7 +1428,8 @@ export interface components {
             picks?: components["schemas"]["Pick"][];
             skip?: number[];
         };
-        /** @description Spec section 9: "Sending `null` for `name`, `description`, `quantity`, `tags` or `properties`
+        /**
+         * @description Spec section 9: "Sending `null` for `name`, `description`, `quantity`, `tags` or `properties`
          *     is a 422." An `Option<T>` cannot tell an absent field from an explicit `null`, so those five
          *     use the same `Patch<T>` as `UpdateItem` and the same `Patch::required` to answer the rule —
          *     one encoding for both DTOs. What differs is the meaning of `Absent`: here it takes the
@@ -1388,21 +1441,28 @@ export interface components {
          *     implicitly defaulted, so a missing `name` stays a deserialisation failure, hence a 400.
          *
          *     `parent_id`, `image` and `number` are outside the rule: `null` is a value for all three,
-         *     meaning the root, no image and no custom number, so a plain `Option` says everything they need. */
+         *     meaning the root, no image and no custom number, so a plain `Option` says everything they need.
+         */
         CreateItem: {
-            /** @description Defaults to `""` when absent; `null` is a 422. Up to 10 000 characters, control
-             *     characters kept. */
+            /**
+             * @description Defaults to `""` when absent; `null` is a 422. Up to 10 000 characters, control
+             *     characters kept.
+             */
             description?: string;
             image?: components["schemas"]["ImageWrite"] | null;
-            /** @description Required. Trimmed, 1 to 200 characters, no control characters. `null` is a 422 on `name`,
-             *     an absent field a 400. */
+            /**
+             * @description Required. Trimmed, 1 to 200 characters, no control characters. `null` is a 422 on `name`,
+             *     an absent field a 400.
+             */
             name: string;
-            /** @description A custom number. Absent or `null`: the inventory's counter gives the item the next number
+            /**
+             * @description A custom number. Absent or `null`: the inventory's counter gives the item the next number
              *     (`000-000` to `999-999`) when the inventory's `numbering` is `auto`, and nothing does when
              *     it is `off`. Trimmed, 1 to 64 characters, no control characters. It shares the tags'
              *     namespace and their rules: another live item's number or tag is a 409 `tag_taken`, a
              *     trashed item's moves to this item, and the number of a purged item is a 409
-             *     `number_retired` unless the inventory reuses numbers. */
+             *     `number_retired` unless the inventory reuses numbers.
+             */
             number?: string | null;
             /**
              * Format: uuid
@@ -1483,8 +1543,10 @@ export interface components {
             token: string;
             user: components["schemas"]["UserDto"];
         };
-        /** @description One photograph. The same `image` object item create and update take, so a client that already
-         *     compresses a JPEG for an item sends exactly that. */
+        /**
+         * @description One photograph. The same `image` object item create and update take, so a client that already
+         *     compresses a JPEG for an item sends exactly that.
+         */
         DraftRequest: {
             image: components["schemas"]["ImageWrite"];
         };
@@ -1520,8 +1582,10 @@ export interface components {
          * @enum {string}
          */
         DuplicateSignal: "tag" | "serial" | "barcode" | "name" | "meaning";
-        /** @description The error document shared by every failure response: the shape `error_finalizer` serialises
-         *     and the one the OpenAPI document references from every error response. */
+        /**
+         * @description The error document shared by every failure response: the shape `error_finalizer` serialises
+         *     and the one the OpenAPI document references from every error response.
+         */
         ErrorBody: {
             error: components["schemas"]["ErrorDetail"];
         };
@@ -1538,7 +1602,8 @@ export interface components {
              * @example not_found
              */
             code: string;
-            /** @description Whatever the code carries, `null` when it carries nothing: an object for `not_found`,
+            /**
+             * @description Whatever the code carries, `null` when it carries nothing: an object for `not_found`,
              *     `tag_taken`, `number_retired` and `last_owner`, an array of `FieldError` for
              *     `validation_failed`. It also carries `reason` for a `forbidden` (`registration_closed`, `email_disposable`,
              *     `token_read_only`, `session_required`, `ai_allowance_used`, `email_unverified`,
@@ -1551,7 +1616,8 @@ export interface components {
              *     `demo_busy`, `signups_paused_today`), a `bad_gateway` (`ai_provider`) and a
              *     `token_name_taken`; `proposal` (a `ProposalView`, as it is now) for `proposal_stale`; the numbers an item limit needs (`limit`, `items`, `used`); and `retry_after_seconds` for `rate_limited`, `demo_full` and `signups_paused_today`.
              *     Free-form on purpose -- a schema that pinned it to an object would make the 422 body
-             *     invalid. */
+             *     invalid.
+             */
             details: unknown;
             message: string;
             /** @description Matches the `x-request-id` response header and the log line. */
@@ -1561,27 +1627,35 @@ export interface components {
             field: string;
             message: string;
         };
-        /** @description What a photograph came back as: what it is, what of yours it could be, and whether one of
-         *     them is worth naming. */
+        /**
+         * @description What a photograph came back as: what it is, what of yours it could be, and whether one of
+         *     them is worth naming.
+         */
         FindAnswer: {
             /** @description Best first, at most five. Empty means nothing in this inventory is close. */
             candidates: components["schemas"]["FindCandidate"][];
-            /** @description What the provider made of the photograph -- the same object `POST …/ai/draft` returns,
+            /**
+             * @description What the provider made of the photograph -- the same object `POST …/ai/draft` returns,
              *     from the same call. "Create it from this photo" fills the form from this and spends
-             *     nothing, because the draft is already here. */
+             *     nothing, because the draft is already here.
+             */
             draft: components["schemas"]["AiDraft"];
             matched: components["schemas"]["FindMatch"];
-            /** @description One candidate stands clear of the rest and is worth naming. Never true on the word path,
-             *     and never true when `candidates` is empty. */
+            /**
+             * @description One candidate stands clear of the rest and is worth naming. Never true on the word path,
+             *     and never true when `candidates` is empty.
+             */
             sure: boolean;
         };
-        /** @description One item this could be.
+        /**
+         * @description One item this could be.
          *
          *     It flattens a whole [`ItemDto`], exactly as `search::SearchHit` does and for the same reason:
          *     the result list is the item row both clients already draw, so what a person sees here is byte
          *     for byte what they see in the item list and the two cannot drift. `id`, `name`, `number` and
          *     `image.thumb_url` are all fields of that object, which is why this struct adds only three
-         *     things to it. */
+         *     things to it.
+         */
         FindCandidate: components["schemas"]["ItemDto"] & {
             /** @description Ancestors, root first, parent last -- the same shape `GET /items/{id}` returns. */
             path: components["schemas"]["PathEntry"][];
@@ -1601,23 +1675,29 @@ export interface components {
          * @enum {string}
          */
         FindMatch: "meaning" | "words";
-        /** @description One photograph. The same `image` object item create and update take, and the same one
+        /**
+         * @description One photograph. The same `image` object item create and update take, and the same one
          *     `DraftRequest` takes: a client that already compresses a JPEG for an item sends exactly that,
-         *     and the byte limit, the `415` and the pixel `413` are the item rules and not new ones. */
+         *     and the byte limit, the `415` and the pixel `413` are the item rules and not new ones.
+         */
         FindRequest: {
             image: components["schemas"]["ImageWrite"];
         };
         ForgotRequest: {
-            /** @description Looked up, never validated: an address this cannot make sense of is answered 202 like an
+            /**
+             * @description Looked up, never validated: an address this cannot make sense of is answered 202 like an
              *     unknown one, so nothing in the answer says anything about the address. No `format` and no
-             *     bounds for the reason `LoginRequest::email` has none. */
+             *     bounds for the reason `LoginRequest::email` has none.
+             */
             email: string;
         };
         GeneratedTag: {
             /** @description `tt-` and 16 lowercase base32 characters. */
             tag: string;
-            /** @description `<TALDRO_PUBLIC_UI_URL>/t/<tag>`, or null when the server has no public UI URL. A label printed
-             *     without one carries the bare tag: the apps still read it, a phone's camera opens nothing. */
+            /**
+             * @description `<TALDRO_PUBLIC_UI_URL>/t/<tag>`, or null when the server has no public UI URL. A label printed
+             *     without one carries the bare tag: the apps still read it, a phone's camera opens nothing.
+             */
             url?: string | null;
         };
         ImageInfo: {
@@ -1633,17 +1713,21 @@ export interface components {
             /** Format: int32 */
             width: number;
         };
-        /** @description An image to store on an item. The bytes decide the format: `mime` is what the client believes
-         *     it is sending and is never stored. */
+        /**
+         * @description An image to store on an item. The bytes decide the format: `mime` is what the client believes
+         *     it is sending and is never stored.
+         */
         ImageWrite: {
             /** @description Standard base64 of the image file. JPEG or PNG; the format is sniffed from the bytes. */
             base64: string;
             /** @description Advisory only; the server stores the sniffed type. */
             mime?: string | null;
         };
-        /** @description What an import made. The inventory so a client can open it; the counts so a client can say one
+        /**
+         * @description What an import made. The inventory so a client can open it; the counts so a client can say one
          *     true sentence about what arrived; the id map, so a client can send each photograph to its item
-         *     afterwards. */
+         *     afterwards.
+         */
         ImportSummary: {
             /**
              * Format: int64
@@ -1654,11 +1738,13 @@ export interface components {
              *     existed reads the summary exactly as it did, and one that knows it can say so.
              */
             detached?: number;
-            /** @description The archive's item id to the id of the item this import made from it, for every item the
+            /**
+             * @description The archive's item id to the id of the item this import made from it, for every item the
              *     archive carried, trashed ones included. The photographs follow the import one request
              *     each -- `PATCH /inventories/{inv}/items/{id}` with `image` -- and this is how each one
              *     finds its item. Never an id the archive used: two servers importing each other's exports
-             *     would otherwise collide on a primary key. */
+             *     would otherwise collide on a primary key.
+             */
             ids: {
                 [key: string]: string;
             };
@@ -1693,16 +1779,20 @@ export interface components {
             next_number?: number;
             /** @description `auto` numbers every item created without a number; `off` numbers nothing. */
             numbering?: components["schemas"]["Numbering"];
-            /** @description `false`: a purged item's number is retired and stays taken for good. `true`: purging frees
-             *     it for a person to set again. The counter never goes back either way. */
+            /**
+             * @description `false`: a purged item's number is retired and stays taken for good. `true`: purging frees
+             *     it for a person to set again. The counter never goes back either way.
+             */
             reuse_numbers?: boolean;
             role: components["schemas"]["Role"];
             /** Format: date-time */
             updated_at: string;
         };
-        /** @description The body of both `POST /inventories` and `PATCH /inventories/{inv}`. `name` is required on
+        /**
+         * @description The body of both `POST /inventories` and `PATCH /inventories/{inv}`. `name` is required on
          *     both. The numbering settings are optional on both: absent takes the default on create and
-         *     leaves the setting as it is on update; `null` is a 422 naming the field. */
+         *     leaves the setting as it is on update; `null` is a 422 naming the field.
+         */
         InventoryWrite: {
             /**
              * Format: int32
@@ -1720,8 +1810,10 @@ export interface components {
             next_number?: number;
             /** @description `auto` (the default) numbers every item created without a number; `off` numbers nothing. */
             numbering?: components["schemas"]["Numbering"];
-            /** @description `false` (the default) retires a purged item's number for good; `true` frees it for a
-             *     person to set again. The counter never goes back either way. */
+            /**
+             * @description `false` (the default) retires a purged item's number for good; `true` frees it for a
+             *     person to set again. The counter never goes back either way.
+             */
             reuse_numbers?: boolean;
         };
         InviteDto: {
@@ -1735,9 +1827,11 @@ export interface components {
             /** Format: int32 */
             max_uses?: number | null;
             role: components["schemas"]["Role"];
-            /** @description `<TALDRO_PUBLIC_UI_URL>/invite/<code>`, the link to hand a person, or null when the server
+            /**
+             * @description `<TALDRO_PUBLIC_UI_URL>/invite/<code>`, the link to hand a person, or null when the server
              *     has no public UI URL. The web builds the same link from its own origin; the app knows only
-             *     the API's origin, so it shows this one (and its QR) and falls back to the bare code. */
+             *     the API's origin, so it shows this one (and its QR) and falls back to the bare code.
+             */
             url?: string | null;
             /** Format: int32 */
             uses: number;
@@ -1777,8 +1871,10 @@ export interface components {
             /** Format: uuid */
             inventory_id: string;
             name: string;
-            /** @description The item's number: `000-042` from the inventory's counter, a custom one someone set, or
-             *     `null`. Unique in the inventory together with the tags, and never one of `tags`. */
+            /**
+             * @description The item's number: `000-042` from the inventory's counter, a custom one someone set, or
+             *     `null`. Unique in the inventory together with the tags, and never one of `tags`.
+             */
             number?: string | null;
             /** Format: uuid */
             parent_id?: string | null;
@@ -1824,17 +1920,21 @@ export interface components {
         /** @enum {string} */
         LineKind: "item" | "consumable" | "food" | "packaging" | "service" | "fee" | "deposit" | "voucher" | "discount";
         LoginRequest: {
-            /** @description Verified, not validated: this route looks the address up rather than checking its shape,
+            /**
+             * @description Verified, not validated: this route looks the address up rather than checking its shape,
              *     so one it cannot make sense of is the same 401 as a wrong password. No `format` and no
              *     bounds, deliberately -- spec section 10 has login keep its own answer and map every
              *     address error onto a 401, so that an unauthenticated caller cannot tell a malformed
              *     address from a wrong password. Either would promise a 422 this route never sends for this
              *     field, and would stop a generated client sending an address the API would have accepted.
-             *     `RegisterRequest::email` carries them, because that route does answer 422 on the address. */
+             *     `RegisterRequest::email` carries them, because that route does answer 422 on the address.
+             */
             email: string;
-            /** @description No bounds, and deliberately none: login never validates the password, it verifies it, and
+            /**
+             * @description No bounds, and deliberately none: login never validates the password, it verifies it, and
              *     an address or a password it cannot make sense of is the same 401 as a wrong one. Bounding
-             *     the field here would promise a 422 that spec section 5 says this route must never send. */
+             *     the field here would promise a 422 that spec section 5 says this route must never send.
+             */
             password: string;
             token_name: string;
         };
@@ -1845,8 +1945,10 @@ export interface components {
         LookupResponse: {
             matches: components["schemas"]["LookupMatch"][];
         };
-        /** @description The unprintable border of a page, in millimetres: `left`/`right` across the feed, `top`/`bottom`
-         *     along it -- IPP's `media-*-margin` (hundredths of a millimetre there), for the page as fed. */
+        /**
+         * @description The unprintable border of a page, in millimetres: `left`/`right` across the feed, `top`/`bottom`
+         *     along it -- IPP's `media-*-margin` (hundredths of a millimetre there), for the page as fed.
+         */
         Margins: {
             /** Format: float */
             bottom_mm: number;
@@ -1886,8 +1988,10 @@ export interface components {
         MediaSource: "printer" | "cups" | "manual";
         MemberDto: {
             display_name: string;
-            /** @description The member's address, for an editor or an owner asking; `null` for a viewer, who sees
-             *     names and roles only (security audit L7). */
+            /**
+             * @description The member's address, for an editor or an owner asking; `null` for a viewer, who sees
+             *     names and roles only (security audit L7).
+             */
             email?: string | null;
             /** Format: date-time */
             joined_at: string;
@@ -1897,8 +2001,10 @@ export interface components {
         };
         /** @description What the caller's AI looks like: the operator's cap, and what is left of it. */
         MyAi: {
-            /** @description `all`: this server pays its own provider and counts nothing. `taste`: the operator caps AI
-             *     at a fixed number of actions per account for its lifetime. */
+            /**
+             * @description `all`: this server pays its own provider and counts nothing. `taste`: the operator caps AI
+             *     at a fixed number of actions per account for its lifetime.
+             */
             access: components["schemas"]["AiAccess"];
             /**
              * Format: date-time
@@ -1988,8 +2094,10 @@ export interface components {
         };
         /** @description A pairing code for `taldro-print pair <api url> <code>`. */
         Pairing: {
-            /** @description `TALDRO_PUBLIC_API_URL`, the address the agent must reach; null when the server does not
-             *     know its own public address. */
+            /**
+             * @description `TALDRO_PUBLIC_API_URL`, the address the agent must reach; null when the server does not
+             *     know its own public address.
+             */
             api_url?: string | null;
             /** @description 8 characters from `ABCDEFGHJKMNPQRSTUVWXYZ23456789`. Single use. */
             code: string;
@@ -2037,12 +2145,16 @@ export interface components {
             id: string;
             name: string;
             number?: string | null;
-            /** @description The box's ancestors, root first, parent last -- `GET /items/{id}`'s shape. Empty for a box
-             *     at the top level. */
+            /**
+             * @description The box's ancestors, root first, parent last -- `GET /items/{id}`'s shape. Empty for a box
+             *     at the top level.
+             */
             path: components["schemas"]["PathEntry"][];
         };
-        /** @description The new item's words, as the form holds them right now. Nothing else: the place is what is
-         *     being asked for, and the photograph is not needed -- a draft has already turned it into words. */
+        /**
+         * @description The new item's words, as the form holds them right now. Nothing else: the place is what is
+         *     being asked for, and the photograph is not needed -- a draft has already turned it into words.
+         */
         PlacementRequest: {
             description?: string;
             /** @description May be empty: empty words skip the likes and answer the newest box. */
@@ -2073,8 +2185,10 @@ export interface components {
             /** Format: uuid */
             printer_id: string;
             printer_name: string;
-            /** @description Why a job failed: CUPS's reason without its severity (`media-empty`, `offline`), or
-             *     `media_changed`, `label_too_small`. */
+            /**
+             * @description Why a job failed: CUPS's reason without its severity (`media-empty`, `offline`), or
+             *     `media_changed`, `label_too_small`.
+             */
             reason?: string | null;
             /** Format: date-time */
             sent_at?: string | null;
@@ -2102,8 +2216,10 @@ export interface components {
             /** Format: uuid */
             agent_id: string;
             content: components["schemas"]["LabelContent"];
-            /** @description Whether the printer's content fits the loaded labels. False means every print answers
-             *     `409 label_too_small`; the settings page says why. */
+            /**
+             * @description Whether the printer's content fits the loaded labels. False means every print answers
+             *     `409 label_too_small`; the settings page says why.
+             */
             fits: boolean;
             /** Format: uuid */
             id: string;
@@ -2150,8 +2266,10 @@ export interface components {
             /** @description Agents that are paired and not revoked, with their reported queues. */
             agents: components["schemas"]["PrinterAgent"][];
             printers: components["schemas"]["Printer"][];
-            /** @description The web page where printers are set up, `<TALDRO_PUBLIC_UI_URL>/inv/<inv>/printers`; null
-             *     without a public UI URL. */
+            /**
+             * @description The web page where printers are set up, `<TALDRO_PUBLIC_UI_URL>/inv/<inv>/printers`; null
+             *     without a public UI URL.
+             */
             setup_url?: string | null;
         };
         /**
@@ -2188,8 +2306,10 @@ export interface components {
              * @description The stored receipt, in this inventory.
              */
             receipt_id?: string | null;
-            /** @description `/api/v1/inventories/{inv}/receipts/{id}/document`. Present for every reader; the document
-             *     itself answers editors and owners only, so a client shows it to them only. */
+            /**
+             * @description `/api/v1/inventories/{inv}/receipts/{id}/document`. Present for every reader; the document
+             *     itself answers editors and owners only, so a client shows it to them only.
+             */
             receipt_url?: string | null;
             shop?: string | null;
             warranty_source?: components["schemas"]["WarrantySource"] | null;
@@ -2199,8 +2319,10 @@ export interface components {
              */
             warranty_until?: string | null;
         };
-        /** @description The whole purchase: an object replaces the item's purchase, `null` in a PATCH deletes it, and
-         *     absent leaves it. Never merged field by field. */
+        /**
+         * @description The whole purchase: an object replaces the item's purchase, `null` in a PATCH deletes it, and
+         *     absent leaves it. Never merged field by field.
+         */
         PurchaseWrite: {
             /** @description `^[A-Z]{3}$`; required with a price. */
             currency?: string | null;
@@ -2268,8 +2390,10 @@ export interface components {
             /** Format: int64 */
             total_minor?: number | null;
         };
-        /** @description What a receipt reads as. Nothing is saved: the client writes the items it keeps, the
-         *     purchase on each, and (if it keeps the receipt) the document with `POST receipts`. */
+        /**
+         * @description What a receipt reads as. Nothing is saved: the client writes the items it keeps, the
+         *     purchase on each, and (if it keeps the receipt) the document with `POST receipts`.
+         */
         ReceiptAnswer: {
             /**
              * Format: int32
@@ -2301,8 +2425,10 @@ export interface components {
             /** @description Whether the lines add up to the total, within one minor unit per line. */
             totals_agree: boolean;
         };
-        /** @description A document to keep: the receipt a purchase points at. The header fields are what the review
-         *     showed; all optional. */
+        /**
+         * @description A document to keep: the receipt a purchase points at. The header fields are what the review
+         *     showed; all optional.
+         */
         ReceiptCreate: {
             /** @description ISO 4217, three capital letters. */
             currency?: string | null;
@@ -2322,9 +2448,11 @@ export interface components {
         };
         /** @enum {string} */
         ReceiptDocument: "receipt" | "order" | "invoice" | "other";
-        /** @description Which inputs ship, as the calibration measured them (`ai/eval/results/2026-10-02-receipts.md`).
+        /**
+         * @description Which inputs ship, as the calibration measured them (`ai/eval/results/2026-10-02-receipts.md`).
          *     A client offers exactly these and nothing else; a source that does not ship is a 422 on
-         *     `source`. */
+         *     `source`.
+         */
         ReceiptInputs: {
             /**
              * Format: int32
@@ -2333,16 +2461,20 @@ export interface components {
             max_lines: number;
             /** @description Whether a PDF with a text layer is read. */
             pdf: boolean;
-            /** @description `lines`: a photo is read line by line. `header`: only the shop, date, currency and total,
-             *     and only from an item (`item_id` required). `off`: photos are not read. */
+            /**
+             * @description `lines`: a photo is read line by line. `header`: only the shop, date, currency and total,
+             *     and only from an item (`item_id` required). `off`: photos are not read.
+             */
             photo: components["schemas"]["ReceiptPhotoMode"];
             /** @description Whether pasted text (an order confirmation) is read. */
             text: boolean;
         };
         /** @description One line of the review, as the client gets it. */
         ReceiptLine: {
-            /** @description Whether the client attaches this line to `duplicate` (or the target) by default instead
-             *     of creating a new item. */
+            /**
+             * @description Whether the client attaches this line to `duplicate` (or the target) by default instead
+             *     of creating a new item.
+             */
             attach_default: boolean;
             duplicate?: components["schemas"]["DuplicateMatch"] | null;
             kind: components["schemas"]["LineKind"];
@@ -2351,8 +2483,10 @@ export interface components {
              * @description In minor units of the receipt's currency; negative for a discount.
              */
             line_total_minor?: number | null;
-            /** @description The thing's name in the document's language, abbreviations expanded, card, loyalty, IBAN
-             *     and e-mail shapes removed. */
+            /**
+             * @description The thing's name in the document's language, abbreviations expanded, card, loyalty, IBAN
+             *     and e-mail shapes removed.
+             */
             name: string;
             /** @description Offered as an item: `item` and `consumable` lines. */
             offered: boolean;
@@ -2440,8 +2574,10 @@ export interface components {
             /** @description The `token` query parameter of the link in the mail. */
             token: string;
         };
-        /** @description The two clocks the hourly job runs (`tasks::retention`), in days. `0` means the job is off
-         *     for that kind and nothing is ever removed automatically. */
+        /**
+         * @description The two clocks the hourly job runs (`tasks::retention`), in days. `0` means the job is off
+         *     for that kind and nothing is ever removed automatically.
+         */
         RetentionInfo: {
             /**
              * Format: int32
@@ -2484,24 +2620,32 @@ export interface components {
         };
         /** @description What a client needs before it has an account: which actions to offer at all. */
         ServerInfo: {
-            /** @description Which AI features this server has. `drafts`, `ask`, `find` and `generic` all false means
+            /**
+             * @description Which AI features this server has. `drafts`, `ask`, `find` and `generic` all false means
              *     no provider is configured, which is the mode a client shows no AI at all in;
-             *     `smart_search` is independent of a provider and may be true beside them. */
+             *     `smart_search` is independent of a provider and may be true beside them.
+             */
             ai: components["schemas"]["AiInfo"];
             demo?: components["schemas"]["DemoInfo"] | null;
-            /** @description Whether this server sends mail. "Forgot password?", "Resend verification" and "Change
+            /**
+             * @description Whether this server sends mail. "Forgot password?", "Resend verification" and "Change
              *     email" exist only when it does.
              *
              *     The configuration, not the relay's reachability: a client asking this is deciding whether
              *     to draw a button, and whether the relay happens to be up is what the request that button
-             *     makes finds out. Probing it here would put an SMTP dial on an anonymous route. */
+             *     makes finds out. Probing it here would put an SMTP dial on an anonymous route.
+             */
             email: boolean;
-            /** @description `invite`: registration needs an invite code, so a client shows the invite flow rather
-             *     than a "Register" link. */
+            /**
+             * @description `invite`: registration needs an invite code, so a client shows the invite flow rather
+             *     than a "Register" link.
+             */
             registration: components["schemas"]["Registration"];
-            /** @description How long this server keeps what it deletes on its own, so a client can say the real
+            /**
+             * @description How long this server keeps what it deletes on its own, so a client can say the real
              *     number instead of "after a while". Always sent; declared optional so the apps' own
-             *     fixtures keep compiling. */
+             *     fixtures keep compiling.
+             */
             retention?: components["schemas"]["RetentionInfo"];
             /** @description The version the binary reports; the same string as this document's `info.version`. */
             version: string;
@@ -2517,29 +2661,35 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
-        /** @description One turn. `role` is `user` or `assistant`; `body` is what was typed or what came back, never
-         *     the prompt built around it. */
+        /**
+         * @description One turn. `role` is `user` or `assistant`; `body` is what was typed or what came back, never
+         *     the prompt built around it.
+         */
         ThreadMessage: {
             body: string;
             /** Format: date-time */
             created_at: string;
             /** Format: uuid */
             id: string;
-            /** @description For an assistant turn, the items that answer rested on; empty for a question.
+            /**
+             * @description For an assistant turn, the items that answer rested on; empty for a question.
              *
              *     The same shape a fresh answer carries, and hydrated the same way: `ai_messages` stores
              *     ids, because a thread holds references and not copies, and the name and path are read
              *     back at the moment the thread is read. So a conversation reopened a month later draws
              *     links to where things are NOW, and an item that has since been deleted, trashed, or put
              *     somewhere this caller cannot read is simply absent -- the hydration runs under the
-             *     caller's membership and cannot reach across an inventory. */
+             *     caller's membership and cannot reach across an inventory.
+             */
             items: components["schemas"]["AskItem"][];
             proposal?: components["schemas"]["ProposalView"] | null;
             /** @description `user` or `assistant`. */
             role: string;
         };
-        /** @description One conversation about one inventory, belonging to one person. Another member of the same
-         *     inventory cannot see it: a thread is what somebody asked, not what the inventory knows. */
+        /**
+         * @description One conversation about one inventory, belonging to one person. Another member of the same
+         *     inventory cannot see it: a thread is what somebody asked, not what the inventory knows.
+         */
         ThreadSummary: {
             /** Format: date-time */
             created_at: string;
@@ -2547,8 +2697,10 @@ export interface components {
             id: string;
             /** Format: int64 */
             message_count: number;
-            /** @description The first question, cut to 60 characters. Taken from the person's own words rather than
-             *     asked of a model: a title is not worth a provider call. */
+            /**
+             * @description The first question, cut to 60 characters. Taken from the person's own words rather than
+             *     asked of a model: a title is not worth a provider call.
+             */
             title: string;
             /** Format: date-time */
             updated_at: string;
@@ -2600,22 +2752,26 @@ export interface components {
             left: components["schemas"]["LeftItem"][];
             undone: string[];
         };
-        /** @description Every field is optional: absent leaves the column alone. `null` is a 422 on the five
+        /**
+         * @description Every field is optional: absent leaves the column alone. `null` is a 422 on the five
          *     required fields -- `name`, `description`, `quantity`, `tags` and `properties` -- the same rule
          *     `CreateItem` follows. `parent_id`, `image` and `number` are the three that take `null` as a
          *     value, moving the item to the root, removing the image and removing the number; section 9
          *     names all three, and `CreateItem` says the same of the same three. The schema therefore
          *     documents the five as optional but not nullable and those three as optional and nullable, so a
          *     generated client cannot send a `null` the API refuses, nor be told a `null` the API accepts is
-         *     forbidden. */
+         *     forbidden.
+         */
         UpdateItem: {
             /** @description Up to 10 000 characters, control characters kept. */
             description?: string;
             image?: components["schemas"]["ImageWrite"] | null;
             /** @description Trimmed, 1 to 200 characters, no control characters. */
             name?: string;
-            /** @description A value replaces the item's number with this custom one, under the rules `CreateItem`
-             *     gives; the previous number is free again. `null` removes the number. Absent leaves it. */
+            /**
+             * @description A value replaces the item's number with this custom one, under the rules `CreateItem`
+             *     gives; the previous number is free again. `null` removes the number. Absent leaves it.
+             */
             number?: string | null;
             /**
              * Format: uuid
