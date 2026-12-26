@@ -238,6 +238,10 @@ export const handlers = [
   // one that matters most: from this task on, the sign-in page, the register page, the account
   // page and the signed-in shell all ask for it on mount.
   http.get(`${base}/server`, () => HttpResponse.json(serverInfo())),
+  // Not the operator, which is every test's account unless it says otherwise: no Backups card.
+  http.get(`${base}/server/backup`, () =>
+    HttpResponse.json(envelope('forbidden', 'only the operator'), { status: 403 }),
+  ),
   // Only a demo instance answers this; a test about the landing says what it answers.
   http.post(`${base}/demo/session`, () => HttpResponse.json(demoSession(), { status: 201 })),
   // 202 whatever the address is -- the API answers alike for a known, an unknown and an

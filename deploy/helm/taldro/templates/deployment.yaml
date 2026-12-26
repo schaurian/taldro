@@ -8,10 +8,16 @@ metadata:
 spec:
   replicas: {{ .Values.replicaCount }}
   strategy:
+    {{- /* A ReadWriteOnce backup claim mounts on one node at a time: a surge pod on another node
+         would wait for it for ever, and the rollout with it. So the old pod goes first. */}}
+    {{- if and .Values.backup.enabled (not (has "ReadWriteMany" .Values.backup.persistence.accessModes)) }}
+    type: Recreate
+    {{- else }}
     type: RollingUpdate
     rollingUpdate:
       maxUnavailable: 0
       maxSurge: 1
+    {{- end }}
   selector:
     matchLabels:
       {{- include "taldro.selectorLabels" . | nindent 6 }}
@@ -83,9 +89,21 @@ spec:
                   name: {{ .Values.existingSecret }}
                   key: ai-api-key
             {{- end }}
+            {{- if .Values.backup.enabled }}
+            - name: TALDRO_BACKUP_DIR
+              value: /var/lib/taldro/backups
+            - name: TALDRO_BACKUP_INTERVAL
+              value: {{ .Values.backup.interval | quote }}
+            - name: TALDRO_BACKUP_KEEP
+              value: {{ .Values.backup.keep | quote }}
+            {{- end }}
           volumeMounts:
             - name: tmp
               mountPath: /tmp
+            {{- if .Values.backup.enabled }}
+            - name: backups
+              mountPath: /var/lib/taldro/backups
+            {{- end }}
           startupProbe:
             {{- toYaml .Values.startupProbe | nindent 12 }}
           livenessProbe:
@@ -98,6 +116,11 @@ spec:
         - name: tmp
           emptyDir:
             sizeLimit: 256Mi
+        {{- if .Values.backup.enabled }}
+        - name: backups
+          persistentVolumeClaim:
+            claimName: {{ include "taldro.backupClaim" . }}
+        {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

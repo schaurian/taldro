@@ -15,6 +15,8 @@
 
 package com.taldro.app.api.generated.apis
 
+import com.taldro.app.api.generated.models.BackupStatus
+import com.taldro.app.api.generated.models.ErrorBody
 import com.taldro.app.api.generated.models.ServerInfo
 
 import com.taldro.app.api.generated.infrastructure.*
@@ -41,6 +43,38 @@ open class ServerApi : ApiClient {
         baseUrl: String,
         httpClient: HttpClient
     ): super(baseUrl = baseUrl, httpClient = httpClient)
+
+    /**
+     * The scheduled backups&#39; state, for the instance&#39;s operator (its oldest account) only.
+     * 
+     * @return BackupStatus
+     */
+    @Suppress("UNCHECKED_CAST")
+    open suspend fun backupStatus(): HttpResponse<BackupStatus> {
+
+        val localVariableAuthNames = listOf<String>("bearer")
+
+        val localVariableBody = 
+            io.ktor.client.utils.EmptyContent
+
+        val localVariableQuery = mutableMapOf<String, List<String>>()
+        val localVariableHeaders = mutableMapOf<String, String>()
+
+        val localVariableConfig = RequestConfig<kotlin.Any?>(
+            RequestMethod.GET,
+            "/api/v1/server/backup",
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+        )
+
+        return request(
+            localVariableConfig,
+            localVariableBody,
+            localVariableAuthNames
+        ).wrap()
+    }
+
 
     /**
      * The server&#39;s public settings: its version, its registration mode, whether it sends mail, and which AI features it has. Only these values, deliberately.

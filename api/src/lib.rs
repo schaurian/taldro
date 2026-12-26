@@ -1,5 +1,6 @@
 pub mod ai;
 pub mod auth;
+pub mod backup;
 pub mod capacity;
 pub mod config;
 pub mod db;
@@ -659,6 +660,7 @@ fn api_routes(image_body_limit: usize) -> OpenApiRouter<AppState> {
         .merge(receipts::routes(image_body_limit))
         .merge(printing::routes())
         .merge(demo::routes())
+        .merge(backup::routes())
         .merge(reminders::routes())
 }
 

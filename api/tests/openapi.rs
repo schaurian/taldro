@@ -153,8 +153,10 @@ const ON_ANY_OPERATION: [&str; 3] = ["timeout", "unavailable", "internal"];
 /// extractor rejects before the handler runs. That is the "unparsable path value" row of spec
 /// section 11 and it is now on their rows;
 /// `a_path_segment_that_is_not_utf8_is_a_documented_400` holds the behaviour to it.
-const RETURNS: [&str; 91] = [
+const RETURNS: [&str; 92] = [
     "GET    /server                               ",
+    // The operator only (scheduled backups spec, B6): everyone else is a 403.
+    "GET    /server/backup                        unauthorized forbidden",
     "POST   /auth/register                        bad_request forbidden not_found email_taken invite_expired payload_too_large validation_failed rate_limited",
     "POST   /auth/login                           bad_request invalid_credentials payload_too_large validation_failed",
     "POST   /auth/logout                          unauthorized",

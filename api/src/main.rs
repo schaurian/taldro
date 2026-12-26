@@ -77,6 +77,12 @@ async fn serve() -> anyhow::Result<()> {
         config.trash_retention_days,
         config.ai_thread_retention_days,
     );
+    // Every pod runs the loop; the advisory lock and the claim in `backup_status` pick the one
+    // that writes (docs/superpowers/specs/2026-12-25-scheduled-backups.md).
+    let backups = config
+        .backup
+        .clone()
+        .map(|backup| taldro::backup::spawn(pool.clone(), backup));
     let state = AppState::new(pool, config)?;
     // A demo's guests come and go in thirty minutes; reminders are for households.
     let reminders = if state.config.demo.is_none() {
@@ -152,6 +158,9 @@ async fn serve() -> anyhow::Result<()> {
         } => tracing::warn!("grace period elapsed with requests in flight; exiting"),
     }
     housekeeping.abort();
+    if let Some(backups) = &backups {
+        backups.abort();
+    }
     if let Some(reminders) = reminders {
         reminders.abort();
     }

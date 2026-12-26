@@ -8104,6 +8104,52 @@
           }
         }
       }
+    },
+    "/api/v1/server/backup": {
+      "get": {
+        "tags": [
+          "server"
+        ],
+        "summary": "The scheduled backups' state, for the instance's operator (its oldest account) only.",
+        "operationId": "backup_status",
+        "responses": {
+          "200": {
+            "description": "How the scheduled backups stand",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden: only the instance's operator, its oldest account, sees this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -8421,6 +8467,90 @@
           },
           "user": {
             "$ref": "#/components/schemas/UserDto"
+          }
+        }
+      },
+      "BackupState": {
+        "type": "string",
+        "description": "How the backups stand, in one word the clients style by.",
+        "enum": [
+          "off",
+          "pending",
+          "ok",
+          "stale",
+          "failing"
+        ]
+      },
+      "BackupStatus": {
+        "type": "object",
+        "description": "`GET /server/backup`.",
+        "required": [
+          "state",
+          "interval_seconds",
+          "keep",
+          "last_attempt_at",
+          "last_success_at",
+          "inventories",
+          "last_error",
+          "last_error_at"
+        ],
+        "properties": {
+          "interval_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "`TALDRO_BACKUP_INTERVAL` in seconds; null when backups are off.",
+            "minimum": 0
+          },
+          "inventories": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "How many inventories the last successful run held."
+          },
+          "keep": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "`TALDRO_BACKUP_KEEP`; null when backups are off.",
+            "minimum": 0
+          },
+          "last_attempt_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The latest failure, until a run succeeds."
+          },
+          "last_error_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "last_success_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "state": {
+            "$ref": "#/components/schemas/BackupState"
           }
         }
       },

@@ -21,6 +21,7 @@ mod ai_threads;
 mod ai_usage_retention;
 mod api_tokens;
 mod auth;
+mod backup;
 mod body_shape;
 mod capacity;
 mod ci_database;

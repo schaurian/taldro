@@ -415,6 +415,63 @@ pub struct Config {
     /// `TALDRO_DEMO=on`: this is a demo instance (demo spec D2). `None` off demo, which is every
     /// real deployment and `for_tests()`. See [`DemoConfig`] and `demo_config`.
     pub demo: Option<DemoConfig>,
+    /// Scheduled backups (`TALDRO_BACKUP_DIR`), off when `None`. See [`BackupConfig`].
+    pub backup: Option<BackupConfig>,
+}
+
+/// The scheduled backup job (`crate::backup`), on when `TALDRO_BACKUP_DIR` is set.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BackupConfig {
+    /// A writable directory, normally a mounted volume. Each run is a subdirectory of it.
+    pub dir: std::path::PathBuf,
+    /// `TALDRO_BACKUP_INTERVAL`, default 24 h, at least [`MIN_BACKUP_INTERVAL`].
+    pub interval: Duration,
+    /// `TALDRO_BACKUP_KEEP`, default 7, at least 1: complete backups kept after a successful run.
+    pub keep: u32,
+    /// Free space a run must leave on the backup disk beyond the size of the last run, or it does
+    /// not start: the default volume shares its disk with the database. [`MIN_BACKUP_FREE_BYTES`];
+    /// not a variable of its own -- a field so a test can ask for the impossible.
+    pub min_free_bytes: u64,
+}
+
+/// 256 MiB: what a run leaves free on the backup disk, on top of the last run's size.
+pub const MIN_BACKUP_FREE_BYTES: u64 = 256 * 1024 * 1024;
+
+/// Shorter than a minute is a loop, not a schedule: every pod ticks once a minute.
+pub const MIN_BACKUP_INTERVAL: Duration = Duration::from_secs(60);
+
+/// The backup block. Empty `TALDRO_BACKUP_DIR` is "off", which is how compose passes an unset one.
+fn backup_config(
+    get: &impl Fn(&str) -> Option<String>,
+) -> Result<Option<BackupConfig>, ConfigError> {
+    let Some(dir) = get("TALDRO_BACKUP_DIR").filter(|v| !v.trim().is_empty()) else {
+        return Ok(None);
+    };
+    let interval = match get("TALDRO_BACKUP_INTERVAL") {
+        None => Duration::from_secs(24 * 3600),
+        Some(raw) => {
+            parse_duration(&raw).map_err(|e| ConfigError::Invalid("TALDRO_BACKUP_INTERVAL", e))?
+        }
+    };
+    if interval < MIN_BACKUP_INTERVAL {
+        return Err(ConfigError::Invalid(
+            "TALDRO_BACKUP_INTERVAL",
+            "must be at least 1m".to_owned(),
+        ));
+    }
+    let keep = parse(get, "TALDRO_BACKUP_KEEP", 7u32)?;
+    if keep == 0 {
+        return Err(ConfigError::Invalid(
+            "TALDRO_BACKUP_KEEP",
+            "must be at least 1".to_owned(),
+        ));
+    }
+    Ok(Some(BackupConfig {
+        dir: std::path::PathBuf::from(dir.trim()),
+        interval,
+        keep,
+        min_free_bytes: MIN_BACKUP_FREE_BYTES,
+    }))
 }
 
 /// The start limits of a demo instance (demo spec D8), read only with `TALDRO_DEMO=on`.
@@ -1234,6 +1291,7 @@ impl Config {
         refuse_retired_plan_vars(&get)?;
         let mailbox_hmac_key = mailbox_hmac_key(&get)?;
         let demo = demo_config(&get, mail.is_some(), ai.as_ref())?;
+        let backup = backup_config(&get)?;
         Ok(Config {
             database_url,
             bind: parse(
@@ -1281,6 +1339,7 @@ impl Config {
             item_limit: demo.is_some().then_some(crate::demo::DEMO_ITEMS),
             mailbox_hmac_key,
             demo,
+            backup,
         })
     }
 
@@ -1389,6 +1448,8 @@ impl Config {
             mailbox_hmac_key: None,
             // Not a demo: `tests/common/demo.rs` builds the demo configuration.
             demo: None,
+            // No scheduled backups: `tests/backup.rs` runs them by hand.
+            backup: None,
         }
     }
 
@@ -2744,5 +2805,64 @@ mod tests {
         let c = Config::from_lookup(lookup(&[DB, ("TALDRO_DEMO", "on")])).unwrap();
         assert_eq!(c.item_limit, Some(60));
         assert_eq!(c.item_limit, Some(crate::demo::DEMO_ITEMS));
+    }
+
+    #[test]
+    fn backups_are_off_unless_a_directory_is_set_and_default_to_daily_keeping_seven() {
+        let off = Config::from_lookup(lookup(&[("DATABASE_URL", "postgres://x")])).unwrap();
+        assert_eq!(off.backup, None);
+        let empty = Config::from_lookup(lookup(&[
+            ("DATABASE_URL", "postgres://x"),
+            ("TALDRO_BACKUP_DIR", " "),
+        ]))
+        .unwrap();
+        assert_eq!(
+            empty.backup, None,
+            "empty is how compose passes an unset value"
+        );
+        let on = Config::from_lookup(lookup(&[
+            ("DATABASE_URL", "postgres://x"),
+            ("TALDRO_BACKUP_DIR", "/var/lib/taldro/backups"),
+        ]))
+        .unwrap();
+        assert_eq!(
+            on.backup,
+            Some(BackupConfig {
+                dir: "/var/lib/taldro/backups".into(),
+                interval: Duration::from_secs(86_400),
+                keep: 7,
+                min_free_bytes: MIN_BACKUP_FREE_BYTES,
+            })
+        );
+    }
+
+    #[test]
+    fn a_backup_interval_under_a_minute_or_a_keep_of_zero_refuses_to_start() {
+        let with = |k: &'static str, v: &'static str| {
+            Config::from_lookup(lookup(&[
+                ("DATABASE_URL", "postgres://x"),
+                ("TALDRO_BACKUP_DIR", "/b"),
+                (k, v),
+            ]))
+        };
+        assert!(with("TALDRO_BACKUP_INTERVAL", "59s").is_err());
+        assert_eq!(
+            with("TALDRO_BACKUP_INTERVAL", "1m")
+                .unwrap()
+                .backup
+                .unwrap()
+                .interval,
+            Duration::from_secs(60)
+        );
+        assert!(with("TALDRO_BACKUP_INTERVAL", "daily").is_err());
+        assert!(with("TALDRO_BACKUP_KEEP", "0").is_err());
+        assert_eq!(
+            with("TALDRO_BACKUP_KEEP", "3")
+                .unwrap()
+                .backup
+                .unwrap()
+                .keep,
+            3
+        );
     }
 }
