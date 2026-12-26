@@ -32,10 +32,31 @@
       "groupName": "web dependencies"
     },
     {
+      "description": "axe-core gets its own PR, out of the web dependencies group: a new axe can enable a rule (4.14 turned on label-content-name-mismatch, which the items layout button fails), and the a11y fix has to land with that bump, not block every other web update",
+      "matchPackageNames": ["axe-core"],
+      "groupName": "axe-core"
+    },
+    {
       "description": "Java in .mise.toml is bumped by hand: Renovate proposes temurin versions that do not exist (25.0.5+100000002.0.LTS broke mise installs on main and the iOS job), and CI pins Java 21 via setup-java, so the two must move together",
       "matchManagers": ["mise"],
       "matchDepNames": ["java"],
       "enabled": false
+    },
+    {
+      "description": "Hold the JDK at 21 (setup-java java-jdk and .mise.toml java move together): detekt 1.23.8, the newest non-alpha, cannot run on JDK 25 (both detekt tasks fail with \"25.0.5\", 2026-12-25). Lift this when detekt 2 is stable",
+      "matchDepNames": ["java-jdk"],
+      "allowedVersions": "<22"
+    },
+    {
+      "description": "Maestro in .mise.toml is bumped by hand: its GitHub tags are cli-X.Y.Z and Renovate writes the bare X.Y.Z, which mise cannot resolve (\"maestro@2.14.0 not found\", 2026-12-25)",
+      "matchManagers": ["mise"],
+      "matchDepNames": ["maestro"],
+      "enabled": false
+    },
+    {
+      "description": "kotlinx-datetime: plain 0.x.y below 0.9 only. Not the -0.6.x-compat flavour (it keeps the pre-0.7 Instant, which the app does not use), and not 0.9+, which makes kotlinx.datetime.Instant an ERROR-level deprecation that the generated Kotlin client (scripts/app-client.sh) still emits, so the iOS compile failed (2026-12-25). Lift the 0.9 bound once the generator maps date-time to kotlin.time.Instant",
+      "matchPackageNames": ["org.jetbrains.kotlinx:kotlinx-datetime"],
+      "allowedVersions": "/^0\\.[0-8]\\.[0-9]+$/"
     }
   ]
 }

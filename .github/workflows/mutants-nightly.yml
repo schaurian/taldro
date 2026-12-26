@@ -177,7 +177,7 @@ jobs:
           toolchain: "1.100"
       # The same way the `api` job installs its cargo tools. No rust-cache: the baseline's one
       # cold build is about ten minutes of the 160, and every mutant after it builds incrementally.
-      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
         if: steps.diff.outputs.changed == 'yes'
         with:
           # cargo-mutants pinned: the timeout flags below are its 27.x semantics (no --timeout means
