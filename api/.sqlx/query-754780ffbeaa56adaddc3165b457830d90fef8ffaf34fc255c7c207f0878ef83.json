@@ -1,0 +1,101 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select t.inventory_id, inv.name as inventory, i.id as item_id, i.name as item,\n                      t.id as task_id, t.title, t.next_due\n               from maintenance_tasks t\n               join items i on i.id = t.item_id and i.inventory_id = t.inventory_id\n               join inventories inv on inv.id = t.inventory_id\n               join memberships m on m.inventory_id = t.inventory_id and m.user_id = $1\n               where i.deleted_at is null\n                 and t.next_due <= $2\n                 and not exists (select 1 from reminder_sent s where s.user_id = $1\n                   and s.kind = 'maintenance' and s.subject_id = t.id and s.due_on = t.next_due)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "inventory_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "maintenance_tasks",
+            "name": "inventory_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "inventory",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "inventories",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "item_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "item",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "task_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "maintenance_tasks",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "maintenance_tasks",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "next_due",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "maintenance_tasks",
+            "name": "next_due"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Date"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "754780ffbeaa56adaddc3165b457830d90fef8ffaf34fc255c7c207f0878ef83"
+}
