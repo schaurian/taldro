@@ -61,6 +61,13 @@ pub fn measured() -> usize {
     MEASURED.with(std::cell::Cell::get)
 }
 
+/// `s` in Unicode Normalization Form C: what is set and measured, so a letter typed as a base
+/// and a combining mark is the precomposed glyph the font has.
+pub fn nfc(s: &str) -> String {
+    use unicode_normalization::UnicodeNormalization;
+    s.nfc().collect()
+}
+
 /// Whether `s` can be set: every character is Latin, Greek or Cyrillic (or their punctuation,
 /// digits and currency signs) and has a glyph. Anything else falls back to the number.
 pub fn settable(s: &str) -> bool {

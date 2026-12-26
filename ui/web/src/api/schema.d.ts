@@ -1635,7 +1635,8 @@ export interface components {
              *     `ai_consent_required`, `plan_item_limit` (an import over `TALDRO_IMPORT_ITEM_LIMIT`),
              *     `demo_item_limit`, `demo_disabled`), a `bad_request` (`pairing_invalid`), a
              *     `conflict` (`no_printer`,
-             *     `label_too_small`, `media_unknown`, `print_queue_full`, `job_not_waiting`), an `unauthorized`
+             *     `label_too_small`, `label_text_unsettable`, `media_unknown`, `print_queue_full`,
+             *     `job_not_waiting`), an `unauthorized`
              *     (`token_expired`), a `gone` (`token_expired`, `token_used`), an `unavailable`
              *     (`email_disabled`, `ai_disabled`, `ai_busy`, `export_busy`, `ai_actions_off`, `demo_full`,
              *     `demo_busy`, `signups_paused_today`), a `bad_gateway` (`ai_provider`) and a
@@ -6024,7 +6025,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description conflict: details.reason no_printer, media_unknown, label_too_small or print_queue_full */
+            /** @description conflict: details.reason no_printer, media_unknown, label_too_small, label_text_unsettable or print_queue_full */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7177,7 +7178,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description conflict: details.reason media_unknown, label_too_small or print_queue_full */
+            /** @description conflict: details.reason media_unknown, label_too_small, label_text_unsettable or print_queue_full */
             409: {
                 headers: {
                     [name: string]: unknown;

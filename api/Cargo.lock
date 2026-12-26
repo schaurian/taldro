@@ -3855,11 +3855,13 @@ dependencies = [
  "tracing-appender",
  "tracing-subscriber",
  "ttf-parser",
+ "unicode-normalization",
  "utoipa",
  "utoipa-axum",
  "utoipa-swagger-ui",
  "uuid",
  "webpki-roots",
+ "weezl",
  "zip",
 ]
 
