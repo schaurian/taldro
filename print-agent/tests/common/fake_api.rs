@@ -21,6 +21,10 @@ pub struct Inner {
     pub redirect_to: Option<String>,
     pub hits: usize,
     pub bearers: Vec<String>,
+    /// `GET /agent/jobs/next` answers 404 (a proxy, an API without the route).
+    pub next_not_found: bool,
+    /// How often `GET /agent/jobs/next` was asked.
+    pub nexts: usize,
 }
 
 pub type Shared = Arc<Mutex<Inner>>;
@@ -61,6 +65,10 @@ async fn next(State(s): State<Shared>, headers: HeaderMap) -> Response {
         let mut st = s.lock().unwrap();
         if st.unauthorized {
             return StatusCode::UNAUTHORIZED.into_response();
+        }
+        st.nexts += 1;
+        if st.next_not_found {
+            return StatusCode::NOT_FOUND.into_response();
         }
         if let Some(to) = st.redirect_to.clone() {
             return (StatusCode::TEMPORARY_REDIRECT, [(header::LOCATION, to)]).into_response();

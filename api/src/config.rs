@@ -199,6 +199,19 @@ pub fn parse_price(raw: &str) -> Result<Price, String> {
     Ok(Price(whole * 1_000_000 + fraction))
 }
 
+/// `TALDRO_AI_RESPONSE_FORMAT`, `openai-compatible` only: what `response_format` asks the host for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AiResponseFormat {
+    /// `{"type":"json_object"}`, the default: the one format every OpenAI-compatible host
+    /// understands. It constrains the shape and not the fields; the schema rides in the prompt.
+    JsonObject,
+    /// `{"type":"json_schema","json_schema":{name, schema, strict}}`: llama.cpp, vLLM and Ollama
+    /// turn the schema into a grammar, so a small model cannot leave out a field or invent one.
+    /// Opt-in, because a host that does not know the member answers 400 on every call. The schema
+    /// stays in the prompt too, so the model is told what the grammar will hold it to.
+    JsonSchema,
+}
+
 /// Everything about AI. Present exactly when `TALDRO_AI_PROVIDER` is set, which is what "no AI"
 /// means: `GET /server` reports `ai.drafts false`, the draft route answers 503 `ai_disabled`, and
 /// not one `ai_usage` row is ever written.
@@ -224,6 +237,14 @@ pub struct AiConfig {
     /// llama.cpp and vLLM read to turn a Qwen-style model's thinking off per request (#379). It
     /// may not name a member taldro writes itself ([`AI_BODY_RESERVED`]).
     pub extra_body: Option<serde_json::Map<String, serde_json::Value>>,
+    /// `TALDRO_AI_RESPONSE_FORMAT` (`json_object` or `json_schema`), `openai-compatible` only.
+    pub response_format: AiResponseFormat,
+    /// `TALDRO_AI_IMAGE_MAX_EDGE`: the longest edge, in pixels, of the photograph a draft or a find
+    /// sends. A larger one is oriented, shrunk and re-encoded as JPEG first; one at or under it goes
+    /// as uploaded. `None` (`off`) sends every upload as it is. Defaults to
+    /// [`DEFAULT_AI_IMAGE_MAX_EDGE`] for `openai-compatible` -- a local model's time per photograph
+    /// grows with its pixels -- and to `None` for Anthropic, whose API scales a photograph itself.
+    pub image_max_edge: Option<u32>,
     pub generic: bool,
     /// Whether an editor's ask may propose changes (`TALDRO_AI_ACTIONS`, #460). On by default for
     /// Anthropic's own model, which the evaluation set measured; off by default on a generic
@@ -245,6 +266,17 @@ pub struct AiConfig {
 }
 
 impl AiConfig {
+    /// The longest one provider call with the client's own deadline can take: `TALDRO_AI_TIMEOUT`
+    /// on Anthropic, twice it on `openai-compatible`, whose first call after idle is retried once
+    /// (`ai::openai`). The draft, ask and find routes' deadlines are derived from this and not from
+    /// the timeout alone, so the retry is never cut off by the outer layer.
+    pub fn provider_budget(&self) -> Duration {
+        match self.provider {
+            AiProviderKind::Anthropic => self.timeout,
+            AiProviderKind::OpenAiCompatible => self.timeout * 2,
+        }
+    }
+
     /// AI as the tests run it. The endpoint is one nothing dials: every test that uses this hands
     /// the state a `FakeProvider` (`App::with_ai`), and the tests that speak HTTP build their own
     /// provider against a server they started themselves.
@@ -256,6 +288,8 @@ impl AiConfig {
             model: "fake-vision".to_owned(),
             timeout: DEFAULT_AI_TIMEOUT,
             extra_body: None,
+            response_format: AiResponseFormat::JsonObject,
+            image_max_edge: Some(DEFAULT_AI_IMAGE_MAX_EDGE),
             generic: true,
             // A generic model, so off, as `ai_config` would default it.
             actions: false,
@@ -434,6 +468,13 @@ pub fn receipt_timeout(ai_timeout: Duration) -> Duration {
 /// minutes nobody is still holding the phone, and the UI proxy's AI deadline stays well inside
 /// the 620 s an ingress in front of it allows.
 pub const MAX_AI_TIMEOUT: Duration = Duration::from_secs(300);
+
+/// `TALDRO_AI_IMAGE_MAX_EDGE` when unset on `openai-compatible`: what the measured local vision
+/// models see well, at a fraction of the image tokens of a phone's 4000-pixel original.
+pub const DEFAULT_AI_IMAGE_MAX_EDGE: u32 = 1280;
+/// The range `TALDRO_AI_IMAGE_MAX_EDGE` accepts. Under 256 nothing is legible; over 4096 is no
+/// shrinking at all for any phone photograph, which is what `off` says plainly.
+pub const AI_IMAGE_MAX_EDGE_RANGE: std::ops::RangeInclusive<u32> = 256..=4096;
 
 /// The request-body members the `openai-compatible` provider writes itself, which
 /// `TALDRO_AI_EXTRA_BODY` may therefore not name: overriding one would silently change the
@@ -754,6 +795,35 @@ fn ai_config(get: &impl Fn(&str) -> Option<String>) -> Result<Option<AiConfig>, 
             parse_extra_body(&raw).map_err(|e| ConfigError::Invalid("TALDRO_AI_EXTRA_BODY", e))?,
         ),
     };
+    let response_format_set = match non_empty("TALDRO_AI_RESPONSE_FORMAT").as_deref() {
+        None => None,
+        Some("json_object") => Some(AiResponseFormat::JsonObject),
+        Some("json_schema") => Some(AiResponseFormat::JsonSchema),
+        Some(other) => {
+            return Err(ConfigError::Invalid(
+                "TALDRO_AI_RESPONSE_FORMAT",
+                format!("expected json_object or json_schema, got {other}"),
+            ));
+        }
+    };
+    // `Some(None)` is an explicit `off`; `None` is unset, which the provider decides below.
+    let image_max_edge_set: Option<Option<u32>> = match non_empty("TALDRO_AI_IMAGE_MAX_EDGE") {
+        None => None,
+        Some(raw) if raw == "off" => Some(None),
+        Some(raw) => match raw.parse::<u32>() {
+            Ok(n) if AI_IMAGE_MAX_EDGE_RANGE.contains(&n) => Some(Some(n)),
+            _ => {
+                return Err(ConfigError::Invalid(
+                    "TALDRO_AI_IMAGE_MAX_EDGE",
+                    format!(
+                        "expected off or pixels from {} to {}, got {raw}",
+                        AI_IMAGE_MAX_EDGE_RANGE.start(),
+                        AI_IMAGE_MAX_EDGE_RANGE.end()
+                    ),
+                ));
+            }
+        },
+    };
     let drafts_per_min = positive("TALDRO_AI_DRAFTS_PER_MIN", 20)?;
     let asks_per_min = positive("TALDRO_AI_ASKS_PER_MIN", 10)?;
     let actions_per_min = positive(
@@ -847,6 +917,18 @@ fn ai_config(get: &impl Fn(&str) -> Option<String>) -> Result<Option<AiConfig>, 
             "is for TALDRO_AI_PROVIDER=openai-compatible only".to_owned(),
         ));
     }
+    // The Messages API has no `response_format`; the schema is always a tool there.
+    if provider == AiProviderKind::Anthropic && response_format_set.is_some() {
+        return Err(ConfigError::Invalid(
+            "TALDRO_AI_RESPONSE_FORMAT",
+            "is for TALDRO_AI_PROVIDER=openai-compatible only".to_owned(),
+        ));
+    }
+    let response_format = response_format_set.unwrap_or(AiResponseFormat::JsonObject);
+    let image_max_edge = image_max_edge_set.unwrap_or(match provider {
+        AiProviderKind::Anthropic => None,
+        AiProviderKind::OpenAiCompatible => Some(DEFAULT_AI_IMAGE_MAX_EDGE),
+    });
     let (endpoint, model) = match provider {
         AiProviderKind::Anthropic => {
             // A Messages call with no key is a 401 on every draft, discovered by the first person
@@ -874,6 +956,8 @@ fn ai_config(get: &impl Fn(&str) -> Option<String>) -> Result<Option<AiConfig>, 
         model,
         timeout,
         extra_body,
+        response_format,
+        image_max_edge,
         generic,
         // Off on a generic model unless the operator says on: proposals were measured on
         // Anthropic's model only (ai/eval/results, the ask-actions set), and a model nobody
@@ -2252,6 +2336,71 @@ mod tests {
         assert!(bad("TALDRO_AI_TASTE_ACTIONS", "0"));
         assert!(bad("TALDRO_AI_TASTE_DAILY_CAP", "0"));
         assert!(bad("TALDRO_AI_UNLIMITED_EMAILS", "owner@localhost"));
+    }
+
+    /// `TALDRO_AI_IMAGE_MAX_EDGE`: 1280 on a local host unless set, untouched on Anthropic unless
+    /// set, `off` sends uploads as they are, and anything else is refused by name. And
+    /// `TALDRO_AI_RESPONSE_FORMAT`: `json_object` unless set, `json_schema` on request, anything
+    /// else -- and any value on Anthropic -- refused.
+    /// Mutation: default Anthropic to 1280 too -> the `anthropic` assertion fails. Mutation: drop
+    /// the range check -> `bad("TALDRO_AI_IMAGE_MAX_EDGE", "64")` fails. Mutation: accept any
+    /// response format -> `bad("TALDRO_AI_RESPONSE_FORMAT", "json")` fails.
+    #[test]
+    fn the_image_edge_and_the_response_format_are_read_by_provider() {
+        let with = |pairs: &[(&'static str, &'static str)]| {
+            let mut all = vec![
+                ("DATABASE_URL", "postgres://x"),
+                ("TALDRO_AI_API_KEY", "k"),
+                (
+                    "TALDRO_AI_ENDPOINT",
+                    "http://llama:8080/v1/chat/completions",
+                ),
+                ("TALDRO_AI_MODEL", "qwen"),
+            ];
+            all.extend_from_slice(pairs);
+            Config::from_lookup(lookup(&all)).map(|c| c.ai.expect("AI on"))
+        };
+        let local = with(&[("TALDRO_AI_PROVIDER", "openai-compatible")]).unwrap();
+        assert_eq!(local.image_max_edge, Some(DEFAULT_AI_IMAGE_MAX_EDGE));
+        assert_eq!(local.response_format, AiResponseFormat::JsonObject);
+        let anthropic = with(&[("TALDRO_AI_PROVIDER", "anthropic")]).unwrap();
+        assert_eq!(
+            anthropic.image_max_edge, None,
+            "Anthropic's behaviour is unchanged unless the operator asks"
+        );
+        let set = with(&[
+            ("TALDRO_AI_PROVIDER", "anthropic"),
+            ("TALDRO_AI_IMAGE_MAX_EDGE", "1568"),
+        ])
+        .unwrap();
+        assert_eq!(set.image_max_edge, Some(1568));
+        let off = with(&[
+            ("TALDRO_AI_PROVIDER", "openai-compatible"),
+            ("TALDRO_AI_IMAGE_MAX_EDGE", "off"),
+        ])
+        .unwrap();
+        assert_eq!(off.image_max_edge, None);
+        let schema = with(&[
+            ("TALDRO_AI_PROVIDER", "openai-compatible"),
+            ("TALDRO_AI_RESPONSE_FORMAT", "json_schema"),
+        ])
+        .unwrap();
+        assert_eq!(schema.response_format, AiResponseFormat::JsonSchema);
+
+        let bad = |provider: &'static str, key: &'static str, value: &'static str| {
+            let err = with(&[("TALDRO_AI_PROVIDER", provider), (key, value)])
+                .expect_err(&format!("{key}={value} must be refused on {provider}"));
+            matches!(err, ConfigError::Invalid(k, _) if k == key)
+        };
+        assert!(bad("openai-compatible", "TALDRO_AI_IMAGE_MAX_EDGE", "64"));
+        assert!(bad("openai-compatible", "TALDRO_AI_IMAGE_MAX_EDGE", "8000"));
+        assert!(bad("openai-compatible", "TALDRO_AI_IMAGE_MAX_EDGE", "big"));
+        assert!(bad(
+            "openai-compatible",
+            "TALDRO_AI_RESPONSE_FORMAT",
+            "json"
+        ));
+        assert!(bad("anthropic", "TALDRO_AI_RESPONSE_FORMAT", "json_schema"));
     }
 
     /// Embeddings are a local feature and are ON by default: a server that has items can search

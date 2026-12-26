@@ -148,3 +148,10 @@ export function ErrorText({
     </Text>
   )
 }
+
+/**
+ * The one refusal the item forms make themselves (web audit 2026-12-25, #3 and #7): an empty name
+ * never leaves the browser, and it is said under the Name field rather than by a Create or Save
+ * button that sat disabled with no reason given.
+ */
+export const NAME_REQUIRED = 'Name is required'

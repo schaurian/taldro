@@ -30,6 +30,7 @@ data class HubUiState(
     val inventoryName: String = "",
     val role: Role? = null,
     val itemCount: Long = 0,
+    /** The inventory row's own `updated_at`. Not drawn: it ignores item edits (app sweep 2, #8, `summaryOf`). */
     val updatedAt: Instant? = null,
     val trashCount: Int? = null,
     val memberCount: Int? = null,

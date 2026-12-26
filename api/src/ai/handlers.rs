@@ -19,6 +19,50 @@ pub struct DraftRequest {
     pub image: ImageWrite,
 }
 
+/// The photograph a draft or a find sends, by the item rules (the byte limit, the `415`, the pixel
+/// `413`), off the runtime -- base64 of megabytes is CPU-bound.
+///
+/// At or under `max_edge` (`TALDRO_AI_IMAGE_MAX_EDGE`), or with it off, the upload goes exactly as
+/// it arrived: the header read is all the checking it needs, and nothing takes the memory budget
+/// for pixels nobody keeps. Over it -- a phone's 4000-pixel original against a local model whose
+/// time grows with every image token -- it is decoded under the budget's permits, oriented, shrunk
+/// and sent as a JPEG, the bulk route's [`crate::ai::bulk::shrink`].
+pub(crate) async fn photo_for_provider(
+    state: &AppState,
+    max_edge: Option<u32>,
+    image: ImageWrite,
+) -> AppResult<Photo> {
+    let max_bytes = state.config.max_image_bytes;
+    let (bytes, probe) = tokio::task::spawn_blocking(move || {
+        let bytes = crate::images::decode::decode_base64(&image.base64, max_bytes)?;
+        drop(image);
+        let probe = crate::images::decode::probe(&bytes)?;
+        Ok::<_, AppError>((bytes, probe))
+    })
+    .await
+    .map_err(|e| AppError::Internal(e.into()))??;
+    let Some(edge) = max_edge.filter(|&edge| probe.width.max(probe.height) > edge) else {
+        return Ok(Photo {
+            mime: probe.mime,
+            bytes,
+        });
+    };
+    let permit = state
+        .budget
+        .acquire(probe.cost_mib(bytes.len()), "AI photo")
+        .await?;
+    let prepared = tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        crate::ai::bulk::shrink(&bytes, &probe, edge)
+    })
+    .await
+    .map_err(|e| AppError::Internal(e.into()))??;
+    Ok(Photo {
+        mime: "image/jpeg",
+        bytes: prepared.jpeg,
+    })
+}
+
 /// Draft an item from a photograph.
 ///
 /// The order of this handler is the whole rule set, and every step of it is before the expensive
@@ -52,23 +96,9 @@ pub async fn draft(
             retry_after_seconds,
         })?;
 
-    // The item rules, applied off the runtime: base64 of megabytes is CPU-bound, and the header
-    // read is what answers 415 and the pixel 413 without decoding one pixel. Deliberately NOT a
-    // full decode -- a draft stores nothing, so there is no thumbnail to make and no reason to
-    // take permits from the memory budget for pixels nobody will keep.
-    let max_bytes = state.config.max_image_bytes;
-    let image = req.image;
-    let photo = tokio::task::spawn_blocking(move || {
-        let bytes = crate::images::decode::decode_base64(&image.base64, max_bytes)?;
-        drop(image);
-        let probe = crate::images::decode::probe(&bytes)?;
-        Ok::<_, AppError>(Photo {
-            mime: probe.mime,
-            bytes,
-        })
-    })
-    .await
-    .map_err(|e| AppError::Internal(e.into()))??;
+    // The item rules, and a photograph over TALDRO_AI_IMAGE_MAX_EDGE shrunk; one at or under it
+    // is not decoded at all -- a draft stores nothing, so there is no thumbnail to make.
+    let photo = photo_for_provider(&state, ai.image_max_edge, req.image).await?;
 
     let reservation = ledger::reserve(&state, m.user.id, Some(m.inventory_id), Kind::Draft).await?;
     match provider.complete(draft::request(&photo)).await {

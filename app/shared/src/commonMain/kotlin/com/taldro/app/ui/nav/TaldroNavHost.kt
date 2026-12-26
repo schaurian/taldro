@@ -10,6 +10,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
@@ -148,7 +149,7 @@ fun MainNavHost(
                     onResendVerification = graph.verification::resend,
                     aiDrafts = ai.drafts,
                     onDraftFromPhoto = { navigator.openDraft(null) },
-                    onAddDetails = navigator::openDraftForm,
+                    onAddDetails = navigator::openDraftRoute,
                     aiFind = ai.find,
                     find = viewModel { graph.findViewModel() },
                     imageSource = rememberImageSource(),
@@ -222,12 +223,15 @@ fun MainNavHost(
                 // `fromFind` is in the key: a form seeded by a find and an empty one started from the same
                 // level are two different screens, and typed Navigation matches an entry on every argument.
                 val vm =
-                    viewModel(key = "draft:${route.parentId}:${route.fromFind}:${route.manual}") {
+                    viewModel(key = "draft:${route.parentId}:${route.fromFind}:${route.manual}:${route.placeId}") {
                         graph.draftViewModel(
                             route.parentId,
                             fromFind = route.fromFind,
                             manual = route.manual,
                             name = route.name,
+                            carried = route.carriedPlace,
+                            // The form's typed words outlive a process death (app sweep 2, #4); see DraftFields.
+                            saved = createSavedStateHandle(),
                         )
                     }
                 DraftScreen(

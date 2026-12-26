@@ -95,6 +95,9 @@ describe('the permission to send content to the AI provider', () => {
   it('asks before the automatic draft, and Not now sends nothing', async () => {
     const sent = notConsented()
     await mountNewPage()
+    // Asked at the first draft, which the pick is -- never on opening the form (audit #6).
+    await screen.findByLabelText(/^name$/i)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     await pickPhoto()
 
     const dialog = await screen.findByRole('dialog', { name: AI_CONSENT_TITLE })
@@ -109,6 +112,9 @@ describe('the permission to send content to the AI provider', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(sent).toEqual({ drafts: 0, asks: 0, grants: 0, revokes: 0 })
     expect(screen.getByLabelText(/^name$/i)).toHaveValue('')
+    // Web audit #4: the dialog closes onto Name, not onto `<body>`. Mutation: drop
+    // `returnFocusTo` from `useAiConsent` in NewPage -> focus goes back to the file input.
+    await waitFor(() => expect(screen.getByLabelText(/^name$/i)).toHaveFocus())
   })
 
   /**

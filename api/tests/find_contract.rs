@@ -215,6 +215,7 @@ fn a_find_gets_a_longer_deadline_than_the_default() {
         &find,
         configured,
         taldro::config::DEFAULT_AI_TIMEOUT,
+        taldro::config::DEFAULT_AI_TIMEOUT,
     );
     assert!(deadline > configured, "{deadline:?}");
     assert_eq!(deadline, Duration::from_secs(40));
@@ -229,6 +230,7 @@ fn a_find_gets_a_longer_deadline_than_the_default() {
             &Method::GET,
             &find,
             configured,
+            taldro::config::DEFAULT_AI_TIMEOUT,
             taldro::config::DEFAULT_AI_TIMEOUT
         ),
         configured
@@ -244,6 +246,7 @@ fn a_find_gets_a_longer_deadline_than_the_default() {
                 &Method::POST,
                 &other,
                 configured,
+                taldro::config::DEFAULT_AI_TIMEOUT,
                 taldro::config::DEFAULT_AI_TIMEOUT
             ),
             configured,

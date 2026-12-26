@@ -246,17 +246,62 @@ and `docker compose up -d api ui`.
 that buys nothing: the same names, three quarters more output, and on the 27B a third of the drafts
 past the timeout. `TALDRO_AI_EXTRA_BODY` is a JSON object taldro adds to every request it sends
 (`openai-compatible` only); `chat_template_kwargs` is what llama.cpp and vLLM read to switch it off
-per request. Single quotes keep the JSON literal in `.env`. Starting `llama-server` with
+per request, and Ollama reads `think` instead:
+
+| Server | `TALDRO_AI_EXTRA_BODY` |
+|---|---|
+| llama.cpp `llama-server`, vLLM | `'{"chat_template_kwargs":{"enable_thinking":false}}'` |
+| Ollama | `'{"think":false}'` |
+
+If thinking stays on anyway, taldro drops a leading `<think>…</think>` block from the answer and
+never reads a `reasoning_content` field, so the draft still parses — it just takes longer. Single quotes keep the JSON literal in `.env`. Starting `llama-server` with
 `--chat-template-kwargs '{"enable_thinking":false}'` does the same from the server's side. The
 API refuses the variable at startup if it is not one JSON object, or if it names a member taldro
 writes itself (`model`, `max_tokens`, `response_format`, `messages`).
 
 **The timeout.** `TALDRO_AI_TIMEOUT` is how long taldro waits for one answer: `25s` by default,
 anything from `1s` to `300s`. The first draft after the model loads is the slow one (26–31 s in the
-measurements), so `60s` is a sensible value for a model of your own. The API's deadline for the AI
-requests follows it, and so does the web UI's, which reads the same variable from the same `.env`.
-In the Helm chart the values are `config.ai.timeout` and `config.ai.extraBody`. The apps wait up to
-330 s for an AI answer from version 0.19 on; older apps give up after 30 s.
+measurements), so `60s` is a sensible value for a model of your own. With `openai-compatible`, a
+call that times out while the server has been idle for five minutes or more (or since taldro
+started) — a model still loading — is sent once more, so one draft can take up to twice the
+timeout; the API's deadline for the AI requests allows for that, and so does the web UI's, which
+reads the same variable from the same `.env`. In the Helm chart the values are `config.ai.timeout`
+and `config.ai.extraBody`. The apps wait up to 330 s for an AI answer from version 0.19 on (older
+apps give up after 30 s), so past `165s` the retry can outlast the app.
+
+### Local AI: which model for which machine
+
+What to run, by the hardware it runs on. Ollama tags; with llama.cpp or vLLM pick the same model
+as a GGUF or safetensors build. Only the rows marked *measured* come from
+[the local-model results](../ai/eval/results/2026-10-02-local-model.md) (llama.cpp, Vulkan, RX 7800
+XT cards); every other speed is an estimate.
+
+| Machine | Model | `TALDRO_AI_TIMEOUT` | Time per photograph |
+|---|---|---|---|
+| Mini PC, CPU only (Intel N100 class, 16 GB RAM) | `qwen3.5:2b` | `120s`–`300s` | slow: a minute or more (estimate) |
+| One 8–16 GB GPU | `qwen3.5:9b` (Q4_K_M) | `60s` | about 8 s median (*measured*, 9B at Q8_0 on a 16 GB card); Q4_K_M a little faster (estimate) |
+| A 24 GB+ GPU | `qwen3.8:27b` (Q4_K_M) | `60s` | about 15–20 s (estimate); the 27B at Q6 across two 16 GB cards measured ~19 s median |
+
+The CPU tier works, but expect to wait: a draft is a minute or more, and smaller models get more
+names wrong. Whatever the tier:
+
+- **Thinking off** (the table above): it doubles the time and buys nothing for a draft.
+- **Photographs are shrunk first.** `TALDRO_AI_IMAGE_MAX_EDGE` (default `1280` for
+  `openai-compatible`, `off` for Anthropic) is the longest edge, in pixels, a draft or find sends;
+  a larger photograph is oriented, shrunk and sent as a JPEG. A local model's time grows with the
+  pixels, and the apps upload up to 2048 px. `off` sends every upload as it is; values from `256` to
+  `4096` are accepted.
+- **A schema the server enforces.** `TALDRO_AI_RESPONSE_FORMAT=json_schema` sends the draft's JSON
+  schema as `response_format`, which llama.cpp, vLLM and Ollama turn into a grammar: a small model
+  cannot drop or invent a field. The default, `json_object`, is the one every OpenAI-compatible
+  server understands; turn `json_schema` on only if yours accepts it (an older server answers
+  `400` to every draft). The schema stays in the prompt either way. Any other value refuses the
+  start, and so does setting it with `anthropic`.
+- **The bundled Ollama** (`--profile ai`) is started with `OLLAMA_KEEP_ALIVE=-1` (the model stays
+  loaded, so no draft pays for loading it after a quiet spell), `OLLAMA_CONTEXT_LENGTH=16384` (room
+  for a photograph and the schema) and `OLLAMA_NUM_PARALLEL=1` (one draft at a time gets all the
+  compute). Each can be overridden in `.env`; `-1` keeps the model in memory for good, so set a
+  duration such as `30m` if the machine needs that memory back.
 
 ## Smart search, and the memory it costs
 

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select id as \"id!\", inventory_id as \"inventory_id!\", parent_id, name as \"name!\", description as \"description!\",\n                  quantity as \"quantity!\", properties as \"properties!: SqlJson<BTreeMap<String, String>>\",\n                  deleted_at, deletion_id, created_at as \"created_at!\", updated_at as \"updated_at!\",\n                  tags as \"tags!\", child_count as \"child_count!\",\n                  image_mime, image_size, image_width, image_height, image_updated_at, number, has_purchase as \"has_purchase!\", purchase_price_minor, purchase_currency, purchase_purchased_on, purchase_shop, purchase_warranty_until, purchase_warranty_source, purchase_receipt_id\n           from items_view\n           where inventory_id = $1 and deleted_at is null\n             and (not $2 or parent_id is null)\n             and ($3::uuid is null or parent_id = $3)\n             and ($4::text is null or name ilike $4 escape '\\' or description ilike $4 escape '\\')\n             and ($5::uuid is null or id > $5)\n           order by id\n           limit $6",
+  "query": "with page as (\n               (select id from items\n                 where $2 = 0 and inventory_id = $1 and (inventory_id, id) > ($1, $5)\n                   and deleted_at is null\n                   and ($4::text is null or name ilike $4 escape '\\' or description ilike $4 escape '\\')\n                 order by inventory_id, id\n                 limit $6)\n               union all\n               (select id from items\n                 where $2 = 1 and inventory_id = $1 and parent_id is null and id > $5\n                   and deleted_at is null\n                   and ($4::text is null or name ilike $4 escape '\\' or description ilike $4 escape '\\')\n                 order by inventory_id, parent_id, id\n                 limit $6)\n               union all\n               (select id from items\n                 where $2 = 2 and inventory_id = $1 and parent_id = $3\n                   and (inventory_id, parent_id, id) > ($1, $3, $5)\n                   and deleted_at is null\n                   and ($4::text is null or name ilike $4 escape '\\' or description ilike $4 escape '\\')\n                 order by inventory_id, parent_id, id\n                 limit $6)\n           )\n           select v.id as \"id!\", v.inventory_id as \"inventory_id!\", v.parent_id, v.name as \"name!\", v.description as \"description!\",\n                  v.quantity as \"quantity!\", v.properties as \"properties!: Json<BTreeMap<String, String>>\",\n                  v.deleted_at, v.deletion_id, v.created_at as \"created_at!\", v.updated_at as \"updated_at!\",\n                  v.tags as \"tags!\", v.child_count as \"child_count!\",\n                  v.image_mime, v.image_size, v.image_width, v.image_height, v.image_updated_at, v.number, v.has_purchase as \"has_purchase!\", v.purchase_price_minor, v.purchase_currency, v.purchase_purchased_on, v.purchase_shop, v.purchase_warranty_until, v.purchase_warranty_source, v.purchase_receipt_id\n           from page join items_view v on v.id = page.id\n           order by v.id",
   "describe": {
     "columns": [
       {
@@ -71,7 +71,7 @@
       },
       {
         "ordinal": 6,
-        "name": "properties!: SqlJson<BTreeMap<String, String>>",
+        "name": "properties!: Json<BTreeMap<String, String>>",
         "type_info": "Jsonb",
         "origin": {
           "Table": {
@@ -304,7 +304,7 @@
     "parameters": {
       "Left": [
         "Uuid",
-        "Bool",
+        "Int4",
         "Uuid",
         "Text",
         "Uuid",
@@ -341,5 +341,5 @@
       true
     ]
   },
-  "hash": "0918ea1927900eea3276d4b87545d56c9b85c0c5d50915bbb02259bbdb8f394a"
+  "hash": "650bd63d68a54823353f691ac77a9730c3083341eafeb9a052000e39d3f77a59"
 }

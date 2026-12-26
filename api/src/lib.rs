@@ -514,18 +514,24 @@ impl HttpBody for WatchedBody {
 /// with none (#379): `ai/draft` and `ai/ask` get [`AI_ROUTE_MARGIN`] over it, `ai/find`
 /// [`FIND_MARGIN`], because its budget also holds the search after the call. Never less than
 /// `configured`. At the default 25 s that is the plain 30 s and find's 40 s, as before.
+///
+/// `ai_budget` is what draft, ask and find measure from instead of `ai_timeout`: the provider's
+/// whole budget for one call ([`crate::config::AiConfig::provider_budget`]), twice the timeout on
+/// a local host whose first call after idle is retried once. The receipt call is never retried,
+/// so its route keeps `ai_timeout`.
 pub fn deadline_for(
     method: &Method,
     path: &str,
     configured: Duration,
     ai_timeout: Duration,
+    ai_budget: Duration,
 ) -> Duration {
     if method == Method::POST && path == crate::inventories::import::IMPORT_PATH {
         crate::inventories::import::IMPORT_TIMEOUT
     } else if method == Method::POST && is_ai_path(path, "find") {
-        configured.max(ai_timeout + FIND_MARGIN)
+        configured.max(ai_budget + FIND_MARGIN)
     } else if method == Method::POST && (is_ai_path(path, "draft") || is_ai_path(path, "ask")) {
-        configured.max(ai_timeout + AI_ROUTE_MARGIN)
+        configured.max(ai_budget + AI_ROUTE_MARGIN)
     } else if method == Method::POST && is_ai_path(path, "receipt") {
         configured.max(crate::config::receipt_timeout(ai_timeout) + RECEIPT_MARGIN)
     } else if method == Method::GET && path == crate::printing::agent::NEXT_JOB_PATH {
@@ -559,17 +565,27 @@ fn is_ai_path(path: &str, route: &str) -> bool {
         .is_some_and(|inv| !inv.is_empty() && !inv.contains('/'))
 }
 
+/// `TALDRO_AI_TIMEOUT` and the provider's whole budget for one call, its one retry included
+/// (`AiConfig::provider_budget`), so the outer layer never cuts a retry off. The default timeout
+/// for both when no provider is configured.
+fn ai_deadline_inputs(config: &crate::config::Config) -> (Duration, Duration) {
+    config.ai.as_ref().map_or(
+        (
+            crate::config::DEFAULT_AI_TIMEOUT,
+            crate::config::DEFAULT_AI_TIMEOUT,
+        ),
+        |ai| (ai.timeout, ai.provider_budget()),
+    )
+}
+
 async fn timeout_layer(State(state): State<AppState>, req: Request, next: Next) -> Response {
-    let ai_timeout = state
-        .config
-        .ai
-        .as_ref()
-        .map_or(crate::config::DEFAULT_AI_TIMEOUT, |ai| ai.timeout);
+    let (ai_timeout, ai_budget) = ai_deadline_inputs(&state.config);
     let deadline = deadline_for(
         req.method(),
         req.uri().path(),
         state.config.request_timeout,
         ai_timeout,
+        ai_budget,
     );
     match tokio::time::timeout(deadline, next.run(req)).await {
         Ok(res) => res,
@@ -690,7 +706,7 @@ mod deadline_tests {
         let configured = Duration::from_secs(30);
         let inv = "/api/v1/inventories/0194e7c2-0000-7000-8000-000000000000";
         let at = |method: &Method, tail: &str, ai: Duration| {
-            deadline_for(method, &format!("{inv}{tail}"), configured, ai)
+            deadline_for(method, &format!("{inv}{tail}"), configured, ai, ai)
         };
         // The hosted default, unchanged.
         assert_eq!(at(&Method::POST, "/ai/draft", AI), Duration::from_secs(30));
@@ -713,6 +729,7 @@ mod deadline_tests {
                 &Method::POST,
                 "/api/v1/inventories//ai/draft",
                 configured,
+                slow,
                 slow
             ),
             configured
@@ -722,6 +739,7 @@ mod deadline_tests {
                 &Method::POST,
                 "/api/v1/inventories/a/b/ai/draft",
                 configured,
+                slow,
                 slow
             ),
             configured
@@ -729,9 +747,51 @@ mod deadline_tests {
         // Never below what the configuration asks for (a test's hour, say).
         let hour = Duration::from_secs(3600);
         assert_eq!(
-            deadline_for(&Method::POST, &format!("{inv}/ai/find"), hour, slow),
+            deadline_for(&Method::POST, &format!("{inv}/ai/find"), hour, slow, slow),
             hour
         );
+    }
+
+    /// A local host's first call after idle is retried once (`ai::openai`), so draft, ask and find
+    /// measure from the provider's whole budget -- twice the timeout there -- and the outer layer
+    /// never cuts a retry off; Anthropic, never retried, keeps the timeout; the receipt route,
+    /// whose call is never retried, keeps the timeout on both.
+    /// Mutation: `ai_deadline_inputs` hands `ai.timeout` as the budget -> the 125 s assertion fails
+    /// on 65 s. Mutation: `provider_budget` returns the timeout for openai-compatible -> the same.
+    /// Mutation: the draft arm measures from `ai_timeout` -> the same.
+    #[test]
+    fn a_local_hosts_retry_fits_inside_the_route_deadline() {
+        let configured = Duration::from_secs(30);
+        let inv = "/api/v1/inventories/0194e7c2-0000-7000-8000-000000000000";
+        let mut config = crate::config::Config::for_tests_with_ai();
+        let ai = config.ai.as_mut().expect("AI on");
+        ai.timeout = Duration::from_secs(60);
+        let (timeout, budget) = ai_deadline_inputs(&config);
+        assert_eq!(timeout, Duration::from_secs(60));
+        assert_eq!(budget, Duration::from_secs(120));
+        let at = |tail: &str| {
+            deadline_for(
+                &Method::POST,
+                &format!("{inv}{tail}"),
+                configured,
+                timeout,
+                budget,
+            )
+        };
+        assert_eq!(at("/ai/draft"), Duration::from_secs(125));
+        assert_eq!(at("/ai/ask"), Duration::from_secs(125));
+        assert_eq!(at("/ai/find"), Duration::from_secs(135));
+        assert_eq!(at("/ai/receipt"), Duration::from_secs(105));
+
+        let ai = config.ai.as_mut().expect("AI on");
+        ai.provider = crate::config::AiProviderKind::Anthropic;
+        assert_eq!(
+            ai_deadline_inputs(&config),
+            (Duration::from_secs(60), Duration::from_secs(60)),
+            "Anthropic is never retried"
+        );
+        config.ai = None;
+        assert_eq!(ai_deadline_inputs(&config), (AI, AI));
     }
 
     /// The receipt route (#377): 70 s at the default AI timeout, the provider's own receipt
@@ -743,18 +803,18 @@ mod deadline_tests {
         let configured = Duration::from_secs(30);
         let path = "/api/v1/inventories/0194e7c2-0000-7000-8000-000000000000/ai/receipt";
         assert_eq!(
-            deadline_for(&Method::POST, path, configured, AI),
+            deadline_for(&Method::POST, path, configured, AI, AI),
             Duration::from_secs(70)
         );
         // The provider's timeout fires first, so a slow model is a settled 502, never a 408.
         assert!(crate::config::receipt_timeout(AI) < Duration::from_secs(70));
         let slow = Duration::from_secs(60);
         assert_eq!(
-            deadline_for(&Method::POST, path, configured, slow),
+            deadline_for(&Method::POST, path, configured, slow, slow),
             Duration::from_secs(105)
         );
         assert_eq!(
-            deadline_for(&Method::GET, path, configured, slow),
+            deadline_for(&Method::GET, path, configured, slow, slow),
             configured
         );
         assert_eq!(
@@ -762,12 +822,13 @@ mod deadline_tests {
                 &Method::POST,
                 "/api/v1/inventories/a/b/ai/receipt",
                 configured,
+                slow,
                 slow
             ),
             configured
         );
         let hour = Duration::from_secs(3600);
-        assert_eq!(deadline_for(&Method::POST, path, hour, AI), hour);
+        assert_eq!(deadline_for(&Method::POST, path, hour, AI, AI), hour);
     }
 
     /// Mutation (MP21): drop the `NEXT_JOB_PATH` arm of `deadline_for` -> the long-poll gets the
@@ -776,15 +837,15 @@ mod deadline_tests {
     fn the_long_poll_outlives_the_request_timeout() {
         let configured = Duration::from_secs(30);
         assert_eq!(
-            deadline_for(&Method::GET, "/api/v1/agent/jobs/next", configured, AI),
+            deadline_for(&Method::GET, "/api/v1/agent/jobs/next", configured, AI, AI),
             Duration::from_secs(60)
         );
         assert_eq!(
-            deadline_for(&Method::GET, "/api/v1/agent/printers", configured, AI),
+            deadline_for(&Method::GET, "/api/v1/agent/printers", configured, AI, AI),
             configured
         );
         assert_eq!(
-            deadline_for(&Method::POST, "/api/v1/agent/jobs/next", configured, AI),
+            deadline_for(&Method::POST, "/api/v1/agent/jobs/next", configured, AI, AI),
             configured
         );
     }

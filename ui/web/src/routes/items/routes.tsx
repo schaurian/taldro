@@ -96,8 +96,10 @@ export function itemRoutes<TParent extends AnyRoute>(parent: TParent) {
           search={search}
           onSearchChange={(next) => {
             // `replace`, so typing a search term does not fill the Back stack with one entry
-            // per settled keystroke.
-            void navigate({ to: '.', search: next, replace: true })
+            // per settled keystroke. `resetScroll: false`, because a sort, a scope or a term
+            // changes the list in place: with scroll restoration on (router.tsx) the default
+            // would throw the reader to the top of the page on every one (web audit #1).
+            void navigate({ to: '.', search: next, replace: true, resetScroll: false })
           }}
         />
       )

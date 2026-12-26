@@ -741,7 +741,9 @@ export interface paths {
         /**
          * Cancel a waiting job.
          * @description An owner can also cancel a job its agent took more than 90 s ago without
-         *     a result: one that would otherwise show "sent" for good.
+         *     a result, once the agent itself has been silent for 90 s: one that would
+         *     otherwise show "sent" for good. An agent that still reports is still
+         *     waiting on CUPS, which may yet print the label.
          */
         delete: operations["cancel_job"];
         options?: never;
@@ -6416,7 +6418,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description conflict: details.reason job_not_waiting -- the job finished, or its agent took it (an owner can cancel it once it has had no result for 90 s) */
+            /** @description conflict: details.reason job_not_waiting -- the job finished, or its agent took it (an owner can cancel it once it has had no result for 90 s and its agent has been silent for 90 s) */
             409: {
                 headers: {
                     [name: string]: unknown;

@@ -92,6 +92,44 @@ class ScanResolverTest {
             assertTrue(steps.none { it is ResolveStep.Provisional }, "no guess about this inventory alone")
         }
 
+    /**
+     * A sticker an older iOS build linked by its NDEF record: its UID is carried by nothing, so the record -- the
+     * scan's alternate -- is looked up once more and the item is found. A UID that IS carried never asks twice.
+     *
+     * MUTATION (must-run, data): `resolveOne(tag, everywhere)` for every call in `resolve` (alternate ignored) ->
+     * the legacy sticker is `Unknown` and the first assertion fails.
+     */
+    @Test
+    fun a_uid_nothing_carries_falls_back_to_the_stickers_record() =
+        runTest {
+            val f = fixtureOf(TestGraph(scheduler = testScheduler, forceNoIndex = true))
+
+            val legacy =
+                confirmed(
+                    f.graph.resolver
+                        .resolve("04a1b2c3d4", alternate = "e2e-item-a")
+                        .toList(),
+                )
+            assertEquals(f.seeded.itemA.id, (legacy.resolution as Resolution.Here).item.id)
+
+            f.server.clearRequests()
+            val unknown =
+                confirmed(
+                    f.graph.resolver
+                        .resolve("04a1b2c3d5", alternate = "nothing-has-this")
+                        .toList(),
+                )
+            assertEquals(Resolution.Unknown("04a1b2c3d5"), unknown.resolution, "the miss is the UID's")
+
+            f.server.clearRequests()
+            confirmed(
+                f.graph.resolver
+                    .resolve("e2e-item-a", alternate = "never-asked")
+                    .toList(),
+            )
+            assertTrue(f.paths().none { "never-asked" in it }, "${f.paths()}")
+        }
+
     @Test
     fun an_index_hit_the_server_contradicts_is_corrected() =
         runTest {

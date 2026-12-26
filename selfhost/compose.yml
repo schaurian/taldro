@@ -98,6 +98,9 @@ services:
       # openai-compatible only: a JSON object merged into every request, e.g. thinking off for a
       # Qwen-style model. See ../docs/self-hosting.md, "Your own model".
       TALDRO_AI_EXTRA_BODY: ${TALDRO_AI_EXTRA_BODY:-}
+      # Empty is the default: 1280 px for openai-compatible, json_object. See the docs' "Local AI".
+      TALDRO_AI_IMAGE_MAX_EDGE: ${TALDRO_AI_IMAGE_MAX_EDGE:-}
+      TALDRO_AI_RESPONSE_FORMAT: ${TALDRO_AI_RESPONSE_FORMAT:-}
       # Matched exhaustively, so an empty value is refused at startup and it carries a default.
       TALDRO_AI_ACCESS: ${TALDRO_AI_ACCESS:-all}
       # Smart search. `on` is the default and needs nothing: the model is baked into the image at
@@ -208,6 +211,12 @@ services:
     restart: unless-stopped
     volumes:
       - ollama:/root/.ollama
+    # Keep the model loaded (-1: never unload; a reload is the slow first draft), a context that
+    # holds a photograph and the schema, and one request at a time so a draft gets all the cores.
+    environment:
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:--1}
+      OLLAMA_CONTEXT_LENGTH: ${OLLAMA_CONTEXT_LENGTH:-16384}
+      OLLAMA_NUM_PARALLEL: ${OLLAMA_NUM_PARALLEL:-1}
     healthcheck:
       test: ["CMD-SHELL", "ollama list > /dev/null"]
       interval: 10s

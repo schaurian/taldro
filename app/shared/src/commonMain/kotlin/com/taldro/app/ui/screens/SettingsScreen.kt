@@ -951,7 +951,7 @@ private fun AboutRow(
 
 @Composable
 private fun SettingsBanner(state: SettingsUiState) {
-    val error = state.error ?: return
+    val error = state.bannerError ?: return
     ErrorLine(
         error = error,
         message = state.errorMessage,

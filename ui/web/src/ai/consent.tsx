@@ -60,7 +60,10 @@ export interface AiConsentGate {
  * Read from `GET /me/ai` (the account-wide one): consent belongs to the account, not to an
  * inventory. A read that fails does not block: the request goes, and the server decides.
  */
-export function useAiConsent(): AiConsentGate {
+export function useAiConsent(opts?: {
+  /** Where focus lands when the dialog closes, if its opener is gone (see `ConfirmDialog`). */
+  returnFocusTo?: () => HTMLElement | null
+}): AiConsentGate {
   const qc = useQueryClient()
   const ai = useAi()
   const { privacyUrl } = useLegal()
@@ -126,6 +129,7 @@ export function useAiConsent(): AiConsentGate {
       error={set.error}
       onConfirm={allow}
       onCancel={notNow}
+      {...(opts?.returnFocusTo === undefined ? {} : { returnFocusTo: opts.returnFocusTo })}
     />
   )
   return { ask, dialog }
