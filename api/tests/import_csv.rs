@@ -635,10 +635,7 @@ async fn a_csv_import_past_the_inventory_limit_is_refused(pool: PgPool) {
 /// file. Mutation: drop the `check_strings` call from `import_csv` -> the import is a 201.
 #[sqlx::test]
 async fn a_csv_with_more_tags_than_the_limit_admits_is_refused(pool: PgPool) {
-    let app = App::with_config(
-        pool,
-        taldro::config::Config::for_tests_with_import_limit(2),
-    );
+    let app = App::with_config(pool, taldro::config::Config::for_tests_with_import_limit(2));
     let s = bootstrap(&app).await;
     let csv = "name,tags\nA,\"t1;t2;t3;t4;t5\"\nB,\"u1;u2;u3;u4\"\n";
     let res = post_csv(&app, &s, "columns=name,tags", csv)

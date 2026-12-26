@@ -1332,7 +1332,17 @@
             }
           },
           "403": {
-            "description": "forbidden: a read-only token, a demo, or more items than this server allows (details.reason)",
+            "description": "forbidden: a read-only token, a demo, more items than this server allows, or the caller already owns as many inventories as this server allows (details.reason)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "timeout: the upload did not finish within 120 seconds",
             "content": {
               "application/json": {
                 "schema": {

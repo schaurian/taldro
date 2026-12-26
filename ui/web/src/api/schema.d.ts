@@ -4228,8 +4228,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description forbidden: a read-only token, a demo, or more items than this server allows (details.reason) */
+            /** @description forbidden: a read-only token, a demo, more items than this server allows, or the caller already owns as many inventories as this server allows (details.reason) */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description timeout: the upload did not finish within 120 seconds */
+            408: {
                 headers: {
                     [name: string]: unknown;
                 };
