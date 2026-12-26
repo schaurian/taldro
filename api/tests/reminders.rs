@@ -398,7 +398,7 @@ async fn a_removed_member_is_not_reminded(pool: PgPool) {
 }
 
 /// MUST-RUN (idempotency). A second run on the same day -- a restart, a second replica -- sends
-/// nothing; the next day sends only what is new.
+/// nothing, not even what fell due since; the next day sends only what is new.
 /// Mutation: drop the `not exists (... reminder_digests ...)` from `recipients` and the
 /// `on conflict do nothing` guard in `claim` (make `took` always true) -> the second run sends
 /// again.
@@ -423,7 +423,13 @@ async fn a_second_run_never_sends_the_same_reminder_twice(pool: PgPool) {
     let again = sweep::run_once(&app.state, noon(today())).await.unwrap();
     assert_eq!(again.sent, 0);
     assert_eq!(hook.bodies("/owner").len(), 1);
-    // Tomorrow: the dishwasher was already sent; a task that fell due is new.
+    // Something new falling due later the same day waits for tomorrow: one message a day.
+    let kettle = create_item(&app, &owner, home, json!({ "name": "Kettle" })).await;
+    task(&app, &owner, home, kettle, "Descale", today()).await;
+    let same_day = sweep::run_once(&app.state, noon(today())).await.unwrap();
+    assert_eq!(same_day.sent, 0);
+    assert_eq!(hook.bodies("/owner").len(), 1);
+    // Tomorrow: the dishwasher was already sent; the tasks that fell due are new.
     let hood = create_item(&app, &owner, home, json!({ "name": "Hood" })).await;
     task(
         &app,
@@ -445,7 +451,7 @@ async fn a_second_run_never_sends_the_same_reminder_twice(pool: PgPool) {
         "{}",
         bodies[1]
     );
-    assert_eq!(item_names(&bodies[1], "maintenance"), ["Hood"]);
+    assert_eq!(item_names(&bodies[1], "maintenance"), ["Hood", "Kettle"]);
     // The day after, nothing at all.
     let after = sweep::run_once(&app.state, noon(today() + Duration::days(2)))
         .await
