@@ -230,7 +230,11 @@ async fn a_box_scope_is_its_subtree_and_nothing_else(pool: PgPool) {
         .await
         .expect(StatusCode::OK);
     let text = res.text();
-    assert_eq!(records(&text)[1][..2], ["Scope", "Kitchen › Shelf"], "{text}");
+    assert_eq!(
+        records(&text)[1][..2],
+        ["Scope", "Kitchen › Shelf"],
+        "{text}"
+    );
     let rows = csv_rows(&text);
     let names: Vec<&str> = rows
         .iter()
@@ -335,7 +339,12 @@ async fn a_second_report_of_the_same_format_waits(pool: PgPool) {
         .await
         .expect(StatusCode::OK);
     let again = csv(&app, &s.token, s.inventory_id, "").await;
-    assert_eq!(again.status, StatusCode::TOO_MANY_REQUESTS, "{}", again.text());
+    assert_eq!(
+        again.status,
+        StatusCode::TOO_MANY_REQUESTS,
+        "{}",
+        again.text()
+    );
     assert_eq!(again.code(), "rate_limited");
     app.get(
         &format!("/inventories/{}/report?format=pdf", s.inventory_id),
@@ -394,7 +403,11 @@ async fn the_slot_is_held_until_the_body_is_read(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(res.status(), StatusCode::OK);
-    assert_eq!(app.state.export_slots.available(), slots - 1, "held while unread");
+    assert_eq!(
+        app.state.export_slots.available(),
+        slots - 1,
+        "held while unread"
+    );
     let body = res.into_body().collect().await.unwrap().to_bytes();
     assert!(body.len() > 10);
     assert_eq!(app.state.export_slots.available(), slots, "back once read");

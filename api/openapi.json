@@ -6107,7 +6107,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The report, `application/pdf` or `text/csv` by `format`; the file name is in Content-Disposition",
+            "description": "The report, `application/pdf` or `text/csv` by `format`; the file name is in Content-Disposition. At most 20 000 items; a larger scope is cut there and the report says so",
             "content": {
               "application/pdf": {
                 "schema": {
@@ -6156,8 +6156,18 @@
               }
             }
           },
+          "429": {
+            "description": "rate_limited: one report per member, inventory and format per 10 seconds; details.retry_after_seconds says how long is left",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
           "503": {
-            "description": "unavailable: details.reason export_busy (PDF only), as many exports and reports as this server builds at once are running; Retry-After says when to come back",
+            "description": "unavailable: details.reason export_busy, as many exports and reports as this server builds at once are running; Retry-After says when to come back",
             "headers": {
               "Retry-After": {
                 "schema": {

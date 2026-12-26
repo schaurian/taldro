@@ -175,10 +175,17 @@ mod tests {
         assert_eq!(text_cell("@cmd"), "\"'@cmd\"");
         assert_eq!(text_cell("a, b"), "\"a, b\"");
         assert_eq!(text_cell("Größe 3"), "\"Größe 3\"");
-        assert_eq!(text_cell("Bosch;=cmd|' /C calc'!A0"), "\"Bosch;'=cmd|' /C calc'!A0\"");
+        assert_eq!(
+            text_cell("Bosch;=cmd|' /C calc'!A0"),
+            "\"Bosch;'=cmd|' /C calc'!A0\""
+        );
         assert_eq!(text_cell("a\n+b"), "\"a\n'+b\"");
         assert_eq!(text_cell("\tx"), "\"'\tx\"");
-        assert_eq!(text_cell("1-2"), "\"1-2\"", "a dash inside a cell is no formula");
+        assert_eq!(
+            text_cell("1-2"),
+            "\"1-2\"",
+            "a dash inside a cell is no formula"
+        );
         assert_eq!(number_cell("129.00"), "129.00");
     }
 }

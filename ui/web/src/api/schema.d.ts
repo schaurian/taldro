@@ -7279,7 +7279,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The report, `application/pdf` or `text/csv` by `format`; the file name is in Content-Disposition */
+            /** @description The report, `application/pdf` or `text/csv` by `format`; the file name is in Content-Disposition. At most 20 000 items; a larger scope is cut there and the report says so */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -7316,7 +7316,16 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description unavailable: details.reason export_busy (PDF only), as many exports and reports as this server builds at once are running; Retry-After says when to come back */
+            /** @description rate_limited: one report per member, inventory and format per 10 seconds; details.retry_after_seconds says how long is left */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unavailable: details.reason export_busy, as many exports and reports as this server builds at once are running; Retry-After says when to come back */
             503: {
                 headers: {
                     /** @description Seconds to wait */

@@ -672,7 +672,10 @@ mod tests {
         }
         assert_eq!(fit("Bohrer", 8.5, 196.0), "Bohrer");
         let cut = fit(&"W".repeat(100), 8.5, 50.0);
-        assert!(cut.ends_with('…') && Glyphs::width(&cut, 8.5) <= 50.0, "{cut}");
+        assert!(
+            cut.ends_with('…') && Glyphs::width(&cut, 8.5) <= 50.0,
+            "{cut}"
+        );
     }
 
     /// A section with more currencies than a page holds lines: every line stays on a page.
@@ -689,7 +692,11 @@ mod tests {
                 char::from(b'A' + (i % 26) as u8),
                 'X'
             );
-            rows.push(priced(row(&format!("Münze {i}"), Some(room.id)), 100, &code));
+            rows.push(priced(
+                row(&format!("Münze {i}"), Some(room.id)),
+                100,
+                &code,
+            ));
         }
         let r = report(rows);
         assert_eq!(r.totals.by_currency.len(), 80);
