@@ -227,7 +227,7 @@ pub fn nfc(value: &str) -> String {
 
 /// A tag's or a number's identity for "the same string" inside one request: NFKC, lowercased,
 /// NFKC again (the closure the lowercasing can break). `Box`, `BOX` and the fullwidth `Ｂｏｘ` are
-/// one key. The database's own key (`taldro_tag_key`, migration 0032) is what uniqueness across
+/// one key. The database's own key (`taldro_tag_key`, migration 0034) is what uniqueness across
 /// items is judged on; this is the in-process approximation used to drop duplicates from one list
 /// before it gets there -- std lowercasing rather than full case folding, so `ß` and `ss` stay
 /// two keys here and become one only in the database.

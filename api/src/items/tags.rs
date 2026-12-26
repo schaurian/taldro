@@ -162,7 +162,7 @@ pub async fn clear_tags(tx: &mut PgTransaction<'_>, item_id: Uuid) -> AppResult<
 /// Invariant: at most one holder per `(inventory_id, tag)` at every instant. The primary key of
 /// `item_tags` states it in the schema; this function decides *which* holder that is.
 ///
-/// "The same string" is judged on its key, `taldro_tag_key` (migration 0032: NFKC, then full case
+/// "The same string" is judged on its key, `taldro_tag_key` (migration 0034: NFKC, then full case
 /// folding), not on the exact text: `BOX`, `box` and the fullwidth `ｂｏｘ` are one tag here, so a
 /// look-alike cannot be claimed beside the one it imitates (security review 2026-12-25). The key
 /// is computed by the database on both sides of the comparison, so the two can never disagree.
