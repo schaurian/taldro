@@ -13,7 +13,7 @@ source and self-hosted only; check-out/check-in and lending stay dropped.
   Who presses it: the person standing at the extractor hood with a new filter, who opens the item
   (or scans its tag) and taps **Done**. The next due date moves on by the interval.
 
-## Model (migration `0030_reminders.sql`)
+## Model (migration `0031_reminders.sql`)
 
 - `reminder_settings` -- one row per user, absent = everything off.
   `warranty` (bool), `warranty_days` (1..365, default 30), `maintenance` (bool), `email` (bool),

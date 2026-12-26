@@ -635,3 +635,35 @@ async fn a_test_send_reports_each_channel_and_is_limited(pool: PgPool) {
         .await
         .expect(StatusCode::TOO_MANY_REQUESTS);
 }
+
+/// api-fuzz found the handler taking `""` for `ntfy_topic` while the document's pattern refused it.
+/// `""` means "clear this field", so the document says so and the handler stores null.
+/// Mutation: put the pattern back to `^[A-Za-z0-9_-]{1,64}$` -> the document refuses `""`.
+#[sqlx::test]
+async fn an_empty_string_clears_a_channel_and_the_document_allows_it(pool: PgPool) {
+    let app = App::with_mail(pool);
+    let s = bootstrap_verified(&app).await;
+    let doc = app
+        .req("GET", "/openapi.json", None, None)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    let props = &doc["components"]["schemas"]["ReminderSettingsWrite"]["properties"];
+    assert_eq!(props["ntfy_topic"]["pattern"], "^([A-Za-z0-9_-]{1,64})?$");
+    for field in ["ntfy_server", "webhook_url"] {
+        assert!(props[field].get("pattern").is_none(), "{field} has a pattern");
+        assert!(props[field].get("minLength").is_none(), "{field} has a minLength");
+    }
+    let put = put_settings(
+        &app,
+        &s,
+        json!({ "warranty": false, "warranty_days": 30, "maintenance": false, "email": false,
+                "ntfy_server": "", "ntfy_topic": "", "webhook_url": "" }),
+    )
+    .await
+    .expect(StatusCode::OK)
+    .json();
+    for field in ["ntfy_server", "ntfy_topic", "webhook_url"] {
+        assert_eq!(put[field], Value::Null, "{field}");
+    }
+}

@@ -58,15 +58,15 @@ pub struct ReminderSettingsWrite {
     pub warranty_days: i32,
     pub maintenance: bool,
     pub email: bool,
-    /// `http(s)://…`, up to 500 characters; both or neither with `ntfy_topic`.
+    /// `http(s)://…`, up to 500 characters; both or neither with `ntfy_topic`; blank clears it.
     #[serde(default)]
     #[schema(required = false, max_length = 500)]
     pub ntfy_server: Option<String>,
-    /// `^[A-Za-z0-9_-]{1,64}$`.
+    /// 1 to 64 letters, digits, `-` or `_`, taken as sent (not trimmed); `""` clears it.
     #[serde(default)]
-    #[schema(required = false, pattern = "^[A-Za-z0-9_-]{1,64}$")]
+    #[schema(required = false, pattern = "^([A-Za-z0-9_-]{1,64})?$")]
     pub ntfy_topic: Option<String>,
-    /// `http(s)://…`, up to 500 characters.
+    /// `http(s)://…`, up to 500 characters; blank clears it.
     #[serde(default)]
     #[schema(required = false, max_length = 500)]
     pub webhook_url: Option<String>,
@@ -192,15 +192,21 @@ pub fn validate(w: &ReminderSettingsWrite, offered: &[ReminderChannel]) -> AppRe
     let mut v = Validator::new();
     v.range_i32("warranty_days", w.warranty_days, 1, WARRANTY_DAYS_MAX);
     let ntfy_server = blank_is_none(&w.ntfy_server);
-    let ntfy_topic = blank_is_none(&w.ntfy_topic);
+    // Not trimmed: the document's pattern `^([A-Za-z0-9_-]{1,64})?$` refuses " home", so the
+    // handler must too, and only the empty string means "clear".
+    let ntfy_topic = w.ntfy_topic.clone().filter(|t| !t.is_empty());
     let webhook_url = blank_is_none(&w.webhook_url);
-    for (field, url) in [("ntfy_server", &ntfy_server), ("webhook_url", &webhook_url)] {
-        if let Some(u) = url {
-            if u.chars().count() > URL_MAX {
-                v.fail(field, &format!("must be at most {URL_MAX} characters"));
-            } else if !url_ok(u) {
-                v.fail(field, "must be an http or https URL");
-            }
+    for (field, raw, url) in [
+        ("ntfy_server", &w.ntfy_server, &ntfy_server),
+        ("webhook_url", &w.webhook_url, &webhook_url),
+    ] {
+        // The length is the value as sent, as the document's `maxLength` counts it.
+        if raw.as_ref().is_some_and(|r| r.chars().count() > URL_MAX) {
+            v.fail(field, &format!("must be at most {URL_MAX} characters"));
+        } else if let Some(u) = url
+            && !url_ok(u)
+        {
+            v.fail(field, "must be an http or https URL");
         }
     }
     match (&ntfy_server, &ntfy_topic) {
@@ -423,6 +429,38 @@ mod tests {
         assert_eq!(s.ntfy_topic.as_deref(), Some("taldro-home_1"));
         w.ntfy_server = Some("  ".into());
         assert!(validate(&w, &ALL).is_err(), "a topic without a server");
+    }
+
+    /// The document's pattern for `ntfy_topic` is `^([A-Za-z0-9_-]{1,64})?$`: `""` clears it and
+    /// anything else is taken as sent, so a padded topic is refused rather than trimmed.
+    /// Mutation: trim the topic before checking it -> " home-1 " is stored as "home-1".
+    #[test]
+    fn the_topic_is_not_trimmed_and_empty_clears_it() {
+        let mut w = write();
+        w.ntfy_server = Some("https://ntfy.sh".into());
+        w.ntfy_topic = Some(" home-1 ".into());
+        assert!(validate(&w, &ALL).is_err(), "a padded topic");
+        w.ntfy_server = Some(String::new());
+        w.ntfy_topic = Some(String::new());
+        w.webhook_url = Some(String::new());
+        let s = validate(&w, &ALL).unwrap();
+        assert_eq!(
+            (s.ntfy_server, s.ntfy_topic, s.webhook_url),
+            (None, None, None)
+        );
+    }
+
+    /// `maxLength` counts the value as sent, so padding cannot smuggle a longer one past it.
+    /// Mutation: measure the trimmed URL -> 500 characters of URL plus a space is accepted.
+    #[test]
+    fn the_url_length_counts_the_value_as_sent() {
+        let mut w = write();
+        let url = format!("https://example.com/{}", "a".repeat(URL_MAX - 20));
+        assert_eq!(url.chars().count(), URL_MAX);
+        w.webhook_url = Some(url.clone());
+        assert!(validate(&w, &ALL).is_ok());
+        w.webhook_url = Some(format!("{url} "));
+        assert!(validate(&w, &ALL).is_err());
     }
 
     /// Mutation: drop the `refused(ReminderChannel::Webhook)` check -> a server with webhooks off stores one.
