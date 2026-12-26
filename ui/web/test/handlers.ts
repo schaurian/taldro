@@ -22,6 +22,7 @@ import {
   printersView,
   receipt,
   receiptAnswer,
+  reminderSettings,
   searchResults,
   serverInfo,
   thread,
@@ -306,6 +307,14 @@ export const handlers = [
   http.delete(
     `${base}/inventories/:inv/receipts/:id`,
     () => new HttpResponse(null, { status: 204 }),
+  ),
+
+  // --- Reminders ---
+  // No channel offered and no task, so every screen draws what it drew before reminders; a test
+  // about them answers with `reminderSettings({ available_channels: [...] })` / `maintenanceTask()`.
+  http.get(`${base}/me/reminders`, () => HttpResponse.json(reminderSettings())),
+  http.get(`${base}/inventories/:inv/items/:id/maintenance`, () =>
+    HttpResponse.json({ tasks: [] }),
   ),
 ]
 
