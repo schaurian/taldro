@@ -2884,11 +2884,11 @@ impl ReceiptTally {
         self.cost_known = self.cost_known && o.cost_known;
     }
     fn ratio(a: usize, b: usize) -> Option<f64> {
-        (b > 0).then(|| a as f64 / b as f64)
+        (b > 0).then_some(a as f64 / b as f64)
     }
     fn mean_cost(&self) -> Option<f64> {
         (self.cost_known && self.calls > 0)
-            .then(|| self.cost_micro as f64 / 1e6 / self.calls as f64)
+            .then_some(self.cost_micro as f64 / 1e6 / self.calls as f64)
     }
     fn p(&self, q: f64) -> u128 {
         let mut l = self.latencies.clone();
@@ -4225,6 +4225,203 @@ mod ask_actions {
     }
 }
 
+// ---------------------------------------------------------------------------------------------
+// Ask taldro: a fixed small inventory and questions whose answer must cite an expected item.
+// ---------------------------------------------------------------------------------------------
+
+#[derive(serde::Deserialize)]
+struct AskSet {
+    items: Vec<AskSetItem>,
+    questions: Vec<AskSetQuestion>,
+}
+
+#[derive(serde::Deserialize)]
+struct AskSetItem {
+    name: String,
+    #[serde(default)]
+    description: String,
+    #[serde(default)]
+    parent: Option<String>,
+    #[serde(default)]
+    tags: Vec<String>,
+    #[serde(default)]
+    properties: BTreeMap<String, String>,
+}
+
+#[derive(serde::Deserialize)]
+struct AskSetQuestion {
+    question: String,
+    /// Names of the items a right answer cites; any one of them is a hit.
+    expect: Vec<String>,
+}
+
+/// The inventory as `Candidate`s, the way `retrieve` hands them to the prompt. A set this small is
+/// returned whole by the meaning search (k nearest, whatever the distance), so every item is a
+/// match, the recent block is the set in reverse order, and the roots are the items with no parent.
+fn ask_candidates(set: &AskSet) -> anyhow::Result<Vec<taldro::ai::retrieve::Candidate>> {
+    use taldro::ai::retrieve::{Candidate, Match};
+    use taldro::items::model::{ItemDto, PathEntry};
+    let inventory = uuid::Uuid::now_v7();
+    let ids: Vec<uuid::Uuid> = set.items.iter().map(|_| uuid::Uuid::now_v7()).collect();
+    let id_of = |name: &str| -> anyhow::Result<usize> {
+        set.items
+            .iter()
+            .position(|i| i.name == name)
+            .ok_or_else(|| anyhow::anyhow!("ask set: no item named {name}"))
+    };
+    let now = time::OffsetDateTime::now_utc();
+    let mut out = Vec::with_capacity(set.items.len());
+    for (n, item) in set.items.iter().enumerate() {
+        let mut path = Vec::new();
+        let mut parent = item.parent.clone();
+        while let Some(p) = parent {
+            let at = id_of(&p)?;
+            path.insert(
+                0,
+                PathEntry {
+                    id: ids[at],
+                    name: p.clone(),
+                },
+            );
+            parent = set.items[at].parent.clone();
+        }
+        let parent_id = match &item.parent {
+            Some(p) => Some(ids[id_of(p)?]),
+            None => None,
+        };
+        let child_count = set
+            .items
+            .iter()
+            .filter(|c| c.parent.as_deref() == Some(item.name.as_str()))
+            .count() as i64;
+        let at = now - time::Duration::hours((set.items.len() - n) as i64);
+        out.push(Candidate {
+            item: ItemDto {
+                id: ids[n],
+                inventory_id: inventory,
+                parent_id,
+                name: item.name.clone(),
+                description: item.description.clone(),
+                quantity: 1,
+                number: None,
+                tags: item.tags.clone(),
+                properties: item.properties.clone(),
+                image: None,
+                child_count,
+                deleted_at: None,
+                created_at: at,
+                updated_at: at,
+                purchase: None,
+            },
+            path,
+            score: 1.0,
+            matched: Match::Meaning,
+        });
+    }
+    Ok(out)
+}
+
+async fn run_ask(
+    cli: &Cli,
+    set_path: &Path,
+    ai: &AiConfig,
+    provider: &dyn taldro::ai::provider::AiProvider,
+) -> anyhow::Result<()> {
+    use taldro::ai::ask;
+    use taldro::ai::provider::Completion;
+    use taldro::ai::retrieve::Blocks;
+    let set: AskSet = serde_json::from_str(&std::fs::read_to_string(set_path)?)?;
+    let candidates = ask_candidates(&set)?;
+    let mut recent = candidates.clone();
+    recent.reverse();
+    let roots: Vec<_> = candidates
+        .iter()
+        .filter(|c| c.item.parent_id.is_none())
+        .cloned()
+        .collect();
+    let blocks = Blocks::new(candidates.clone(), recent, roots);
+    let name_of = |id: &uuid::Uuid| {
+        candidates
+            .iter()
+            .find(|c| c.id() == *id)
+            .map_or("?", |c| c.item.name.as_str())
+    };
+
+    println!("question\thit\tcited\tlatency_ms\tinput_tokens\toutput_tokens\tanswer");
+    let (mut asked, mut hits, mut failed) = (0u32, 0u32, 0u32);
+    let mut latencies = Vec::new();
+    let (mut input, mut output) = (0i64, 0i64);
+    for q in set.questions.iter().take(cli.limit.unwrap_or(usize::MAX)) {
+        asked += 1;
+        let user = ask::user_turn(&q.question, &[], &blocks, time::OffsetDateTime::now_utc());
+        let started = Instant::now();
+        let answer = provider
+            .complete(Completion {
+                system: ask::SYSTEM,
+                user: &user,
+                photo: None,
+                schema: ask::schema(),
+                schema_name: "answer",
+                max_tokens: ask::MAX_TOKENS,
+                timeout: None,
+            })
+            .await;
+        let ms = started.elapsed().as_millis();
+        latencies.push(ms);
+        let (text, usage) = match answer {
+            Ok(pair) => pair,
+            Err(e) => {
+                eprintln!("{}: the provider failed: {e}", q.question);
+                failed += 1;
+                continue;
+            }
+        };
+        input += usage.input_tokens;
+        output += usage.output_tokens;
+        let raw: ask::RawAnswer = match serde_json::from_str(&text) {
+            Ok(r) => r,
+            Err(e) => {
+                eprintln!("{}: not the answer schema ({e})", q.question);
+                failed += 1;
+                continue;
+            }
+        };
+        let (prose, ids) = match ask::normalise_answer(raw, &candidates) {
+            Ok(pair) => pair,
+            Err(d) => {
+                eprintln!("{}: degenerate answer {:?}", q.question, d.answer);
+                failed += 1;
+                continue;
+            }
+        };
+        let cited: Vec<&str> = ids.iter().map(name_of).collect();
+        let hit = cited.iter().any(|c| q.expect.iter().any(|e| e == c));
+        hits += u32::from(hit);
+        println!(
+            "{}\t{}\t{}\t{ms}\t{}\t{}\t{}",
+            q.question,
+            u8::from(hit),
+            cited.join(", "),
+            usage.input_tokens,
+            usage.output_tokens,
+            prose.replace(['\t', '\n'], " "),
+        );
+    }
+    latencies.sort_unstable();
+    let answered = (asked - failed).max(1) as f64;
+    eprintln!("\n--- ask: {} on {asked} questions ---", ai.model);
+    eprintln!("cites an expected item  {hits} of {asked}");
+    eprintln!("failed                  {failed}");
+    eprintln!(
+        "latency p50 / p95       {} ms / {} ms",
+        percentile(&latencies, 0.5),
+        percentile(&latencies, 0.95)
+    );
+    eprintln!("mean input tokens       {:.0}", input as f64 / answered);
+    eprintln!("mean output tokens      {:.0}", output as f64 / answered);
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -5204,201 +5401,4 @@ mod tests {
             "{absent} absent, {present} present"
         );
     }
-}
-
-// ---------------------------------------------------------------------------------------------
-// Ask taldro: a fixed small inventory and questions whose answer must cite an expected item.
-// ---------------------------------------------------------------------------------------------
-
-#[derive(serde::Deserialize)]
-struct AskSet {
-    items: Vec<AskSetItem>,
-    questions: Vec<AskSetQuestion>,
-}
-
-#[derive(serde::Deserialize)]
-struct AskSetItem {
-    name: String,
-    #[serde(default)]
-    description: String,
-    #[serde(default)]
-    parent: Option<String>,
-    #[serde(default)]
-    tags: Vec<String>,
-    #[serde(default)]
-    properties: BTreeMap<String, String>,
-}
-
-#[derive(serde::Deserialize)]
-struct AskSetQuestion {
-    question: String,
-    /// Names of the items a right answer cites; any one of them is a hit.
-    expect: Vec<String>,
-}
-
-/// The inventory as `Candidate`s, the way `retrieve` hands them to the prompt. A set this small is
-/// returned whole by the meaning search (k nearest, whatever the distance), so every item is a
-/// match, the recent block is the set in reverse order, and the roots are the items with no parent.
-fn ask_candidates(set: &AskSet) -> anyhow::Result<Vec<taldro::ai::retrieve::Candidate>> {
-    use taldro::ai::retrieve::{Candidate, Match};
-    use taldro::items::model::{ItemDto, PathEntry};
-    let inventory = uuid::Uuid::now_v7();
-    let ids: Vec<uuid::Uuid> = set.items.iter().map(|_| uuid::Uuid::now_v7()).collect();
-    let id_of = |name: &str| -> anyhow::Result<usize> {
-        set.items
-            .iter()
-            .position(|i| i.name == name)
-            .ok_or_else(|| anyhow::anyhow!("ask set: no item named {name}"))
-    };
-    let now = time::OffsetDateTime::now_utc();
-    let mut out = Vec::with_capacity(set.items.len());
-    for (n, item) in set.items.iter().enumerate() {
-        let mut path = Vec::new();
-        let mut parent = item.parent.clone();
-        while let Some(p) = parent {
-            let at = id_of(&p)?;
-            path.insert(
-                0,
-                PathEntry {
-                    id: ids[at],
-                    name: p.clone(),
-                },
-            );
-            parent = set.items[at].parent.clone();
-        }
-        let parent_id = match &item.parent {
-            Some(p) => Some(ids[id_of(p)?]),
-            None => None,
-        };
-        let child_count = set
-            .items
-            .iter()
-            .filter(|c| c.parent.as_deref() == Some(item.name.as_str()))
-            .count() as i64;
-        let at = now - time::Duration::hours((set.items.len() - n) as i64);
-        out.push(Candidate {
-            item: ItemDto {
-                id: ids[n],
-                inventory_id: inventory,
-                parent_id,
-                name: item.name.clone(),
-                description: item.description.clone(),
-                quantity: 1,
-                number: None,
-                tags: item.tags.clone(),
-                properties: item.properties.clone(),
-                image: None,
-                child_count,
-                deleted_at: None,
-                created_at: at,
-                updated_at: at,
-                purchase: None,
-            },
-            path,
-            score: 1.0,
-            matched: Match::Meaning,
-        });
-    }
-    Ok(out)
-}
-
-async fn run_ask(
-    cli: &Cli,
-    set_path: &Path,
-    ai: &AiConfig,
-    provider: &dyn taldro::ai::provider::AiProvider,
-) -> anyhow::Result<()> {
-    use taldro::ai::ask;
-    use taldro::ai::provider::Completion;
-    use taldro::ai::retrieve::Blocks;
-    let set: AskSet = serde_json::from_str(&std::fs::read_to_string(set_path)?)?;
-    let candidates = ask_candidates(&set)?;
-    let mut recent = candidates.clone();
-    recent.reverse();
-    let roots: Vec<_> = candidates
-        .iter()
-        .filter(|c| c.item.parent_id.is_none())
-        .cloned()
-        .collect();
-    let blocks = Blocks::new(candidates.clone(), recent, roots);
-    let name_of = |id: &uuid::Uuid| {
-        candidates
-            .iter()
-            .find(|c| c.id() == *id)
-            .map_or("?", |c| c.item.name.as_str())
-    };
-
-    println!("question\thit\tcited\tlatency_ms\tinput_tokens\toutput_tokens\tanswer");
-    let (mut asked, mut hits, mut failed) = (0u32, 0u32, 0u32);
-    let mut latencies = Vec::new();
-    let (mut input, mut output) = (0i64, 0i64);
-    for q in set.questions.iter().take(cli.limit.unwrap_or(usize::MAX)) {
-        asked += 1;
-        let user = ask::user_turn(&q.question, &[], &blocks, time::OffsetDateTime::now_utc());
-        let started = Instant::now();
-        let answer = provider
-            .complete(Completion {
-                system: ask::SYSTEM,
-                user: &user,
-                photo: None,
-                schema: ask::schema(),
-                schema_name: "answer",
-                max_tokens: ask::MAX_TOKENS,
-                timeout: None,
-            })
-            .await;
-        let ms = started.elapsed().as_millis();
-        latencies.push(ms);
-        let (text, usage) = match answer {
-            Ok(pair) => pair,
-            Err(e) => {
-                eprintln!("{}: the provider failed: {e}", q.question);
-                failed += 1;
-                continue;
-            }
-        };
-        input += usage.input_tokens;
-        output += usage.output_tokens;
-        let raw: ask::RawAnswer = match serde_json::from_str(&text) {
-            Ok(r) => r,
-            Err(e) => {
-                eprintln!("{}: not the answer schema ({e})", q.question);
-                failed += 1;
-                continue;
-            }
-        };
-        let (prose, ids) = match ask::normalise_answer(raw, &candidates) {
-            Ok(pair) => pair,
-            Err(d) => {
-                eprintln!("{}: degenerate answer {:?}", q.question, d.answer);
-                failed += 1;
-                continue;
-            }
-        };
-        let cited: Vec<&str> = ids.iter().map(name_of).collect();
-        let hit = cited.iter().any(|c| q.expect.iter().any(|e| e == c));
-        hits += u32::from(hit);
-        println!(
-            "{}\t{}\t{}\t{ms}\t{}\t{}\t{}",
-            q.question,
-            u8::from(hit),
-            cited.join(", "),
-            usage.input_tokens,
-            usage.output_tokens,
-            prose.replace(['\t', '\n'], " "),
-        );
-    }
-    latencies.sort_unstable();
-    let answered = (asked - failed).max(1) as f64;
-    eprintln!("\n--- ask: {} on {asked} questions ---", ai.model);
-    eprintln!("cites an expected item  {hits} of {asked}");
-    eprintln!("failed                  {failed}");
-    eprintln!(
-        "latency p50 / p95       {} ms / {} ms",
-        percentile(&latencies, 0.5),
-        percentile(&latencies, 0.95)
-    );
-    eprintln!("mean input tokens       {:.0}", input as f64 / answered);
-    eprintln!("mean output tokens      {:.0}", output as f64 / answered);
-    Ok(())
 }
