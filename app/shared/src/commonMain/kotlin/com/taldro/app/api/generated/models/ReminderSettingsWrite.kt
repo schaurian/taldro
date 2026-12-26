@@ -27,9 +27,9 @@ import kotlinx.serialization.encoding.*
  * @param maintenance 
  * @param warranty 
  * @param warrantyDays 1 to 365.
- * @param ntfyServer `http(s)://…`, up to 500 characters; both or neither with `ntfy_topic`.
- * @param ntfyTopic `^[A-Za-z0-9_-]{1,64}$`.
- * @param webhookUrl `http(s)://…`, up to 500 characters.
+ * @param ntfyServer `http(s)://…`, up to 500 characters; both or neither with `ntfy_topic`; blank clears it.
+ * @param ntfyTopic 1 to 64 letters, digits, `-` or `_`, taken as sent (not trimmed); `\"\"` clears it.
+ * @param webhookUrl `http(s)://…`, up to 500 characters; blank clears it.
  */
 @Serializable
 
@@ -44,13 +44,13 @@ data class ReminderSettingsWrite (
     /* 1 to 365. */
     @SerialName(value = "warranty_days") @Required val warrantyDays: kotlin.Int,
 
-    /* `http(s)://…`, up to 500 characters; both or neither with `ntfy_topic`. */
+    /* `http(s)://…`, up to 500 characters; both or neither with `ntfy_topic`; blank clears it. */
     @SerialName(value = "ntfy_server") val ntfyServer: kotlin.String? = null,
 
-    /* `^[A-Za-z0-9_-]{1,64}$`. */
+    /* 1 to 64 letters, digits, `-` or `_`, taken as sent (not trimmed); `\"\"` clears it. */
     @SerialName(value = "ntfy_topic") val ntfyTopic: kotlin.String? = null,
 
-    /* `http(s)://…`, up to 500 characters. */
+    /* `http(s)://…`, up to 500 characters; blank clears it. */
     @SerialName(value = "webhook_url") val webhookUrl: kotlin.String? = null
 
 ) {

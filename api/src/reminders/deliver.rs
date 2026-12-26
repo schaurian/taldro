@@ -224,7 +224,13 @@ mod tests {
         ] {
             assert!(!is_public(private.parse().unwrap()), "{private}");
         }
-        for public in ["1.1.1.1", "100.128.0.1", "159.69.1.1", "2a01:4f8::1", "::ffff:1.1.1.1"] {
+        for public in [
+            "1.1.1.1",
+            "100.128.0.1",
+            "159.69.1.1",
+            "2a01:4f8::1",
+            "::ffff:1.1.1.1",
+        ] {
             assert!(is_public(public.parse().unwrap()), "{public}");
         }
     }

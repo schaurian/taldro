@@ -651,8 +651,14 @@ async fn an_empty_string_clears_a_channel_and_the_document_allows_it(pool: PgPoo
     let props = &doc["components"]["schemas"]["ReminderSettingsWrite"]["properties"];
     assert_eq!(props["ntfy_topic"]["pattern"], "^([A-Za-z0-9_-]{1,64})?$");
     for field in ["ntfy_server", "webhook_url"] {
-        assert!(props[field].get("pattern").is_none(), "{field} has a pattern");
-        assert!(props[field].get("minLength").is_none(), "{field} has a minLength");
+        assert!(
+            props[field].get("pattern").is_none(),
+            "{field} has a pattern"
+        );
+        assert!(
+            props[field].get("minLength").is_none(),
+            "{field} has a minLength"
+        );
     }
     let put = put_settings(
         &app,
@@ -671,7 +677,11 @@ async fn an_empty_string_clears_a_channel_and_the_document_allows_it(pool: PgPoo
 /// A server with private addresses refused, as every server is unless its operator says otherwise.
 fn public_only(pool: PgPool) -> App {
     let mut config = taldro::config::Config::for_tests();
-    config.reminders.as_mut().expect("reminders on").allow_private = false;
+    config
+        .reminders
+        .as_mut()
+        .expect("reminders on")
+        .allow_private = false;
     App::with_config(pool, config)
 }
 
@@ -713,7 +723,10 @@ async fn a_private_address_is_never_reached(pool: PgPool) {
     .await;
     let report = sweep::run_once(&app.state, noon(today())).await.unwrap();
     assert_eq!((report.sent, report.failed), (0, 1));
-    assert!(hook.seen.lock().unwrap().is_empty(), "a private address was reached");
+    assert!(
+        hook.seen.lock().unwrap().is_empty(),
+        "a private address was reached"
+    );
 }
 
 /// MUST-RUN (SSRF). A redirect is not followed: a public URL cannot hand the request on to
@@ -728,27 +741,31 @@ async fn a_redirect_is_not_followed(pool: PgPool) {
         "/{*rest}",
         post(move || {
             let to = to.clone();
-            async move { (StatusCode::TEMPORARY_REDIRECT, [(http::header::LOCATION, to)]) }
+            async move {
+                (
+                    StatusCode::TEMPORARY_REDIRECT,
+                    [(http::header::LOCATION, to)],
+                )
+            }
         }),
     );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(listener, redirector).await.unwrap() });
     let owner = bootstrap(&app).await;
-    put_settings(
-        &app,
-        &owner,
-        settings(Some(&format!("http://{addr}/hook"))),
-    )
-    .await
-    .expect(StatusCode::OK);
+    put_settings(&app, &owner, settings(Some(&format!("http://{addr}/hook"))))
+        .await
+        .expect(StatusCode::OK);
     let res = app
         .post("/me/reminders/test", &owner.token, json!({}))
         .await
         .expect(StatusCode::OK)
         .json();
     assert_eq!(res, json!({ "webhook": { "delivered": false } }));
-    assert!(target.bodies("/stolen").is_empty(), "the redirect was followed");
+    assert!(
+        target.bodies("/stolen").is_empty(),
+        "the redirect was followed"
+    );
 }
 
 /// A test mail is one per ten minutes per account: each costs the server's sender reputation.
@@ -780,7 +797,11 @@ async fn a_test_mail_is_once_per_ten_minutes(pool: PgPool) {
         .as_u64()
         .unwrap();
     assert!((1..=600).contains(&wait), "{again}");
-    assert_eq!(app.mail().sent().len(), mails, "a second test mail went out");
+    assert_eq!(
+        app.mail().sent().len(),
+        mails,
+        "a second test mail went out"
+    );
 }
 
 /// One account's failure does not stop the run for the others.

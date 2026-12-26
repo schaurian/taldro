@@ -253,7 +253,7 @@ open class RemindersApi : ApiClient {
 
 
     /**
-     * Send a sample digest to every channel the account has set up, now. Says only whether each one took it, never what the far end answered. Five a minute per account.
+     * Send a sample digest to every channel the account has set up, now. Says only whether each one took it, never what the far end answered. Five a minute per account, and with email on, one every ten minutes: a 429 then, and nothing is sent on any channel.
      * 
      * @return ReminderTestResult
      */

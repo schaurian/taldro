@@ -563,7 +563,10 @@ fn reminder_config(
             format!("expected 0 to 23, got {hour}"),
         ));
     }
-    let allow_private = match get("TALDRO_REMINDER_ALLOW_PRIVATE").as_deref().map(str::trim) {
+    let allow_private = match get("TALDRO_REMINDER_ALLOW_PRIVATE")
+        .as_deref()
+        .map(str::trim)
+    {
         None | Some("off") | Some("") => false,
         Some("on") => true,
         Some(other) => {
@@ -1480,7 +1483,10 @@ mod tests {
         assert!(all.email && all.ntfy && all.webhook);
         assert_eq!(all.interval, Duration::from_secs(3600));
         assert_eq!(all.hour, 7);
-        assert!(!all.allow_private, "private addresses are refused by default");
+        assert!(
+            !all.allow_private,
+            "private addresses are refused by default"
+        );
         let some = Config::from_lookup(lookup(&[
             base,
             ("TALDRO_REMINDER_CHANNELS", "email, ntfy"),

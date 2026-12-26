@@ -1201,7 +1201,8 @@ export interface paths {
         get?: never;
         put?: never;
         /** Send a sample digest to every channel the account has set up, now. Says only whether each one
-         *     took it, never what the far end answered. Five a minute per account. */
+         *     took it, never what the far end answered. Five a minute per account, and with email on, one
+         *     every ten minutes: a 429 then, and nothing is sent on any channel. */
         post: operations["test_reminders"];
         delete?: never;
         options?: never;
@@ -2619,9 +2620,9 @@ export interface components {
         ReminderSettingsWrite: {
             email: boolean;
             maintenance: boolean;
-            /** @description `http(s)://…`, up to 500 characters; both or neither with `ntfy_topic`. */
+            /** @description `http(s)://…`, up to 500 characters; both or neither with `ntfy_topic`; blank clears it. */
             ntfy_server?: string | null;
-            /** @description `^[A-Za-z0-9_-]{1,64}$`. */
+            /** @description 1 to 64 letters, digits, `-` or `_`, taken as sent (not trimmed); `""` clears it. */
             ntfy_topic?: string | null;
             warranty: boolean;
             /**
@@ -2629,7 +2630,7 @@ export interface components {
              * @description 1 to 365.
              */
             warranty_days: number;
-            /** @description `http(s)://…`, up to 500 characters. */
+            /** @description `http(s)://…`, up to 500 characters; blank clears it. */
             webhook_url?: string | null;
         };
         /** @description What a test send reached; a channel the account has not set up is absent. */
@@ -8746,7 +8747,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description rate_limited: details.retry_after_seconds */
+            /** @description rate_limited: details.retry_after_seconds; five a minute, and one test mail per ten minutes */
             429: {
                 headers: {
                     [name: string]: unknown;
