@@ -134,7 +134,9 @@ pub async fn archive_one(pool: PgPool, id: Uuid, path: PathBuf) -> anyhow::Resul
 /// other inventory would get past either, rather than that one inventory's. A file-system error
 /// with no database error under it is the destination's.
 fn is_destination_error(e: &anyhow::Error) -> bool {
-    let io = e.chain().any(|c| c.downcast_ref::<std::io::Error>().is_some());
+    let io = e
+        .chain()
+        .any(|c| c.downcast_ref::<std::io::Error>().is_some());
     let db = e.chain().any(|c| c.downcast_ref::<sqlx::Error>().is_some());
     io && !db
 }
@@ -608,7 +610,9 @@ pub fn redact(error: &str, dir: Option<&Path>) -> String {
         match dir.as_deref() {
             Some(dir)
                 if !dir.is_empty()
-                    && path.strip_prefix(dir).is_some_and(|r| r.is_empty() || r.starts_with('/')) =>
+                    && path
+                        .strip_prefix(dir)
+                        .is_some_and(|r| r.is_empty() || r.starts_with('/')) =>
             {
                 out.push_str(DIR_PLACEHOLDER);
                 out.push_str(&path[dir.len()..]);
@@ -725,7 +729,10 @@ mod tests {
     #[test]
     fn the_state_is_off_without_configuration_whatever_the_row_says() {
         let now = OffsetDateTime::now_utc();
-        assert_eq!(state(None, Some(now), Some(now), true, now), BackupState::Off);
+        assert_eq!(
+            state(None, Some(now), Some(now), true, now),
+            BackupState::Off
+        );
     }
 
     #[test]
@@ -742,9 +749,18 @@ mod tests {
         let now = OffsetDateTime::now_utc();
         let c = config(3600);
         let ago = |s: i64| Some(now - time::Duration::seconds(s));
-        assert_eq!(state(Some(&c), None, None, false, now), BackupState::Pending);
-        assert_eq!(state(Some(&c), ago(1), ago(3601), false, now), BackupState::Ok);
-        assert_eq!(state(Some(&c), ago(1), ago(7200), false, now), BackupState::Ok);
+        assert_eq!(
+            state(Some(&c), None, None, false, now),
+            BackupState::Pending
+        );
+        assert_eq!(
+            state(Some(&c), ago(1), ago(3601), false, now),
+            BackupState::Ok
+        );
+        assert_eq!(
+            state(Some(&c), ago(1), ago(7200), false, now),
+            BackupState::Ok
+        );
         assert_eq!(
             state(Some(&c), ago(1), ago(7201), false, now),
             BackupState::Stale
@@ -758,8 +774,14 @@ mod tests {
         let now = OffsetDateTime::now_utc();
         let c = config(3600);
         let ago = |s: i64| Some(now - time::Duration::seconds(s));
-        assert_eq!(state(Some(&c), ago(7200), None, false, now), BackupState::Pending);
-        assert_eq!(state(Some(&c), ago(7201), None, false, now), BackupState::Stale);
+        assert_eq!(
+            state(Some(&c), ago(7200), None, false, now),
+            BackupState::Pending
+        );
+        assert_eq!(
+            state(Some(&c), ago(7201), None, false, now),
+            BackupState::Stale
+        );
     }
 
     /// Mutation: `free >= estimate` (no floor) -> the second assertion fails.

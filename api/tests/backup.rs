@@ -481,14 +481,21 @@ async fn one_inventory_that_fails_is_skipped_recorded_and_rotates_nothing(pool: 
     let failed = backup::run_if_due_with(&pool, &cfg, one)
         .await
         .expect_err("a run that skipped an inventory is no success");
-    assert!(format!("{failed:#}").contains("1 of 2 inventories"), "{failed:#}");
+    assert!(
+        format!("{failed:#}").contains("1 of 2 inventories"),
+        "{failed:#}"
+    );
 
     let runs = names(&scratch.0);
     assert_eq!(runs.len(), 2, "the older run is kept: {runs:?}");
     let newest = scratch.0.join(&runs[1]);
     let manifest = read_manifest(&newest);
     assert_eq!(
-        manifest.inventories.iter().map(|i| i.id).collect::<Vec<_>>(),
+        manifest
+            .inventories
+            .iter()
+            .map(|i| i.id)
+            .collect::<Vec<_>>(),
         vec![garage],
         "the rest is written"
     );
@@ -498,7 +505,10 @@ async fn one_inventory_that_fails_is_skipped_recorded_and_rotates_nothing(pool: 
     assert_eq!(
         names(&newest),
         {
-            let mut v = vec![manifest.inventories[0].file.clone(), backup::MANIFEST.to_owned()];
+            let mut v = vec![
+                manifest.inventories[0].file.clone(),
+                backup::MANIFEST.to_owned(),
+            ];
             v.sort();
             v
         },
