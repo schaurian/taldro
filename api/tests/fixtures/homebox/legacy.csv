@@ -1,0 +1,4 @@
+HB.import_ref,HB.location,HB.labels,HB.asset_id,HB.archived,HB.name,HB.quantity,HB.description,HB.insured,HB.notes,HB.purchase_price,HB.purchase_from,HB.purchase_time,HB.manufacturer,HB.model_number,HB.serial_number,HB.lifetime_warranty,HB.warranty_expires,HB.warranty_details,HB.sold_to,HB.sold_price,HB.sold_time,HB.sold_notes
+,Basement / Shelf A,Camping,000-101,false,Tent,1,Two-person tent,false,,89.9,Decathlon,08/14/2020,Quechua,MH100,,false,,,,0,,
+,Basement / Shelf A,Camping; Winter,000-102,false,Sleeping Bag,2,,false,,0,,,,,,false,,,,0,,
+,Basement,,000-103,false,Paint Cans,6,,false,,0,,,,,,false,,,,0,,

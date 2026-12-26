@@ -720,8 +720,15 @@ fn only_a_post_to_the_import_path_gets_the_import_deadline() {
         taldro_ui::proxy::deadline_for(&Method::POST, taldro_ui::proxy::IMPORT_PATH, &cfg),
         taldro_ui::proxy::IMPORT_UPSTREAM_TIMEOUT
     );
+    // Mutation: drop `|| path == CSV_IMPORT_PATH` -> the CSV import gets the ordinary deadline
+    // and this assertion fails.
+    assert_eq!(
+        taldro_ui::proxy::deadline_for(&Method::POST, taldro_ui::proxy::CSV_IMPORT_PATH, &cfg),
+        taldro_ui::proxy::IMPORT_UPSTREAM_TIMEOUT
+    );
     for (method, path) in [
         (Method::GET, taldro_ui::proxy::IMPORT_PATH),
+        (Method::GET, taldro_ui::proxy::CSV_IMPORT_PATH),
         (Method::POST, "/api/v1/inventories"),
         (Method::POST, "/api/v1/inventories/import/extra"),
         (Method::POST, "/api/v1/inventories/import/"),

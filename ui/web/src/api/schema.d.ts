@@ -265,6 +265,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inventories/import/csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A Homebox CSV export, or any spreadsheet saved as CSV, into a new inventory owned by the caller.
+         * @description Run it with `dry_run=true` first: the report says what would be made and names every bad row,
+         *     and nothing is written or rate-limited. Without `dry_run` it imports, all or nothing -- or the
+         *     valid rows only, with `skip_invalid=true`.
+         */
+        post: operations["import_csv"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventories/{inv}": {
         parameters: {
             query?: never;
@@ -1604,6 +1626,72 @@ export interface components {
             /** @description The secret. It appears in this response and nowhere else. */
             token: string;
         };
+        CsvColumn: {
+            header: string;
+            target: components["schemas"]["CsvTarget"];
+        };
+        /** @enum {string} */
+        CsvFormat: "homebox" | "generic";
+        /** @description What a CSV import would make (a dry run) or made. */
+        CsvImportReport: {
+            columns: components["schemas"]["CsvColumn"][];
+            /**
+             * Format: int64
+             * @description Places made from location paths, on top of `items`.
+             */
+            containers: number;
+            dry_run: boolean;
+            /** @description The first 200 row errors, in file order. */
+            errors: components["schemas"]["CsvRowError"][];
+            /** Format: int64 */
+            errors_total: number;
+            format: components["schemas"]["CsvFormat"];
+            inventory?: components["schemas"]["InventorySummary"] | null;
+            /**
+             * Format: int64
+             * @description Rows that will be (or were) imported as items.
+             */
+            items: number;
+            /** @description The first 50 rows that will be imported. */
+            preview: components["schemas"]["CsvPreviewRow"][];
+            /**
+             * Format: int64
+             * @description Data rows in the file; blank rows are not counted.
+             */
+            rows: number;
+            /**
+             * Format: int64
+             * @description Rows left out because they have an error (only ever imported with `skip_invalid`).
+             */
+            skipped: number;
+        };
+        /** @description What the report shows of one row that will be imported. */
+        CsvPreviewRow: {
+            /** @description The name of the item (another row) it goes inside, from `HB.parent_import_ref`. */
+            inside?: string | null;
+            /** @description The place path it goes into, outermost first. Empty: the top level, or inside `inside`. */
+            location: string[];
+            name: string;
+            number?: string | null;
+            /** Format: int32 */
+            quantity: number;
+            /** Format: int64 */
+            row: number;
+        };
+        /** @description One problem with one row: the file's line number (the header is line 1), the column it is in
+         *     when it is in one, and the sentence. */
+        CsvRowError: {
+            column?: string | null;
+            message: string;
+            /** Format: int64 */
+            row: number;
+        };
+        /**
+         * @description What a column becomes. One vocabulary for both formats, so the report can show a Homebox
+         *     file's columns the same way it shows a spreadsheet's.
+         * @enum {string}
+         */
+        CsvTarget: "name" | "location" | "description" | "notes" | "quantity" | "number" | "tags" | "labels" | "price" | "currency" | "purchased_on" | "shop" | "warranty_until" | "property" | "flag" | "import_ref" | "parent_ref" | "ignore";
         DeleteMeRequest: {
             /** @description Unbounded: verified, not validated; a wrong one is a 401. */
             password: string;
@@ -2998,6 +3086,12 @@ export type SchemaConfirmRequest = components['schemas']['ConfirmRequest'];
 export type SchemaCreateItem = components['schemas']['CreateItem'];
 export type SchemaCreateTokenRequest = components['schemas']['CreateTokenRequest'];
 export type SchemaCreatedTokenDto = components['schemas']['CreatedTokenDto'];
+export type SchemaCsvColumn = components['schemas']['CsvColumn'];
+export type SchemaCsvFormat = components['schemas']['CsvFormat'];
+export type SchemaCsvImportReport = components['schemas']['CsvImportReport'];
+export type SchemaCsvPreviewRow = components['schemas']['CsvPreviewRow'];
+export type SchemaCsvRowError = components['schemas']['CsvRowError'];
+export type SchemaCsvTarget = components['schemas']['CsvTarget'];
 export type SchemaDeleteMeRequest = components['schemas']['DeleteMeRequest'];
 export type SchemaDemoInfo = components['schemas']['DemoInfo'];
 export type SchemaDemoLang = components['schemas']['DemoLang'];
@@ -4020,6 +4114,130 @@ export interface operations {
                 };
             };
             /** @description validation_failed: the archive is not a taldro export, is damaged, carries more than inventory.json, or contradicts itself; details names the entry, or `format`, or `version` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description rate_limited: one import per user per 60 seconds; details.retry_after_seconds says how long is left */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unavailable: another import is running; Retry-After says when to come back */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    import_csv: {
+        parameters: {
+            query?: {
+                /** @description `homebox` or `generic`. Absent: `homebox` when the header has `HB.name`, else `generic`. */
+                format?: components["schemas"]["CsvFormat"];
+                /** @description Validate and report, write nothing, and take no cooldown. */
+                dry_run?: boolean;
+                /** @description The new inventory's name. Default `Homebox`, or `Spreadsheet import`. */
+                name?: string;
+                /** @description Three capital letters: the currency of every price in a file without a currency column. */
+                currency?: string;
+                /** @description Generic only: one target per column, comma-separated, in column order (`name`, `location`,
+                 *     `description`, `notes`, `quantity`, `number`, `tags`, `labels`, `price`, `currency`,
+                 *     `purchased_on`, `shop`, `warranty_until`, `property`, `flag`, `import_ref`, `parent_ref`,
+                 *     `ignore`). Absent: guessed from the headers. */
+                columns?: string;
+                /** @description Import the rows that are valid and skip the rest. Default: any row error refuses the file. */
+                skip_invalid?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description UTF-8 CSV (comma, semicolon or TAB), header first, at most 8 MiB. */
+        requestBody: {
+            content: {
+                "text/csv": string;
+            };
+        };
+        responses: {
+            /** @description A dry run: what would be made, and every row error */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CsvImportReport"];
+                };
+            };
+            /** @description The new inventory and what arrived in it */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CsvImportReport"];
+                };
+            };
+            /** @description bad_request: the request or its query could not be read */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description forbidden: a read-only token, a demo, or more items than this server allows (details.reason) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description payload_too_large: the body is over 8 MiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unsupported_media_type: the body is not declared as CSV or text */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description validation_failed: the file is not UTF-8 CSV, not a Homebox export, its columns are wrong, or (not a dry run) a row has an error; details name `file`, `format`, `columns`, `name`, `currency` or `row N: <column>` */
             422: {
                 headers: {
                     [name: string]: unknown;
