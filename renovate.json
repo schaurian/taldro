@@ -32,10 +32,15 @@
       "groupName": "web dependencies"
     },
     {
-      "description": "Java in .mise.toml is bumped by hand: Renovate proposes temurin versions that do not exist (25.0.5+100000002.0.LTS broke mise installs on main and the iOS job), and CI pins Java via setup-java (25 since 2026-12-25), so the two must move together",
+      "description": "Java in .mise.toml is bumped by hand: Renovate proposes temurin versions that do not exist (25.0.5+100000002.0.LTS broke mise installs on main and the iOS job), and CI pins Java 21 via setup-java, so the two must move together",
       "matchManagers": ["mise"],
       "matchDepNames": ["java"],
       "enabled": false
+    },
+    {
+      "description": "Hold the JDK at 21 (setup-java java-jdk and .mise.toml java move together): detekt 1.23.8, the newest non-alpha, cannot run on JDK 25 (both detekt tasks fail with \"25.0.5\", 2026-12-25). Lift this when detekt 2 is stable",
+      "matchDepNames": ["java-jdk"],
+      "allowedVersions": "<22"
     },
     {
       "description": "Maestro in .mise.toml is bumped by hand: its GitHub tags are cli-X.Y.Z and Renovate writes the bare X.Y.Z, which mise cannot resolve (\"maestro@2.14.0 not found\", 2026-12-25)",
