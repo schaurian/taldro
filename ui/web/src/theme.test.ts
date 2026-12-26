@@ -536,8 +536,7 @@ describe('a dialog', () => {
    */
   it('dims with the scrim token and blurs nothing', () => {
     const props = theme.components?.Modal?.defaultProps as
-      | { overlayProps?: Record<string, unknown> }
-      | undefined
+      { overlayProps?: Record<string, unknown> } | undefined
     expect(props?.overlayProps).toEqual({ color: 'var(--scrim)', backgroundOpacity: 1 })
     expect(anchors.light.scrim).toBe('rgba(0, 0, 0, 0.4)')
     expect(anchors.dark.scrim).toBe('rgba(0, 0, 0, 0.7)')

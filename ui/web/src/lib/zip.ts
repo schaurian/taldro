@@ -111,7 +111,7 @@ export async function readEntries(blob: Blob): Promise<ZipEntry[]> {
     const name = utf8.decode(new Uint8Array(cd.buffer, cd.byteOffset + nameStart, nameLength))
     // The ZIP64 extra field carries, in this order and only when the 32-bit field is saturated,
     // the uncompressed size, the compressed size and the local header's offset (APPNOTE 4.5.3).
-    for (let extra = nameStart + nameLength; extra + 4 <= extraEnd; ) {
+    for (let extra = nameStart + nameLength; extra + 4 <= extraEnd;) {
       const id = cd.getUint16(extra, true)
       const size = cd.getUint16(extra + 2, true)
       if (id === 0x0001) {

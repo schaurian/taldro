@@ -2,7 +2,7 @@
 
 # ---- the SPA bundle. It has to be built BEFORE the Rust crate, because rust-embed reads
 # ui/web/dist at COMPILE time: a cargo build that ran first would embed whatever was there before.
-FROM node:26.15.1-bookworm-slim@sha256:7aca44a7e957ff8170d0ea1fcfdc4c5828cd31927abd829007d4e5b668ad207e AS web
+FROM node:26.15.1-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS web
 WORKDIR /repo
 # Its own layer: a dependency change is the only thing that should invalidate the install.
 COPY ui/web/package.json ui/web/package-lock.json ui/web/
@@ -22,7 +22,7 @@ ARG TALDRO_VERSION=
 RUN cd ui/web && VITE_TALDRO_VERSION="${TALDRO_VERSION:-v$(cat ../../version.txt)-source}" npm run build
 
 # ---- cargo-chef caches the dependency build as its own layer, exactly as deploy/Dockerfile does
-FROM rust:1.100-bookworm@sha256:348bbd81d9ca743b08e1093f830fb4c0460cedbf34e99689bb8f68872a33efd8 AS chef
+FROM rust:1.100-bookworm@sha256:ee8a3230f0354f37138a93947f3e75893448215e160623e125340aa2da114b1d AS chef
 RUN cargo install cargo-chef --locked
 WORKDIR /app
 

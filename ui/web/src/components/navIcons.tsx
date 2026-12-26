@@ -11,15 +11,7 @@ import type { ReactNode } from 'react'
  * `currentColor`, and `aria-hidden`: the words beside each glyph are its name.
  */
 export type NavIconName =
-  | 'overview'
-  | 'items'
-  | 'lookup'
-  | 'trash'
-  | 'ask'
-  | 'people'
-  | 'invites'
-  | 'printers'
-  | 'settings'
+  'overview' | 'items' | 'lookup' | 'trash' | 'ask' | 'people' | 'invites' | 'printers' | 'settings'
 
 const PATHS: Record<NavIconName, ReactNode> = {
   overview: (
