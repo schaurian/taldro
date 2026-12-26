@@ -113,6 +113,10 @@ async fn printing_and_receipts_are_closed(pool: PgPool) {
         &app.get(&format!("/inventories/{inv}/export"), &s.token)
             .await,
     );
+    expect_demo_disabled(
+        &app.get(&format!("/inventories/{inv}/report"), &s.token)
+            .await,
+    );
     expect_demo_disabled(&app.delete(&format!("/inventories/{inv}"), &s.token).await);
     expect_demo_disabled(
         &app.post("/inventories", &s.token, json!({ "name": "Second" }))

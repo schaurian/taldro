@@ -35,6 +35,7 @@ async fn openapi_document_lists_every_route_with_security(pool: PgPool) {
         "/api/v1/inventories",
         "/api/v1/inventories/{inv}",
         "/api/v1/inventories/{inv}/export",
+        "/api/v1/inventories/{inv}/report",
         "/api/v1/inventories/import",
         "/api/v1/inventories/{inv}/members",
         "/api/v1/inventories/{inv}/members/{user}",
@@ -153,7 +154,7 @@ const ON_ANY_OPERATION: [&str; 3] = ["timeout", "unavailable", "internal"];
 /// extractor rejects before the handler runs. That is the "unparsable path value" row of spec
 /// section 11 and it is now on their rows;
 /// `a_path_segment_that_is_not_utf8_is_a_documented_400` holds the behaviour to it.
-const RETURNS: [&str; 92] = [
+const RETURNS: [&str; 93] = [
     "GET    /server                               ",
     // The operator only (scheduled backups spec, B6): everyone else is a 403.
     "GET    /server/backup                        unauthorized forbidden",
@@ -182,6 +183,7 @@ const RETURNS: [&str; 92] = [
     "PATCH  /inventories/{inv}                    bad_request unauthorized forbidden not_found payload_too_large validation_failed",
     "DELETE /inventories/{inv}                    bad_request unauthorized forbidden not_found",
     "GET    /inventories/{inv}/export             bad_request unauthorized not_found rate_limited",
+    "GET    /inventories/{inv}/report             bad_request unauthorized not_found rate_limited",
     "POST   /inventories/import                   bad_request unauthorized forbidden payload_too_large unsupported_media_type validation_failed rate_limited",
     "GET    /inventories/{inv}/members            bad_request unauthorized not_found",
     "PATCH  /inventories/{inv}/members/{user}     bad_request unauthorized forbidden not_found last_owner payload_too_large",
