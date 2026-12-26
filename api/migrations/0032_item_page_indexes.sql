@@ -10,8 +10,11 @@
 create index items_inventory_id_idx on items (inventory_id, id);
 
 -- One level of the tree in id order: the top level (`parent_id is null`) or one box's contents.
--- It covers every use of the two-column index it replaces -- same leading columns, same
--- predicate -- so that one goes, rather than every write to `items` maintaining both. Dropping an
--- index changes no result, so the previous release reads and writes exactly as before.
+-- An inventory with no boxes is all top level, and without this its `parent=root` pages sorted
+-- the whole inventory just as the unfiltered pages did.
+--
+-- `items_inventory_parent_idx` (inventory_id, parent_id) stays although this one has the same
+-- leading columns: it is what every inventory's live `item_count` is counted from, index-only,
+-- and with no unique `id` in it B-tree deduplication keeps it about a quarter of this one's size
+-- -- 43 pages against 158 for 18 871 items, measured. Dropping it doubled that count.
 create index items_inventory_parent_id_idx on items (inventory_id, parent_id, id) where deleted_at is null;
-drop index items_inventory_parent_idx;
