@@ -165,6 +165,37 @@ pub fn upstream_uri(api_url: &str, req_uri: &Uri) -> Result<Uri, UiError> {
         .map_err(|e| UiError::bad_request(format!("unusable request path: {e}")))
 }
 
+/// Appends the address this request came from to `x-forwarded-for`, as every proxy does. The API
+/// believes the header only from proxies it trusts and reads it from the right
+/// (`TALDRO_TRUSTED_PROXIES`, security review 2026-12-25), so the entry that matters is the one
+/// WE add: forwarded as received, the header was whatever the browser wrote, and an API that
+/// trusts this container would have believed it. Without a peer -- a router driven in-process --
+/// nothing is added.
+pub fn append_forwarded_for(parts: &mut axum::http::request::Parts) {
+    let Some(peer) = parts
+        .extensions
+        .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
+        .map(|c| c.0.ip().to_canonical())
+    else {
+        return;
+    };
+    let chain = match parts
+        .headers
+        .get_all("x-forwarded-for")
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .collect::<Vec<_>>()
+        .join(", ")
+    {
+        prior if prior.trim().is_empty() => peer.to_string(),
+        prior => format!("{prior}, {peer}"),
+    };
+    parts.headers.remove("x-forwarded-for");
+    if let Ok(value) = HeaderValue::from_str(&chain) {
+        parts.headers.insert("x-forwarded-for", value);
+    }
+}
+
 /// Forwards one request upstream with an explicit bearer (`None` forwards none).
 pub async fn forward(
     state: &AppState,
@@ -217,6 +248,7 @@ pub async fn forward(
     // client, so nothing is lost by letting the API generate its own: the response carries it
     // back out unchanged, which is what actually ties a visible failure to a log line.
     parts.headers.remove("x-request-id");
+    append_forwarded_for(&mut parts);
 
     parts.uri = uri;
     let limited = Limited::new(body, max_bytes);

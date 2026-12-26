@@ -1400,3 +1400,116 @@ async fn the_warranty_default_survives_the_round_trip_and_old_archives_still_imp
         .await;
     res.expect_invalid("inventory.default_warranty_months");
 }
+
+/// The body is read before the single import slot is taken, under a deadline of its own (security
+/// review 2026-12-25): a client trickling its upload used to hold the slot, and every other
+/// import on the server at 503, for the route's whole ten minutes.
+/// **MUST-RUN.** Mutations: take `import_slots` before the spool again -> the second account's
+/// import is a 503; drop the upload deadline -> the slow request is not a 408 inside 30 s.
+#[sqlx::test]
+async fn a_slow_upload_holds_no_slot_and_ends_at_its_deadline(pool: PgPool) {
+    use axum::body::{Body, Bytes};
+    use futures_lite::StreamExt;
+    use std::time::Duration;
+    use tower::ServiceExt;
+
+    let config = taldro::config::Config {
+        import_upload_deadline: Duration::from_secs(3),
+        ..taldro::config::Config::for_tests()
+    };
+    let app = App::with_config(pool, config);
+    let s = bootstrap(&app).await;
+    let other = fresh_user(&app, &s).await;
+    let archive = manifest_only(&export_archive(&app, &s, s.inventory_id).await);
+
+    // Two bytes, then nothing, for ever.
+    let trickle = futures_lite::stream::once(Ok::<_, std::io::Error>(Bytes::from_static(b"PK")))
+        .chain(futures_lite::stream::pending());
+    let req = http::Request::post(import::IMPORT_PATH)
+        .header("authorization", format!("Bearer {}", s.token))
+        .header("content-type", "application/zip")
+        .body(Body::from_stream(trickle))
+        .unwrap();
+    let slow = tokio::spawn(app.router.clone().oneshot(req));
+    tokio::time::sleep(Duration::from_millis(300)).await;
+
+    let res = app
+        .post_bytes(
+            "/inventories/import",
+            &other.token,
+            "application/zip",
+            archive,
+        )
+        .await;
+    assert_eq!(
+        res.status,
+        StatusCode::CREATED,
+        "a trickling upload kept another account out: {}",
+        res.text()
+    );
+
+    let slow = tokio::time::timeout(Duration::from_secs(30), slow)
+        .await
+        .expect("the trickling upload was not cut off")
+        .unwrap()
+        .unwrap();
+    assert_eq!(slow.status(), StatusCode::REQUEST_TIMEOUT);
+}
+
+/// Retired numbers are written in one statement now, and a duplicate is still named by its index
+/// -- judged on the tag key, so `R-1` after `r-1` is the same number.
+/// Mutation: drop `r.rn > 1 or` from the collision query -> the archive imports (201).
+#[sqlx::test]
+async fn a_retired_number_listed_twice_in_another_case_is_named(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    create_item(&app, &s, s.inventory_id, json!({ "name": "A" })).await;
+    let archive = manifest_only(&rewrite_manifest(
+        &export_archive(&app, &s, s.inventory_id).await,
+        |doc| doc["retired_numbers"] = json!(["r-1", "q-2", "R-1"]),
+    ));
+    let res = app
+        .post_bytes("/inventories/import", &s.token, "application/zip", archive)
+        .await
+        .expect(StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(
+        field_messages(&res)
+            .iter()
+            .any(|(field, _)| field == "retired_numbers[2]"),
+        "{:?}",
+        field_messages(&res)
+    );
+}
+
+/// An account owns at most `TALDRO_INVENTORY_LIMIT` inventories, whether it makes them by hand or
+/// by importing (security review 2026-12-25).
+/// **MUST-RUN.** Mutation: drop `lock_inventory_limit` from `create_inventory` -> the third
+/// create is a 201.
+#[sqlx::test]
+async fn the_inventory_limit_refuses_a_create_and_an_import_past_it(pool: PgPool) {
+    let app = App::with_config(
+        pool,
+        taldro::config::Config::for_tests_with_inventory_limit(2),
+    );
+    let s = bootstrap(&app).await;
+    let archive = manifest_only(&export_archive(&app, &s, s.inventory_id).await);
+    app.post("/inventories", &s.token, json!({ "name": "Garage" }))
+        .await
+        .expect(StatusCode::CREATED);
+    let before = app.get("/inventories", &s.token).await.json();
+
+    let res = app
+        .post("/inventories", &s.token, json!({ "name": "Cellar" }))
+        .await
+        .expect(StatusCode::FORBIDDEN);
+    assert_eq!(
+        res.json()["error"]["details"],
+        json!({ "reason": "inventory_limit", "limit": 2 })
+    );
+    let res = app
+        .post_bytes("/inventories/import", &s.token, "application/zip", archive)
+        .await
+        .expect(StatusCode::FORBIDDEN);
+    assert_eq!(res.json()["error"]["details"]["reason"], "inventory_limit");
+    assert_eq!(app.get("/inventories", &s.token).await.json(), before);
+}

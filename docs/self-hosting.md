@@ -406,6 +406,24 @@ TALDRO_IMPORT_ITEM_LIMIT=60000   # or 0 for no limit at all
 Give the container enough memory before you do: the manifest is parsed whole, and the parsed
 document is roughly one and a half times its JSON.
 
+The same limit bounds what an archive may carry besides its items: at most that many retired
+numbers, and at most four tags per admitted item across the whole archive (one item may still
+carry a hundred). The upload itself has two minutes to arrive.
+
+**`TALDRO_INVENTORY_LIMIT` defaults to 50** inventories owned per account, for creating one and for
+importing one; over it the answer is `403 forbidden` with `details.reason = "inventory_limit"`.
+`0` is no limit.
+
+## Rate limits behind a proxy
+
+The login, sign-up, password-reset and pairing limits count per client address. The API takes
+that address from `X-Forwarded-For` only when the connection comes from a proxy listed in
+**`TALDRO_TRUSTED_PROXIES`** (comma-separated CIDRs), reading the header from the right and
+skipping every listed proxy; from anybody else it uses the connection's own address. The compose
+file trusts Docker's networks (`172.16.0.0/12`), where the UI container and Caddy run. If your own
+reverse proxy sits in front of this machine, add its address; never add `0.0.0.0/0`, which lets
+every client name its own address.
+
 ## Backups
 
 ### Scheduled backups (on by default)

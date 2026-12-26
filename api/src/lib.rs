@@ -91,6 +91,9 @@ pub struct AppState {
     /// [`inventories::import::MAX_IMPORT_BYTES`] of the pod's `/tmp`, and the rebuild behind it
     /// pegs a worker for as long as it runs.
     pub import_slots: inventories::import::Slots,
+    /// How many import bodies are being read, or held, at once
+    /// ([`inventories::import::UPLOAD_SLOTS`]). Taken before the body, held to the end.
+    pub import_uploads: inventories::import::UploadSlots,
     /// How many exports stream at once in this process ([`inventories::export::SLOTS`]). Shared by
     /// every clone of the state, so a test holds the one gate the route takes from.
     pub export_slots: inventories::export::Slots,
@@ -229,6 +232,7 @@ impl AppState {
             ai_action_limiter,
             embeddings,
             import_slots: inventories::import::Slots::new(),
+            import_uploads: inventories::import::UploadSlots::default(),
             export_slots: inventories::export::Slots::new(),
             mail_tasks: mail::Background::default(),
             pairing_limiter,
@@ -261,9 +265,9 @@ impl AppState {
 
 /// Builds the application router and the OpenAPI document that describes it.
 ///
-/// The operational routes are deliberately outside the document: `/healthz`, `/readyz`,
-/// `/metrics`, `/docs` and `/openapi.json` are registered on the plain axum router, below the
-/// split, so only the `/api/v1` surface is described.
+/// The operational routes are deliberately outside the document: `/healthz`, `/readyz`, `/docs`
+/// and `/openapi.json` are registered on the plain axum router, below the split, so only the
+/// `/api/v1` surface is described. `/metrics` is on the metrics listener ([`metrics::router`]).
 pub fn build(state: AppState) -> (Router, utoipa::openapi::OpenApi) {
     // Before the first request: the recorder has to be the global one by the time `track` records
     // anything, and every metric emitted before it is installed is dropped.
@@ -281,10 +285,12 @@ pub fn build(state: AppState) -> (Router, utoipa::openapi::OpenApi) {
         .split_for_parts();
 
     let docs_enabled = state.config.docs;
+    // No `/metrics` here: it is served on the metrics listener alone (`TALDRO_METRICS_BIND`).
+    // The public listener used to answer a caller with no proxy header, which on a self-hosted
+    // API published on its own port was anybody (security review 2026-12-25).
     let mut app = api
         .route("/healthz", get(healthz))
-        .route("/readyz", get(readyz))
-        .route("/metrics", get(metrics::render_unproxied));
+        .route("/readyz", get(readyz));
     if state.config.test_routes {
         app = app
             .route("/__slow", get(slow))

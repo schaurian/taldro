@@ -65,6 +65,14 @@ http = "1"
 http-body = "1"
 http-body-util = "0.1"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+# Short text's character rules (`validate`): the general category, Default_Ignorable_Code_Point and
+# the emoji properties that tell a hidden character from one that is spelling something, and NFC /
+# NFKC for storing and comparing names and tags. Both already in the lock file (url's idna), so
+# they add no package. Unicode-3.0.
+icu_normalizer = { version = "2.1", default-features = false, features = ["compiled_data"] }
+icu_properties = "2.1"
+# `TALDRO_TRUSTED_PROXIES`, a list of CIDRs. Already in the lock file (reqwest). MIT/Apache-2.0.
+ipnet = "2"
 kamadak-exif = "0.6"
 # SMTP for the auth mails, async on tokio, TLS through the rustls stack sqlx already pulls in:
 # `ring` is the crypto provider in the lock file and `webpki-roots` the root store, so neither is

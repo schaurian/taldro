@@ -7,6 +7,7 @@ metadata:
 data:
   TALDRO_BIND: {{ .Values.config.bind | quote }}
   TALDRO_METRICS_BIND: {{ .Values.config.metricsBind | quote }}
+  TALDRO_TRUSTED_PROXIES: {{ .Values.config.trustedProxies | quote }}
   {{- /* int64 before quote: helm parses numbers from a values file as float64, and quoting one
   large enough yields scientific notation (10485760 renders as "1.048576e+07"), which the
   binary's integer parse rejects at startup. */}}
@@ -18,6 +19,9 @@ data:
   all, which is what keeps the committed goldens byte-identical for every chart that names none. */}}
   {{- if ne (toString .Values.config.importItemLimit) "" }}
   TALDRO_IMPORT_ITEM_LIMIT: {{ .Values.config.importItemLimit | int64 | quote }}
+  {{- end }}
+  {{- if ne (toString .Values.config.inventoryLimit) "" }}
+  TALDRO_INVENTORY_LIMIT: {{ .Values.config.inventoryLimit | int64 | quote }}
   {{- end }}
   TALDRO_DOCS: {{ .Values.config.docs | quote }}
   TALDRO_LOG_FORMAT: {{ .Values.config.logFormat | quote }}

@@ -1038,6 +1038,16 @@
               }
             }
           },
+          "403": {
+            "description": "forbidden: a read-only token, or the caller already owns as many inventories as this server allows (details.reason inventory_limit, details.limit)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
           "413": {
             "description": "payload_too_large",
             "content": {
@@ -1119,7 +1129,17 @@
             }
           },
           "403": {
-            "description": "forbidden: a read-only token, or the archive holds more items than this server allows (details.reason)",
+            "description": "forbidden: a read-only token, the archive holds more items than this server allows, or the caller already owns as many inventories as this server allows (details.reason)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "timeout: the upload did not finish within 120 seconds, or the import within 600",
             "content": {
               "application/json": {
                 "schema": {
@@ -3023,7 +3043,7 @@
             }
           },
           "503": {
-            "description": "unavailable: details.reason export_busy, as many exports as this server runs at once are running; Retry-After says when to come back",
+            "description": "unavailable: details.reason export_busy, as many exports as this server runs at once are running, or this account already has one running; Retry-After says when to come back",
             "headers": {
               "Retry-After": {
                 "schema": {

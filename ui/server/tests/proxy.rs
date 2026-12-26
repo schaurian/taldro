@@ -964,3 +964,43 @@ async fn an_upstream_body_that_breaks_off_breaks_off_downstream_too() {
         "an upstream body that broke off reached the browser as a complete download"
     );
 }
+
+/// The API trusts this container's `x-forwarded-for` (security review 2026-12-25), so what the
+/// browser wrote must not be the last word in it: the proxy appends the address it was connected
+/// from. **MUST-RUN.** Mutation: drop the `append_forwarded_for` call in `forward` -> upstream sees
+/// the browser's `198.51.100.1` alone.
+#[tokio::test]
+async fn the_peer_is_appended_to_x_forwarded_for() {
+    let h = harness().await;
+    Mock::given(method("GET"))
+        .and(path("/api/v1/me"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw("{}", "application/json"))
+        .mount(&h.upstream)
+        .await;
+
+    let peer: std::net::SocketAddr = "203.0.113.7:40000".parse().expect("addr");
+    let mut req = Request::builder()
+        .uri("/api/v1/me")
+        .header("x-forwarded-for", "198.51.100.1")
+        .body(Body::empty())
+        .expect("request");
+    req.extensions_mut()
+        .insert(axum::extract::ConnectInfo(peer));
+    let (status, _, _) = send(&h.app, req).await;
+    assert_eq!(status, StatusCode::OK);
+
+    let mut req = Request::builder()
+        .uri("/api/v1/me")
+        .body(Body::empty())
+        .expect("request");
+    req.extensions_mut()
+        .insert(axum::extract::ConnectInfo(peer));
+    send(&h.app, req).await;
+
+    let seen = h.upstream.received_requests().await.expect("requests");
+    assert_eq!(
+        seen[0].headers["x-forwarded-for"],
+        "198.51.100.1, 203.0.113.7"
+    );
+    assert_eq!(seen[1].headers["x-forwarded-for"], "203.0.113.7");
+}

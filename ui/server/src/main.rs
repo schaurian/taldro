@@ -73,9 +73,13 @@ async fn main() -> ExitCode {
     };
     tracing::info!(version = version(), %bind, %api_url, %public_origin, "taldro-ui listening");
 
-    if let Err(e) = axum::serve(listener, router(state))
-        .with_graceful_shutdown(shutdown())
-        .await
+    // With connect info, so the proxy can append the peer to `x-forwarded-for`.
+    if let Err(e) = axum::serve(
+        listener,
+        router(state).into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown())
+    .await
     {
         tracing::error!(error = %e, "server stopped");
         return ExitCode::FAILURE;
