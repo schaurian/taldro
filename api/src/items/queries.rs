@@ -58,7 +58,7 @@ pub enum ListScope {
 /// generic plan evaluates a branch's `$2 = n` once, as a one-time filter, and never opens the
 /// other two. Each branch is a keyset on an index whose order is the page's order --
 /// `(inventory_id, id)` for every item and `(inventory_id, parent_id, id)` for a level (migration
-/// 0032) -- and the row comparison is what ties the plan to that index: written as `id > $5` the
+/// 0030) -- and the row comparison is what ties the plan to that index: written as `id > $5` the
 /// primary key serves it too, and its perfect correlation won the generic plan, which then walked
 /// every other inventory's items to find this one's. Only the page's rows reach `items_view`.
 /// `tests/list_plan.rs` holds every scope to one page's worth of reads under a forced generic plan.
