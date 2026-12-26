@@ -78,8 +78,8 @@ async fn main() -> ExitCode {
         listener,
         router(state).into_make_service_with_connect_info::<std::net::SocketAddr>(),
     )
-        .with_graceful_shutdown(shutdown())
-        .await
+    .with_graceful_shutdown(shutdown())
+    .await
     {
         tracing::error!(error = %e, "server stopped");
         return ExitCode::FAILURE;

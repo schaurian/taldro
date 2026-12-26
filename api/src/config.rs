@@ -1003,10 +1003,7 @@ impl Config {
         let inventory_limit = match get("TALDRO_INVENTORY_LIMIT") {
             None => Some(DEFAULT_INVENTORY_LIMIT),
             Some(raw) => match raw.trim().parse::<u32>().map_err(|_| {
-                ConfigError::Invalid(
-                    "TALDRO_INVENTORY_LIMIT",
-                    format!("{raw:?} is not a count"),
-                )
+                ConfigError::Invalid("TALDRO_INVENTORY_LIMIT", format!("{raw:?} is not a count"))
             })? {
                 0 => None,
                 n => Some(n),

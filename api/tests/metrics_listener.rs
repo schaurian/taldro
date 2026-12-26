@@ -15,7 +15,12 @@ use tower::ServiceExt;
 #[sqlx::test]
 async fn metrics_are_not_served_on_the_public_listener(pool: PgPool) {
     let app = App::new(pool);
-    for header in [None, Some("x-forwarded-for"), Some("forwarded"), Some("x-real-ip")] {
+    for header in [
+        None,
+        Some("x-forwarded-for"),
+        Some("forwarded"),
+        Some("x-real-ip"),
+    ] {
         let headers: Vec<(&str, &str)> = header.map(|h| (h, "203.0.113.9")).into_iter().collect();
         let res = app
             .req_with_headers("GET", "/metrics", None, None, &headers)

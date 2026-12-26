@@ -3,9 +3,9 @@
 pub mod archive;
 pub mod model;
 
+use std::collections::HashSet;
 use std::future::Future;
 use std::io;
-use std::collections::HashSet;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
@@ -214,18 +214,16 @@ pub fn stream_paced<S: Send + 'static>(
     let task = tokio::spawn(async move {
         let _slot = slot;
         let paced = Stalled::with_floor(writer, pace.stall, pace.window, pace.min_bytes);
-        let written = match tokio::time::timeout(
-            pace.total,
-            archive::write(paced, pool, inventory_id, head),
-        )
-        .await
-        {
-            Ok(written) => written,
-            Err(_) => Err(anyhow::anyhow!(
-                "the export took longer than {}s",
-                pace.total.as_secs()
-            )),
-        };
+        let written =
+            match tokio::time::timeout(pace.total, archive::write(paced, pool, inventory_id, head))
+                .await
+            {
+                Ok(written) => written,
+                Err(_) => Err(anyhow::anyhow!(
+                    "the export took longer than {}s",
+                    pace.total.as_secs()
+                )),
+            };
         if let Err(e) = &written {
             tracing::warn!(error = format!("{e:#}"), %inventory_id, "the export stream ended early");
         }
@@ -518,9 +516,14 @@ mod tests {
         let me = Uuid::now_v7();
         let first = slots.take_for(me).expect("the first export");
         assert!(matches!(slots.take_for(me), Err(AppError::ExportBusy)));
-        let other = slots.take_for(Uuid::now_v7()).expect("another account is not blocked");
+        let other = slots
+            .take_for(Uuid::now_v7())
+            .expect("another account is not blocked");
         drop(first);
-        assert!(slots.take_for(me).is_ok(), "the turn comes back with the slot");
+        assert!(
+            slots.take_for(me).is_ok(),
+            "the turn comes back with the slot"
+        );
         drop(other);
         assert_eq!(slots.available(), SLOTS);
     }

@@ -3632,6 +3632,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description forbidden: a read-only token, or the caller already owns as many inventories as this server allows (details.reason inventory_limit, details.limit) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description payload_too_large */
             413: {
                 headers: {
@@ -3693,8 +3702,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description forbidden: a read-only token, or the archive holds more items than this server allows (details.reason) */
+            /** @description forbidden: a read-only token, the archive holds more items than this server allows, or the caller already owns as many inventories as this server allows (details.reason) */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description timeout: the upload did not finish within 120 seconds, or the import within 600 */
+            408: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5080,7 +5098,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description unavailable: details.reason export_busy, as many exports as this server runs at once are running; Retry-After says when to come back */
+            /** @description unavailable: details.reason export_busy, as many exports as this server runs at once are running, or this account already has one running; Retry-After says when to come back */
             503: {
                 headers: {
                     /** @description Seconds to wait */

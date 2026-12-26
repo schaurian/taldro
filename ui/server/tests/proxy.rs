@@ -983,7 +983,8 @@ async fn the_peer_is_appended_to_x_forwarded_for() {
         .header("x-forwarded-for", "198.51.100.1")
         .body(Body::empty())
         .expect("request");
-    req.extensions_mut().insert(axum::extract::ConnectInfo(peer));
+    req.extensions_mut()
+        .insert(axum::extract::ConnectInfo(peer));
     let (status, _, _) = send(&h.app, req).await;
     assert_eq!(status, StatusCode::OK);
 
@@ -991,10 +992,14 @@ async fn the_peer_is_appended_to_x_forwarded_for() {
         .uri("/api/v1/me")
         .body(Body::empty())
         .expect("request");
-    req.extensions_mut().insert(axum::extract::ConnectInfo(peer));
+    req.extensions_mut()
+        .insert(axum::extract::ConnectInfo(peer));
     send(&h.app, req).await;
 
     let seen = h.upstream.received_requests().await.expect("requests");
-    assert_eq!(seen[0].headers["x-forwarded-for"], "198.51.100.1, 203.0.113.7");
+    assert_eq!(
+        seen[0].headers["x-forwarded-for"],
+        "198.51.100.1, 203.0.113.7"
+    );
     assert_eq!(seen[1].headers["x-forwarded-for"], "203.0.113.7");
 }

@@ -97,12 +97,18 @@ mod tests {
             Err(AppError::Validation(_))
         ));
         assert!(check_strings(&doc(0, 4, 10), Some(10)).is_ok());
-        assert!(check_strings(&doc(0, 100, 1), Some(30)).is_ok(), "one item may carry 100");
+        assert!(
+            check_strings(&doc(0, 100, 1), Some(30)).is_ok(),
+            "one item may carry 100"
+        );
         assert!(matches!(
             check_strings(&doc(0, 5, 10), Some(10)),
             Err(AppError::Validation(_))
         ));
-        assert!(check_strings(&doc(1_000, 100, 10), None).is_ok(), "0 is no limit");
+        assert!(
+            check_strings(&doc(1_000, 100, 10), None).is_ok(),
+            "0 is no limit"
+        );
     }
 
     /// The hook, pure. `None` is every instance today.

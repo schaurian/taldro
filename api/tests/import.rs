@@ -1430,7 +1430,12 @@ async fn a_slow_upload_holds_no_slot_and_ends_at_its_deadline(pool: PgPool) {
     tokio::time::sleep(Duration::from_millis(300)).await;
 
     let res = app
-        .post_bytes("/inventories/import", &other.token, "application/zip", archive)
+        .post_bytes(
+            "/inventories/import",
+            &other.token,
+            "application/zip",
+            archive,
+        )
         .await;
     assert_eq!(
         res.status,
@@ -1478,7 +1483,10 @@ async fn a_retired_number_listed_twice_in_another_case_is_named(pool: PgPool) {
 /// create is a 201.
 #[sqlx::test]
 async fn the_inventory_limit_refuses_a_create_and_an_import_past_it(pool: PgPool) {
-    let app = App::with_config(pool, taldro::config::Config::for_tests_with_inventory_limit(2));
+    let app = App::with_config(
+        pool,
+        taldro::config::Config::for_tests_with_inventory_limit(2),
+    );
     let s = bootstrap(&app).await;
     let archive = manifest_only(&export_archive(&app, &s, s.inventory_id).await);
     app.post("/inventories", &s.token, json!({ "name": "Garage" }))

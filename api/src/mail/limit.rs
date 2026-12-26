@@ -171,7 +171,12 @@ pub fn resolve(
         return peer.to_canonical().to_string();
     }
     let entries: Vec<&str> = forwarded
-        .map(|v| v.split(',').map(str::trim).filter(|s| !s.is_empty()).collect())
+        .map(|v| {
+            v.split(',')
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .collect()
+        })
         .unwrap_or_default();
     for entry in entries.iter().rev() {
         match entry.parse::<std::net::IpAddr>() {
@@ -276,18 +281,34 @@ mod tests {
         let trusted: Vec<ipnet::IpNet> = vec!["10.0.0.0/8".parse().unwrap()];
         let ip = |s: &str| Some(s.parse::<std::net::IpAddr>().unwrap());
         // A client on the published port, naming somebody else.
-        assert_eq!(resolve(ip("203.0.113.7"), Some("198.51.100.1"), &trusted), "203.0.113.7");
-        assert_eq!(resolve(ip("203.0.113.7"), Some("198.51.100.1"), &[]), "203.0.113.7");
+        assert_eq!(
+            resolve(ip("203.0.113.7"), Some("198.51.100.1"), &trusted),
+            "203.0.113.7"
+        );
+        assert_eq!(
+            resolve(ip("203.0.113.7"), Some("198.51.100.1"), &[]),
+            "203.0.113.7"
+        );
         // Through the edge and the UI container: the client is the first untrusted entry from
         // the right, whatever the client put in front of it.
         assert_eq!(
-            resolve(ip("10.244.3.9"), Some("198.51.100.1, 203.0.113.7, 10.244.5.23"), &trusted),
+            resolve(
+                ip("10.244.3.9"),
+                Some("198.51.100.1, 203.0.113.7, 10.244.5.23"),
+                &trusted
+            ),
             "203.0.113.7"
         );
-        assert_eq!(resolve(ip("10.244.3.9"), Some("203.0.113.7"), &trusted), "203.0.113.7");
+        assert_eq!(
+            resolve(ip("10.244.3.9"), Some("203.0.113.7"), &trusted),
+            "203.0.113.7"
+        );
         // A trusted peer with no header, and a mapped IPv4 peer.
         assert_eq!(resolve(ip("10.244.3.9"), None, &trusted), "10.244.3.9");
-        assert_eq!(resolve(ip("::ffff:203.0.113.7"), Some("1.2.3.4"), &trusted), "203.0.113.7");
+        assert_eq!(
+            resolve(ip("::ffff:203.0.113.7"), Some("1.2.3.4"), &trusted),
+            "203.0.113.7"
+        );
         // In-process, no peer: the header as before.
         assert_eq!(resolve(None, Some("1.2.3.4, 5.6.7.8"), &[]), "5.6.7.8");
         assert_eq!(resolve(None, None, &[]), "unknown");

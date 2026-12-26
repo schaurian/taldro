@@ -407,7 +407,10 @@ pub async fn retired_numbers(
     .await
     .map_err(|e| {
         if is_unique_violation(&e) {
-            AppError::field("retired_numbers", "a number is claimed twice in this archive")
+            AppError::field(
+                "retired_numbers",
+                "a number is claimed twice in this archive",
+            )
         } else {
             AppError::from(e)
         }

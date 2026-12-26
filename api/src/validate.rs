@@ -1,7 +1,7 @@
 use icu_normalizer::ComposingNormalizerBorrowed;
 use icu_properties::props::{
-    CanonicalCombiningClass, DefaultIgnorableCodePoint, Emoji, EmojiModifier,
-    ExtendedPictographic, GeneralCategory, GeneralCategoryGroup, UnifiedIdeograph,
+    CanonicalCombiningClass, DefaultIgnorableCodePoint, Emoji, EmojiModifier, ExtendedPictographic,
+    GeneralCategory, GeneralCategoryGroup, UnifiedIdeograph,
 };
 use icu_properties::{CodePointMapData, CodePointSetData};
 
@@ -142,8 +142,10 @@ fn is_allowed_in_context(chars: &[char], i: usize, flag: &[bool]) -> bool {
         // half form an Indic script builds with a virama. NOT between two letters: there it joins
         // nothing anyone can see, and `\u{0431}\u{200D}\u{043E}` is a second spelling of a word.
         ZWJ => {
-            (set(&|b| pictographic(b) || modifier(b) || b == '\u{FE0F}', before)
-                && set(&pictographic, after))
+            (set(
+                &|b| pictographic(b) || modifier(b) || b == '\u{FE0F}',
+                before,
+            ) && set(&pictographic, after))
                 || (set(&virama, before) && set(&letter_or_mark, after))
         }
         // Ordinary spelling in Persian and in Indic scripts: between two letters (or marks) of a
@@ -158,9 +160,10 @@ fn is_allowed_in_context(chars: &[char], i: usize, flag: &[bool]) -> bool {
             None => false,
         },
         // Ideographic variation selectors pick a glyph of the CJK ideograph before them.
-        '\u{E0100}'..='\u{E01EF}' => {
-            set(&|b| CodePointSetData::new::<UnifiedIdeograph>().contains(b), before)
-        }
+        '\u{E0100}'..='\u{E01EF}' => set(
+            &|b| CodePointSetData::new::<UnifiedIdeograph>().contains(b),
+            before,
+        ),
         // Mongolian free variation selectors pick a form of the Mongolian letter before them.
         '\u{180B}'..='\u{180D}' | '\u{180F}' => {
             set(&|b| ('\u{1820}'..='\u{18AA}').contains(&b), before)
