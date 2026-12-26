@@ -11,7 +11,9 @@ object FeedbackMail {
     const val ADDRESS = "taldro@schauer.to"
     const val SUBJECT = "taldro feedback"
     const val LABEL = "Help & feedback"
-    const val SENTENCE = "Opens your mail app. Or write to $ADDRESS."
+
+    /** The line under the button, naming the address the draft goes to: the server operator's, when they named one. */
+    fun sentence(address: String): String = "Opens your mail app. Or write to $address."
 
     /**
      * The draft's address, subject and body. The body starts with two empty lines for the reader's own words and
@@ -22,10 +24,11 @@ object FeedbackMail {
         version: String,
         platform: String,
         osVersion: String,
+        address: String = ADDRESS,
     ): String {
         val body =
             listOf("", "", "---", "Version: $version", "Platform: $platform", "OS: $osVersion").joinToString("\n")
-        return "mailto:$ADDRESS?subject=${SUBJECT.encodeURLParameter()}&body=${body.encodeURLParameter()}"
+        return "mailto:$address?subject=${SUBJECT.encodeURLParameter()}&body=${body.encodeURLParameter()}"
     }
 }
 

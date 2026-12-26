@@ -10,8 +10,10 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import com.taldro.app.net.ServerLegal
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.LegalLinks
+import com.taldro.app.ui.components.LocalServerLegal
 import com.taldro.app.ui.screens.SignInActions
 import com.taldro.app.ui.screens.SignInScreen
 import com.taldro.app.ui.theme.TaldroTheme
@@ -59,6 +61,42 @@ class LegalLinksTest {
         compose.onAllNodes(hasClickAction()).assertCountEquals(1)
         compose.onNodeWithTag(Tags.LEGAL_PRIVACY).performClick()
         assertEquals(listOf("https://taldro.com/privacy"), opened)
+    }
+
+    /**
+     * A self-hosted server's own policy replaces taldro.com's. Mutation: open `Legal.PRIVACY_URL` instead of the
+     * provided URL in `LegalLinks` -> "expected:<[https://example.org/privacy]>".
+     */
+    @Test
+    fun aSelfHostedServerLinksItsOperatorsPolicy() {
+        compose.setContent {
+            CompositionLocalProvider(
+                LocalUriHandler provides uriHandler,
+                LocalServerLegal provides ServerLegal("https://example.org/privacy", null, null),
+            ) {
+                TaldroTheme(darkTheme = false) { LegalLinks() }
+            }
+        }
+        compose.onNodeWithTag(Tags.LEGAL_PRIVACY).performClick()
+        assertEquals(listOf("https://example.org/privacy"), opened)
+    }
+
+    /**
+     * MUST-RUN (privacy): an operator who named no policy gets no link -- taldro.com's does not speak for their
+     * server. Mutation: fall back to `Legal.PRIVACY_URL` when the server's is null -> "Expected '0' nodes but
+     * found '1'".
+     */
+    @Test
+    fun aServerWithNoPolicyShowsNoLink() {
+        compose.setContent {
+            CompositionLocalProvider(
+                LocalUriHandler provides uriHandler,
+                LocalServerLegal provides ServerLegal(null, null, null),
+            ) {
+                TaldroTheme(darkTheme = false) { LegalLinks() }
+            }
+        }
+        compose.onAllNodes(hasClickAction()).assertCountEquals(0)
     }
 
     /** Mutation: drop `LegalLinks(...)` from `SignInScreen` -> "Failed to perform performScrollTo... legal.privacy". */

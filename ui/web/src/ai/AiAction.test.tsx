@@ -17,6 +17,7 @@ function props(over: Partial<Parameters<typeof AiAction>[0]> = {}) {
     error: null,
     counter: NO_COUNTER,
     generic: false,
+    disclosureLink: 'https://taldro.com/privacy#en-9',
     testId: 'new.aiAction',
     ...over,
   }

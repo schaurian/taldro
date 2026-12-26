@@ -72,6 +72,14 @@ config:
   # (the web UI's proxy never passes their credential on), and the Printers page shows it in the
   # pairing command. Optional: without it the page shows `<api url>`.
   publicApiUrl: ""
+  # The privacy policy, its AI section, and the help address the web UI and the apps link
+  # (TALDRO_PRIVACY_URL, TALDRO_PRIVACY_AI_URL, TALDRO_SUPPORT_EMAIL). The defaults are the hosted
+  # instance's: taldro.com's policy speaks for taldro.com's servers only, so on your own instance
+  # set your own -- or "" for none, which draws no link (examples/selfhost.yaml does that).
+  # An empty supportEmail mails the taldro project from "Help & feedback".
+  privacyUrl: "https://taldro.com/privacy"
+  aiPrivacyUrl: "https://taldro.com/privacy#en-9"
+  supportEmail: ""
   # Demo mode (spec D2 of docs/superpowers/specs/2026-10-13-demo-instance-design.md): true renders
   # TALDRO_DEMO=on, a public instance of anonymous 30-minute guests. The binary then refuses to
   # boot with smtp.host, or AI on any access but `taste`. The other three TALDRO_DEMO_*

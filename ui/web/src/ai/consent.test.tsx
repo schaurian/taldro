@@ -12,7 +12,6 @@ import {
   AI_CONSENT_TITLE,
   ASK_SEND,
   DRAFT_ACTION,
-  PRIVACY_URL,
 } from '@/ai/copy'
 import { dropPhoto } from '@/ai/photoHandoff'
 import { InventoryContext, caps } from '@/api/roles'
@@ -20,7 +19,14 @@ import type { ImageWrite } from '@/api/types'
 import * as imageWrite from '@/lib/imageWrite'
 import { NewPage } from '@/routes/items/NewPage'
 
-import { aiDraft, askAnswer, inventory, myAi, serverWithAi } from '../../test/fixtures'
+import {
+  HOSTED_LEGAL,
+  aiDraft,
+  askAnswer,
+  inventory,
+  myAi,
+  serverWithAi,
+} from '../../test/fixtures'
 import { base } from '../../test/handlers'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { server } from '../../test/server'
@@ -100,7 +106,7 @@ describe('the permission to send content to the AI provider', () => {
     expect(dialog).toHaveTextContent(/deletes what it receives within 30 days/)
     expect(within(dialog).getByRole('link', { name: 'Privacy policy' })).toHaveAttribute(
       'href',
-      PRIVACY_URL,
+      HOSTED_LEGAL.privacy_url,
     )
     await userEvent.click(within(dialog).getByRole('button', { name: AI_CONSENT_NOT_NOW }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())

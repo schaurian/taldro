@@ -292,7 +292,14 @@ class FakeTaldroServer(
                     put("max_lines", 40)
                 }
             }
+            serverLegal?.let { put("legal", it) }
         }
+
+    /**
+     * `GET /server`'s `legal`, the operator's own links. Null leaves the key out, which is a server older than
+     * the field; a test about a self-hosted server sets the object it sends.
+     */
+    var serverLegal: JsonObject? = null
 
     /** Counts requests and nothing else: the ids are `fake-req-1`, `fake-req-2`, … whatever a test seeded. */
     private var sequence = 0

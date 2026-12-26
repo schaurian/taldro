@@ -157,6 +157,8 @@ data:
   RUST_LOG: "info"
   TALDRO_REGISTRATION: "invite"
   TALDRO_REMINDER_CHANNELS: "email"
+  TALDRO_PRIVACY_URL: "https://taldro.com/privacy"
+  TALDRO_PRIVACY_AI_URL: "https://taldro.com/privacy#en-9"
   TMPDIR: /tmp
   TALDRO_EMBEDDINGS: "off"
 

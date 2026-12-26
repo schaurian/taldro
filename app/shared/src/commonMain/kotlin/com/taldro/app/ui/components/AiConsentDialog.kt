@@ -39,6 +39,7 @@ fun AiConsentDialog(
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     val uri = LocalUriHandler.current
+    val privacyUrl = LocalServerLegal.current.privacyUrl
     AlertDialog(
         onDismissRequest = consent::notNow,
         modifier = Modifier.testTag(Tags.AI_CONSENT_DIALOG),
@@ -53,11 +54,13 @@ fun AiConsentDialog(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                TaldroTextButton(
-                    onClick = { uri.openUri(AiCopy.PRIVACY_URL) },
-                    contentPadding = PaddingValues(0.dp),
-                    modifier = Modifier.testTag(Tags.AI_CONSENT_PRIVACY),
-                ) { Text(AiCopy.PRIVACY_POLICY, textDecoration = TextDecoration.Underline) }
+                if (privacyUrl != null) {
+                    TaldroTextButton(
+                        onClick = { uri.openUri(privacyUrl) },
+                        contentPadding = PaddingValues(0.dp),
+                        modifier = Modifier.testTag(Tags.AI_CONSENT_PRIVACY),
+                    ) { Text(AiCopy.PRIVACY_POLICY, textDecoration = TextDecoration.Underline) }
+                }
                 if (error != null) {
                     Text(
                         AiCopy.CONSENT_FAILED,

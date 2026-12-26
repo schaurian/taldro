@@ -122,9 +122,11 @@ export function aiDisclosure(generic: boolean): string {
     ? 'AI runs on this server’s own AI endpoint, only when you use it.'
     : 'AI by Anthropic, only when you use it.'
 }
-/** The link after it on a server that uses Anthropic: the privacy policy's AI section. */
+/**
+ * The link after it on a server that uses Anthropic: the privacy policy's AI section, at the
+ * address this server's operator configured (`useLegal().aiPrivacyUrl`).
+ */
 export const AI_DISCLOSURE_LINK = 'What is sent'
-export const AI_DISCLOSURE_URL = 'https://taldro.com/privacy#en-9'
 
 // --- Permission to send content to the AI provider (App Store 5.1.2(i)) ---
 
@@ -137,7 +139,6 @@ export const AI_CONSENT_NOT_NOW = 'Not now'
 /** The account card's switch: on is `ai_consent_at` set, off is every AI route answering 403. */
 export const AI_CONSENT_LABEL = 'Allow AI features'
 export const PRIVACY_POLICY = 'Privacy policy'
-export const PRIVACY_URL = 'https://taldro.com/privacy'
 /** `403 forbidden`, `details.reason = "ai_consent_required"`: revoked elsewhere since this page read it. */
 export const AI_CONSENT_NEEDED = 'AI is not allowed on this account. Try again to allow it.'
 

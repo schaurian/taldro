@@ -964,6 +964,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inventories/{inv}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The insurance report of the inventory, or of one box and everything inside it. */
+        get: operations["inventory_report"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventories/{inv}/search": {
         parameters: {
             query?: never;
@@ -1968,6 +1985,17 @@ export interface components {
             item: components["schemas"]["AskItem"];
             reason: components["schemas"]["UndoLeft"];
         };
+        /** @description The operator's own links (`TALDRO_PRIVACY_URL`, `TALDRO_PRIVACY_AI_URL`,
+         *     `TALDRO_SUPPORT_EMAIL`). `null` means the operator set none, and a client draws no link rather
+         *     than taldro.com's, whose policy does not speak for this server. */
+        LegalInfo: {
+            /** @description The part of it about the AI provider; the privacy policy itself unless set apart. */
+            ai_privacy_url?: string | null;
+            /** @description This instance's privacy policy, an http(s) URL. */
+            privacy_url?: string | null;
+            /** @description Where "Help & feedback" mails go. `null`: the taldro project's own address. */
+            support_email?: string | null;
+        };
         /** @enum {string} */
         LineKind: "item" | "consumable" | "food" | "packaging" | "service" | "fee" | "deposit" | "voucher" | "discount";
         LoginRequest: {
@@ -2750,6 +2778,10 @@ export interface components {
              *     to draw a button, and whether the relay happens to be up is what the request that button
              *     makes finds out. Probing it here would put an SMTP dial on an anonymous route. */
             email: boolean;
+            /** @description Where this instance's privacy policy and help live. Always sent; declared optional so a
+             *     client can tell a server older than the field (absent: keep its own built-in links) from
+             *     one whose operator set none (present, with nulls: draw no link). */
+            legal?: components["schemas"]["LegalInfo"];
             /** @description `invite`: registration needs an invite code, so a client shows the invite flow rather
              *     than a "Register" link. */
             registration: components["schemas"]["Registration"];
@@ -3003,6 +3035,7 @@ export type SchemaJobResult = components['schemas']['JobResult'];
 export type SchemaJobState = components['schemas']['JobState'];
 export type SchemaLabelContent = components['schemas']['LabelContent'];
 export type SchemaLeftItem = components['schemas']['LeftItem'];
+export type SchemaLegalInfo = components['schemas']['LegalInfo'];
 export type SchemaLineKind = components['schemas']['LineKind'];
 export type SchemaLoginRequest = components['schemas']['LoginRequest'];
 export type SchemaLookupMatch = components['schemas']['LookupMatch'];
@@ -7850,6 +7883,82 @@ export interface operations {
             /** @description not_found: no such inventory or receipt, or the caller is not a member */
             404: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    inventory_report: {
+        parameters: {
+            query?: {
+                /** @description `pdf` (the default) or `csv`. */
+                format?: "pdf" | "csv";
+                /** @description An item of this inventory: the report covers it and everything inside it. Absent for the
+                 *     whole inventory. */
+                box?: string;
+            };
+            header?: never;
+            path: {
+                inv: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report, `application/pdf` or `text/csv` by `format`; the file name is in Content-Disposition. At most 20 000 items; a larger scope is cut there and the report says so */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": number[];
+                    "text/csv": string;
+                };
+            };
+            /** @description bad_request: the inventory id, `box` or `format` is malformed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_found: no such inventory, the caller is not a member, or `box` is not a live item of this inventory */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description rate_limited: one report per member, inventory and format per 10 seconds; details.retry_after_seconds says how long is left */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unavailable: details.reason export_busy, as many exports and reports as this server builds at once are running; Retry-After says when to come back */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content: {

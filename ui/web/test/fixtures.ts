@@ -247,6 +247,16 @@ export function lookupResponse(matches: LookupMatch[]): LookupResponse {
  * about a server with no mail says so explicitly -- `serverInfo({ email: false })` -- which is
  * also the only way to read that test and know what it is about.
  */
+/**
+ * What the hosted instance's chart configures (deploy/helm/taldro/values.yaml), and so what this
+ * suite's default server names. A test about a self-hosted server overrides `legal`.
+ */
+export const HOSTED_LEGAL = {
+  privacy_url: 'https://taldro.com/privacy',
+  ai_privacy_url: 'https://taldro.com/privacy#en-9',
+  support_email: null,
+} as const
+
 export function serverInfo(over: Partial<ServerInfo> = {}): ServerInfo {
   return {
     version: '0.0.0-test',
@@ -264,6 +274,7 @@ export function serverInfo(over: Partial<ServerInfo> = {}): ServerInfo {
     },
     // Not a demo: every real server sends the key, and null is what prod sends (spec D12).
     demo: null,
+    legal: { ...HOSTED_LEGAL },
     ...over,
   }
 }

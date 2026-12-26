@@ -158,6 +158,19 @@ say "what the server tells a client about itself"
 curl -sSf -o "$BODY" "$API/api/v1/server"
 [ "$(field registration)" = invite ] || fail "GET /server does not report invite-only"
 [ "$(field email)" = False ] || fail "GET /server reports mail on, and nothing configured one"
+# A build from this checkout names the release its source is at, never a bare `dev` that a bug
+# report cannot place (deploy/Dockerfile). Unless the caller named it, as `TALDRO_VERSION=$(git
+# describe …) docker compose build` does.
+EXPECTED_VERSION=${TALDRO_VERSION:-v$(cat ../version.txt)-source}
+[ "$(field version)" = "$EXPECTED_VERSION" ] \
+  || fail "GET /server reports version $(field version), not $EXPECTED_VERSION"
+reported_ui=$(docker compose exec -T ui /usr/local/bin/taldro-ui --version)
+grep -qF "$EXPECTED_VERSION" <<<"$reported_ui" || fail "the web UI's binary reports $reported_ui, not $EXPECTED_VERSION"
+echo "version: $EXPECTED_VERSION, api and ui"
+# Nothing in .env names a privacy policy, so the clients are told there is none -- not taldro.com's,
+# which does not speak for this server.
+[ "$(field legal.privacy_url)" = "${TALDRO_PRIVACY_URL:-None}" ] \
+  || fail "GET /server names privacy policy $(field legal.privacy_url), not ${TALDRO_PRIVACY_URL:-none}"
 
 say "a forgotten password, with mail off: set again on the server"
 # README, "Somebody forgot their password". Last, because it signs the first account out everywhere.
