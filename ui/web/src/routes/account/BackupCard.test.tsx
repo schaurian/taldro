@@ -6,6 +6,7 @@ import type { BackupStatus } from '@/api/types'
 
 import { base } from '../../../test/handlers'
 import { render } from '../../../test/render'
+import { renderWithRouter } from '../../../test/renderWithRouter'
 import { server } from '../../../test/server'
 
 import { BackupCard, BackupLine } from './BackupCard'
@@ -67,7 +68,7 @@ describe('BackupLine', () => {
 describe('BackupCard', () => {
   /** Mutation: render the card while loading or on an error -> the heading shows for a member. */
   it('is absent for a member, whom the server answers 403', async () => {
-    render(<BackupCard />)
+    await renderWithRouter(<BackupCard />)
     // The default handler answers 403; wait for the request to settle before looking.
     await new Promise((r) => setTimeout(r, 50))
     expect(screen.queryByRole('heading', { name: 'Backups' })).not.toBeInTheDocument()
@@ -75,7 +76,7 @@ describe('BackupCard', () => {
 
   it('shows the operator the line', async () => {
     server.use(http.get(`${base}/server/backup`, () => HttpResponse.json(status())))
-    render(<BackupCard />)
+    await renderWithRouter(<BackupCard />)
     expect(await screen.findByRole('heading', { name: 'Backups' })).toBeInTheDocument()
     expect(screen.getByText(/Last backup:/)).toBeInTheDocument()
   })

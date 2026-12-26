@@ -1190,6 +1190,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/server/backup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The scheduled backups' state, for the instance's operator (its oldest account) only. */
+        get: operations["backup_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1335,6 +1352,38 @@ export interface components {
         AuthResponse: {
             token: string;
             user: components["schemas"]["UserDto"];
+        };
+        /**
+         * @description How the backups stand, in one word the clients style by.
+         * @enum {string}
+         */
+        BackupState: "off" | "pending" | "ok" | "stale" | "failing";
+        /** @description `GET /server/backup`. */
+        BackupStatus: {
+            /**
+             * Format: int64
+             * @description `TALDRO_BACKUP_INTERVAL` in seconds; null when backups are off.
+             */
+            interval_seconds: number | null;
+            /**
+             * Format: int32
+             * @description How many inventories the last successful run held.
+             */
+            inventories: number | null;
+            /**
+             * Format: int32
+             * @description `TALDRO_BACKUP_KEEP`; null when backups are off.
+             */
+            keep: number | null;
+            /** Format: date-time */
+            last_attempt_at: string | null;
+            /** @description The latest failure, until a run succeeds. */
+            last_error: string | null;
+            /** Format: date-time */
+            last_error_at: string | null;
+            /** Format: date-time */
+            last_success_at: string | null;
+            state: components["schemas"]["BackupState"];
         };
         /**
          * @description Why one op cannot be done as it stands now. A client sends a blocked op's index in `skip`.
@@ -2702,6 +2751,8 @@ export type SchemaAskAnswer = components['schemas']['AskAnswer'];
 export type SchemaAskItem = components['schemas']['AskItem'];
 export type SchemaAskRequest = components['schemas']['AskRequest'];
 export type SchemaAuthResponse = components['schemas']['AuthResponse'];
+export type SchemaBackupState = components['schemas']['BackupState'];
+export type SchemaBackupStatus = components['schemas']['BackupStatus'];
 export type SchemaBlocked = components['schemas']['Blocked'];
 export type SchemaChangeEmailRequest = components['schemas']['ChangeEmailRequest'];
 export type SchemaChangePasswordRequest = components['schemas']['ChangePasswordRequest'];
@@ -8287,6 +8338,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ServerInfo"];
+                };
+            };
+        };
+    };
+    backup_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description How the scheduled backups stand */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupStatus"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description forbidden: only the instance's operator, its oldest account, sees this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };
