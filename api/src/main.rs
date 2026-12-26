@@ -84,6 +84,12 @@ async fn serve() -> anyhow::Result<()> {
         .clone()
         .map(|backup| taldro::backup::spawn(pool.clone(), backup));
     let state = AppState::new(pool, config)?;
+    // A demo's guests come and go in thirty minutes; reminders are for households.
+    let reminders = if state.config.demo.is_none() {
+        taldro::tasks::spawn_reminders(state.clone())
+    } else {
+        None
+    };
     // A demo instance builds (or re-verifies) its two template inventories before it listens:
     // a start without them would fail, so a boot that cannot build them must not come up.
     let demo_loop = if state.config.demo.is_some() {
@@ -154,6 +160,9 @@ async fn serve() -> anyhow::Result<()> {
     housekeeping.abort();
     if let Some(backups) = &backups {
         backups.abort();
+    }
+    if let Some(reminders) = reminders {
+        reminders.abort();
     }
     if let Some(demo_loop) = demo_loop {
         demo_loop.abort();

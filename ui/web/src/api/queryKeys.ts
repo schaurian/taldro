@@ -60,6 +60,10 @@ export const qk = {
   receiptText: (inv: string, id: string) => ['receiptText', inv, id] as const,
   /** A stored receipt's metadata: its kind decides how **Receipt** opens it. */
   receipt: (inv: string, id: string) => ['receipt', inv, id] as const,
+  /** This account's reminder settings and the channels the server offers. */
+  reminders: () => ['reminders'] as const,
+  /** One item's maintenance tasks. */
+  maintenance: (inv: string, id: string) => ['maintenance', inv, id] as const,
 }
 
 /**
@@ -102,6 +106,8 @@ function contentKeys(inv: string): QueryKey[] {
     // A stored receipt's text (#377): an editor's, removed with the inventory like the rest.
     ['receiptText', inv],
     ['receipt', inv],
+    // Maintenance tasks: removed with the inventory; a trash or purge of the item ends them too.
+    ['maintenance', inv],
     qk.trash(inv),
     qk.inventory(inv),
   ]

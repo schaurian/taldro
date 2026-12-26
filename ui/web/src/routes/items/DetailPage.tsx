@@ -47,6 +47,7 @@ import { useAi } from '@/api/useServerInfo'
 import { PrintNote } from '@/routes/printers/PrintNote'
 import { RECEIPT_ENTRY_ITEM } from '@/routes/receipts/receiptCopy'
 import { DemoLock } from '@/demo/DemoLock'
+import { RemindersSection } from '@/reminders/RemindersSection'
 
 import { AddedLine } from './DuplicateHints'
 import { PurchaseSection } from './PurchaseSection'
@@ -512,6 +513,14 @@ export function DetailPage({ id }: { id: string }) {
             </DemoLock>
           ) : null
         }
+      />
+
+      {/* Warranty and maintenance reminders (spec 2026-12-25-reminders). */}
+      <RemindersSection
+        inv={inv}
+        id={id}
+        warrantyUntil={item.purchase?.warranty_until ?? null}
+        canWrite={caps.write}
       />
 
       <Paper component="section" withBorder radius="lg" p="md" bg="var(--card)">

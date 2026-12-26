@@ -338,6 +338,40 @@ const API = [
       },
     ],
   ],
+  // Reminders (docs/superpowers/specs/2026-12-25-reminders.md): every channel offered and one
+  // task, so the account card and the item's maintenance section are audited filled in.
+  [
+    'GET',
+    /^\/api\/v1\/me\/reminders$/,
+    {
+      warranty: true,
+      warranty_days: 30,
+      maintenance: true,
+      email: true,
+      ntfy_server: 'https://ntfy.sh',
+      ntfy_topic: 'workshop-a11y',
+      webhook_url: null,
+      available_channels: ['email', 'ntfy', 'webhook'],
+      send_hour_utc: 7,
+    },
+  ],
+  [
+    'GET',
+    new RegExp(`^${I}/items/[^/]+/maintenance$`),
+    {
+      tasks: [
+        {
+          id: '99999999-9999-7999-8999-999999999999',
+          item_id: drill.id,
+          title: 'Replace the brushes',
+          every: 6,
+          unit: 'month',
+          next_due: '2027-06-25',
+          last_done: null,
+        },
+      ],
+    },
+  ],
   ['GET', /^\/api\/v1\/inventories$/, [inventory]],
   ['GET', new RegExp(`^${I}$`), inventory],
   ['GET', new RegExp(`^${I}/items/[^/]+/image$`), PNG],
