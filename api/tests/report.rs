@@ -339,7 +339,7 @@ async fn render_sample(pool: PgPool) {
         for (i, t) in things.iter().enumerate() {
             n += 1;
             let parent = if i % 2 == 0 { r } else { shelf };
-            let currency = if n % 5 == 0 { "USD" } else { "EUR" };
+            let currency = if n.is_multiple_of(5) { "USD" } else { "EUR" };
             let brand = ["Bosch", "Sony", "Makita", "Miele", "LG"][n as usize % 5];
             let quantity = 1 + i32::from(n % 3);
             let price = 1999 + i64::from(n) * 7319;
