@@ -405,4 +405,34 @@ if grep -q 'TALDRO_PUBLIC_API_URL' "$tmp/default.configmap.yaml"; then
   exit 1
 fi
 
+# Scheduled backups (spec 2026-12-25): off renders nothing (the goldens above prove it), on renders
+# a valid claim, the mount and the three variables, and two replicas on a ReadWriteOnce claim are
+# refused rather than left to hang a rollout.
+helm template taldro "$CHART" --set postgresql.auth.password=devpw --set backup.enabled=true \
+  --set backup.interval=6h > "$tmp/backup.yaml"
+kubeconform -strict -summary -kubernetes-version "$KUBE_VERSION" \
+  -schema-location default -schema-location "$CRDS" "$tmp/backup.yaml"
+for want in '^  name: taldro-backups$' '^              mountPath: /var/lib/taldro/backups$' \
+  '^            - name: TALDRO_BACKUP_INTERVAL$' '^              value: "6h"$' '^            claimName: taldro-backups$'; do
+  grep -qE "$want" "$tmp/backup.yaml" \
+    || { echo "chart-lint: the backup render lacks $want" >&2; exit 1; }
+done
+# A ReadWriteOnce claim cannot follow a surge pod to another node: Recreate, and no rollingUpdate
+# block (the API refuses one beside Recreate). ReadWriteMany keeps the rolling update.
+grep -qE '^    type: Recreate$' "$tmp/backup.yaml" \
+  || { echo "chart-lint: backups on a ReadWriteOnce claim must update by Recreate" >&2; exit 1; }
+if grep -q 'rollingUpdate:' "$tmp/backup.yaml"; then
+  echo "chart-lint: a Recreate strategy must not carry a rollingUpdate block" >&2
+  exit 1
+fi
+helm template taldro "$CHART" --set postgresql.auth.password=devpw --set backup.enabled=true \
+  --set 'backup.persistence.accessModes={ReadWriteMany}' > "$tmp/backup-rwx.yaml"
+grep -qE '^    type: RollingUpdate$' "$tmp/backup-rwx.yaml" \
+  || { echo "chart-lint: a ReadWriteMany backup claim keeps the rolling update" >&2; exit 1; }
+if helm template taldro "$CHART" --set postgresql.auth.password=devpw --set backup.enabled=true \
+  --set replicaCount=2 > /dev/null 2>&1; then
+  echo "chart-lint: two replicas on a ReadWriteOnce backup claim must not render" >&2
+  exit 1
+fi
+
 echo "chart ok (staging and prod assertions pass; taldro and taldro-staging render identically apart from helm.sh/chart)"

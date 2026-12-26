@@ -100,6 +100,15 @@ services:
       # working on word matches alone, which is what a small machine may want. Matched
       # exhaustively, so it carries a default here too.
       TALDRO_EMBEDDINGS: ${TALDRO_EMBEDDINGS:-on}
+      # Scheduled backups: every inventory's export archive, into the `backups` volume below, kept
+      # for the last TALDRO_BACKUP_KEEP runs. ../docs/self-hosting.md, "Backups". Empty turns it off.
+      TALDRO_BACKUP_DIR: ${TALDRO_BACKUP_DIR-/var/lib/taldro/backups}
+      TALDRO_BACKUP_INTERVAL: ${TALDRO_BACKUP_INTERVAL:-24h}
+      TALDRO_BACKUP_KEEP: ${TALDRO_BACKUP_KEEP:-3}
+    volumes:
+      # A named volume by default. To keep the copies off this disk, bind-mount another one -- a
+      # USB disk, a NAS share, an rclone mount -- with TALDRO_BACKUP_VOLUME=/path/on/the/host.
+      - ${TALDRO_BACKUP_VOLUME:-backups}:/var/lib/taldro/backups
     ports:
       # The apps talk to this port. The browser does not - it talks to the UI below, which is the
       # only thing that holds a session.
@@ -216,6 +225,8 @@ services:
 
 volumes:
   pgdata:
+  # Scheduled backups (TALDRO_BACKUP_DIR). `docker compose down -v` deletes this one too.
+  backups:
   # Only created when the profile that uses it runs; declaring them costs nothing otherwise.
   caddy_data:
   caddy_config:
