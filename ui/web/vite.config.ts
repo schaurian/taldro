@@ -20,7 +20,11 @@ function keepDist(): Plugin {
 export default defineConfig({
   plugins: [react(), keepDist()],
   resolve: { alias: { '@': new URL('./src', import.meta.url).pathname } },
-  build: { target: 'es2022', sourcemap: true },
+  // No source maps in the shipped build (web audit 2026-12-25, #15): `rust-embed` serves every
+  // file in `dist`, so the 4.4 MB of maps -- the whole unminified source -- were public on every
+  // deployment. `'hidden'` would only drop the comment and still embed the files. For a bundle
+  // analysis, build locally with `npx vite build --sourcemap`.
+  build: { target: 'es2022', sourcemap: false },
   server: {
     port: 5173,
     strictPort: true,

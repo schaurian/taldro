@@ -134,7 +134,9 @@ describe('the demo greys out what it does not offer', () => {
   it('the item page: printing its label', async () => {
     onDemo()
     const { router } = await mountAt(`/inv/${inv}/items/${item(1).id}`)
-    await expectLocked(() => screen.getByRole('link', { name: 'Print label' }))
+    // On a phone the action sits behind More (web audit 2026-12-25, #12).
+    await userEvent.click(await screen.findByRole('button', { name: 'More actions' }))
+    await expectLocked(() => screen.getByText('Print label').closest('a, button') as HTMLElement)
     expect(router.state.location.pathname).toBe(`/inv/${inv}/items/${item(1).id}`)
     expect(writes()).toEqual([])
   })
@@ -151,7 +153,8 @@ describe('the demo greys out what it does not offer', () => {
 describe('off demo nothing is greyed out', () => {
   it('the item page keeps its print action', async () => {
     await mountAt(`/inv/${inv}/items/${item(1).id}`)
-    const link = await screen.findByRole('link', { name: 'Print label' })
+    await userEvent.click(await screen.findByRole('button', { name: 'More actions' }))
+    const link = (await screen.findByText('Print label')).closest('a, button') as HTMLElement
     expect(link.closest('[data-demo-lock]')).toBeNull()
     expect(link.getAttribute('aria-disabled')).not.toBe('true')
   })

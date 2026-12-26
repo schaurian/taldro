@@ -1,5 +1,8 @@
 # Plans and capacity on Android — captures
 
+> **Superseded 2026-12-22: no paid plans; open source, self-hosted only.** The plan surfaces this describes were
+> removed (migration `0027_drop_paid_plans`). Kept as history.
+
 The Android half of the plan surfaces' parity pairs: the same eleven surfaces, in the same states, as the web's
 `plans.md`, named `PL<nn>-android-<scheme>.png` beside the web's `PL<nn>-web-<scheme>.png`. Composed by
 `app/androidApp/src/androidTest/kotlin/com/taldro/app/android/PlanShotsTest.kt` from fixed state -- no view model,

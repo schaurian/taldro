@@ -43,7 +43,8 @@ class NfcTagScanner(
     private var armed = false
 
     // `Tag.uid()` is shared with the OS launch path (`NfcTagIntents`): one derivation, so a tag that launched the
-    // app and one read here produce the same `ScannedTag` for the same bytes.
+    // app and one read here produce the same `ScannedTag` for the same bytes. The UID is the rule on iOS too
+    // (`ScannedTag.nfcRead`), so the same sticker is the same tag on both phones.
     private val callback =
         NfcAdapter.ReaderCallback { tag ->
             flow.tryEmit(ScannedTag.nfc(tag.uid(), clock.now()))

@@ -32,6 +32,95 @@ pub async fn get_item(
     .ok_or(AppError::NotFound("item"))
 }
 
+/// Which live items one page of `GET /items` is cut from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ListScope {
+    /// Every live item of the inventory.
+    All,
+    /// Only the top level (`parent=root`).
+    Root,
+    /// Only the children of this item.
+    Children(Uuid),
+}
+
+/// One page of live items in id order, after `cursor` (exclusive), at most `limit` of them;
+/// `pattern` is an already escaped `ilike` pattern matched against name or description.
+///
+/// Shaped for the GENERIC plan, because that is the plan it runs under: sqlx prepares every
+/// `query!` once per connection, and after five executions Postgres may keep one plan for every
+/// argument. The single statement this replaces filtered with `($3::uuid is null or parent_id =
+/// $3)` and `($5::uuid is null or id > $5)`, which no index can serve until the values are known,
+/// so its generic plan read and joined the whole inventory through `items_view` -- every row's
+/// photo, purchase, tags, number and child count -- and sorted it to keep one page: 30-50 ms per
+/// page at 20 000 items, for a page that costs 1 ms (measured, `perf-api` PR).
+///
+/// So the page is picked first, from `items` alone, by one of three branches gated on `$2`: a
+/// generic plan evaluates a branch's `$2 = n` once, as a one-time filter, and never opens the
+/// other two. Each branch is a keyset on an index whose order is the page's order --
+/// `(inventory_id, id)` for every item and `(inventory_id, parent_id, id)` for a level (migration
+/// 0030) -- and the row comparison is what ties the plan to that index: written as `id > $5` the
+/// primary key serves it too, and its perfect correlation won the generic plan, which then walked
+/// every other inventory's items to find this one's. Only the page's rows reach `items_view`.
+/// `tests/list_plan.rs` holds every scope to one page's worth of reads under a forced generic plan.
+pub async fn list_page(
+    exec: impl PgExecutor<'_>,
+    inventory_id: Uuid,
+    scope: ListScope,
+    pattern: Option<&str>,
+    cursor: Option<Uuid>,
+    limit: i64,
+) -> AppResult<Vec<ItemDto>> {
+    let (branch, parent) = match scope {
+        ListScope::All => (0, None),
+        ListScope::Root => (1, None),
+        ListScope::Children(id) => (2, Some(id)),
+    };
+    // No item has the nil id (`Uuid::now_v7` mints every one), so "after nil" is "from the start".
+    let after = cursor.unwrap_or(Uuid::nil());
+    let rows = sqlx::query_as!(
+        ItemRow,
+        r#"with page as (
+               (select id from items
+                 where $2 = 0 and inventory_id = $1 and (inventory_id, id) > ($1, $5)
+                   and deleted_at is null
+                   and ($4::text is null or name ilike $4 escape '\' or description ilike $4 escape '\')
+                 order by inventory_id, id
+                 limit $6)
+               union all
+               (select id from items
+                 where $2 = 1 and inventory_id = $1 and parent_id is null and id > $5
+                   and deleted_at is null
+                   and ($4::text is null or name ilike $4 escape '\' or description ilike $4 escape '\')
+                 order by inventory_id, parent_id, id
+                 limit $6)
+               union all
+               (select id from items
+                 where $2 = 2 and inventory_id = $1 and parent_id = $3
+                   and (inventory_id, parent_id, id) > ($1, $3, $5)
+                   and deleted_at is null
+                   and ($4::text is null or name ilike $4 escape '\' or description ilike $4 escape '\')
+                 order by inventory_id, parent_id, id
+                 limit $6)
+           )
+           select v.id as "id!", v.inventory_id as "inventory_id!", v.parent_id, v.name as "name!", v.description as "description!",
+                  v.quantity as "quantity!", v.properties as "properties!: Json<BTreeMap<String, String>>",
+                  v.deleted_at, v.deletion_id, v.created_at as "created_at!", v.updated_at as "updated_at!",
+                  v.tags as "tags!", v.child_count as "child_count!",
+                  v.image_mime, v.image_size, v.image_width, v.image_height, v.image_updated_at, v.number, v.has_purchase as "has_purchase!", v.purchase_price_minor, v.purchase_currency, v.purchase_purchased_on, v.purchase_shop, v.purchase_warranty_until, v.purchase_warranty_source, v.purchase_receipt_id
+           from page join items_view v on v.id = page.id
+           order by v.id"#,
+        inventory_id,
+        branch,
+        parent,
+        pattern,
+        after,
+        limit
+    )
+    .fetch_all(exec)
+    .await?;
+    Ok(rows.into_iter().map(ItemDto::from).collect())
+}
+
 /// True when `item_id` names a live item of this inventory. For handlers that only need to know
 /// the item is there — building and dropping a whole `ItemDto` for that costs the view's tag
 /// aggregation and child count for nothing. The two wrappers below differ only in the error they

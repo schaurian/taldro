@@ -12,6 +12,12 @@ data class ScannedTag(
      * in, even when this one holds the tag, so a hit here still lists where else it is. False for every scan.
      */
     val everywhere: Boolean = false,
+    /**
+     * The other identifier of the same NFC sticker: its NDEF Text or URI record, when it carries one. A tag is its
+     * UID on every phone; an iOS build before 2026-12 linked a sticker that carried a record by the RECORD, so a
+     * UID nothing carries is looked up once more by this (`ScanResolver.resolve`) and those links still resolve.
+     */
+    val alternate: String? = null,
 ) {
     companion object {
         private const val HEX = "0123456789abcdef"
@@ -21,6 +27,22 @@ data class ScannedTag(
             uid: ByteArray,
             at: Instant,
         ): ScannedTag = ScannedTag(uidHex(uid), ScanSource.NFC, at)
+
+        /**
+         * One rule for a sticker on both phones: its UID, whatever records it also carries -- Android's reader has
+         * always read the UID alone, and most linked stickers are Android's. The record, when there is one, rides
+         * along as [alternate]. A tag with no UID at all (no stack reported one) is its record, or nothing.
+         */
+        fun nfcRead(
+            uid: ByteArray,
+            record: String?,
+            at: Instant,
+        ): ScannedTag? =
+            when {
+                uid.isNotEmpty() -> ScannedTag(uidHex(uid), ScanSource.NFC, at, alternate = record)
+                record != null -> ScannedTag(record, ScanSource.NFC, at)
+                else -> null
+            }
 
         /**
          * Two lower-case hex digits per byte, no separator. Hand-rolled rather than `ByteArray.toHexString()`, whose

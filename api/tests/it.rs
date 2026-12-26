@@ -92,6 +92,7 @@ mod printing_pairing;
 mod printing_printers;
 mod printing_schema;
 mod purchases;
+mod query_plans;
 mod rate_limits;
 mod receipt_contract;
 mod receipt_pure;

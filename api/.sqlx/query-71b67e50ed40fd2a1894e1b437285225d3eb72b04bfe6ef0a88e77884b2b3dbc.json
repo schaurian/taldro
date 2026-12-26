@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update print_jobs set state = 'cancelled', finished_at = now(), pdf = null, options = options - 'label'\n         where id = $1 and inventory_id = $2\n           and (state = 'waiting'\n                or ($3 and state = 'sent' and sent_at < now() - interval '90 seconds'\n                    and not exists (\n                        select 1 from printers p join print_agents a on a.id = p.agent_id\n                        where p.id = print_jobs.printer_id\n                          and a.last_seen_at > now() - interval '90 seconds')))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "71b67e50ed40fd2a1894e1b437285225d3eb72b04bfe6ef0a88e77884b2b3dbc"
+}

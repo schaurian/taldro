@@ -1,7 +1,10 @@
 import type { AnyRoute } from '@tanstack/react-router'
 import { createRoute } from '@tanstack/react-router'
 
-import { TrashPage } from '@/routes/trash/TrashPage'
+import { lazyPage } from '@/lib/lazyPage'
+
+/** Its own chunk (web audit #13). */
+const TrashPage = lazyPage(() => import('@/routes/trash/TrashPage').then((m) => m.TrashPage))
 
 /**
  * The trash screen, hung off whatever route the composition in `router.tsx` hands us. See

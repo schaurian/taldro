@@ -31,6 +31,21 @@ export function makeLabels(n: number): string {
   return n === 1 ? 'Make 1 label' : `Make ${n} labels`
 }
 
+/**
+ * The page's early answers, under the page's own `h1` (web audit 2026-12-25, #14): an empty state
+ * alone left `/labels` with no level-one heading at all, and the route's focus target missing.
+ */
+function LabelsEmpty({ title, body }: { title: string; body: string }) {
+  return (
+    <Stack gap="md" w="100%">
+      <Title order={1} tabIndex={-1}>
+        Print labels
+      </Title>
+      <EmptyState title={title} body={body} />
+    </Stack>
+  )
+}
+
 export function LabelsPage({ items }: { items: string[] }) {
   const { inventory, caps } = useInventory()
   const [spec, setSpec] = useState<SheetSpec>(DEFAULT_SHEET)
@@ -42,7 +57,7 @@ export function LabelsPage({ items }: { items: string[] }) {
 
   if (!caps.write) {
     return (
-      <EmptyState
+      <LabelsEmpty
         title="Viewer in this inventory"
         body="Printing a label mints a tag on the item, which only an editor may do."
       />
@@ -50,7 +65,7 @@ export function LabelsPage({ items }: { items: string[] }) {
   }
   if (items.length === 0) {
     return (
-      <EmptyState
+      <LabelsEmpty
         title="Nothing to print"
         body="Pick the things you want labels for, then come back."
       />
@@ -59,7 +74,7 @@ export function LabelsPage({ items }: { items: string[] }) {
 
   if (items.length > MAX_LABELS) {
     return (
-      <EmptyState
+      <LabelsEmpty
         title="Too many labels"
         body={`One sheet holds at most ${MAX_LABELS} labels, and this link asks for ${items.length}. Pick fewer things and print them in batches.`}
       />

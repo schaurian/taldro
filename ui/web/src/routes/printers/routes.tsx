@@ -5,7 +5,10 @@ import '@/styles/printers.css'
 
 import { DemoGate } from '@/demo/DemoLock'
 
-import { PrintersPage } from './PrintersPage'
+import { lazyPage } from '@/lib/lazyPage'
+
+/** Its own chunk (web audit #13). */
+const PrintersPage = lazyPage(() => import('./PrintersPage').then((m) => m.PrintersPage))
 
 /** `/inv/$inv/printers` (#420): under the inventory route, which supplies the caps. */
 export function printerRoutes<TParent extends AnyRoute>(parent: TParent) {

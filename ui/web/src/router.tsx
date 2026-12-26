@@ -97,6 +97,14 @@ export const router = createRouter({
   routeTree,
   defaultPreload: false,
   /**
+   * Back to the item list lands where the reader was (web audit 2026-12-25, #1). Without it every
+   * navigation started at the top, so opening item 385 of 490 and pressing Back meant scrolling
+   * through 28 000 px of list again. The list's pages are still in the query cache on the way
+   * back, so the rows are there to restore onto. A navigation that only changes the list's own
+   * search (sort, scope, the search term) passes `resetScroll: false`; see `routes/items/routes`.
+   */
+  scrollRestoration: true,
+  /**
    * The app must never render nothing.
    *
    * Without these two, a first match that is pending or rejected produces an EMPTY `#root` and

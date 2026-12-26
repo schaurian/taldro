@@ -599,13 +599,14 @@ async fn a_configured_timeout_still_turns_a_wedged_upstream_into_a_504() {
 
 // --- the AI routes: their deadline follows TALDRO_AI_TIMEOUT (#379) -------------------------
 
-/// The hosted default is the 45 s every route has; a self-hoster's `TALDRO_AI_TIMEOUT=60s`
-/// moves the three AI routes to 80 s, past the API's own 65 s and 75 s for them, and moves
-/// nothing else.
+/// The three AI routes get twice `TALDRO_AI_TIMEOUT` plus 20 s, because the API retries a local
+/// host's first call after idle once and measures their deadlines from twice the timeout: 70 s at
+/// the default 25 s; a self-hoster's `TALDRO_AI_TIMEOUT=60s` moves them to 140 s, past the API's
+/// own 125 s and 135 s for them, and moves nothing else.
 ///
-/// Mutation: drop the AI arm in `deadline_for` -> the 80 s assertion fails on 45 s. Mutation:
-/// `AI_PROXY_MARGIN` 20 s -> 10 s -> the find row fails on 70 s (under the API's 75 s). Mutation:
-/// drop `cfg.upstream_timeout.max(..)` -> the 2-minute row fails on 45 s.
+/// Mutation: drop the AI arm in `deadline_for` -> the 140 s assertion fails on 45 s. Mutation:
+/// drop the `* 2` -> the 140 s assertion fails on 80 s (under the API's 135 s for find). Mutation:
+/// drop `cfg.upstream_timeout.max(..)` -> the 4-minute row fails on 70 s.
 #[test]
 fn the_ai_routes_deadline_follows_the_ai_timeout() {
     use axum::http::Method;
@@ -615,7 +616,7 @@ fn the_ai_routes_deadline_follows_the_ai_timeout() {
     for tail in ["/ai/draft", "/ai/ask", "/ai/find"] {
         assert_eq!(
             taldro_ui::proxy::deadline_for(&Method::POST, &format!("{inv}{tail}"), &hosted),
-            Duration::from_secs(45),
+            Duration::from_secs(70),
             "{tail}"
         );
     }
@@ -625,9 +626,9 @@ fn the_ai_routes_deadline_follows_the_ai_timeout() {
     };
     for tail in ["/ai/draft", "/ai/ask", "/ai/find"] {
         let d = taldro_ui::proxy::deadline_for(&Method::POST, &format!("{inv}{tail}"), &slow);
-        assert_eq!(d, Duration::from_secs(80), "{tail}");
-        // The API's deadline for find is the AI timeout + 15 s: the proxy stays outside it.
-        assert!(d > slow.ai_timeout + Duration::from_secs(15), "{tail}");
+        assert_eq!(d, Duration::from_secs(140), "{tail}");
+        // The API's deadline for find is twice the AI timeout + 15 s: the proxy stays outside it.
+        assert!(d > slow.ai_timeout * 2 + Duration::from_secs(15), "{tail}");
     }
     for (method, path) in [
         (Method::GET, format!("{inv}/ai/ask")),
@@ -643,12 +644,12 @@ fn the_ai_routes_deadline_follows_the_ai_timeout() {
         );
     }
     let long_upstream = taldro_ui::config::Config {
-        upstream_timeout: Duration::from_secs(120),
+        upstream_timeout: Duration::from_secs(240),
         ..test_config()
     };
     assert_eq!(
         taldro_ui::proxy::deadline_for(&Method::POST, &format!("{inv}/ai/draft"), &long_upstream),
-        Duration::from_secs(120),
+        Duration::from_secs(240),
         "never under the configured upstream timeout"
     );
 }
