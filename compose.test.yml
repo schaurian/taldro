@@ -119,6 +119,9 @@ services:
       # The same seeder and fuzz against open registration's own per-network limit (default
       # 10/1h); its behaviour is covered by api/tests/open_signup.rs.
       TALDRO_SIGNUP_IP_LIMIT: "100000/1h"
+      # The seeder makes dozens of inventories with one account and the fuzz creates more; the
+      # per-account cap (default 50) is covered by api/tests/import.rs, not by this stack.
+      TALDRO_INVENTORY_LIMIT: "0"
       TALDRO_AI_PROVIDER: openai-compatible
       TALDRO_AI_ENDPOINT: http://fake-ai:8080/v1/chat/completions
       TALDRO_AI_MODEL: fake-vision
