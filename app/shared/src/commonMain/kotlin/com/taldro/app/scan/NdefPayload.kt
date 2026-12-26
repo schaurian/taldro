@@ -6,11 +6,10 @@ package com.taldro.app.scan
  * table in it: the table is exactly the kind of thing that is wrong by one for a year on a platform
  * nothing tests, and here it is tested on every target the module builds for.
  *
- * Android reads UIDs only today (`NfcTagScanner.FLAGS` carries `FLAG_READER_SKIP_NDEF_CHECK`, and
- * taldro's own tags are plain UIDs — API section 9), so this has one caller, `CoreNfcTagScanner`.
- * It is written for both because an NFC sticker someone wrote with the link form of #144 must behave
- * the same on both phones. What comes out of here is still a raw payload: [CodePayload] runs after it,
- * in `ScanPipeline.accept`, and is what turns a `/t/<tag>` link into `<tag>`.
+ * A sticker is its UID on both phones (`ScannedTag.nfcRead`; Android's reader skips NDEF altogether),
+ * so this has one caller, `CoreNfcTagScanner`, and what it reads is the sticker's [ScannedTag.alternate]:
+ * the identifier an older iOS build linked it by. What comes out of here is still a raw payload:
+ * [CodePayload] runs after it, in `ScanPipeline.accept`, and is what turns a `/t/<tag>` link into `<tag>`.
  */
 object NdefPayload {
     /** Type Name Format values of the NDEF spec; only these two produce a tag. */
@@ -65,7 +64,8 @@ object NdefPayload {
     ): String? {
         val name = type.decodeToString()
         return when {
-            typeNameFormat == TNF_ABSOLUTE_URI -> payload.decodeToString().takeIf { it.isNotEmpty() }
+            // An absolute-URI record's URI is its TYPE (NFC Forum NDEF 1.0, 3.2.6); its payload is the resource.
+            typeNameFormat == TNF_ABSOLUTE_URI -> name.takeIf { it.isNotEmpty() }
             typeNameFormat != TNF_WELL_KNOWN -> null
             name == "T" -> text(payload)
             name == "U" -> uri(payload)

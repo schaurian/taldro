@@ -167,7 +167,9 @@ class ScanPipeline(
                 _status.value = checked.message
             }
             is CodePayload.Result.Tag -> {
-                val clean = tag.copy(value = checked.value)
+                val alternate =
+                    tag.alternate?.let { (CodePayload.normalise(it) as? CodePayload.Result.Tag)?.value }
+                val clean = tag.copy(value = checked.value, alternate = alternate)
                 val last = lastAccepted
                 if (last != null &&
                     last.value == clean.value &&
@@ -526,7 +528,7 @@ class ScanPipeline(
         resolveJob?.cancel()
         resolveJob =
             scope.launch(dispatcher + work) {
-                resolver.resolve(effect.tag.value, effect.tag.everywhere).collect { step ->
+                resolver.resolve(effect.tag.value, effect.tag.everywhere, effect.tag.alternate).collect { step ->
                     if (step is ResolveStep.Confirmed) {
                         reduce(
                             ScanInput.Confirmed(effect.seq, step.resolution, step.corrected, scanContext.value),
