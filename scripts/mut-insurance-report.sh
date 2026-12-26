@@ -8,18 +8,22 @@ fail=0
 
 mutate() { # name file perl-substitution test-filter
   local name=$1 file=$2 sub=$3 filter=$4
-  cp "$file" "$file.orig"
+  # Reverted with git, never from a copy: a copy on a full disk is an empty file, and restoring
+  # it once destroyed the source it was meant to protect.
+  git diff --quiet -- "$file" || { echo "MUT $name: $file is dirty, refusing"; fail=1; return; }
   perl -0pi -e "$sub" "$file"
-  if cmp -s "$file" "$file.orig"; then
+  if git diff --quiet -- "$file"; then
     echo "MUT $name: PATTERN NOT FOUND"; fail=1
-    mv "$file.orig" "$file"; return
+    return
   fi
   if cargo nextest run --no-fail-fast $filter > /tmp/mut-ir.log 2>&1; then
     echo "MUT $name: SURVIVED (green)"; fail=1
+  elif ! grep -q '^ *FAIL \[' /tmp/mut-ir.log; then
+    echo "MUT $name: INVALID (no test failed; build error?)"; fail=1
   else
     echo "MUT $name: caught (red) -- $(grep -m1 -E 'panicked at|assertion' /tmp/mut-ir.log | tr -s ' ' | cut -c1-160)"
   fi
-  mv "$file.orig" "$file"
+  git checkout -- "$file"
 }
 
 M=src/inventories/report/model.rs
