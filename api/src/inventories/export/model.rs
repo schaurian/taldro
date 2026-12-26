@@ -219,6 +219,36 @@ pub struct ImageRow {
 }
 
 pub async fn head(pool: &PgPool, inventory_id: Uuid, user_id: Uuid) -> AppResult<ExportHead> {
+    let exported_by = sqlx::query_scalar!("select display_name from users where id = $1", user_id)
+        .fetch_optional(pool)
+        .await?
+        .ok_or(AppError::NotFound("user"))?;
+    // The caller's role, read here rather than handed in, so no caller of `head` can forget it.
+    // No membership (gone since the route's check) reads as the least: no receipts.
+    let role = sqlx::query_scalar!(
+        r#"select role as "role: Role" from memberships where inventory_id = $1 and user_id = $2"#,
+        inventory_id,
+        user_id
+    )
+    .fetch_optional(pool)
+    .await?;
+    head_as(
+        pool,
+        inventory_id,
+        exported_by,
+        role.is_some_and(|r| r >= Role::Editor),
+    )
+    .await
+}
+
+/// The head for a writer that is not a member: the scheduled backup, which exports every
+/// inventory as its owners would see it (receipts included) under a name of its own.
+pub async fn head_as(
+    pool: &PgPool,
+    inventory_id: Uuid,
+    exported_by: String,
+    receipts: bool,
+) -> AppResult<ExportHead> {
     let inv = sqlx::query!(
         r#"select id, name, numbering as "numbering: Numbering", next_number, reuse_numbers, created_at,
                   default_warranty_months
@@ -228,10 +258,6 @@ pub async fn head(pool: &PgPool, inventory_id: Uuid, user_id: Uuid) -> AppResult
     .fetch_optional(pool)
     .await?
     .ok_or(AppError::NotFound("inventory"))?;
-    let exported_by = sqlx::query_scalar!("select display_name from users where id = $1", user_id)
-        .fetch_optional(pool)
-        .await?
-        .ok_or(AppError::NotFound("user"))?;
     // Display names and roles only. An export leaves this API with no address in it, which is why
     // this is its own projection and not `members::list_members`'s `MemberDto`.
     let members = sqlx::query_as!(
@@ -243,15 +269,6 @@ pub async fn head(pool: &PgPool, inventory_id: Uuid, user_id: Uuid) -> AppResult
         inventory_id
     )
     .fetch_all(pool)
-    .await?;
-    // The caller's role, read here rather than handed in, so no caller of `head` can forget it.
-    // No membership (gone since the route's check) reads as the least: no receipts.
-    let role = sqlx::query_scalar!(
-        r#"select role as "role: Role" from memberships where inventory_id = $1 and user_id = $2"#,
-        inventory_id,
-        user_id
-    )
-    .fetch_optional(pool)
     .await?;
     Ok(ExportHead {
         format: FORMAT,
@@ -268,7 +285,7 @@ pub async fn head(pool: &PgPool, inventory_id: Uuid, user_id: Uuid) -> AppResult
             default_warranty_months: inv.default_warranty_months,
         },
         members,
-        receipts: role.is_some_and(|r| r >= Role::Editor),
+        receipts,
     })
 }
 

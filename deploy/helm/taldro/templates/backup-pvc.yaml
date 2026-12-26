@@ -1,0 +1,26 @@
+{{- if .Values.backup.enabled }}
+{{- if and (gt (int .Values.replicaCount) 1) (not .Values.backup.persistence.existingClaim) (not (has "ReadWriteMany" .Values.backup.persistence.accessModes)) }}
+{{- fail "backup.enabled with replicaCount above 1 needs backup.persistence.accessModes [ReadWriteMany] (or an existingClaim that is): every replica mounts the backup volume" }}
+{{- end }}
+{{- if not .Values.backup.persistence.existingClaim }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "taldro.backupClaim" . }}
+  labels:
+    {{- include "taldro.labels" . | nindent 4 }}
+  {{- with .Values.backup.persistence.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  accessModes:
+    {{- toYaml .Values.backup.persistence.accessModes | nindent 4 }}
+  {{- with .Values.backup.persistence.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.backup.persistence.size }}
+{{- end }}
+{{- end }}

@@ -3,7 +3,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 
-import { useAi } from '@/api/useServerInfo'
+import { useAi, useLegal } from '@/api/useServerInfo'
 import { AnchorLink } from '@/components/links'
 import { CircleAlert, inline } from '@/components/icons'
 
@@ -42,6 +42,7 @@ import { useAskTaldro, useMyAi, useThread } from './useAi'
  */
 export function AskPage({ inv, threadId }: { inv: string; threadId: string | null }): ReactNode {
   const ai = useAi()
+  const { aiPrivacyUrl } = useLegal()
   const navigate = useNavigate()
   const box = useRef<HTMLTextAreaElement>(null)
 
@@ -158,7 +159,7 @@ export function AskPage({ inv, threadId }: { inv: string; threadId: string | nul
           </Text>
         )}
       </Group>
-      <AiDisclosure generic={ai.generic} testId="ask.disclosure" />
+      <AiDisclosure generic={ai.generic} link={aiPrivacyUrl} testId="ask.disclosure" />
 
       <ThreadList inv={inv} openId={threadId} />
     </Stack>

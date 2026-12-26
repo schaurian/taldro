@@ -122,3 +122,8 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- printf "http://%s:%v" (include "taldro.fullname" .) .Values.service.port }}
 {{- end }}
 {{- end }}
+
+{{/* The scheduled backups' claim: the operator's own, or the chart's `<fullname>-backups`. */}}
+{{- define "taldro.backupClaim" -}}
+{{- .Values.backup.persistence.existingClaim | default (printf "%s-backups" (include "taldro.fullname" .)) }}
+{{- end }}

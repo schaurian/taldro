@@ -17,6 +17,7 @@ package com.taldro.app.api.generated.models
 
 import com.taldro.app.api.generated.models.AiInfo
 import com.taldro.app.api.generated.models.DemoInfo
+import com.taldro.app.api.generated.models.LegalInfo
 import com.taldro.app.api.generated.models.Registration
 import com.taldro.app.api.generated.models.RetentionInfo
 
@@ -32,6 +33,7 @@ import kotlinx.serialization.encoding.*
  * @param registration `invite`: registration needs an invite code, so a client shows the invite flow rather than a \"Register\" link.
  * @param version The version the binary reports; the same string as this document's `info.version`.
  * @param demo `null` unless this is a demo instance (`TALDRO_DEMO=on`), where it says how long a demo lives and how many AI actions it has. Always sent; declared optional so the apps' own fixtures keep compiling (they ignore it).
+ * @param legal Where this instance's privacy policy and help live. Always sent; declared optional so a client can tell a server older than the field (absent: keep its own built-in links) from one whose operator set none (present, with nulls: draw no link).
  * @param retention How long this server keeps what it deletes on its own, so a client can say the real number instead of \"after a while\". Always sent; declared optional so the apps' own fixtures keep compiling.
  */
 @Serializable
@@ -52,6 +54,9 @@ data class ServerInfo (
 
     /* `null` unless this is a demo instance (`TALDRO_DEMO=on`), where it says how long a demo lives and how many AI actions it has. Always sent; declared optional so the apps' own fixtures keep compiling (they ignore it). */
     @SerialName(value = "demo") val demo: DemoInfo? = null,
+
+    /* Where this instance's privacy policy and help live. Always sent; declared optional so a client can tell a server older than the field (absent: keep its own built-in links) from one whose operator set none (present, with nulls: draw no link). */
+    @SerialName(value = "legal") val legal: LegalInfo? = null,
 
     /* How long this server keeps what it deletes on its own, so a client can say the real number instead of \"after a while\". Always sent; declared optional so the apps' own fixtures keep compiling. */
     @SerialName(value = "retention") val retention: RetentionInfo? = null

@@ -6560,6 +6560,134 @@
         ]
       }
     },
+    "/api/v1/inventories/{inv}/report": {
+      "get": {
+        "tags": [
+          "inventories"
+        ],
+        "summary": "The insurance report of the inventory, or of one box and everything inside it.",
+        "operationId": "inventory_report",
+        "parameters": [
+          {
+            "name": "inv",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "description": "`pdf` (the default) or `csv`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pdf",
+                "csv"
+              ]
+            }
+          },
+          {
+            "name": "box",
+            "in": "query",
+            "description": "An item of this inventory: the report covers it and everything inside it. Absent for the\nwhole inventory.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The report, `application/pdf` or `text/csv` by `format`; the file name is in Content-Disposition. At most 20 000 items; a larger scope is cut there and the report says so",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request: the inventory id, `box` or `format` is malformed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no such inventory, the caller is not a member, or `box` is not a live item of this inventory",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited: one report per member, inventory and format per 10 seconds; details.retry_after_seconds says how long is left",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable: details.reason export_busy, as many exports and reports as this server builds at once are running; Retry-After says when to come back",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds to wait"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/inventories/{inv}/search": {
       "get": {
         "tags": [
@@ -8084,6 +8212,52 @@
           }
         }
       }
+    },
+    "/api/v1/server/backup": {
+      "get": {
+        "tags": [
+          "server"
+        ],
+        "summary": "The scheduled backups' state, for the instance's operator (its oldest account) only.",
+        "operationId": "backup_status",
+        "responses": {
+          "200": {
+            "description": "How the scheduled backups stand",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden: only the instance's operator, its oldest account, sees this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -8401,6 +8575,90 @@
           },
           "user": {
             "$ref": "#/components/schemas/UserDto"
+          }
+        }
+      },
+      "BackupState": {
+        "type": "string",
+        "description": "How the backups stand, in one word the clients style by.",
+        "enum": [
+          "off",
+          "pending",
+          "ok",
+          "stale",
+          "failing"
+        ]
+      },
+      "BackupStatus": {
+        "type": "object",
+        "description": "`GET /server/backup`.",
+        "required": [
+          "state",
+          "interval_seconds",
+          "keep",
+          "last_attempt_at",
+          "last_success_at",
+          "inventories",
+          "last_error",
+          "last_error_at"
+        ],
+        "properties": {
+          "interval_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "`TALDRO_BACKUP_INTERVAL` in seconds; null when backups are off.",
+            "minimum": 0
+          },
+          "inventories": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "How many inventories the last successful run held."
+          },
+          "keep": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "`TALDRO_BACKUP_KEEP`; null when backups are off.",
+            "minimum": 0
+          },
+          "last_attempt_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The latest failure, until a run succeeds."
+          },
+          "last_error_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "last_success_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "state": {
+            "$ref": "#/components/schemas/BackupState"
           }
         }
       },
@@ -9557,6 +9815,33 @@
           },
           "reason": {
             "$ref": "#/components/schemas/UndoLeft"
+          }
+        }
+      },
+      "LegalInfo": {
+        "type": "object",
+        "description": "The operator's own links (`TALDRO_PRIVACY_URL`, `TALDRO_PRIVACY_AI_URL`,\n`TALDRO_SUPPORT_EMAIL`). `null` means the operator set none, and a client draws no link rather\nthan taldro.com's, whose policy does not speak for this server.",
+        "properties": {
+          "ai_privacy_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The part of it about the AI provider; the privacy policy itself unless set apart."
+          },
+          "privacy_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "This instance's privacy policy, an http(s) URL."
+          },
+          "support_email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where \"Help & feedback\" mails go. `null`: the taldro project's own address."
           }
         }
       },
@@ -11640,6 +11925,10 @@
           "email": {
             "type": "boolean",
             "description": "Whether this server sends mail. \"Forgot password?\", \"Resend verification\" and \"Change\nemail\" exist only when it does.\n\nThe configuration, not the relay's reachability: a client asking this is deciding whether\nto draw a button, and whether the relay happens to be up is what the request that button\nmakes finds out. Probing it here would put an SMTP dial on an anonymous route."
+          },
+          "legal": {
+            "$ref": "#/components/schemas/LegalInfo",
+            "description": "Where this instance's privacy policy and help live. Always sent; declared optional so a\nclient can tell a server older than the field (absent: keep its own built-in links) from\none whose operator set none (present, with nulls: draw no link)."
           },
           "registration": {
             "$ref": "#/components/schemas/Registration",

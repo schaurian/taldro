@@ -10,6 +10,9 @@ import com.taldro.app.fake.TestGraph
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -211,4 +214,43 @@ class ServerCapabilitiesTest {
         assertEquals(true, autoDraftEnabled(choice = true, capability = draftsOnly))
         assertEquals(false, autoDraftEnabled(choice = true, capability = AiCapability.NONE))
     }
+
+    /**
+     * The operator's own links reach the app, and an operator who named none gets none -- not taldro.com's,
+     * whose policy does not speak for their server. A server older than the field keeps the published app's.
+     * Mutation: make `toServerLegal` return [ServerLegal.HOSTED] whatever the server sent -> the second and
+     * third assertions fail.
+     */
+    @Test
+    fun the_operators_links_replace_the_published_apps() =
+        runTest {
+            sh = TestGraph(scheduler = testScheduler)
+            sh.graph.baseUrl.set("https://api.example")
+            sh.graph.capabilities.refresh()
+            advanceUntilIdle()
+            assertEquals(ServerLegal.HOSTED, sh.graph.capabilities.legal.value, "an older server: the app's own")
+
+            sh.server.serverLegal =
+                buildJsonObject {
+                    put("privacy_url", "https://example.org/privacy")
+                    put("ai_privacy_url", "https://example.org/privacy#ai")
+                    put("support_email", "help@example.org")
+                }
+            sh.graph.capabilities.refresh(force = true)
+            advanceUntilIdle()
+            assertEquals(
+                ServerLegal("https://example.org/privacy", "https://example.org/privacy#ai", "help@example.org"),
+                sh.graph.capabilities.legal.value,
+            )
+
+            sh.server.serverLegal =
+                buildJsonObject {
+                    put("privacy_url", JsonNull)
+                    put("ai_privacy_url", JsonNull)
+                    put("support_email", JsonNull)
+                }
+            sh.graph.capabilities.refresh(force = true)
+            advanceUntilIdle()
+            assertEquals(ServerLegal(null, null, null), sh.graph.capabilities.legal.value)
+        }
 }

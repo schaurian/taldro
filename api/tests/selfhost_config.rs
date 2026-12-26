@@ -99,9 +99,10 @@ fn service_has_key(service: &str, key: &str) -> bool {
     false
 }
 
-/// What compose substitutes into one value. The three forms this file uses: `${VAR}` (empty when
-/// unset), `${VAR:-default}` (the default when unset OR empty) and `${VAR:?message}` (compose
-/// refuses to start when unset or empty, so this is an `Err`).
+/// What compose substitutes into one value. The four forms this file uses: `${VAR}` (empty when
+/// unset), `${VAR:-default}` (the default when unset OR empty), `${VAR-default}` (the default only
+/// when unset) and `${VAR:?message}` (compose refuses to start when unset or empty, so this is an
+/// `Err`).
 fn substitute(raw: &str, env: &BTreeMap<String, String>) -> Result<String, String> {
     let mut out = String::new();
     let mut rest = raw;
@@ -120,6 +121,10 @@ fn substitute(raw: &str, env: &BTreeMap<String, String>) -> Result<String, Strin
                 Some(v) => out.push_str(&v),
                 None => return Err(format!("{name} is required: {message}")),
             }
+        } else if let Some((name, default)) = inner.split_once('-') {
+            // `${VAR-default}`: the default only when unset, so an empty value stays empty --
+            // how `TALDRO_BACKUP_DIR=` turns scheduled backups off.
+            out.push_str(&env.get(name).cloned().unwrap_or_else(|| default.to_owned()));
         } else {
             out.push_str(&set(inner).unwrap_or_default());
         }
@@ -265,6 +270,47 @@ fn the_print_agents_address_reaches_the_api() {
     assert_eq!(
         config.public_api_url.as_deref(),
         Some("https://api.taldro.example.com")
+    );
+}
+
+/// The operator's own privacy policy and help address reach the API, which hands them to the web
+/// and the apps in place of taldro.com's; unset, they reach it empty, which is "none".
+///
+/// Mutation: drop `TALDRO_PRIVACY_URL` from the api service's environment -> the first assertion
+/// fails with `None`.
+#[test]
+fn the_operators_legal_links_reach_the_api() {
+    let bare = container_env("api", &minimal_env());
+    let config = Config::from_lookup(|k| bare.get(k).cloned()).expect("boots with none");
+    assert_eq!(config.legal, taldro::config::LegalConfig::default());
+
+    let mut env = minimal_env();
+    env.insert(
+        "TALDRO_PRIVACY_URL".to_owned(),
+        "https://example.org/privacy".to_owned(),
+    );
+    env.insert(
+        "TALDRO_PRIVACY_AI_URL".to_owned(),
+        "https://example.org/privacy#ai".to_owned(),
+    );
+    env.insert(
+        "TALDRO_SUPPORT_EMAIL".to_owned(),
+        "help@example.org".to_owned(),
+    );
+    let container = container_env("api", &env);
+    let config = Config::from_lookup(|k| container.get(k).cloned())
+        .expect("the operator's links are a valid configuration");
+    assert_eq!(
+        config.legal.privacy_url.as_deref(),
+        Some("https://example.org/privacy")
+    );
+    assert_eq!(
+        config.legal.ai_privacy_url.as_deref(),
+        Some("https://example.org/privacy#ai")
+    );
+    assert_eq!(
+        config.legal.support_email.as_deref(),
+        Some("help@example.org")
     );
 }
 
@@ -459,7 +505,7 @@ fn only_the_three_always_needed_variables_are_required() {
 /// on every command and whether or not a profile uses it. A stranger's first `docker compose up`
 /// printed three such warnings for the TLS profile's hostnames, and the README had to say to ignore
 /// them. Every interpolation outside a comment therefore says what happens when it is unset: a
-/// default (`:-`) or a refusal with a message (`:?`).
+/// default (`:-`, or `-` when empty must stay empty) or a refusal with a message (`:?`).
 ///
 /// Mutation (SH-WARN): write `${TALDRO_UI_HOST}` back on the Caddy service -> this fails with
 /// "selfhost/compose.yml interpolates ${TALDRO_UI_HOST} bare".
@@ -476,7 +522,8 @@ fn no_interpolation_is_bare() {
             let end = after.find('}').unwrap_or(after.len());
             let inner = &after[..end];
             assert!(
-                inner.contains(":-") || inner.contains(":?"),
+                // `-` alone (default only when unset) does not warn either.
+                inner.contains(":-") || inner.contains(":?") || inner.contains('-'),
                 "selfhost/compose.yml interpolates ${{{inner}}} bare; compose warns about it on \
                  every command when .env leaves it unset. Give it a default: ${{{inner}:-}}"
             );
@@ -542,4 +589,33 @@ fn the_model_and_the_certificates_survive_a_restart() {
             "selfhost/compose.yml declares no {volume} volume"
         );
     }
+}
+
+/// Scheduled backups are on in a fresh install, into the volume the compose file mounts, and an
+/// empty `TALDRO_BACKUP_DIR=` in `.env` is how they are turned off.
+///
+/// Mutation: write `${TALDRO_BACKUP_DIR:-/var/lib/taldro/backups}` -> the empty value no longer
+/// turns them off and the second assertion fails.
+#[test]
+fn backups_are_on_by_default_and_an_empty_dir_turns_them_off() {
+    let container = container_env("api", &minimal_env());
+    let config = Config::from_lookup(|k| container.get(k).cloned()).unwrap();
+    let backup = config.backup.expect("a fresh install backs up");
+    assert_eq!(
+        backup.dir,
+        std::path::PathBuf::from("/var/lib/taldro/backups")
+    );
+    // Three, not the binary's seven: the default volume shares its disk with the database.
+    // Mutation: `${TALDRO_BACKUP_KEEP:-7}` in compose.yml -> this fails.
+    assert_eq!(backup.keep, 3);
+    assert!(
+        repo_file("selfhost/compose.yml").contains(":/var/lib/taldro/backups"),
+        "the directory the API writes to is a mounted volume, not the container's own layer"
+    );
+
+    let mut env = minimal_env();
+    env.insert("TALDRO_BACKUP_DIR".to_owned(), String::new());
+    let container = container_env("api", &env);
+    let config = Config::from_lookup(|k| container.get(k).cloned()).unwrap();
+    assert_eq!(config.backup, None, "TALDRO_BACKUP_DIR= turns them off");
 }

@@ -11,6 +11,8 @@ import { useMembers } from '@/routes/members/useMembers'
 import { PRINTERS_HUB_SENTENCE, PRINTERS_TITLE } from '@/routes/printers/printCopy'
 import { useTrash } from '@/routes/trash/useTrash'
 
+import { InsuranceReportPanel } from './InsuranceReport'
+
 export function OverviewPage() {
   const { inventory, caps } = useInventory()
   const inv = inventory.id
@@ -98,6 +100,9 @@ export function OverviewPage() {
           <TileSentence>Rename it, export it, delete it.</TileSentence>
         </OverviewTile>
       </SimpleGrid>
+
+      {/* Not a tile: it opens no screen, it downloads a file -- the PDF or the CSV. */}
+      <InsuranceReportPanel inventoryId={inv} />
     </Stack>
   )
 }

@@ -61,6 +61,14 @@ config:
   # (the web UI's proxy never passes their credential on), and the Printers page shows it in the
   # pairing command. Optional: without it the page shows `<api url>`.
   publicApiUrl: ""
+  # The privacy policy, its AI section, and the help address the web UI and the apps link
+  # (TALDRO_PRIVACY_URL, TALDRO_PRIVACY_AI_URL, TALDRO_SUPPORT_EMAIL). The defaults are the hosted
+  # instance's: taldro.com's policy speaks for taldro.com's servers only, so on your own instance
+  # set your own -- or "" for none, which draws no link (examples/selfhost.yaml does that).
+  # An empty supportEmail mails the taldro project from "Help & feedback".
+  privacyUrl: "https://taldro.com/privacy"
+  aiPrivacyUrl: "https://taldro.com/privacy#en-9"
+  supportEmail: ""
   # Demo mode (spec D2 of docs/superpowers/specs/2026-10-13-demo-instance-design.md): true renders
   # TALDRO_DEMO=on, a public instance of anonymous 30-minute guests. The binary then refuses to
   # boot with smtp.host, or AI on any access but `taste`. The other three TALDRO_DEMO_*
@@ -243,6 +251,27 @@ readinessProbe:
 nodeSelector: {}
 tolerations: []
 affinity: {}
+
+# Scheduled backups (docs/self-hosting.md, "Backups"): every inventory's export archive written to
+# a PVC on a schedule, the newest `keep` runs kept. Off by default, and left off in the staging and
+# prod values: those environments have the hourly pg_dump the k8s repo runs.
+backup:
+  enabled: false
+  # TALDRO_BACKUP_INTERVAL: s, m, h or d; at least 1m.
+  interval: 24h
+  # TALDRO_BACKUP_KEEP: complete runs kept, at least 1.
+  keep: 7
+  persistence:
+    size: 5Gi
+    storageClass: ""
+    # Every API replica mounts it and one writes (an advisory lock picks it), so with
+    # replicaCount above 1 this must be ReadWriteMany; the chart refuses to render otherwise.
+    # Without ReadWriteMany here the Deployment updates by Recreate (a short outage per rollout),
+    # since a surge pod could not mount the claim. Set it for an existingClaim that is RWX, too.
+    accessModes: [ReadWriteOnce]
+    # A claim of your own instead of the chart's, e.g. an NFS or rclone-backed volume.
+    existingClaim: ""
+    annotations: {}
 
 postgresql:
   enabled: true

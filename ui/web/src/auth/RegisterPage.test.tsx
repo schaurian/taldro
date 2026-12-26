@@ -289,7 +289,7 @@ describe('RegisterPage', () => {
 
   it('links the privacy policy', async () => {
     await renderWithRouter(<RegisterPage onRegistered={() => {}} />)
-    expectLegalLinks()
+    await expectLegalLinks()
   })
 
   /**

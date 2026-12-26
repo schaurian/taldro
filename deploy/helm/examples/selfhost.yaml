@@ -27,6 +27,12 @@ postgresql:
     size: 20Gi
 
 config:
+  # The chart's defaults link taldro.com's privacy policy, which speaks for taldro.com's servers and
+  # not for yours. Empty draws no link; put your own policy's address here if you have one.
+  privacyUrl: ""
+  aiPrivacyUrl: ""
+  # Where "Help & feedback" mails go. Empty: the taldro project.
+  supportEmail: ""
   # After the first account, everybody needs a code. `open` lets anyone who can reach the server
   # make an account and an inventory of their own.
   registration: invite
