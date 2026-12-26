@@ -12,6 +12,8 @@ you, a photograph finds it again later, and a label printer beside you prints ea
 </p>
 
 The web and Android today, iOS from the same code to follow, all on one API you can run yourself.
+The Android app is the APK on the [latest release](https://github.com/schaurian/taldro/releases/latest)
+until it is in Google Play.
 
 ## What it does
 
@@ -158,7 +160,8 @@ says why. A container that refuses to start prints one line naming the setting i
 - `app/iosApp/` — the SwiftUI shell around one `ComposeUIViewController`; `app/iosApp/build.sh` builds it (macOS only)
 - `deploy/` — the two Dockerfiles and the Helm chart
 - `selfhost/` — the compose file, settings and scripts the quickstart above uses
-- `docs/` — design specs, implementation plans and the strategy
+- `docs/` — design specs, implementation plans, and the strategy history (`docs/strategy/`, superseded:
+  there are no paid plans)
 
 ## Development
 
@@ -183,8 +186,18 @@ staging and prod, and where secrets live. See `docs/superpowers/specs/` for the 
 
 ## Contributing
 
-Pull requests are welcome; [CONTRIBUTING.md](CONTRIBUTING.md) has the ground rules, including the
-copyright assignment. For anything bigger than a fix, open an issue first.
+Pull requests are welcome; [CONTRIBUTING.md](CONTRIBUTING.md) has the setup, how to run the tests,
+the ground rules and the copyright assignment. For anything bigger than a fix, open an issue first.
+Everyone follows the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+**Looking for a first contribution?**
+
+- Issues labelled [`good first issue`](https://github.com/schaurian/taldro/labels/good%20first%20issue)
+  are small and self-contained; [`help wanted`](https://github.com/schaurian/taldro/labels/help%20wanted)
+  are bigger ones nobody has taken.
+- Self-host it with the steps above and report what tripped you up: every rough edge in the
+  quickstart is a bug.
+- Docs fixes count: `docs/self-hosting.md` and `docs/printing.md` are read by every new operator.
 
 ## Security
 

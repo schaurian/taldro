@@ -38,12 +38,17 @@ class NdefPayloadTest {
         assertEquals("taldro:box-3", NdefPayload.of(TNF_WELL_KNOWN, TYPE_URI, payload))
     }
 
+    /**
+     * An absolute-URI record names its URI in the TYPE field; the payload is whatever the URI points at.
+     * MUTATION: read `payload` for `TNF_ABSOLUTE_URI` again -> "<html>" comes back and this fails.
+     */
     @Test
-    fun anAbsoluteUriRecordIsItsOwnPayload() {
+    fun anAbsoluteUriRecordIsItsType() {
         assertEquals(
             "https://example.com/x",
-            NdefPayload.of(TNF_ABSOLUTE_URI, ByteArray(0), "https://example.com/x".encodeToByteArray()),
+            NdefPayload.of(TNF_ABSOLUTE_URI, "https://example.com/x".encodeToByteArray(), "<html>".encodeToByteArray()),
         )
+        assertNull(NdefPayload.of(TNF_ABSOLUTE_URI, ByteArray(0), "https://example.com/x".encodeToByteArray()))
     }
 
     @Test

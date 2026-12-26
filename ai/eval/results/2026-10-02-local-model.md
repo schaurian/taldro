@@ -118,6 +118,12 @@ llama.cpp `server-vulkan`, the w0 lab's `compose.qwen38-dual.yaml` with one chan
 | Response format | `json_object` as taldro sends it; schema in the prompt | 0 failures; no grammar needed |
 | Measured speed | prefill ~330 tok/s, generation ~17.5 tok/s | |
 
+> **Superseded, 2026-12-25.** The 29 s ceiling below was true on 2026-10-02 and is not any more:
+> `TALDRO_AI_TIMEOUT` now accepts 1 s to 300 s (`MAX_AI_TIMEOUT` in `api/src/config.rs`), the
+> route deadlines follow it, and a local host's first call after idle is retried once. Current
+> guidance: `docs/self-hosting.md`, *Local AI*. The measured rows above ("over 29 s") stay as
+> measured.
+
 What a self-hoster sets in taldro:
 
 ```sh
@@ -149,7 +155,8 @@ at a time, and a warm model. Before documenting it in `docs/self-hosting.md`:
 
 1. Say thinking must be off on the server (or have the openai-compatible provider send
    `chat_template_kwargs: {"enable_thinking": false}` itself — a code change, not made here).
-2. Say `TALDRO_AI_TIMEOUT=29s` and why it cannot go higher.
+2. Say `TALDRO_AI_TIMEOUT=29s` and why it cannot go higher. *(Superseded 2026-12-25: the
+   timeout goes to 300 s; see the note above.)*
 3. The issue's planned Ollama layout (vision model on one card, embeddings and speech on the other)
    is not what was measured: this model needs both cards. A model that fits one 16 GiB card
    (Qwen3.5-9B Q8, 4–8 s per photo in the 2026-09-17 lab notes) is the obvious next measurement.

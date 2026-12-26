@@ -5324,7 +5324,7 @@
           "printers"
         ],
         "summary": "Cancel a waiting job.",
-        "description": "An owner can also cancel a job its agent took more than 90 s ago without\na result: one that would otherwise show \"sent\" for good.",
+        "description": "An owner can also cancel a job its agent took more than 90 s ago without\na result, once the agent itself has been silent for 90 s: one that would\notherwise show \"sent\" for good. An agent that still reports is still\nwaiting on CUPS, which may yet print the label.",
         "operationId": "cancel_job",
         "parameters": [
           {
@@ -5391,7 +5391,7 @@
             }
           },
           "409": {
-            "description": "conflict: details.reason job_not_waiting -- the job finished, or its agent took it (an owner can cancel it once it has had no result for 90 s)",
+            "description": "conflict: details.reason job_not_waiting -- the job finished, or its agent took it (an owner can cancel it once it has had no result for 90 s and its agent has been silent for 90 s)",
             "content": {
               "application/json": {
                 "schema": {

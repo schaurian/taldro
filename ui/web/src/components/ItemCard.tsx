@@ -1,21 +1,27 @@
 import { Badge, Card, Checkbox, Group, Stack, Text } from '@mantine/core'
+import { memo } from 'react'
+import type { Ref } from 'react'
 
 import type { ItemDto } from '@/api/types'
 import { ItemNumberLine } from '@/components/ItemNumber'
 import { AnchorLink } from '@/components/links'
 
 import { Photo, photoKind } from './Photo'
+import { positionProps } from './virtualPosition'
+import type { VirtualPosition } from './virtualPosition'
 
 /**
  * One tile in the item grid. A `Card` rendered as the `<li>` of the grid's `<ul>`, so the list
  * semantics the grid carries (`aria-label="Items"`) survive the styling.
  */
-export function ItemCard({
+export const ItemCard = memo(function ItemCard({
   inv,
   item,
   selected,
   onToggle,
   caption,
+  position,
+  liRef,
 }: {
   inv: string
   item: ItemDto
@@ -27,10 +33,15 @@ export function ItemCard({
   /** Selection mode (spec "Printing"): present only while the list is picking things to print. */
   selected?: boolean
   onToggle?: (id: string) => void
+  /** In a virtual list (`VirtualItems`): where this card sits in the whole list. */
+  position?: VirtualPosition
+  liRef?: Ref<HTMLLIElement>
 }) {
   return (
     <Card
       component="li"
+      ref={liRef}
+      {...positionProps(position)}
       withBorder
       radius="lg"
       padding="sm"
@@ -107,4 +118,4 @@ export function ItemCard({
       )}
     </Card>
   )
-}
+})

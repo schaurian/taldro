@@ -1,5 +1,6 @@
 package com.taldro.app.di
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.navigation.NavHostController
 import coil3.ImageLoader
 import com.taldro.app.ai.AiConsent
@@ -62,6 +63,7 @@ import com.taldro.app.scan.TagScanner
 import com.taldro.app.tape.Tape
 import com.taldro.app.tape.TapeUndo
 import com.taldro.app.ui.nav.BrowseRoute
+import com.taldro.app.ui.nav.CarriedPlace
 import com.taldro.app.ui.nav.Navigator
 import com.taldro.app.vm.AskViewModel
 import com.taldro.app.vm.BrowseViewModel
@@ -362,6 +364,7 @@ class AppGraph(
             preferences = preferences,
             capabilities = capabilities,
             autoPrint = autoPrint,
+            refreshSummary = { session.refreshInventories() },
         )
 
     /** One per `BrowseRoute` entry; the route is the picker's whole input (4.7). */
@@ -431,6 +434,8 @@ class AppGraph(
         fromFind: Boolean = false,
         manual: Boolean = false,
         name: String = "",
+        carried: CarriedPlace? = null,
+        saved: SavedStateHandle = SavedStateHandle(),
         compress: suspend (ByteArray, Int, Int) -> ByteArray = { bytes, edge, quality ->
             compressForUpload(bytes, edge, quality)
         },
@@ -447,6 +452,8 @@ class AppGraph(
             fromFind = fromFind,
             manual = manual,
             initialName = name,
+            carried = carried,
+            saved = saved,
             compress = compress,
             autoPrint = autoPrint,
         )

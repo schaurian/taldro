@@ -17,16 +17,28 @@ use uuid::Uuid;
 struct FakeCups {
     existing: Option<i32>,
     printed: Mutex<Vec<(String, String, String)>>,
+    /// CUPS is down: listing its queues fails.
+    list_fails: bool,
+    /// Asking CUPS for an existing job fails.
+    find_fails: bool,
+    /// How long a job takes to print.
+    takes: Duration,
 }
 
 impl Queues for FakeCups {
     async fn list(&self) -> anyhow::Result<Vec<(String, Option<String>)>> {
+        if self.list_fails {
+            anyhow::bail!("connection refused");
+        }
         Ok(vec![(
             "QL700".to_owned(),
             Some("Brother QL-700".to_owned()),
         )])
     }
     async fn find_job(&self, _queue: &str, _name: &str) -> anyhow::Result<Option<i32>> {
+        if self.find_fails {
+            anyhow::bail!("connection reset");
+        }
         Ok(self.existing)
     }
     async fn print(
@@ -43,6 +55,7 @@ impl Queues for FakeCups {
         Ok(1)
     }
     async fn wait(&self, _queue: &str, _job: i32) -> Outcome {
+        tokio::time::sleep(self.takes).await;
         Outcome::Printed
     }
     async fn media_supported(&self, _queue: &str) -> Vec<String> {
@@ -271,4 +284,189 @@ async fn the_heartbeat_reports_paper_as_unknown_media() {
     assert_eq!(reports[0]["queues"][0]["queue"], "QL700");
     assert!(reports[0]["queues"][0]["media"].is_null(), "{}", reports[0]);
     assert!(reports[0]["queues"][0]["media_source"].is_null());
+}
+
+/// The loop for `for_`, then stopped.
+async fn run_for(api: &FakeApi, cups: &FakeCups, sensor: &Loaded, for_: Duration) {
+    let client = Api::new(&api.url, Some("tpa_test".to_owned())).unwrap();
+    run::run(&client, cups, sensor, tokio::time::sleep(for_))
+        .await
+        .unwrap();
+}
+
+/// A server whose `next` is a 404 (a proxy in front of it, an API without the route) is backed
+/// off from like any failure. Before, a 404 reset the backoff and the agent asked again at once:
+/// 21 000 requests in ten seconds.
+/// Mutation (must-run): `Ok(()) | Err(ApiError::NotFound) => backoff.reset()` in `run_beating` ->
+/// hundreds of requests and the `nexts` assertion fails.
+#[tokio::test]
+async fn a_404_from_next_is_backed_off() {
+    let api = FakeApi::start().await;
+    api.state.lock().unwrap().next_not_found = true;
+    run_for(
+        &api,
+        &FakeCups::default(),
+        &Loaded(None),
+        Duration::from_millis(2500),
+    )
+    .await;
+    let nexts = api.state.lock().unwrap().nexts;
+    assert!((1..=4).contains(&nexts), "{nexts} requests in 2.5 s");
+}
+
+/// CUPS down while a job arrives: no result, so the server hands the job out again; before, the
+/// job failed for good as `unknown-queue`.
+/// Mutation (must-run): `Err(_) => return Ok(())` on `cups.list()` in `handle` -> treated as an
+/// empty list, the job's result is `unknown-queue` and `results` is not empty.
+#[tokio::test]
+async fn cups_down_leaves_the_job_for_later() {
+    let api = FakeApi::start().await;
+    api.push(job(
+        Uuid::new_v4(),
+        "QL700",
+        roll62(),
+        "printer",
+        26.0,
+        b"%PDF-1.7",
+    ));
+    let cups = FakeCups {
+        list_fails: true,
+        ..FakeCups::default()
+    };
+    run_for(&api, &cups, &Loaded(roll(62.0)), Duration::from_millis(800)).await;
+    let st = api.state.lock().unwrap();
+    assert_eq!(st.nexts.min(1), 1, "the job was taken");
+    assert!(st.results.is_empty(), "{:?}", st.results);
+    assert!(cups.printed.lock().unwrap().is_empty());
+}
+
+/// CUPS could not say whether it already has the job: printing anyway could print the label a
+/// second time, so the job is left for later.
+/// Mutation (must-run): `.unwrap_or(None)` on `find_job` -> the label is printed and reported.
+#[tokio::test]
+async fn a_failed_lookup_never_prints_a_second_copy() {
+    let api = FakeApi::start().await;
+    api.push(job(
+        Uuid::new_v4(),
+        "QL700",
+        roll62(),
+        "printer",
+        26.0,
+        b"%PDF-1.7",
+    ));
+    let cups = FakeCups {
+        find_fails: true,
+        ..FakeCups::default()
+    };
+    run_for(&api, &cups, &Loaded(roll(62.0)), Duration::from_millis(800)).await;
+    assert!(api.state.lock().unwrap().results.is_empty());
+    assert!(cups.printed.lock().unwrap().is_empty());
+}
+
+/// A job CUPS takes minutes over: the agent keeps reporting meanwhile, so the server neither shows
+/// it offline nor lets the owner cancel a label that is still printing.
+/// Mutation: the `sleep_until(due)` arm dropped from `run_beating` -> one report, before the job.
+#[tokio::test]
+async fn the_heartbeat_goes_on_while_a_job_prints() {
+    let api = FakeApi::start().await;
+    api.push(job(
+        Uuid::new_v4(),
+        "QL700",
+        roll62(),
+        "printer",
+        26.0,
+        b"%PDF-1.7",
+    ));
+    let cups = FakeCups {
+        takes: Duration::from_millis(1500),
+        ..FakeCups::default()
+    };
+    let client = Api::new(&api.url, Some("tpa_test".to_owned())).unwrap();
+    let sensor = Loaded(roll(62.0));
+    let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+    let loop_ = run::run_beating(
+        &client,
+        &cups,
+        &sensor,
+        async {
+            let _ = rx.await;
+        },
+        Duration::from_millis(200),
+    );
+    let watch = async {
+        api.results(1).await;
+        let reports = api.state.lock().unwrap().reports.len();
+        let _ = tx.send(());
+        reports
+    };
+    let (_, reports) = tokio::join!(loop_, watch);
+    assert!(reports >= 4, "{reports} reports while the job printed");
+}
+
+struct ManyQueues(usize);
+
+impl Queues for ManyQueues {
+    async fn list(&self) -> anyhow::Result<Vec<(String, Option<String>)>> {
+        Ok((0..self.0).map(|i| (format!("Q{i:02}"), None)).collect())
+    }
+    async fn find_job(&self, _queue: &str, _name: &str) -> anyhow::Result<Option<i32>> {
+        Ok(None)
+    }
+    async fn print(&self, _: &str, _: &str, _: &str, _: Vec<u8>) -> anyhow::Result<i32> {
+        Ok(1)
+    }
+    async fn wait(&self, _queue: &str, _job: i32) -> Outcome {
+        Outcome::Printed
+    }
+    async fn media_supported(&self, _queue: &str) -> Vec<String> {
+        Vec::new()
+    }
+}
+
+/// Labels in the last few queues only.
+struct LoadedFrom(usize);
+
+impl Sensor for LoadedFrom {
+    async fn current(&self, queue: &str) -> Option<(Media, Source)> {
+        let i: usize = queue[1..].parse().unwrap();
+        if i >= self.0 { roll(62.0) } else { None }
+    }
+}
+
+/// A print server with more queues than one report may carry (50) reports the ones with labels
+/// first and stops at 50; before, it sent them all and the server refused the report whole.
+/// Mutation: drop `queues.truncate(MAX_QUEUES)` -> 60 queues reported.
+/// Mutation: drop the sort -> Q55..Q59, the label printers, are cut.
+#[tokio::test]
+async fn sixty_queues_report_the_label_printers_first_and_fifty_in_all() {
+    let api = FakeApi::start().await;
+    let client = Api::new(&api.url, Some("tpa_test".to_owned())).unwrap();
+    run::heartbeat(&client, &ManyQueues(60), &LoadedFrom(55))
+        .await
+        .unwrap();
+    let report = api.state.lock().unwrap().reports[0].clone();
+    let names: Vec<&str> = report["queues"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|q| q["queue"].as_str().unwrap())
+        .collect();
+    assert_eq!(names.len(), run::MAX_QUEUES);
+    assert_eq!(names[..5], ["Q55", "Q56", "Q57", "Q58", "Q59"]);
+    assert_eq!(names[5], "Q00");
+}
+
+/// A pairing code is spent by the exchange: a config file that cannot be written is found out
+/// before the code goes to the server.
+/// Mutation: drop `Config::check_writable(path)?` in `run::pair` -> the server is asked (`hits`).
+#[tokio::test]
+async fn pairing_checks_the_config_can_be_written_before_it_spends_the_code() {
+    let api = FakeApi::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("not-a-directory");
+    std::fs::write(&file, "").unwrap();
+    let path = file.join("config.toml");
+    let r = run::pair(&path, &api.url, "ABCD-EFGH", false).await;
+    assert!(r.is_err());
+    assert_eq!(api.state.lock().unwrap().hits, 0, "the code never left");
 }

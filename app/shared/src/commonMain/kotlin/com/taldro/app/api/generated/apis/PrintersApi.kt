@@ -86,7 +86,7 @@ open class PrintersApi : ApiClient {
 
     /**
      * Cancel a waiting job.
-     * An owner can also cancel a job its agent took more than 90 s ago without a result: one that would otherwise show \&quot;sent\&quot; for good.
+     * An owner can also cancel a job its agent took more than 90 s ago without a result, once the agent itself has been silent for 90 s: one that would otherwise show \&quot;sent\&quot; for good. An agent that still reports is still waiting on CUPS, which may yet print the label.
      * @param inv 
      * @param job 
      * @return void

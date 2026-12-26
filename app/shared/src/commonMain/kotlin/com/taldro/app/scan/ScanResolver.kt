@@ -42,6 +42,40 @@ class ScanResolver(
     fun resolve(
         tag: String,
         everywhere: Boolean = false,
+        alternate: String? = null,
+    ): Flow<ResolveStep> =
+        if (alternate == null || alternate == tag) {
+            resolveOne(tag, everywhere)
+        } else {
+            orAlternate(tag, everywhere, alternate)
+        }
+
+    /**
+     * [tag] first; only when NOTHING carries it, [alternate] -- the same sticker's other identifier
+     * ([ScannedTag.alternate]). Its answer stands only when it found something; otherwise the miss is [tag]'s,
+     * so a new item is made on the UID, the identifier both phones read. One `Confirmed`, as ever, and the
+     * second lookup's guess is not shown.
+     */
+    private fun orAlternate(
+        tag: String,
+        everywhere: Boolean,
+        alternate: String,
+    ): Flow<ResolveStep> =
+        flow {
+            var miss: ResolveStep.Confirmed? = null
+            resolveOne(tag, everywhere).collect { step ->
+                if (step is ResolveStep.Confirmed && step.resolution is Resolution.Unknown) miss = step else emit(step)
+            }
+            val missed = miss ?: return@flow
+            var other: ResolveStep.Confirmed? = null
+            resolveOne(alternate, everywhere).collect { step -> if (step is ResolveStep.Confirmed) other = step }
+            val found = other?.takeIf { it.resolution !is Resolution.Unknown && it.resolution !is Resolution.Failed }
+            emit(found ?: missed)
+        }
+
+    private fun resolveOne(
+        tag: String,
+        everywhere: Boolean,
     ): Flow<ResolveStep> =
         flow {
             val inventory = active.current.value

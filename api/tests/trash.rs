@@ -593,3 +593,92 @@ async fn migration_0029_lifts_live_items_out_of_the_trash(pool: PgPool) {
         "inside a live item: untouched"
     );
 }
+
+/// A writer the test reads back: the formatter clones it per event.
+#[derive(Clone, Default)]
+struct Capture(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+
+impl std::io::Write for Capture {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(buf);
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for Capture {
+    type Writer = Capture;
+    fn make_writer(&'a self) -> Capture {
+        self.clone()
+    }
+}
+
+impl Capture {
+    fn text(&self) -> String {
+        String::from_utf8_lossy(&self.0.lock().unwrap()).into_owned()
+    }
+}
+
+/// A purge that had to lift a live item is the trace of a broken invariant, and the warning is the
+/// only thing that tells an operator one happened: the purge itself succeeds either way. A purge
+/// with nothing to lift says nothing. Mutation (nightly #203): `lifted > 0` -> `lifted < 0` in
+/// `lift_live_children` -> the warning never fires and the first assertion fails.
+#[sqlx::test]
+async fn a_purge_that_lifts_live_items_warns_and_a_clean_one_does_not(pool: PgPool) {
+    let capture = Capture::default();
+    let subscriber = tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::WARN)
+        .with_ansi(false)
+        .with_writer(capture.clone())
+        .finish();
+    let guard = tracing::subscriber::set_default(subscriber);
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let (box_id, ..) = live_inside_trash(&app, &s, &pool).await;
+    sqlx::query("update items set deleted_at = now() - interval '31 days' where id = $1")
+        .bind(box_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    taldro::items::trash::purge_older_than(&pool, 30)
+        .await
+        .unwrap();
+    let logged = capture.text();
+    assert!(
+        logged.contains("lifted them to the top level") && logged.contains("lifted=1"),
+        "the purge lifted Inner and must say so: {logged:?}"
+    );
+
+    // Loose, trashed alone and expired: nothing inside it to lift, so nothing to warn about.
+    let quiet = Capture::default();
+    drop(guard);
+    let subscriber = tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::WARN)
+        .with_ansi(false)
+        .with_writer(quiet.clone())
+        .finish();
+    let _guard = tracing::subscriber::set_default(subscriber);
+    let loose = create_item(&app, &s, s.inventory_id, json!({ "name": "Alone" })).await;
+    app.delete(
+        &format!("/inventories/{}/items/{loose}", s.inventory_id),
+        &s.token,
+    )
+    .await
+    .expect(StatusCode::NO_CONTENT);
+    sqlx::query("update items set deleted_at = now() - interval '31 days' where id = $1")
+        .bind(loose)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let removed = taldro::items::trash::purge_older_than(&pool, 30)
+        .await
+        .unwrap();
+    assert_eq!(removed, 1, "Alone is purged");
+    let logged = quiet.text();
+    assert!(
+        !logged.contains("lifted them to the top level"),
+        "nothing was lifted, so nothing is said: {logged:?}"
+    );
+}

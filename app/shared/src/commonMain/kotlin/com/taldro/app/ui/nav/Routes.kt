@@ -36,7 +36,9 @@ data class DraftRoute(
      *
      * A BOOLEAN and not the draft. A typed route's arguments are written into the back stack's saved state,
      * which Android may put on disk when the process is killed in the background -- a draft is prose and a
-     * photograph is a megabyte, and neither belongs there (`FindPhotoNotKeptTest`). The hand-off itself is one
+     * photograph is a megabyte, and neither belongs there (`FindPhotoNotKeptTest`). The form's own typed WORDS
+     * do go into the entry's saved state, as one small string (`DraftFields`), so a process death keeps what the
+     * person wrote; the hand-off and the photograph still do not. The hand-off itself is one
      * in-memory slot, read ONCE on first composition (`FindHandoff.take`), which is the treatment `AskRoute`
      * already gives `threadId`: a seed, not a binding, so a rotation does not put the model's words back over
      * the person's edits.
@@ -50,7 +52,30 @@ data class DraftRoute(
     val manual: Boolean = false,
     /** What the quick panel's Name field held, so nothing typed is lost on the way. A seed, read once. */
     val name: String = "",
+    /**
+     * Where Home's quick panel said the item **Goes in**, handed to **Add details** as a place the form SHOWS,
+     * with **Change** -- never as [parentId], which is "opened inside this place" and hides the row. A
+     * suggestion the person never looked at must not become a fixed, invisible parent (app sweep 2, #1).
+     * Null with [placePinned] false: nothing carried, the form asks for itself.
+     */
+    val placeId: String? = null,
+    val placeName: String? = null,
+    val placeReason: String? = null,
+    /** The person picked [placeId] on the panel (the panel's own `placePinned`); a suggestion is not pinned. */
+    val placePinned: Boolean = false,
 )
+
+/** What a [DraftRoute] carries of the place Home's panel showed: a seed for the form's place row. */
+data class CarriedPlace(
+    val id: String?,
+    val name: String?,
+    val reason: String?,
+    val pinned: Boolean,
+)
+
+/** The carried place, or null when the panel showed nothing but an unpicked **Top level**. */
+val DraftRoute.carriedPlace: CarriedPlace?
+    get() = if (placeId != null || placePinned) CarriedPlace(placeId, placeName, placeReason, placePinned) else null
 
 @Serializable
 data class BrowseRoute(

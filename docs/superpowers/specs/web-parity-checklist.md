@@ -267,6 +267,9 @@ row line.
 
 ## Plans — `PlanScreen.kt` / `PlanBlock.kt` / `plan/PlanCopy.kt` ↔ `ui/web/src/plan/`
 
+> **Superseded 2026-12-22:** paid plans were removed from both clients and the API (no paid plans; open source,
+> self-hosted only). This section is history.
+
 Issue #186. The wording both clients print is decided question 1 of
 `docs/superpowers/plans/2026-09-21-plans-web.md`, one stable id per string; the Android plan maps
 onto it in `app/shared/src/commonMain/kotlin/com/taldro/app/plan/PlanCopy.kt` and fills the **Android**

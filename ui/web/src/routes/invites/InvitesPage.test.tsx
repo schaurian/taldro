@@ -344,6 +344,42 @@ describe('InvitesPage, at its edges', () => {
   })
 
   /**
+   * Web audit 2026-12-25, #4: Create the code was `disabled` while the request was out, which
+   * dropped focus to the body; afterwards nothing took it. Now the button stays focusable and the
+   * new code's Copy link takes focus. Mutation: put back `disabled`/`loading` on a plain `Button`
+   * -> it is disabled while creating. Mutation: drop the `shown` effect -> focus stays on Create.
+   */
+  it('keeps Create focusable while it works, then focuses the new code', async () => {
+    let release: () => void = () => undefined
+    const held = new Promise<void>((r) => {
+      release = r
+    })
+    let made = false
+    server.use(
+      http.post(`${base}/inventories/:inv/invites`, async () => {
+        await held
+        made = true
+        return HttpResponse.json(invite(9), { status: 201 })
+      }),
+      http.get(`${base}/inventories/:inv/invites`, () =>
+        HttpResponse.json(made ? [invite(1), invite(9)] : [invite(1)]),
+      ),
+    )
+    wrapAs('owner')
+    await userEvent.click(await screen.findByRole('button', { name: 'Create the code' }))
+    const busy = await screen.findByRole('button', { name: /Creating…/ })
+    expect(busy).not.toBeDisabled()
+    expect(busy).toHaveAttribute('aria-disabled', 'true')
+    expect(busy).toHaveFocus()
+    release()
+    await vi.waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(2))
+    const row = screen.getAllByRole('listitem')[1]!
+    await vi.waitFor(() =>
+      expect(within(row).getByRole('button', { name: 'Copy link' })).toHaveFocus(),
+    )
+  })
+
+  /**
    * A copy that failed is an error toast, not an info one.
    * Mutation: the tone `'error'` -> `''` (:87).
    */

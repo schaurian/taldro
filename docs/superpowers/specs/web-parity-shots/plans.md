@@ -1,5 +1,8 @@
 # Plans and capacity on the web — captures
 
+> **Superseded 2026-12-22: no paid plans; open source, self-hosted only.** The plan surfaces this describes were
+> removed (migration `0027_drop_paid_plans`). Kept as history.
+
 Twenty-one surfaces, light and dark, from the production bundle with fixture responses. No API, no
 account, no server, and no real key: `ui/web/scripts/plans-screenshots.mjs` fulfils every
 `/api/v1/**` request itself and throws on one it was not expecting, so a half-loaded screen

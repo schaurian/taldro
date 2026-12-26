@@ -1,10 +1,14 @@
 import { Box, Checkbox, Group, Stack, Text } from '@mantine/core'
+import { memo } from 'react'
+import type { Ref } from 'react'
 
 import type { ItemDto } from '@/api/types'
 import { ItemNumberLine } from '@/components/ItemNumber'
 import { AnchorLink } from '@/components/links'
 
 import { Photo, photoKind } from './Photo'
+import { positionProps } from './virtualPosition'
+import type { VirtualPosition } from './virtualPosition'
 
 /**
  * One row of the item list in **Rows** (`ItemRow.kt`): a small photograph, the name, the number,
@@ -13,22 +17,29 @@ import { Photo, photoKind } from './Photo'
  * P1-5). It takes exactly what `ItemCard` takes, so the list can draw either one from the same
  * page of items, selection mode included.
  */
-export function ItemRow({
+export const ItemRow = memo(function ItemRow({
   inv,
   item,
   selected,
   onToggle,
   caption,
+  position,
+  liRef,
 }: {
   inv: string
   item: ItemDto
   caption?: string
   selected?: boolean
   onToggle?: (id: string) => void
+  /** In a virtual list (`VirtualItems`): where this row sits in the whole list, for `aria-posinset`. */
+  position?: VirtualPosition
+  liRef?: Ref<HTMLLIElement>
 }) {
   return (
     <Box
       component="li"
+      ref={liRef}
+      {...positionProps(position)}
       className="taldro-tile"
       py="xs"
       style={{ borderBottom: '1px solid var(--border)' }}
@@ -80,4 +91,4 @@ export function ItemRow({
       </Group>
     </Box>
   )
-}
+})
