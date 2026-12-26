@@ -1,6 +1,6 @@
 import { Text } from '@mantine/core'
-import type { ReactNode } from 'react'
-import { useMemo } from 'react'
+import type { ReactNode, RefObject } from 'react'
+import { useEffect, useMemo } from 'react'
 
 import { toApiError } from '@/api/errors'
 
@@ -18,6 +18,23 @@ export function useFieldErrors(error: unknown): Map<string, string> {
     }
     return map
   }, [error])
+}
+
+/**
+ * After a refused save, focus the first control that carries the refusal (web audit 2026-12-25,
+ * #3): the Save button that was pressed has just been re-enabled, focus is on it or nowhere, and
+ * the message is somewhere above it. `errors` is `useFieldErrors`' memoised map, so this fires
+ * once per refusal and not on every render. `[aria-invalid="true"]` is what `fieldError` and
+ * Mantine's `Input` both write on a control with an error.
+ */
+export function useFocusFirstInvalid(
+  errors: Map<string, string>,
+  container: RefObject<HTMLElement | null>,
+): void {
+  useEffect(() => {
+    if (errors.size === 0) return
+    container.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
+  }, [errors, container])
 }
 
 export function fieldId(field: string): string {

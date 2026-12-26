@@ -34,7 +34,7 @@ fun TapeStrip(
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         Text(
-            text = "$count changes this session",
+            text = tapeCountLine(count),
             style = MaterialTheme.typography.bodyLarge,
             modifier =
                 Modifier
@@ -67,3 +67,6 @@ fun TapeStrip(
 
 /** The expanded strip never takes more than this, whatever the caller's constraints (3.3). */
 const val TAPE_EXPANDED_MAX_DP: Int = 240
+
+/** The strip's line, counted in English: "1 change", never "1 changes" (app sweep 2, #10). */
+fun tapeCountLine(count: Int): String = "$count ${if (count == 1) "change" else "changes"} this session"

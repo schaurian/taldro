@@ -12,7 +12,7 @@ import {
 } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
 import { useNavigate } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 
 import { toApiError } from '@/api/errors'
 import { buildUpdateItem, formOf } from '@/api/patch'
@@ -23,7 +23,12 @@ import { Breadcrumbs } from '@/components/Breadcrumbs'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { EmptyState } from '@/components/EmptyState'
 import { ErrorBanner } from '@/components/ErrorBanner'
-import { fieldError, useFieldErrors } from '@/components/FieldErrors'
+import {
+  codeError,
+  fieldError,
+  useFieldErrors,
+  useFocusFirstInvalid,
+} from '@/components/FieldErrors'
 import { ImagePicker } from '@/components/ImagePicker'
 import { ItemCard } from '@/components/ItemCard'
 import { ItemNumberBadge, ItemNumberField, NUMBER_CLEAR_HELP } from '@/components/ItemNumber'
@@ -34,6 +39,7 @@ import { QrScanner } from '@/components/QrScanner'
 import { TagInput } from '@/components/TagInput'
 import { useToast } from '@/components/Toasts'
 import { AnchorLink, ButtonLink } from '@/components/links'
+import { PendingButton } from '@/components/PendingButton'
 import { normaliseCodePayload } from '@/lib/codePayload'
 import { formatDate, formatRelative } from '@/lib/format'
 import { useInfiniteItems } from '@/lib/useInfiniteItems'
@@ -50,7 +56,7 @@ import {
 import { AddedLine } from './DuplicateHints'
 import { PurchaseSection } from './PurchaseSection'
 import { useItemQuery, usePutInto, useTrashItem, useUpdateItem } from './useItem'
-import { ErrorText, PencilIcon, PinIcon, TrashIcon } from './status'
+import { ErrorText, NAME_REQUIRED, PencilIcon, PinIcon, TrashIcon } from './status'
 
 /**
  * The trash dialog's second sentence. Three cases rather than one string with a pluralised noun:
@@ -101,6 +107,18 @@ export function DetailPage({ id }: { id: string }) {
   const [scanning, setScanning] = useState(false)
   /** View first, as on the apps: the form is behind Edit, not always open. */
   const [editing, setEditing] = useState(false)
+  /**
+   * Focus follows Edit into the form (web audit 2026-12-25, #3). `data-autofocus` only works
+   * inside a Mantine dialog, and this form is not one: pressing Edit unmounted the button that
+   * had focus and left it on `<body>`, so the next Tab started at the top of the page.
+   */
+  const nameRef = useRef<HTMLInputElement>(null)
+  const formRef = useRef<HTMLFormElement>(null)
+  useEffect(() => {
+    if (editing) nameRef.current?.focus()
+  }, [editing])
+  /** An empty name, refused here before any request: the API would refuse it anyway. */
+  const [nameMissing, setNameMissing] = useState(false)
   const children = useInfiniteItems(inv, id, '')
 
   /**
@@ -134,6 +152,7 @@ export function DetailPage({ id }: { id: string }) {
   }
 
   const errors = useFieldErrors(update.error)
+  useFocusFirstInvalid(errors, formRef)
 
   if (detail.isError && toApiError(detail.error).code === 'not_found') {
     return (
@@ -216,6 +235,7 @@ export function DetailPage({ id }: { id: string }) {
 
   const startEditing = () => {
     update.reset()
+    setNameMissing(false)
     setEditing(true)
   }
   const stopEditing = () => {
@@ -335,10 +355,16 @@ export function DetailPage({ id }: { id: string }) {
 
       {editing ? (
         <form
+          ref={formRef}
           noValidate
           aria-label={`Edit ${item.name}`}
           onSubmit={(e) => {
             e.preventDefault()
+            if (form.name.trim() === '') {
+              setNameMissing(true)
+              nameRef.current?.focus()
+              return
+            }
             // Save is disabled while `buildUpdateItem` is empty (see `dirty`), and a disabled
             // default button also cancels HTML's implicit submission -- so a submit only ever
             // carries a non-empty body. The screen has one answer to "nothing changed", the
@@ -361,10 +387,13 @@ export function DetailPage({ id }: { id: string }) {
                   type="text"
                   required
                   maxLength={200}
-                  data-autofocus
+                  ref={nameRef}
                   value={form.name}
-                  onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  {...fieldError(errors, 'name')}
+                  onChange={(e) => {
+                    setNameMissing(false)
+                    setForm({ ...form, name: e.target.value })
+                  }}
+                  {...(nameMissing ? codeError(true, NAME_REQUIRED) : fieldError(errors, 'name'))}
                 />
                 <Textarea
                   id="description"
@@ -423,13 +452,9 @@ export function DetailPage({ id }: { id: string }) {
               errors={errors}
             />
             <Group gap="sm">
-              <Button
-                type="submit"
-                disabled={update.isPending || !dirty}
-                loading={update.isPending}
-              >
+              <PendingButton type="submit" disabled={!dirty} pending={update.isPending}>
                 {update.isPending ? 'Saving…' : 'Save'}
-              </Button>
+              </PendingButton>
               <Button type="button" variant="default" onClick={stopEditing}>
                 Cancel
               </Button>
@@ -665,26 +690,15 @@ export function DetailPage({ id }: { id: string }) {
  * filled button, and under it an even grid of secondaries -- Move…, Add inside, Put things in
  * this…, Print label and Trash…, the last in the destructive red with its icon. **Add inside**
  * creates a NEW item in this one; **Put things in this…** moves things that already exist into it
- * (the apps' stow) -- two actions, with the same words on every platform (review r1 parity). Two
- * columns on a phone and three from `sm` up, every cell the same width. Editors only -- a viewer
+ * (the apps' stow) -- two actions, with the same words on every platform (review r1 parity). On a phone the
+ * secondaries sit behind one More menu; from `sm` up they are one row. Editors only -- a viewer
  * has none of these. The ellipses are the screen's word for "this opens a dialog".
  *
  * A block under the name rather than the apps' sticky bottom bar, on purpose: a bar pinned over a
  * scrolling page covers whatever control scrolls under it, and axe's target-size audit failed the
  * Purchase buttons it sat on, at 390px and at 1280px. An app screen is a fixed frame with the bar
  * outside the list; a web page is not.
- *
- * Every secondary may wrap its label onto a second line and grow to hold it: a Mantine label never
- * wraps and clips what overflows, so at 390 px "Put things in this…" read "Put things in t"
- * (final verification 2026-12-11). All five take the same props, so a row stays even.
  */
-const WRAPS = {
-  h: 'auto',
-  mih: 'var(--button-height)',
-  py: 6,
-  styles: { label: { whiteSpace: 'normal', textAlign: 'center' } },
-} as const
-
 function ItemActions({
   inv,
   id,
@@ -705,7 +719,20 @@ function ItemActions({
   // 880 px, left Edit alone on a row and Trash… floating in a cell (design review r2).
   const wide =
     useMediaQuery('(min-width: 48em)', false, { getInitialValueInEffect: false }) === true
-  const fit = wide ? {} : { fullWidth: true, ...WRAPS }
+  const [more, setMore] = useState(false)
+  const panelId = useId()
+  // In the phone's More panel every button fills its cell and may wrap its label onto a second
+  // line: a Mantine label never wraps and clips, so at 390 px "Put things in this…" read "Put
+  // things in t" (final verification 2026-12-11).
+  const fit = wide
+    ? {}
+    : ({
+        fullWidth: true,
+        h: 'auto',
+        mih: 'var(--button-height)',
+        py: 6,
+        styles: { label: { whiteSpace: 'normal', textAlign: 'center' } },
+      } as const)
   const secondaries = (
     <>
       <Button type="button" variant="default" onClick={onMove} {...fit}>
@@ -765,21 +792,43 @@ function ItemActions({
       </Group>
     )
   }
+  /**
+   * The phone: Edit, and everything else behind one More button (web audit 2026-12-25, #12). The
+   * two-column grid of six buttons was four rows -- about 290 px -- between the name and the
+   * photograph, which pushed the photograph below the fold on a 390 x 844 screen. More is a
+   * disclosure (`aria-expanded` + the panel it controls) holding the same buttons as the wide bar,
+   * not a Mantine `Menu`: that renders a `role="presentation"` focus target inside `role="menu"`,
+   * which axe fails as aria-required-children (critical) in a11y.mjs.
+   */
   return (
-    <Stack role="toolbar" aria-label="Item actions" gap="xs">
-      <Button
-        type="button"
-        variant="filled"
-        leftSection={<PencilIcon />}
-        onClick={onEdit}
-        fullWidth
-      >
-        Edit
-      </Button>
-      <SimpleGrid cols={2} spacing="xs" verticalSpacing="xs">
-        {secondaries}
-        {trash}
-      </SimpleGrid>
+    <Stack gap="xs">
+      <Group role="toolbar" aria-label="Item actions" gap="xs" wrap="nowrap">
+        <Button
+          type="button"
+          variant="filled"
+          leftSection={<PencilIcon />}
+          onClick={onEdit}
+          style={{ flex: 1 }}
+        >
+          Edit
+        </Button>
+        <Button
+          type="button"
+          variant="default"
+          aria-label="More actions"
+          aria-expanded={more}
+          aria-controls={panelId}
+          onClick={() => setMore((m) => !m)}
+        >
+          More
+        </Button>
+      </Group>
+      {more ? (
+        <SimpleGrid id={panelId} cols={2} spacing="xs" verticalSpacing="xs">
+          {secondaries}
+          {trash}
+        </SimpleGrid>
+      ) : null}
     </Stack>
   )
 }

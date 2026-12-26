@@ -94,4 +94,17 @@ describe('ErrorBanner', () => {
     show(<ErrorBanner error={new ApiError({ status: 500, code: 'internal', message: 'm' })} />)
     expect(screen.getByRole('alert').querySelector('code')).toBeNull()
   })
+
+  /**
+   * Web audit 2026-12-25, #9: a 4xx is an answer about what was sent, and its request id is noise.
+   * Mutation: drop `e.status >= 500` -> `req-41` shows under a 409.
+   */
+  it('keeps the request id off a 4xx', () => {
+    show(
+      <ErrorBanner
+        error={new ApiError({ status: 409, code: 'tag_taken', message: 'm', requestId: 'req-41' })}
+      />,
+    )
+    expect(screen.queryByText('req-41')).toBeNull()
+  })
 })

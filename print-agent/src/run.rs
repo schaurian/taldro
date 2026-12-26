@@ -18,6 +18,8 @@ use crate::{brother, sysfs};
 pub const MAX_WAIT: u32 = 25;
 pub const MAX_BACKOFF: Duration = Duration::from_secs(60);
 pub const HEARTBEAT: Duration = Duration::from_secs(30);
+/// The most queues one report may carry (`api/src/printing/agent.rs`, `report_queues`).
+pub const MAX_QUEUES: usize = 50;
 
 #[derive(Debug, thiserror::Error)]
 #[error("the server revoked this agent; pair it again with `taldro-print pair <api url> <code>`")]
@@ -203,11 +205,17 @@ pub async fn handle<Q: Queues, S: Sensor>(
     job: AgentJob,
 ) -> Result<(), ApiError> {
     let name = format!("taldro-{}", job.job_id);
-    // Only a queue this machine has now: a job naming any other is never sent to CUPS.
-    let known = cups
-        .list()
-        .await
-        .is_ok_and(|qs| qs.iter().any(|(q, _)| *q == job.queue));
+    // Only a queue this machine has now: a job naming any other is never sent to CUPS. CUPS not
+    // answering says nothing about the queue: no result, so the server hands the job out again
+    // (after 90 s) instead of failing it for good as `unknown-queue`.
+    let queues = match cups.list().await {
+        Ok(qs) => qs,
+        Err(e) => {
+            tracing::warn!(error = %e, "CUPS did not list its queues; the job is left for later");
+            return Ok(());
+        }
+    };
+    let known = queues.iter().any(|(q, _)| *q == job.queue);
     if !known {
         tracing::warn!(queue = %job.queue, "a job for a queue CUPS does not have");
         return api
@@ -217,7 +225,16 @@ pub async fn handle<Q: Queues, S: Sensor>(
             )
             .await;
     }
-    let outcome = if let Some(existing) = cups.find_job(&job.queue, &name).await.unwrap_or(None) {
+    // Whether CUPS already has it decides whether it is printed now: a lookup that failed is no
+    // answer, and printing on it could print the label twice.
+    let existing = match cups.find_job(&job.queue, &name).await {
+        Ok(existing) => existing,
+        Err(e) => {
+            tracing::warn!(error = %e, "CUPS did not say whether it has the job; left for later");
+            return Ok(());
+        }
+    };
+    let outcome = if let Some(existing) = existing {
         cups.wait(&job.queue, existing).await
     } else {
         if job.media_source != Source::Manual
@@ -249,7 +266,9 @@ pub async fn handle<Q: Queues, S: Sensor>(
     api.result(job.job_id, &outcome_result(outcome)).await
 }
 
-/// Every queue and what is loaded in it.
+/// Every queue and what is loaded in it -- at most [`MAX_QUEUES`], the ones with labels the API
+/// can lay out first: the server refuses a longer report whole, which left a print server with
+/// many queues reporting none.
 pub async fn heartbeat<Q: Queues, S: Sensor>(
     api: &Api,
     cups: &Q,
@@ -266,6 +285,9 @@ pub async fn heartbeat<Q: Queues, S: Sensor>(
             make_model,
         });
     }
+    // Stable: CUPS's order within each half.
+    queues.sort_by_key(|q| q.media.is_none());
+    queues.truncate(MAX_QUEUES);
     api.report(&queues).await
 }
 
@@ -275,40 +297,84 @@ pub async fn run<Q: Queues, S: Sensor>(
     sensor: &S,
     stop: impl Future<Output = ()>,
 ) -> anyhow::Result<()> {
+    run_beating(api, cups, sensor, stop, HEARTBEAT).await
+}
+
+/// [`run`] with the heartbeat's interval as a parameter, for the tests.
+pub async fn run_beating<Q: Queues, S: Sensor>(
+    api: &Api,
+    cups: &Q,
+    sensor: &S,
+    stop: impl Future<Output = ()>,
+    every: Duration,
+) -> anyhow::Result<()> {
     tokio::pin!(stop);
     let mut backoff = Backoff::default();
     let mut last_beat: Option<Instant> = None;
     loop {
-        if last_beat.is_none_or(|t| t.elapsed() >= HEARTBEAT) {
-            match heartbeat(api, cups, sensor).await {
-                Err(ApiError::Unauthorized) => return Err(Revoked.into()),
-                Err(e) => tracing::warn!(error = %e, "could not report the printers"),
-                Ok(()) => {}
+        if last_beat.is_none_or(|t| t.elapsed() >= every) {
+            if beat(api, cups, sensor).await.is_err() {
+                return Err(Revoked.into());
             }
             last_beat = Some(Instant::now());
         }
         let step = async {
             match api.next(MAX_WAIT).await {
-                Ok(Some(job)) => handle(api, cups, sensor, job).await,
+                // A job that is gone by the time its result is sent (cancelled meanwhile) is
+                // the one 404 that is not trouble.
+                Ok(Some(job)) => match handle(api, cups, sensor, job).await {
+                    Err(ApiError::NotFound) => Ok(()),
+                    r => r,
+                },
                 Ok(None) => Ok(()),
                 Err(e) => Err(e),
             }
         };
-        tokio::select! {
-            _ = &mut stop => return Ok(()),
-            r = step => match r {
-                Ok(()) | Err(ApiError::NotFound) => backoff.reset(),
-                Err(ApiError::Unauthorized) => return Err(Revoked.into()),
-                Err(e) => {
-                    let wait = backoff.next_delay();
-                    tracing::warn!(error = %e, retry_in_s = wait.as_secs(), "the server could not be reached");
-                    tokio::select! {
-                        _ = &mut stop => return Ok(()),
-                        _ = tokio::time::sleep(wait) => {}
+        tokio::pin!(step);
+        // The heartbeat goes on while a job is printing: CUPS may take minutes, and an agent
+        // that is silent for 90 s is shown offline -- and its job cancellable -- while CUPS is
+        // still printing it.
+        let r = loop {
+            let due = last_beat.map_or_else(tokio::time::Instant::now, |t| {
+                tokio::time::Instant::from_std(t + every)
+            });
+            tokio::select! {
+                _ = &mut stop => return Ok(()),
+                r = &mut step => break r,
+                _ = tokio::time::sleep_until(due) => {
+                    if beat(api, cups, sensor).await.is_err() {
+                        return Err(Revoked.into());
                     }
+                    last_beat = Some(Instant::now());
+                }
+            }
+        };
+        match r {
+            // A 404 from `next` is a server that does not have the route (a proxy, an old
+            // API): backed off like any other failure, never asked again at once.
+            Ok(()) => backoff.reset(),
+            Err(ApiError::Unauthorized) => return Err(Revoked.into()),
+            Err(e) => {
+                let wait = backoff.next_delay();
+                tracing::warn!(error = %e, retry_in_s = wait.as_secs(), "the server could not be reached");
+                tokio::select! {
+                    _ = &mut stop => return Ok(()),
+                    _ = tokio::time::sleep(wait) => {}
                 }
             }
         }
+    }
+}
+
+/// One heartbeat; `Err` only when the server revoked this agent.
+async fn beat<Q: Queues, S: Sensor>(api: &Api, cups: &Q, sensor: &S) -> Result<(), Revoked> {
+    match heartbeat(api, cups, sensor).await {
+        Err(ApiError::Unauthorized) => Err(Revoked),
+        Err(e) => {
+            tracing::warn!(error = %e, "could not report the printers");
+            Ok(())
+        }
+        Ok(()) => Ok(()),
     }
 }
 
@@ -322,6 +388,9 @@ fn host_name() -> String {
 
 pub async fn pair(path: &Path, api_url: &str, code: &str, insecure: bool) -> anyhow::Result<()> {
     let api = Api::with_insecure(api_url, None, insecure)?;
+    // A pairing code is spent by the exchange: find out first that the credential it buys can be
+    // written, or it is lost and the owner has to make a new code (`sudo` forgotten).
+    Config::check_writable(path)?;
     let paired = match api.pair(code, &host_name()).await {
         Err(ApiError::Status(400)) => {
             anyhow::bail!("the pairing code is not valid: make a new one on the Printers page")

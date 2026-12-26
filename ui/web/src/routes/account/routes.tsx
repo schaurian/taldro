@@ -2,9 +2,14 @@ import type { AnyRoute } from '@tanstack/react-router'
 import { createRoute, useNavigate } from '@tanstack/react-router'
 
 import { useSignOut } from '@/auth/useSession'
-import { AccountPage } from '@/routes/account/AccountPage'
 import { DemoGate } from '@/demo/DemoLock'
-import { TokensPage } from '@/routes/account/TokensPage'
+import { lazyPage } from '@/lib/lazyPage'
+
+/** Each its own chunk (web audit #13): visited rarely, and never on the way to an item. */
+const AccountPage = lazyPage(() =>
+  import('@/routes/account/AccountPage').then((m) => m.AccountPage),
+)
+const TokensPage = lazyPage(() => import('@/routes/account/TokensPage').then((m) => m.TokensPage))
 
 /**
  * The three signed-in screens that belong to the account rather than to any inventory. They hang

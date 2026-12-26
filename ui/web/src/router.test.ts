@@ -88,6 +88,27 @@ describe('requireSignedIn', () => {
     expect(qc.getQueryData(qk.me())).toMatchObject({ email: user.email })
   })
 
+  /**
+   * Web audit 2026-12-25, #6: `/server` arrived after the first paint and the verification banner
+   * and the AI boxes it decides pushed the screen down. The guard warms it with `/me`, and a
+   * failure there does not block. Mutation: drop the `qk.server()` half of the `Promise.all` ->
+   * the cache is empty. Mutation: drop its `.catch` -> the 404 rejects the guard.
+   */
+  it('warms /server alongside /me, and never fails on it', async () => {
+    const qc = makeQueryClient()
+    await requireSignedIn(qc, '/inv/x')
+    expect(qc.getQueryData(qk.server())).toBeDefined()
+
+    server.use(
+      http.get(`${base}/server`, () =>
+        // Not a retryable status, so the test does not sit through the client's backoff.
+        HttpResponse.json(envelope('not_found', 'gone'), { status: 404 }),
+      ),
+    )
+    const cold = makeQueryClient()
+    await expect(requireSignedIn(cold, '/inv/x')).resolves.toMatchObject({ email: user.email })
+  })
+
   it('redirects to /signin carrying the href it was guarding', async () => {
     server.use(
       http.get(`${base}/me`, () =>

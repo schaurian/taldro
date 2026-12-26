@@ -95,4 +95,15 @@ class LabelDrawingTest {
         assertEquals("abc", short)
         assertEquals(103.5f, shortX)
     }
+
+    /**
+     * A cut never splits an emoji: "🔧" is two UTF-16 units, and half of one is a glyph no font has.
+     * MUTATION: `text.take(maxOf(1, fits - 1))` again in `fitLine` -> a lone high surrogate before the "…".
+     */
+    @Test
+    fun a_cut_never_splits_an_emoji() {
+        val line = LabelDrawing.Op.TextLine("🔧🔧🔧🔧🔧", left = 0f, width = 62f, baseline = 0f, sizePt = 5f)
+        val (shown, _) = LabelDrawing.fitLine(line) { it.length * 10f }
+        assertEquals("🔧🔧…", shown)
+    }
 }
