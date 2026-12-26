@@ -162,8 +162,14 @@ object LabelDrawing {
             } else {
                 var fits = text.length
                 while (fits > 0 && measure(text.take(fits)) > room) fits--
-                text.take(maxOf(1, fits - 1)) + "…"
+                takeWhole(text, maxOf(1, fits - 1)) + "…"
             }
         return shown to line.left + (line.width - measure(shown)) / 2f
     }
+
+    /** The first [n] UTF-16 units of [s], one fewer when the cut would split a surrogate pair (an emoji). */
+    internal fun takeWhole(
+        s: String,
+        n: Int,
+    ): String = if (n in 1 until s.length && s[n - 1].isHighSurrogate()) s.take(n - 1) else s.take(n)
 }

@@ -1,7 +1,10 @@
 import type { AnyRoute } from '@tanstack/react-router'
 import { createRoute, useParams } from '@tanstack/react-router'
 
-import { AskPage } from '@/ai/AskPage'
+import { lazyPage } from '@/lib/lazyPage'
+
+/** Its own chunk (web audit #13). */
+const AskPage = lazyPage(() => import('@/ai/AskPage').then((m) => m.AskPage))
 
 /**
  * `/inv/$inv/ask` and `/inv/$inv/ask/$threadId`.

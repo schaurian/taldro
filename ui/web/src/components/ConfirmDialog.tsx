@@ -1,8 +1,9 @@
 import { Button, Group, Modal, Stack, Text, TextInput } from '@mantine/core'
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 
 import { ErrorBanner } from './ErrorBanner'
+import { PendingButton } from './PendingButton'
 
 export interface ConfirmDialogProps {
   open: boolean
@@ -18,6 +19,12 @@ export interface ConfirmDialogProps {
   error?: unknown
   onConfirm: () => void
   onCancel: () => void
+  /**
+   * Where focus goes when the dialog closes, for a dialog whose opener is gone by then -- the AI
+   * consent asked on a photo pick, whose picker button the preview has replaced. Without it
+   * Mantine returns focus to that detached button, which is `<body>` (web audit 2026-12-25, #4).
+   */
+  returnFocusTo?: () => HTMLElement | null
 }
 
 /**
@@ -32,7 +39,12 @@ export interface ConfirmDialogProps {
  * backdrop and for the close button, and a caller that also closes on success will see two.
  */
 export function ConfirmDialog(props: ConfirmDialogProps) {
-  const { open, title, onCancel } = props
+  const { open, title, onCancel, returnFocusTo } = props
+  const wasOpen = useRef(open)
+  useEffect(() => {
+    if (wasOpen.current && !open) returnFocusTo?.()?.focus()
+    wasOpen.current = open
+  }, [open, returnFocusTo])
   // Derived, not fixed: tasks 8 and 9 mount a per-row confirm beside a page-level one, and two
   // nodes carrying the same id break both `getByLabelText` and the accessible name.
   const uid = useId()
@@ -55,6 +67,7 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
       // worse than one that does not slide in.
       transitionProps={{ duration: 0 }}
       closeButtonProps={{ 'aria-label': 'Close' }}
+      returnFocus={returnFocusTo === undefined}
     >
       {/* Mounted only while open, so the typed word resets with the dialog itself and no effect
           has to reach back into state to clear it: a half-typed confirmation cannot survive a
@@ -107,18 +120,18 @@ function ConfirmDialogBody({
         <Button type="button" variant="default" onClick={onCancel}>
           {cancelLabel}
         </Button>
-        <Button
+        <PendingButton
           type="button"
           // Spread rather than `color={destructive ? 'danger' : undefined}`:
           // `exactOptionalPropertyTypes` makes an explicit `undefined` a different value from an
           // absent key, and Mantine's `color` does not take one.
           {...(destructive ? { color: 'danger' as const } : {})}
-          disabled={!armed || busy}
-          loading={busy}
+          disabled={!armed}
+          pending={busy}
           onClick={onConfirm}
         >
           {busy ? 'Working…' : confirmLabel}
-        </Button>
+        </PendingButton>
       </Group>
     </Stack>
   )

@@ -1,13 +1,15 @@
-import { Button, Checkbox, PasswordInput, Stack, Text, TextInput } from '@mantine/core'
-import { useState } from 'react'
+import { Checkbox, PasswordInput, Stack, Text, TextInput } from '@mantine/core'
+import { useRef, useState } from 'react'
 
+import { toApiError } from '@/api/errors'
 import { useMailEnabled } from '@/api/useServerInfo'
 import { AuthPanel } from '@/components/AuthPanel'
 import { ErrorBanner } from '@/components/ErrorBanner'
-import { fieldError, useFieldErrors } from '@/components/FieldErrors'
+import { fieldError, useFieldErrors, useFocusFirstInvalid } from '@/components/FieldErrors'
 import { AnchorLink } from '@/components/links'
+import { PendingButton } from '@/components/PendingButton'
 
-import { ACCOUNT_DELETED, CREATE_ACCOUNT_LINK, FORGOT_LINK, NEW_HERE } from './copy'
+import { ACCOUNT_DELETED, CREATE_ACCOUNT_LINK, FORGOT_LINK, NEW_HERE, SIGN_IN_WRONG } from './copy'
 import { defaultTokenName, useSignIn } from './useSession'
 
 export function SignInPage({
@@ -27,10 +29,15 @@ export function SignInPage({
   const errors = useFieldErrors(signIn.error)
   // A field error belongs on its input; anything else belongs in the banner.
   const banner = signIn.error !== null && errors.size === 0 ? signIn.error : null
+  const formRef = useRef<HTMLFormElement>(null)
+  useFocusFirstInvalid(errors, formRef)
+  /** The app's sentence for a wrong password, not the server's lower-case one (audit #9). */
+  const wrong = banner !== null && toApiError(banner).code === 'invalid_credentials'
 
   return (
     <AuthPanel title="Sign in to taldro">
       <form
+        ref={formRef}
         onSubmit={(e) => {
           e.preventDefault()
           signIn.mutate({ email, password, tokenName, remember }, { onSuccess: onSignedIn })
@@ -39,7 +46,7 @@ export function SignInPage({
       >
         <Stack gap="md">
           {deleted && <Text role="status">{ACCOUNT_DELETED}</Text>}
-          <ErrorBanner error={banner} />
+          <ErrorBanner error={banner} focusOnShow {...(wrong ? { message: SIGN_IN_WRONG } : {})} />
 
           <div>
             <TextInput
@@ -118,9 +125,9 @@ export function SignInPage({
             onChange={(e) => setRemember(e.target.checked)}
           />
 
-          <Button type="submit" disabled={signIn.isPending} loading={signIn.isPending} fullWidth>
+          <PendingButton type="submit" pending={signIn.isPending} fullWidth>
             {signIn.isPending ? 'Signing in…' : 'Sign in'}
-          </Button>
+          </PendingButton>
 
           {/* Below the button, so it never moves the fields. Always shown: register itself says
               whether a code is needed, and the first account of an empty server needs none. */}

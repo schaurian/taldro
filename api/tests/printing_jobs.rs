@@ -690,8 +690,11 @@ async fn a_swap_to_paper_fails_the_job_media_unknown(pool: PgPool) {
 }
 
 /// An owner can clear a job its agent took and never answered for; an editor, and anyone within
-/// the 90 s the agent has, cannot.
+/// the 90 s the agent has, cannot -- nor anyone while the agent still reports (it heartbeats
+/// while CUPS prints, and CUPS may yet print the label).
 ///
+/// Mutation (must-run): drop the `and not exists (... last_seen_at ...)` clause of `cancel_job` ->
+/// the owner's cancel while the agent reports lands (204) and its `CONFLICT` assertion fails.
 /// Mutation (M2c, must-run): drop the `or ($3 and state = 'sent' and ...)` branch of
 /// `cancel_job` -> the owner's cancel is a 409 and the `NO_CONTENT` assertion fails.
 /// Mutation (M2d): `$3 and` -> `true and` -> the editor's cancel lands (204) and its `CONFLICT`
@@ -720,6 +723,17 @@ async fn an_owner_cancels_a_job_sent_more_than_90_s_ago(pool: PgPool) {
     .execute(&pool)
     .await
     .unwrap();
+    let reporting = app.delete(&path, &owner.token).await;
+    assert_eq!(
+        reporting.status,
+        StatusCode::CONFLICT,
+        "the agent still reports: {}",
+        reporting.text()
+    );
+    sqlx::query("update print_agents set last_seen_at = now() - interval '91 seconds'")
+        .execute(&pool)
+        .await
+        .unwrap();
     let by_editor = app.delete(&path, &editor.token).await;
     assert_eq!(
         by_editor.status,

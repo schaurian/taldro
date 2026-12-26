@@ -5,6 +5,7 @@ import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -187,6 +188,9 @@ private fun PhotoActions(
                     onClick = onConfirm,
                     shape = MaterialTheme.shapes.medium,
                     enabled = !state.busy,
+                    // A third of the row at 24 dp a side left "Use photo" ~60 dp and broke it over two lines
+                    // on iOS (app sweep 2); 8 dp a side fits it on one at the default size.
+                    contentPadding = PaddingValues(horizontal = 8.dp),
                     modifier =
                         Modifier
                             .weight(1f)

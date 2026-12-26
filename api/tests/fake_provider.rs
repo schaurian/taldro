@@ -347,3 +347,133 @@ async fn a_per_call_timeout_overrides_the_openai_clients_deadline() {
         started.elapsed()
     );
 }
+
+/// What a scripted host does with its n-th request.
+#[derive(Clone, Copy)]
+enum Turn {
+    /// Answers nothing for a minute -- a model still loading, as far as any client deadline here
+    /// can tell.
+    Hang,
+    Answer,
+}
+
+/// A chat-completions host that plays `script` in order, one turn per request (the last turn
+/// repeats), and counts the requests it was sent.
+async fn serve_script(script: Vec<Turn>) -> (String, Arc<std::sync::atomic::AtomicUsize>) {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let count = Arc::new(AtomicUsize::new(0));
+    let state = (count.clone(), Arc::new(script));
+    let app = axum::Router::new()
+        .route(
+            "/v1/chat/completions",
+            post(
+                |State((count, script)): State<(Arc<AtomicUsize>, Arc<Vec<Turn>>)>| async move {
+                    let n = count.fetch_add(1, Ordering::SeqCst);
+                    let turn = script[n.min(script.len() - 1)];
+                    if let Turn::Hang = turn {
+                        tokio::time::sleep(Duration::from_secs(60)).await;
+                    }
+                    Json(
+                        json!({"choices":[{"message":{"content":"{\"name\":\"Drill\"}"}}],
+                                "usage":{"prompt_tokens":10,"completion_tokens":5}}),
+                    )
+                },
+            ),
+        )
+        .with_state(state);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr: SocketAddr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    (format!("http://{addr}/v1/chat/completions"), count)
+}
+
+/// An OpenAI-compatible provider with a short client deadline: what the scripted hang outlasts.
+/// 5 s and not less, because a loaded build host has taken seconds to schedule a millisecond of
+/// work (see `config`).
+fn local(endpoint: String) -> taldro::ai::openai::OpenAiProvider {
+    let cfg = AiConfig {
+        timeout: Duration::from_secs(5),
+        ..config(AiProviderKind::OpenAiCompatible, endpoint, None)
+    };
+    taldro::ai::openai::OpenAiProvider::new(&cfg).expect("a provider")
+}
+
+/// The first call after idle meets a host that is loading the model: it times out once, is sent
+/// again with the same deadline, and the second answer is the draft.
+/// Mutation: drop the retry arm in `OpenAiProvider::complete` -> `expect("the retry answers")`
+/// panics on `Timeout(5s)`.
+#[tokio::test]
+async fn a_cold_hosts_first_timeout_is_retried_once() {
+    let (endpoint, count) = serve_script(vec![Turn::Hang, Turn::Answer]).await;
+    let provider = local(endpoint);
+    let photo = photo();
+    let (text, _usage) = provider
+        .complete(taldro::ai::draft::request(&photo))
+        .await
+        .expect("the retry answers");
+    assert_eq!(text, r#"{"name":"Drill"}"#);
+    assert_eq!(count.load(std::sync::atomic::Ordering::SeqCst), 2);
+}
+
+/// Once the host has answered it is warm, and a timeout then is a slow model, not a loading one:
+/// no retry. And when both cold attempts time out, the call gives up after the second -- twice the
+/// deadline, never the host's minute.
+/// Mutation: retry whether or not the host is cold (`may_retry` without `is_cold`) -> the warm
+/// call answers on its retry and `expect_err` panics. Mutation: retry in a loop -> the count is
+/// over 2 and the elapsed bound fails.
+#[tokio::test]
+async fn a_warm_host_is_not_retried_and_a_cold_one_only_once() {
+    use std::sync::atomic::Ordering;
+    let (endpoint, count) = serve_script(vec![Turn::Answer, Turn::Hang, Turn::Answer]).await;
+    let provider = local(endpoint);
+    let photo = photo();
+    provider
+        .complete(taldro::ai::draft::request(&photo))
+        .await
+        .expect("the first answer");
+    let err = provider
+        .complete(taldro::ai::draft::request(&photo))
+        .await
+        .expect_err("a warm host's timeout is not retried");
+    assert!(matches!(err, AiError::Timeout(_)), "{err:?}");
+    assert_eq!(count.load(Ordering::SeqCst), 2);
+
+    let (endpoint, count) = serve_script(vec![Turn::Hang]).await;
+    let provider = local(endpoint);
+    let started = std::time::Instant::now();
+    let err = provider
+        .complete(taldro::ai::draft::request(&photo))
+        .await
+        .expect_err("two timeouts are a timeout");
+    assert!(matches!(err, AiError::Timeout(_)), "{err:?}");
+    assert_eq!(count.load(Ordering::SeqCst), 2, "one retry, not more");
+    assert!(
+        started.elapsed() < Duration::from_secs(50),
+        "within twice the deadline, not the host's minute: {:?}",
+        started.elapsed()
+    );
+}
+
+/// A call with its own deadline (bulk, receipt, find's verification) is never retried: its route's
+/// deadline is measured from that deadline alone.
+/// Mutation: retry per-call deadlines too (`may_retry` without `req.timeout.is_none()`) -> the
+/// count is 2.
+#[tokio::test]
+async fn a_call_with_its_own_deadline_is_not_retried() {
+    let (endpoint, count) = serve_script(vec![Turn::Hang, Turn::Answer]).await;
+    let provider = local(endpoint);
+    let photo = photo();
+    let user = taldro::ai::prompt::bulk_user(12, &[]);
+    let err = provider
+        .complete(taldro::ai::bulk::request(
+            &photo,
+            &user,
+            Duration::from_secs(5),
+        ))
+        .await
+        .expect_err("no retry");
+    assert!(matches!(err, AiError::Timeout(_)), "{err:?}");
+    assert_eq!(count.load(std::sync::atomic::Ordering::SeqCst), 1);
+}

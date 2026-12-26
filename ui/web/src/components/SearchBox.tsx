@@ -23,6 +23,9 @@ export function SearchBox({
     <TextInput
       id="itemSearch"
       label={label}
+      // On a phone the placeholder says what the box is for and the label is read, not shown
+      // (web audit 2026-12-25, #10); from `sm` up it is shown as before.
+      labelProps={{ className: 'taldro-label-wide' }}
       type="search"
       value={value}
       onChange={(e) => onChange(e.target.value)}

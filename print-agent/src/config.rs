@@ -53,6 +53,23 @@ impl Config {
         toml::from_str(&text).with_context(|| format!("parsing {}", path.display()))
     }
 
+    /// Whether [`Config::save`] could write `path`: its directory made, and a file created and
+    /// removed in it the way `save` creates one.
+    pub fn check_writable(path: &Path) -> anyhow::Result<()> {
+        let dir = path.parent().context("a config path has a directory")?;
+        let cannot = || format!("{} cannot be written (run it with sudo?)", path.display());
+        std::fs::create_dir_all(dir).with_context(cannot)?;
+        let probe = dir.join(format!(".config.toml.{}", Uuid::new_v4()));
+        OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&probe)
+            .with_context(cannot)?;
+        std::fs::remove_file(&probe).with_context(cannot)?;
+        Ok(())
+    }
+
     /// Written to a new file created 0600 beside the target, then renamed over it: the credential
     /// is never on disk with any other mode, not even for an instant.
     pub fn save(&self, path: &Path) -> anyhow::Result<()> {

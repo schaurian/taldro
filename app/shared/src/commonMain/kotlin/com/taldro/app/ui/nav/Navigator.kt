@@ -155,6 +155,11 @@ class Navigator(
         nav.navigate(DraftRoute(parentId, manual = true, name = name))
     }
 
+    /** **Add details** from Home's panel: the route [HomeUiState.detailsRoute] built, carrying its place visibly. */
+    fun openDraftRoute(route: DraftRoute) {
+        nav.navigate(route)
+    }
+
     /**
      * **Create it from this photo** (#342). The draft and the photograph are already in `FindHandoff`; this
      * carries only the fact that there is something to read. No parent: a find is scoped to the inventory and
