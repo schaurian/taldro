@@ -14,8 +14,9 @@ pluginManagement {
             }
         }
         maven("https://maven-central.storage-download.googleapis.com/maven2/") { name = "MavenCentralMirror" }
-        mavenCentral()
+        // The portal before the fallback: a plugin the mirror lacks (ktlint) must not ask repo.maven.apache.org first.
         gradlePluginPortal()
+        mavenCentral()
     }
 }
 
