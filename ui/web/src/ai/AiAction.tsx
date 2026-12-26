@@ -29,6 +29,7 @@ export function AiAction({
   error,
   counter,
   generic,
+  disclosureLink,
   testId,
   lineFor = failureLine,
 }: {
@@ -40,6 +41,8 @@ export function AiAction({
   error: ApiError | null
   counter: AiCounter
   generic: boolean
+  /** The operator's AI section, for the disclosure line under the action (`AiDisclosure`). */
+  disclosureLink: string | null
   testId: string
   /**
    * How THIS surface words a failure. The default is the draft's line, because the draft is
@@ -88,7 +91,7 @@ export function AiAction({
           {line}
         </Text>
       )}
-      <AiDisclosure generic={generic} testId={`${testId}-disclosure`} />
+      <AiDisclosure generic={generic} link={disclosureLink} testId={`${testId}-disclosure`} />
     </Stack>
   )
 }

@@ -7,7 +7,7 @@ use common::*;
 use http::StatusCode;
 use serde_json::{Value, json};
 use sqlx::PgPool;
-use taldro::config::{Config, Registration};
+use taldro::config::{Config, LegalConfig, Registration};
 use uuid::Uuid;
 
 fn body(email: &str, code: Option<&str>) -> Value {
@@ -138,6 +138,7 @@ async fn the_server_route_reports_version_registration_email_and_ai(pool: PgPool
             "email": false,
             "demo": null,
             "retention": { "trash_days": 30, "ask_thread_days": 30 },
+            "legal": { "privacy_url": null, "ai_privacy_url": null, "support_email": null },
             "ai": { "drafts": false, "find": false, "ask": false,
                     "smart_search": false, "generic": false, "receipts": false,
                     "receipt_inputs": { "photo": "off", "pdf": true, "text": true, "max_lines": 40 },
@@ -220,5 +221,45 @@ async fn server_info_names_the_configured_retention(pool: PgPool) {
     assert_eq!(
         info["retention"],
         json!({ "trash_days": 45, "ask_thread_days": 0 })
+    );
+}
+
+/// `GET /server` hands the clients the operator's own links, and nulls -- not taldro.com -- when
+/// the operator set none. Mutation: send `privacy_url: None` in `server_info` -> the configured
+/// URL below reads null and fails.
+#[sqlx::test]
+async fn server_info_names_the_operators_legal_links(pool: PgPool) {
+    let app = App::with_config(
+        pool.clone(),
+        Config {
+            legal: LegalConfig {
+                privacy_url: Some("https://example.org/privacy".into()),
+                ai_privacy_url: Some("https://example.org/privacy#ai".into()),
+                support_email: Some("help@example.org".into()),
+            },
+            ..Config::for_tests()
+        },
+    );
+    let info = app
+        .req("GET", "/api/v1/server", None, None)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    assert_eq!(
+        info["legal"],
+        json!({
+            "privacy_url": "https://example.org/privacy",
+            "ai_privacy_url": "https://example.org/privacy#ai",
+            "support_email": "help@example.org",
+        })
+    );
+    let bare = App::with_config(pool, Config::for_tests())
+        .req("GET", "/api/v1/server", None, None)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    assert_eq!(
+        bare["legal"],
+        json!({ "privacy_url": null, "ai_privacy_url": null, "support_email": null })
     );
 }

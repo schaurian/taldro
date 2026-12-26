@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { useState } from 'react'
 
 import type { AiDraft, FindCandidate, ImageInfo, ImageWrite, PathEntry } from '@/api/types'
+import { useLegal } from '@/api/useServerInfo'
 import { EmptyState } from '@/components/EmptyState'
 import { ImagePicker } from '@/components/ImagePicker'
 import { ItemNumberLine } from '@/components/ItemNumber'
@@ -114,6 +115,7 @@ export function FindByPhoto({
   /** Given the draft that came back; the page navigates. Never makes a request. */
   onCreate: (draft: AiDraft) => void
 }): ReactNode {
+  const { aiPrivacyUrl } = useLegal()
   const [photo, setPhoto] = useState<ImageWrite | null>(null)
   const [showOthers, setShowOthers] = useState(false)
   const find = useFindByPhoto(inv)
@@ -161,6 +163,7 @@ export function FindByPhoto({
         error={find.error}
         counter={counter}
         generic={generic}
+        disclosureLink={aiPrivacyUrl}
         testId="find.aiAction"
         lineFor={findFailureLine}
       />

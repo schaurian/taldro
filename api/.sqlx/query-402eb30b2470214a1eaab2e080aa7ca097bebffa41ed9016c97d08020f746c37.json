@@ -1,0 +1,176 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "with recursive scope as (\n               select id from items\n               where inventory_id = $1 and deleted_at is null\n                 and (case when $2::uuid is null then parent_id is null else id = $2 end)\n               union all\n               select c.id from items c join scope s on c.parent_id = s.id\n               where c.deleted_at is null\n           ),\n           picked as (select id from scope limit $6)\n           select v.id as \"id!\", v.parent_id, v.name as \"name!\", v.quantity as \"quantity!\",\n                  v.number, v.image_mime is not null as \"has_image!\",\n                  v.has_purchase as \"has_purchase!\", v.purchase_price_minor,\n                  v.purchase_currency, v.purchase_purchased_on, v.purchase_warranty_until,\n                  v.purchase_receipt_id is not null as \"has_receipt!\",\n                  (select btrim(p.value, E' \\t\\r\\n') from jsonb_each_text(v.properties) p\n                   where btrim(p.value, E' \\t\\r\\n') <> ''\n                     and array_position($3::text[], lower(regexp_replace(p.key, '[^[:alnum:]]', '', 'g'))) is not null\n                   order by array_position($3::text[], lower(regexp_replace(p.key, '[^[:alnum:]]', '', 'g'))), p.key\n                   limit 1) as brand,\n                  (select btrim(p.value, E' \\t\\r\\n') from jsonb_each_text(v.properties) p\n                   where btrim(p.value, E' \\t\\r\\n') <> ''\n                     and array_position($4::text[], lower(regexp_replace(p.key, '[^[:alnum:]]', '', 'g'))) is not null\n                   order by array_position($4::text[], lower(regexp_replace(p.key, '[^[:alnum:]]', '', 'g'))), p.key\n                   limit 1) as model,\n                  (select btrim(p.value, E' \\t\\r\\n') from jsonb_each_text(v.properties) p\n                   where btrim(p.value, E' \\t\\r\\n') <> ''\n                     and array_position($5::text[], lower(regexp_replace(p.key, '[^[:alnum:]]', '', 'g'))) is not null\n                   order by array_position($5::text[], lower(regexp_replace(p.key, '[^[:alnum:]]', '', 'g'))), p.key\n                   limit 1) as serial\n           from picked s join items_view v on v.id = s.id\n           where v.inventory_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "items_view",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "parent_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "items_view",
+            "name": "parent_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "items_view",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "quantity!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "items_view",
+            "name": "quantity"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "number",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "items_view",
+            "name": "number"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "has_image!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "has_purchase!",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "items_view",
+            "name": "has_purchase"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "purchase_price_minor",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "items_view",
+            "name": "purchase_price_minor"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "purchase_currency",
+        "type_info": "Bpchar",
+        "origin": {
+          "Table": {
+            "table": "items_view",
+            "name": "purchase_currency"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "purchase_purchased_on",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "items_view",
+            "name": "purchase_purchased_on"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "purchase_warranty_until",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "items_view",
+            "name": "purchase_warranty_until"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "has_receipt!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 12,
+        "name": "brand",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 13,
+        "name": "model",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 14,
+        "name": "serial",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "TextArray",
+        "TextArray",
+        "TextArray",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      null,
+      true,
+      true,
+      true,
+      true,
+      true,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "402eb30b2470214a1eaab2e080aa7ca097bebffa41ed9016c97d08020f746c37"
+}

@@ -46,6 +46,11 @@ class ServerCapabilities(
     /** `GET /server`'s `retention`, in days; null until the server has said (or when it is older than the field). */
     val retention: StateFlow<Retention?> = mutableRetention.asStateFlow()
 
+    private val mutableLegal = MutableStateFlow(ServerLegal.HOSTED)
+
+    /** `GET /server`'s `legal`: the operator's privacy policy and help address ([ServerLegal]). */
+    val legal: StateFlow<ServerLegal> = mutableLegal.asStateFlow()
+
     private var asked: String? = null
 
     /** [force] re-asks whatever was asked before: the sign-in server field is where a person points elsewhere. */
@@ -60,6 +65,7 @@ class ServerCapabilities(
                 mutableAuth.value = result.value.toAuthCapability()
                 mutableAi.value = result.value.ai.toCapability()
                 mutableRetention.value = result.value.retention?.let { Retention(it.trashDays, it.askThreadDays) }
+                mutableLegal.value = result.value.legal.toServerLegal()
                 asked = current
             }
             // Nothing drawn, nothing reported, nothing remembered. There is no screen for "the server did not
@@ -68,6 +74,7 @@ class ServerCapabilities(
                 mutableAuth.value = AuthCapability.UNKNOWN
                 mutableAi.value = AiCapability.NONE
                 mutableRetention.value = null
+                mutableLegal.value = ServerLegal.HOSTED
                 asked = null
             }
         }

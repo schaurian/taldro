@@ -27,9 +27,13 @@ export function webPlatform(): string {
  * `encodeURIComponent` rather than `URLSearchParams`, which writes a space as `+` -- and a mail app
  * shows a literal `+` there (RFC 6068 wants `%20`).
  */
-export function feedbackMailto(version: string, platform: string): string {
+export function feedbackMailto(
+  version: string,
+  platform: string,
+  address: string = FEEDBACK_ADDRESS,
+): string {
   const body = ['', '', '---', `Version: ${version}`, `Platform: ${platform}`].join('\n')
-  return `mailto:${FEEDBACK_ADDRESS}?subject=${encodeURIComponent(FEEDBACK_SUBJECT)}&body=${encodeURIComponent(body)}`
+  return `mailto:${address}?subject=${encodeURIComponent(FEEDBACK_SUBJECT)}&body=${encodeURIComponent(body)}`
 }
 
 const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi

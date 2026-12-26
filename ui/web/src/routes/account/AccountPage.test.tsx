@@ -439,7 +439,7 @@ describe('parity with the Android account block', () => {
 
   it('links the privacy policy', async () => {
     await mountAccount()
-    expectLegalLinks()
+    await expectLegalLinks()
   })
 
   // Mutation: drop `<FeedbackLink />` from the page, or its href -> red.

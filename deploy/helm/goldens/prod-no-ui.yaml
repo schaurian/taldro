@@ -111,6 +111,8 @@ data:
   RUST_LOG: "info"
   TALDRO_REGISTRATION: "invite"
   TALDRO_REMINDER_CHANNELS: "email"
+  TALDRO_PRIVACY_URL: "https://taldro.com/privacy"
+  TALDRO_PRIVACY_AI_URL: "https://taldro.com/privacy#en-9"
   TALDRO_SMTP_HOST: "smtp.example.com"
   TALDRO_SMTP_PORT: "587"
   TALDRO_SMTP_TLS: "starttls"

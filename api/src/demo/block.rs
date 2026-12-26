@@ -20,6 +20,7 @@ pub const BLOCKED: &[(&str, &str)] = &[
     ("POST", "/api/v1/inventories"), ("POST", "/api/v1/inventories/import"),
     ("POST", "/api/v1/inventories/import/csv"),
     ("DELETE", "/api/v1/inventories/{inv}"), ("GET", "/api/v1/inventories/{inv}/export"),
+    ("GET", "/api/v1/inventories/{inv}/report"),
     ("GET", "/api/v1/inventories/{inv}/invites"), ("POST", "/api/v1/inventories/{inv}/invites"),
     ("DELETE", "/api/v1/inventories/{inv}/invites/{id}"),
     ("GET", "/api/v1/invites/{code}"), ("POST", "/api/v1/invites/{code}/accept"),

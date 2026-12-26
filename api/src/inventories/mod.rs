@@ -6,6 +6,7 @@ pub mod invites;
 pub mod mailbox;
 pub mod members;
 pub mod model;
+pub mod report;
 
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -24,6 +25,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
             handlers::delete_inventory
         ))
         .routes(routes!(export::export_inventory))
+        .routes(routes!(report::inventory_report))
         .merge(
             // Its own group, and its own body rules. Every other route in this crate takes a
             // document; this one takes up to a hundred megabytes of archive, which the handler

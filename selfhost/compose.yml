@@ -50,6 +50,11 @@ services:
     build:
       context: ..
       dockerfile: deploy/Dockerfile
+      # What GET /api/v1/server reports. Empty, the image names itself from ../version.txt as
+      # `v<version>-source`; `TALDRO_VERSION=$(git describe --tags --always --dirty) docker compose
+      # build` names the exact commit instead.
+      args:
+        TALDRO_VERSION: ${TALDRO_VERSION:-}
     restart: unless-stopped
     environment:
       DATABASE_URL: postgres://taldro:${POSTGRES_PASSWORD:?run ./setup.sh first}@postgres:5432/taldro
@@ -68,6 +73,13 @@ services:
       TALDRO_PUBLIC_UI_URL: ${TALDRO_PUBLIC_URL:-http://localhost:8080}
       # The API's own address, for print agents (docs/printing.md). Empty is allowed.
       TALDRO_PUBLIC_API_URL: ${TALDRO_PUBLIC_API_URL:-}
+      # Your own privacy policy and help address, which the web UI and the apps link instead of
+      # taldro.com's (taldro.com's policy does not speak for your server). Empty: no privacy link,
+      # and "Help & feedback" mails the taldro project. See ../docs/self-hosting.md,
+      # "Your privacy policy and help address".
+      TALDRO_PRIVACY_URL: ${TALDRO_PRIVACY_URL:-}
+      TALDRO_PRIVACY_AI_URL: ${TALDRO_PRIVACY_AI_URL:-}
+      TALDRO_SUPPORT_EMAIL: ${TALDRO_SUPPORT_EMAIL:-}
       # Mail is off until a host is set, which is the API's own rule. Empty reaches the API as
       # "absent" for all four of these.
       TALDRO_SMTP_HOST: ${TALDRO_SMTP_HOST:-}
@@ -100,6 +112,15 @@ services:
       # working on word matches alone, which is what a small machine may want. Matched
       # exhaustively, so it carries a default here too.
       TALDRO_EMBEDDINGS: ${TALDRO_EMBEDDINGS:-on}
+      # Scheduled backups: every inventory's export archive, into the `backups` volume below, kept
+      # for the last TALDRO_BACKUP_KEEP runs. ../docs/self-hosting.md, "Backups". Empty turns it off.
+      TALDRO_BACKUP_DIR: ${TALDRO_BACKUP_DIR-/var/lib/taldro/backups}
+      TALDRO_BACKUP_INTERVAL: ${TALDRO_BACKUP_INTERVAL:-24h}
+      TALDRO_BACKUP_KEEP: ${TALDRO_BACKUP_KEEP:-3}
+    volumes:
+      # A named volume by default. To keep the copies off this disk, bind-mount another one -- a
+      # USB disk, a NAS share, an rclone mount -- with TALDRO_BACKUP_VOLUME=/path/on/the/host.
+      - ${TALDRO_BACKUP_VOLUME:-backups}:/var/lib/taldro/backups
     ports:
       # The apps talk to this port. The browser does not - it talks to the UI below, which is the
       # only thing that holds a session.
@@ -121,6 +142,8 @@ services:
     build:
       context: ..
       dockerfile: deploy/Dockerfile.ui
+      args:
+        TALDRO_VERSION: ${TALDRO_VERSION:-}
     restart: unless-stopped
     environment:
       TALDRO_UI_BIND: 0.0.0.0:8080
@@ -216,6 +239,8 @@ services:
 
 volumes:
   pgdata:
+  # Scheduled backups (TALDRO_BACKUP_DIR). `docker compose down -v` deletes this one too.
+  backups:
   # Only created when the profile that uses it runs; declaring them costs nothing otherwise.
   caddy_data:
   caddy_config:

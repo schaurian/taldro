@@ -61,6 +61,31 @@ export function useRetention(): { trashDays: number | null; askDays: number | nu
   return { trashDays: r?.trash_days ?? null, askDays: r?.ask_thread_days ?? null }
 }
 
+// --- the operator's own links ---
+
+/** Where this instance's privacy policy and help live (`GET /server`'s `legal`). */
+export interface Legal {
+  privacyUrl: string | null
+  aiPrivacyUrl: string | null
+  supportEmail: string | null
+}
+
+/**
+ * The privacy policy, its AI section and the help address THIS server's operator named. `null`
+ * means none: the screen draws no link rather than taldro.com's, whose policy does not speak for
+ * a self-hosted server (the hosted instance names taldro.com through its own configuration).
+ * Loading and failure are none too, the same rule as `useMailEnabled`: the web UI and the API
+ * ship together, so there is no older server to fall back for.
+ */
+export function useLegal(): Legal {
+  const legal = useServerInfo().data?.legal
+  return {
+    privacyUrl: legal?.privacy_url ?? null,
+    aiPrivacyUrl: legal?.ai_privacy_url ?? null,
+    supportEmail: legal?.support_email ?? null,
+  }
+}
+
 // --- AI slice 1 ---
 
 /**

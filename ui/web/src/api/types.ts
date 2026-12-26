@@ -5,6 +5,7 @@ type S = components['schemas']
 export type Role = S['Role'] // 'viewer' | 'editor' | 'owner'
 export type UserDto = S['UserDto']
 export type TokenDto = S['TokenDto']
+export type BackupStatus = S['BackupStatus']
 export type InventorySummary = S['InventorySummary']
 export type MemberDto = S['MemberDto']
 export type InviteDto = S['InviteDto']

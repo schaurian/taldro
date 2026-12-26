@@ -350,6 +350,24 @@ Either way the database needs **pgvector** from migration `0007` on — the bund
 ships it, and a Postgres without it fails that migration at boot rather than quietly serving a
 schema it cannot hold.
 
+## Your privacy policy and help address
+
+The web UI and the apps carry a **Privacy** link, a **What is sent** link beside the AI controls,
+and **Help & feedback**. On your server they are yours to set, in `.env`:
+
+```sh
+TALDRO_PRIVACY_URL=https://example.org/taldro-privacy
+#TALDRO_PRIVACY_AI_URL=https://example.org/taldro-privacy#ai   # defaults to the line above
+#TALDRO_SUPPORT_EMAIL=you@example.org
+```
+
+then `docker compose up -d api`. Unset, there is **no** privacy link: taldro.com's policy describes
+taldro.com's servers, not yours, and pointing your users at it would tell them something untrue.
+**Help & feedback** then mails the taldro project, which is who can fix the software; set
+`TALDRO_SUPPORT_EMAIL` to have your people write to you instead. The phone apps follow the server
+they are signed in to; before one has answered, the sign-in screen links the published app's own
+policy. The Helm chart's defaults are the hosted instance's; `examples/selfhost.yaml` clears them.
+
 ## No plans, no keys
 
 taldro has no paid plans (2026-12-22): it is open source and self-hosted only. Every feature works
@@ -390,6 +408,63 @@ document is roughly one and a half times its JSON.
 
 ## Backups
 
+### Scheduled backups (on by default)
+
+The API writes every inventory's export archive — the same zip **Export** gives you, photographs and
+receipts included — into a directory once a day, plus a `manifest.json` naming each file, and keeps
+the newest three runs (the compose default; the binary and the Helm chart keep seven):
+
+```
+backups/
+  taldro-backup-20261225T030000Z/
+    manifest.json
+    home-0193f1c2-….zip
+    garage-0193f1c5-….zip
+  taldro-backup-20261224T030000Z/
+  …
+```
+
+| Variable | Default (compose) | |
+|---|---|---|
+| `TALDRO_BACKUP_DIR` | `/var/lib/taldro/backups` | Empty turns it off. Unset in the binary means off. |
+| `TALDRO_BACKUP_INTERVAL` | `24h` | `30m`, `6h`, `7d`; at least `1m`. |
+| `TALDRO_BACKUP_KEEP` | `3` | Complete runs kept; older ones are deleted after a successful run. |
+| `TALDRO_BACKUP_VOLUME` | `backups` (a named volume) | A host path instead, to put the copies on another disk. |
+
+A run is written into a hidden `.partial-…` directory and renamed only once every file is written
+and synced, so a directory called `taldro-backup-…` is never half written. A run that fails
+deletes its own partial directory at once and nothing else. If one inventory cannot be read, the
+run still writes the others, names the one it skipped (and why) under `skipped` in its
+`manifest.json`, shows as failing, and deletes no older run — those hold that inventory's last
+good copy. The run directories are `0700` and the files `0600`, owned by uid `65532`: the archives
+hold every member's receipts. The schedule lives in the database: a restart neither runs an extra
+backup nor postpones the next, and with several API replicas only one writes (a Postgres advisory
+lock).
+
+**The default volume is on the database's disk.** The named `backups` volume lives where Docker
+keeps its volumes, next to `pgdata`, so backups there use the space the database grows into. A run
+does not start unless that disk has room for another run the size of the last one plus 256 MiB;
+it records the refusal like any failure. Keep `TALDRO_BACKUP_KEEP` small there, or move the copies
+off that disk as below.
+
+**Keep a copy off the machine.** A backup on the disk that dies with the database is not much of
+one. Point `TALDRO_BACKUP_VOLUME` at a USB disk, a NAS share, a Syncthing/Nextcloud folder, or an
+[rclone mount](https://rclone.org/commands/rclone_mount/) of any S3-compatible bucket; the directory
+must be writable by uid `65532` (the image's `nonroot`). There is no built-in S3 upload yet.
+
+The account that set the instance up — its oldest account — sees **Backups** on its Account page
+while backups are on: when the last backup ran, in warning style when it failed (with the reason,
+the backup directory written as `TALDRO_BACKUP_DIR` and other paths left out; the server's log has
+them in full) or is more than two intervals old. `GET /api/v1/server/backup` answers the same for scripts and monitoring, and
+`taldro_backup_failures_total` counts failures on `/metrics`.
+
+**Restoring** one inventory: open **Import** in the web or the app and choose the archive from the
+backup directory (`docker compose cp api:/var/lib/taldro/backups ./backups` copies them out of a
+named volume). The import creates a new inventory with everything the archive held and uploads the
+photographs after it; members are not restored, so invite them again.
+
+### The whole database
+
 The whole of taldro is in the database — items, inventories, members, tags and the photographs
 themselves — so the Postgres dump below **includes every photo**. There is no image directory to
 forget, and no other volume to copy (Caddy's certificates and Ollama's models can be fetched again).
@@ -414,10 +489,19 @@ file, not a backup.
 ## Upgrades
 
 ```sh
-git pull                              # or: edit TALDRO_IMAGE_TAG in .env to the new release
-docker compose build                  # or: docker compose pull
+git pull                              # or: git checkout v<x.y.z> for exactly a release
+docker compose build
 docker compose up -d --wait
 ```
+
+The images are built from your checkout until they are published (*The images are private for
+now*, below), so an upgrade is a pull and a build. `docker compose pull` is the step for later.
+
+**Which version am I running?** `curl http://localhost:8081/api/v1/server` names it. An image built
+from a checkout says `v<x.y.z>-source`: built from the source of release x.y.z or of a commit after
+it (the repository's `version.txt`). For the exact commit, build with
+`TALDRO_VERSION=$(git describe --tags --always --dirty) docker compose build`; a published image
+names its release, `v<x.y.z>`.
 
 On Kubernetes, `helm upgrade taldro oci://ghcr.io/schaurian/charts/taldro --version <x.y.z> --reuse-values`.
 
@@ -428,8 +512,8 @@ what makes the next section possible. Take a backup first anyway; it costs secon
 
 ## Rolling back
 
-Put the previous `TALDRO_IMAGE_TAG` back (or `git checkout` the previous release and
-`docker compose build`) and `docker compose up -d --wait`; on Kubernetes,
+`git checkout` the previous release and `docker compose build` (once the images are published:
+put the previous `TALDRO_IMAGE_TAG` back) and `docker compose up -d --wait`; on Kubernetes,
 `helm rollback taldro` or `helm upgrade` with the previous `--version`. The old binary runs
 against the newer schema, which is why migrations stay additive. **The database is not rolled back**:
 rolling back the image or the chart leaves the schema and everything written by the newer version
@@ -480,6 +564,7 @@ comment each:
 | `config.ai.timeout`, `.extraBody` | `25s`, empty | `TALDRO_AI_TIMEOUT` (handed to the web UI too) and `TALDRO_AI_EXTRA_BODY`, as in *A model on your own graphics card* |
 | `config.embeddings` | `false` | smart search; raise `resources.limits.memory` to `1Gi` with it |
 | `postgresql.persistence.size` | `5Gi` | the photographs live here too |
+| `backup.enabled`, `.interval`, `.keep` | `false`, `24h`, `7` | scheduled backups into a PVC (`backup.persistence.*`, or `backup.persistence.existingClaim`); with more than one API replica the claim must be `ReadWriteMany`; without `ReadWriteMany` in `backup.persistence.accessModes` the Deployment updates by `Recreate` |
 | `existingSecret` | empty | your own Secret; keys below |
 
 `postgresql.enabled: false` together with `externalDatabase.secretName` points the API at a database

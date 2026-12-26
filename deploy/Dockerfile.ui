@@ -16,8 +16,10 @@ RUN bash scripts/ui-client.sh check
 # The image tag, for the version the error page and "Help & feedback" put in what the reader copies
 # or mails (ui/web/src/lib/feedback.ts). Declared after `npm ci` so a new tag does not invalidate
 # the dependency layer; the builder stage below declares it again for the Rust binary.
-ARG TALDRO_VERSION=dev
-RUN cd ui/web && VITE_TALDRO_VERSION=${TALDRO_VERSION} npm run build
+# Empty from a plain `docker compose build`: then `v<version.txt>-source`, as deploy/Dockerfile.
+COPY version.txt version.txt
+ARG TALDRO_VERSION=
+RUN cd ui/web && VITE_TALDRO_VERSION="${TALDRO_VERSION:-v$(cat ../../version.txt)-source}" npm run build
 
 # ---- cargo-chef caches the dependency build as its own layer, exactly as deploy/Dockerfile does
 FROM rust:1.100-bookworm@sha256:348bbd81d9ca743b08e1093f830fb4c0460cedbf34e99689bb8f68872a33efd8 AS chef
@@ -35,9 +37,10 @@ COPY ui/server/ .
 # `#[folder = "../web/dist"]` resolves against CARGO_MANIFEST_DIR, which is /app here and
 # ui/server locally, so /web/dist is the one path that works in both.
 COPY --from=web /repo/ui/web/dist /web/dist
-ARG TALDRO_VERSION=dev
-ENV TALDRO_VERSION=${TALDRO_VERSION}
-RUN cargo build --release --locked --bin taldro-ui \
+COPY version.txt /version.txt
+ARG TALDRO_VERSION=
+RUN TALDRO_VERSION="${TALDRO_VERSION:-v$(cat /version.txt)-source}" \
+    cargo build --release --locked --bin taldro-ui \
  && strip target/release/taldro-ui
 
 # ---- runtime: distroless with libgcc/libstdc++ for Rust's std, no shell, non-root uid 65532.

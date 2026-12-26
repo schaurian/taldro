@@ -255,6 +255,67 @@ open class InventoriesApi : ApiClient {
 
 
 
+
+    /**
+     * enum for parameter format
+     */
+    @Serializable
+    enum class FormatInventoryReport(val value: kotlin.String) {
+        
+        @SerialName(value = "pdf")
+        PDF("pdf"),
+        
+        @SerialName(value = "csv")
+        CSV("csv")
+        
+    }
+
+    /**
+     * The insurance report of the inventory, or of one box and everything inside it.
+     * 
+     * @param inv 
+     * @param format &#x60;pdf&#x60; (the default) or &#x60;csv&#x60;. (optional)
+     * @param box An item of this inventory: the report covers it and everything inside it. Absent for the whole inventory. (optional)
+     * @return kotlin.collections.List<kotlin.Int>
+     */
+    @Suppress("UNCHECKED_CAST")
+    open suspend fun inventoryReport(inv: kotlin.String, format: FormatInventoryReport? = null, box: kotlin.String? = null): HttpResponse<kotlin.collections.List<kotlin.Int>> {
+
+        val localVariableAuthNames = listOf<String>("bearer")
+
+        val localVariableBody = 
+            io.ktor.client.utils.EmptyContent
+
+        val localVariableQuery = mutableMapOf<String, List<String>>()
+        format?.apply { localVariableQuery["format"] = listOf("${ format.value }") }
+        box?.apply { localVariableQuery["box"] = listOf("$box") }
+        val localVariableHeaders = mutableMapOf<String, String>()
+
+        val localVariableConfig = RequestConfig<kotlin.Any?>(
+            RequestMethod.GET,
+            "/api/v1/inventories/{inv}/report".replace("{" + "inv" + "}", "$inv"),
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+        )
+
+        return request(
+            localVariableConfig,
+            localVariableBody,
+            localVariableAuthNames
+        ).wrap<InventoryReportResponse>().map { value }
+    }
+
+    @Serializable(InventoryReportResponse.Companion::class)
+    private class InventoryReportResponse(val value: List<kotlin.Int>) {
+        companion object : KSerializer<InventoryReportResponse> {
+            private val serializer: KSerializer<List<kotlin.Int>> = serializer<List<kotlin.Int>>()
+            override val descriptor = serializer.descriptor
+            override fun serialize(encoder: Encoder, value: InventoryReportResponse) = serializer.serialize(encoder, value.value)
+            override fun deserialize(decoder: Decoder) = InventoryReportResponse(serializer.deserialize(decoder))
+        }
+    }
+
     /**
      * The caller&#39;s inventories, each with their role and live item count.
      * 

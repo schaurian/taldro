@@ -382,6 +382,11 @@ pub struct Config {
     /// directly -- the web UI's proxy replaces every bearer with the session's -- and the Printers
     /// page puts this into the pairing command. Optional; null in the pairing answer when unset.
     pub public_api_url: Option<String>,
+    /// Where this instance's privacy policy and help live (`TALDRO_PRIVACY_URL`,
+    /// `TALDRO_PRIVACY_AI_URL`, `TALDRO_SUPPORT_EMAIL`), for the clients' links. All absent by
+    /// default: a self-hosted server is not taldro.com, and taldro.com's policy does not speak for
+    /// it. The Helm chart sets the hosted values.
+    pub legal: LegalConfig,
     /// [`PRINT_RECHECK`] in every real process; a field so a test can make it long enough to prove
     /// that the wake, not the re-check, answered.
     pub print_recheck: Duration,
@@ -399,6 +404,63 @@ pub struct Config {
     /// `TALDRO_DEMO=on`: this is a demo instance (demo spec D2). `None` off demo, which is every
     /// real deployment and `for_tests()`. See [`DemoConfig`] and `demo_config`.
     pub demo: Option<DemoConfig>,
+    /// Scheduled backups (`TALDRO_BACKUP_DIR`), off when `None`. See [`BackupConfig`].
+    pub backup: Option<BackupConfig>,
+}
+
+/// The scheduled backup job (`crate::backup`), on when `TALDRO_BACKUP_DIR` is set.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BackupConfig {
+    /// A writable directory, normally a mounted volume. Each run is a subdirectory of it.
+    pub dir: std::path::PathBuf,
+    /// `TALDRO_BACKUP_INTERVAL`, default 24 h, at least [`MIN_BACKUP_INTERVAL`].
+    pub interval: Duration,
+    /// `TALDRO_BACKUP_KEEP`, default 7, at least 1: complete backups kept after a successful run.
+    pub keep: u32,
+    /// Free space a run must leave on the backup disk beyond the size of the last run, or it does
+    /// not start: the default volume shares its disk with the database. [`MIN_BACKUP_FREE_BYTES`];
+    /// not a variable of its own -- a field so a test can ask for the impossible.
+    pub min_free_bytes: u64,
+}
+
+/// 256 MiB: what a run leaves free on the backup disk, on top of the last run's size.
+pub const MIN_BACKUP_FREE_BYTES: u64 = 256 * 1024 * 1024;
+
+/// Shorter than a minute is a loop, not a schedule: every pod ticks once a minute.
+pub const MIN_BACKUP_INTERVAL: Duration = Duration::from_secs(60);
+
+/// The backup block. Empty `TALDRO_BACKUP_DIR` is "off", which is how compose passes an unset one.
+fn backup_config(
+    get: &impl Fn(&str) -> Option<String>,
+) -> Result<Option<BackupConfig>, ConfigError> {
+    let Some(dir) = get("TALDRO_BACKUP_DIR").filter(|v| !v.trim().is_empty()) else {
+        return Ok(None);
+    };
+    let interval = match get("TALDRO_BACKUP_INTERVAL") {
+        None => Duration::from_secs(24 * 3600),
+        Some(raw) => {
+            parse_duration(&raw).map_err(|e| ConfigError::Invalid("TALDRO_BACKUP_INTERVAL", e))?
+        }
+    };
+    if interval < MIN_BACKUP_INTERVAL {
+        return Err(ConfigError::Invalid(
+            "TALDRO_BACKUP_INTERVAL",
+            "must be at least 1m".to_owned(),
+        ));
+    }
+    let keep = parse(get, "TALDRO_BACKUP_KEEP", 7u32)?;
+    if keep == 0 {
+        return Err(ConfigError::Invalid(
+            "TALDRO_BACKUP_KEEP",
+            "must be at least 1".to_owned(),
+        ));
+    }
+    Ok(Some(BackupConfig {
+        dir: std::path::PathBuf::from(dir.trim()),
+        interval,
+        keep,
+        min_free_bytes: MIN_BACKUP_FREE_BYTES,
+    }))
 }
 
 /// The start limits of a demo instance (demo spec D8), read only with `TALDRO_DEMO=on`.
@@ -677,6 +739,52 @@ fn public_url(
             format!("expected an http(s) URL, got {v}"),
         )),
     }
+}
+
+/// The operator's own privacy policy and help address, which the clients link instead of
+/// taldro.com's. See [`Config::legal`].
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LegalConfig {
+    /// `TALDRO_PRIVACY_URL`: this instance's privacy policy, an http(s) URL.
+    pub privacy_url: Option<String>,
+    /// `TALDRO_PRIVACY_AI_URL`: the part of it about the AI provider. Falls back to
+    /// `privacy_url`, so an operator with one page sets one variable.
+    pub ai_privacy_url: Option<String>,
+    /// `TALDRO_SUPPORT_EMAIL`: where "Help & feedback" mails go. Absent, the clients mail the
+    /// taldro project, which is who can fix the software.
+    pub support_email: Option<String>,
+}
+
+fn legal_config(get: &impl Fn(&str) -> Option<String>) -> Result<LegalConfig, ConfigError> {
+    let privacy_url = public_url(get, "TALDRO_PRIVACY_URL")?;
+    let ai_privacy_url = public_url(get, "TALDRO_PRIVACY_AI_URL")?.or_else(|| privacy_url.clone());
+    let support_email = match get("TALDRO_SUPPORT_EMAIL").map(|v| v.trim().to_owned()) {
+        None => None,
+        Some(v) if v.is_empty() => None,
+        // It becomes `mailto:{v}?subject=…` in two clients: one address, nothing that could end
+        // the address or start a header early.
+        Some(v)
+            if v.matches('@').count() == 1
+                && !v.starts_with('@')
+                && !v.ends_with('@')
+                && !v
+                    .chars()
+                    .any(|c| c.is_whitespace() || "?&#<>:/,;\"\\".contains(c)) =>
+        {
+            Some(v)
+        }
+        Some(v) => {
+            return Err(ConfigError::Invalid(
+                "TALDRO_SUPPORT_EMAIL",
+                format!("expected one email address, got {v}"),
+            ));
+        }
+    };
+    Ok(LegalConfig {
+        privacy_url,
+        ai_privacy_url,
+        support_email,
+    })
 }
 
 /// The `TALDRO_SMTP_*` and `TALDRO_MAIL_*` block. Every value is parsed whether or not the host is
@@ -1203,11 +1311,13 @@ impl Config {
         // never becomes `//verify`.
         let public_ui_url = public_url(&get, "TALDRO_PUBLIC_UI_URL")?;
         let public_api_url = public_url(&get, "TALDRO_PUBLIC_API_URL")?;
+        let legal = legal_config(&get)?;
         let mail = mail_config(&get, public_ui_url.as_deref())?;
         let ai = ai_config(&get)?;
         refuse_retired_plan_vars(&get)?;
         let mailbox_hmac_key = mailbox_hmac_key(&get)?;
         let demo = demo_config(&get, mail.is_some(), ai.as_ref())?;
+        let backup = backup_config(&get)?;
         Ok(Config {
             database_url,
             bind: parse(
@@ -1245,6 +1355,7 @@ impl Config {
             signup_ip_limit,
             public_ui_url,
             public_api_url,
+            legal,
             print_recheck: PRINT_RECHECK,
             mail,
             ai,
@@ -1252,6 +1363,7 @@ impl Config {
             item_limit: demo.is_some().then_some(crate::demo::DEMO_ITEMS),
             mailbox_hmac_key,
             demo,
+            backup,
         })
     }
 
@@ -1340,6 +1452,7 @@ impl Config {
             signup_ip_limit: IpLimit::UNLIMITED,
             public_ui_url: None,
             public_api_url: None,
+            legal: LegalConfig::default(),
             print_recheck: PRINT_RECHECK,
             // No relay: `App::new` is a server with mail switched off, which is what most of the
             // suite is about. `Config::for_tests_with_mail` is the other half.
@@ -1353,6 +1466,8 @@ impl Config {
             mailbox_hmac_key: None,
             // Not a demo: `tests/common/demo.rs` builds the demo configuration.
             demo: None,
+            // No scheduled backups: `tests/backup.rs` runs them by hand.
+            backup: None,
         }
     }
 
@@ -1540,6 +1655,51 @@ mod tests {
             .is_err(),
             "a bare host is not an address an agent can dial"
         );
+    }
+
+    /// Mutation: drop `.or_else(|| privacy_url.clone())` and the AI link of a one-page operator is
+    /// null, failing the second assertion; drop the scheme check and `javascript:` boots.
+    #[test]
+    fn the_legal_links_are_optional_validated_and_the_ai_one_falls_back() {
+        let bare = Config::from_lookup(lookup(&[("DATABASE_URL", "postgres://x")])).unwrap();
+        assert_eq!(bare.legal, LegalConfig::default());
+        let one = Config::from_lookup(lookup(&[
+            ("DATABASE_URL", "postgres://x"),
+            ("TALDRO_PRIVACY_URL", "https://example.org/privacy"),
+            ("TALDRO_SUPPORT_EMAIL", " help@example.org "),
+        ]))
+        .unwrap();
+        assert_eq!(
+            one.legal,
+            LegalConfig {
+                privacy_url: Some("https://example.org/privacy".into()),
+                ai_privacy_url: Some("https://example.org/privacy".into()),
+                support_email: Some("help@example.org".into()),
+            }
+        );
+        let both = Config::from_lookup(lookup(&[
+            ("DATABASE_URL", "postgres://x"),
+            ("TALDRO_PRIVACY_URL", "https://taldro.com/privacy"),
+            ("TALDRO_PRIVACY_AI_URL", "https://taldro.com/privacy#en-9"),
+        ]))
+        .unwrap();
+        assert_eq!(
+            both.legal.ai_privacy_url.as_deref(),
+            Some("https://taldro.com/privacy#en-9")
+        );
+        for (key, bad) in [
+            ("TALDRO_PRIVACY_URL", "javascript:alert(1)"),
+            ("TALDRO_PRIVACY_AI_URL", "example.org/privacy"),
+            ("TALDRO_SUPPORT_EMAIL", "not-an-address"),
+            ("TALDRO_SUPPORT_EMAIL", "a@b.org?bcc=c@d.org"),
+            ("TALDRO_SUPPORT_EMAIL", "a@b.org, c@d.org"),
+        ] {
+            assert!(
+                Config::from_lookup(lookup(&[("DATABASE_URL", "postgres://x"), (key, bad)]))
+                    .is_err(),
+                "{key}={bad} booted"
+            );
+        }
     }
 
     /// Mutation: drop `trim_end_matches('/')` and the link gains a double slash, failing the first
@@ -2650,5 +2810,64 @@ mod tests {
         let c = Config::from_lookup(lookup(&[DB, ("TALDRO_DEMO", "on")])).unwrap();
         assert_eq!(c.item_limit, Some(60));
         assert_eq!(c.item_limit, Some(crate::demo::DEMO_ITEMS));
+    }
+
+    #[test]
+    fn backups_are_off_unless_a_directory_is_set_and_default_to_daily_keeping_seven() {
+        let off = Config::from_lookup(lookup(&[("DATABASE_URL", "postgres://x")])).unwrap();
+        assert_eq!(off.backup, None);
+        let empty = Config::from_lookup(lookup(&[
+            ("DATABASE_URL", "postgres://x"),
+            ("TALDRO_BACKUP_DIR", " "),
+        ]))
+        .unwrap();
+        assert_eq!(
+            empty.backup, None,
+            "empty is how compose passes an unset value"
+        );
+        let on = Config::from_lookup(lookup(&[
+            ("DATABASE_URL", "postgres://x"),
+            ("TALDRO_BACKUP_DIR", "/var/lib/taldro/backups"),
+        ]))
+        .unwrap();
+        assert_eq!(
+            on.backup,
+            Some(BackupConfig {
+                dir: "/var/lib/taldro/backups".into(),
+                interval: Duration::from_secs(86_400),
+                keep: 7,
+                min_free_bytes: MIN_BACKUP_FREE_BYTES,
+            })
+        );
+    }
+
+    #[test]
+    fn a_backup_interval_under_a_minute_or_a_keep_of_zero_refuses_to_start() {
+        let with = |k: &'static str, v: &'static str| {
+            Config::from_lookup(lookup(&[
+                ("DATABASE_URL", "postgres://x"),
+                ("TALDRO_BACKUP_DIR", "/b"),
+                (k, v),
+            ]))
+        };
+        assert!(with("TALDRO_BACKUP_INTERVAL", "59s").is_err());
+        assert_eq!(
+            with("TALDRO_BACKUP_INTERVAL", "1m")
+                .unwrap()
+                .backup
+                .unwrap()
+                .interval,
+            Duration::from_secs(60)
+        );
+        assert!(with("TALDRO_BACKUP_INTERVAL", "daily").is_err());
+        assert!(with("TALDRO_BACKUP_KEEP", "0").is_err());
+        assert_eq!(
+            with("TALDRO_BACKUP_KEEP", "3")
+                .unwrap()
+                .backup
+                .unwrap()
+                .keep,
+            3
+        );
     }
 }

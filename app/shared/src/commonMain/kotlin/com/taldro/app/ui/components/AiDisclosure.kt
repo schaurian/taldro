@@ -28,6 +28,8 @@ fun AiDisclosure(
     modifier: Modifier = Modifier,
 ) {
     val uri = LocalUriHandler.current
+    // The operator's AI section; none named, no link -- never taldro.com's, which speaks for taldro.com only.
+    val link = LocalServerLegal.current.aiPrivacyUrl
     FlowRow(
         modifier.testTag(tag),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -39,9 +41,9 @@ fun AiDisclosure(
             // On the link's baseline row rather than at the top of a 48 dp touch target (seen on the emulator).
             modifier = Modifier.align(Alignment.CenterVertically),
         )
-        if (!generic) {
+        if (!generic && link != null) {
             TaldroTextButton(
-                onClick = { uri.openUri(AiCopy.DISCLOSURE_URL) },
+                onClick = { uri.openUri(link) },
                 contentPadding = PaddingValues(0.dp),
                 modifier = Modifier.testTag("$tag.link"),
             ) {
