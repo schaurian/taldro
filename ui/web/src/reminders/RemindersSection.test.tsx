@@ -105,7 +105,7 @@ describe('RemindersSection', () => {
    * Mutation: drop the `nextDue` recompute in `changeInterval` -> "every 3 months" still saves
    * the default six months out (2027-06-25), the staging defect.
    */
-  it('moves the new task\'s next due date with the interval until it is set by hand', async () => {
+  it("moves the new task's next due date with the interval until it is set by hand", async () => {
     let sent: unknown = null
     server.use(
       http.post(`${base}/inventories/:inv/items/:id/maintenance`, async ({ request }) => {
