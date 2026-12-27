@@ -1,4 +1,5 @@
 import type { MaintenanceUnit, ReminderSettings } from '@/api/types'
+import { formatDay } from '@/routes/receipts/warranty'
 
 /** Calendar dates as the API sends them, `YYYY-MM-DD`, compared and moved in UTC. */
 export function todayIso(now: Date = new Date()): string {
@@ -11,15 +12,12 @@ export function addDays(iso: string, days: number): string {
   return d.toISOString().slice(0, 10)
 }
 
-/** `1 Mar 2027`: a reminder date is a calendar day, never a time. */
+/**
+ * A reminder date for reading, through the item page's own formatter (`4 Mar`, `15 Mar 2024`),
+ * so the Reminders card and the Purchase section above it print a date the same way.
+ */
 export function dayLabel(iso: string): string {
-  const d = new Date(`${iso}T00:00:00Z`)
-  return new Intl.DateTimeFormat(undefined, {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(d)
+  return formatDay(iso)
 }
 
 const UNIT_WORD: Record<MaintenanceUnit, [string, string]> = {

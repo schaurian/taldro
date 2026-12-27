@@ -53,7 +53,7 @@ describe('reminder copy', () => {
     const today = '2026-12-25'
     expect(warrantyLine(null, settings(), today)).toBeNull()
     expect(warrantyLine('2027-06-30', settings(), today)).toMatch(
-      /^You will be reminded on .*31 May 2027|^You will be reminded on .*May 31, 2027/,
+      /^You will be reminded on 31 May( 2027)?, 30 days before/,
     )
     expect(warrantyLine('2027-01-10', settings(), today)).toMatch(/next daily digest/)
     expect(warrantyLine('2026-12-01', settings(), today)).toMatch(/^The warranty ended/)

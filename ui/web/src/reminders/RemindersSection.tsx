@@ -51,6 +51,7 @@ interface Draft {
 
 function TaskForm({
   initial,
+  followFrom,
   pending,
   error,
   submit,
@@ -58,6 +59,11 @@ function TaskForm({
   label,
 }: {
   initial: Draft
+  /**
+   * For a new task, today: "Next due" follows the interval (today + interval) until the user
+   * sets the date themselves. Absent when editing, where the stored date is the task's schedule.
+   */
+  followFrom?: string
   pending: boolean
   error: unknown
   submit: (t: TaskInput) => void
@@ -65,6 +71,12 @@ function TaskForm({
   label: string
 }) {
   const [d, setD] = useState<Draft>(initial)
+  const [dueSetByHand, setDueSetByHand] = useState(followFrom === undefined)
+  const changeInterval = (every: number | string, unit: MaintenanceUnit) => {
+    const n = typeof every === 'number' ? every : Number(every)
+    const follow = !dueSetByHand && followFrom !== undefined && Number.isInteger(n) && n >= 1
+    setD({ ...d, every, unit, nextDue: follow ? suggestedDue(followFrom, n, unit) : d.nextDue })
+  }
   const errors = useFieldErrors(error)
   return (
     <form
@@ -94,20 +106,23 @@ function TaskForm({
             max={1000}
             w={110}
             value={d.every}
-            onChange={(v) => setD({ ...d, every: v })}
+            onChange={(v) => changeInterval(v, d.unit)}
             {...fieldError(errors, 'every')}
           />
           <NativeSelect
             label="Unit"
             data={UNITS}
             value={d.unit}
-            onChange={(e) => setD({ ...d, unit: e.currentTarget.value as MaintenanceUnit })}
+            onChange={(e) => changeInterval(d.every, e.currentTarget.value as MaintenanceUnit)}
           />
           <TextInput
             type="date"
             label="Next due"
             value={d.nextDue}
-            onChange={(e) => setD({ ...d, nextDue: e.currentTarget.value })}
+            onChange={(e) => {
+              setDueSetByHand(true)
+              setD({ ...d, nextDue: e.currentTarget.value })
+            }}
             {...fieldError(errors, 'next_due')}
           />
         </Group>
@@ -259,6 +274,7 @@ export function RemindersSection({
           <TaskForm
             label="New maintenance task"
             initial={blank}
+            followFrom={today}
             pending={writes.create.isPending}
             error={writes.create.error}
             submit={(body) => writes.create.mutate(body, { onSuccess: () => setEditing(null) })}
