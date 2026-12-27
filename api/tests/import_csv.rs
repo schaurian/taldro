@@ -577,3 +577,73 @@ async fn a_dry_run_names_rows_past_the_limits_and_refuses_a_file_too_wide(pool: 
     let wide = format!("Name{}\nLamp\n", ",x".repeat(512));
     expect_field(&post_csv(&app, &s, "dry_run=true", &wide).await, "file");
 }
+
+/// The CSV body is read under the archive import's upload deadline (security review 2026-12-25):
+/// a client trickling its file is answered 408, not held for the route's whole deadline.
+/// **MUST-RUN.** Mutation: drop the `tokio::time::timeout` around `read_limited` -> no answer
+/// inside 30 s.
+#[sqlx::test]
+async fn a_trickling_csv_upload_ends_at_its_deadline(pool: PgPool) {
+    use axum::body::{Body, Bytes};
+    use futures_lite::StreamExt;
+    use std::time::Duration;
+    use tower::ServiceExt;
+
+    let config = taldro::config::Config {
+        import_upload_deadline: Duration::from_secs(2),
+        ..taldro::config::Config::for_tests()
+    };
+    let app = App::with_config(pool, config);
+    let s = bootstrap(&app).await;
+    let trickle =
+        futures_lite::stream::once(Ok::<_, std::io::Error>(Bytes::from_static(b"name\n")))
+            .chain(futures_lite::stream::pending());
+    let req = http::Request::post(taldro::inventories::import::sheet::CSV_IMPORT_PATH)
+        .header("authorization", format!("Bearer {}", s.token))
+        .header("content-type", "text/csv")
+        .body(Body::from_stream(trickle))
+        .unwrap();
+    let res = tokio::time::timeout(Duration::from_secs(30), app.router.clone().oneshot(req))
+        .await
+        .expect("a trickling CSV upload was not cut off")
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::REQUEST_TIMEOUT);
+}
+
+/// A CSV import makes an inventory, so it counts against `TALDRO_INVENTORY_LIMIT` like a create
+/// and an archive import (security review 2026-12-25). A dry run makes nothing and is not refused.
+/// **MUST-RUN.** Mutations: drop both limit calls from `import_csv` -> the import is a 201.
+#[sqlx::test]
+async fn a_csv_import_past_the_inventory_limit_is_refused(pool: PgPool) {
+    let app = App::with_config(
+        pool.clone(),
+        taldro::config::Config::for_tests_with_inventory_limit(1),
+    );
+    let s = bootstrap(&app).await;
+    let before = inventory_count(&pool, s.user_id).await;
+    post_csv(&app, &s, "dry_run=true&columns=name", "name\nKettle\n")
+        .await
+        .expect(StatusCode::OK);
+    let res = post_csv(&app, &s, "columns=name", "name\nKettle\n")
+        .await
+        .expect(StatusCode::FORBIDDEN);
+    assert_eq!(res.json()["error"]["details"]["reason"], "inventory_limit");
+    assert_eq!(inventory_count(&pool, s.user_id).await, before);
+}
+
+/// The tag bound of the archive import holds here too: four tags per admitted item across the
+/// file. Mutation: drop the `check_strings` call from `import_csv` -> the import is a 201.
+#[sqlx::test]
+async fn a_csv_with_more_tags_than_the_limit_admits_is_refused(pool: PgPool) {
+    let app = App::with_config(pool, taldro::config::Config::for_tests_with_import_limit(2));
+    let s = bootstrap(&app).await;
+    let csv = "name,tags\nA,\"t1;t2;t3;t4;t5\"\nB,\"u1;u2;u3;u4\"\n";
+    let res = post_csv(&app, &s, "columns=name,tags", csv)
+        .await
+        .expect(StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(
+        field_messages(&res).iter().any(|(f, _)| f == "items"),
+        "{:?}",
+        field_messages(&res)
+    );
+}

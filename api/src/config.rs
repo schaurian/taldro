@@ -322,6 +322,22 @@ pub struct Config {
     /// `inventories::import::plan::check_items` before an import orders anything and before it
     /// opens a transaction. It bounds one request's work; the demo's item cap is separate.
     pub import_item_limit: Option<u32>,
+    /// How many inventories one account may own, or no limit at all. [`DEFAULT_INVENTORY_LIMIT`]
+    /// unless `TALDRO_INVENTORY_LIMIT` says otherwise; `0` turns it off. Checked by
+    /// `POST /inventories` and by an import, the two ways an account comes to own one: without
+    /// it an import a minute of 25 000 items each was an unbounded number of rows per account
+    /// (security review 2026-12-25).
+    pub inventory_limit: Option<u32>,
+    /// How long an import's upload may take ([`crate::inventories::import::UPLOAD_DEADLINE`]).
+    /// Not an environment variable: a field so a test can make it short.
+    pub import_upload_deadline: std::time::Duration,
+    /// The proxies whose `X-Forwarded-For` this server believes (`TALDRO_TRUSTED_PROXIES`, a
+    /// comma-separated list of CIDRs; empty by default). With none, every per-address limit keys
+    /// on the connection's own peer and the header is ignored: before 2026-12-25 the header was
+    /// believed from anybody, and a self-hosted API published on its own port let a client
+    /// name any address it liked and walk past the login, signup and reset limits. See
+    /// `mail::limit::ClientIp` for how the chain is read.
+    pub trusted_proxies: Vec<ipnet::IpNet>,
     /// Whether this server computes and uses text embeddings. `false` leaves ask and search
     /// working on word matches alone -- a narrower retrieval, not a missing feature.
     ///
@@ -1262,6 +1278,16 @@ impl Config {
                 n => Some(n),
             },
         };
+        let inventory_limit = match get("TALDRO_INVENTORY_LIMIT") {
+            None => Some(DEFAULT_INVENTORY_LIMIT),
+            Some(raw) => match raw.trim().parse::<u32>().map_err(|_| {
+                ConfigError::Invalid("TALDRO_INVENTORY_LIMIT", format!("{raw:?} is not a count"))
+            })? {
+                0 => None,
+                n => Some(n),
+            },
+        };
+        let trusted_proxies = parse_trusted_proxies(get("TALDRO_TRUSTED_PROXIES").as_deref())?;
         let embeddings = match get("TALDRO_EMBEDDINGS").as_deref().map(str::trim) {
             None | Some("on") => true,
             Some("off") => false,
@@ -1337,6 +1363,9 @@ impl Config {
             max_image_bytes,
             trash_retention_days,
             import_item_limit,
+            inventory_limit,
+            import_upload_deadline: crate::inventories::import::UPLOAD_DEADLINE,
+            trusted_proxies,
             embeddings,
             embeddings_dir,
             ai_thread_retention_days,
@@ -1391,6 +1420,13 @@ impl Config {
             max_image_bytes: 1024 * 1024,
             trash_retention_days: 30,
             import_item_limit: None,
+            // Off: a test that is not about the limit must not meet it. `for_tests_with_
+            // inventory_limit` is how one that is sets it.
+            inventory_limit: None,
+            import_upload_deadline: crate::inventories::import::UPLOAD_DEADLINE,
+            // None, as on a server nobody configured: the tests that send `x-forwarded-for`
+            // set the list they are about.
+            trusted_proxies: Vec::new(),
             // OFF, although the production default is `on`. `AppState::new` loads the real model
             // at boot and refuses to start without it -- which is the right behaviour for a server
             // and the wrong one for 459 tests, none of which should mmap 449 MiB of weights. A test
@@ -1489,6 +1525,14 @@ impl Config {
         }
     }
 
+    /// `for_tests` with the per-account inventory limit set.
+    pub fn for_tests_with_inventory_limit(limit: u32) -> Config {
+        Config {
+            inventory_limit: Some(limit),
+            ..Config::for_tests()
+        }
+    }
+
     /// `for_tests` with AI on. See [`AiConfig::for_tests`] for what "on" means here.
     pub fn for_tests_with_ai() -> Config {
         Config {
@@ -1545,6 +1589,32 @@ pub const SMALL_BODY_LIMIT: usize = 16 * 1024;
 /// `TALDRO_IMPORT_ITEM_LIMIT=0` means no limit, for the operator who has read this and wants
 /// their fifty-thousand-item archive back. Their server, their core.
 pub const DEFAULT_IMPORT_ITEM_LIMIT: u32 = 25_000;
+
+/// How many inventories one account may own when nobody configured a number. Fifty: a household
+/// with a house, a cellar, a garage, a holiday flat and a dozen moving boxes is nowhere near it,
+/// and it bounds what one account can make the database hold at 50 times the import limit.
+pub const DEFAULT_INVENTORY_LIMIT: u32 = 50;
+
+/// `TALDRO_TRUSTED_PROXIES`: CIDRs (or bare addresses), comma-separated, blank for none.
+pub fn parse_trusted_proxies(raw: Option<&str>) -> Result<Vec<ipnet::IpNet>, ConfigError> {
+    let Some(raw) = raw else {
+        return Ok(Vec::new());
+    };
+    raw.split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| {
+            s.parse::<ipnet::IpNet>()
+                .or_else(|_| s.parse::<std::net::IpAddr>().map(ipnet::IpNet::from))
+                .map_err(|_| {
+                    ConfigError::Invalid(
+                        "TALDRO_TRUSTED_PROXIES",
+                        format!("{s:?} is not an address or a CIDR"),
+                    )
+                })
+        })
+        .collect()
+}
 
 #[cfg(test)]
 mod tests {
@@ -1724,6 +1794,30 @@ mod tests {
             ]))
             .is_err(),
             "an origin with no scheme is a configuration mistake, not a link"
+        );
+    }
+
+    /// Mutation: `None => None` in the `TALDRO_INVENTORY_LIMIT` arm -> the first assertion fails.
+    #[test]
+    fn the_inventory_limit_and_trusted_proxies_parse() {
+        let base = [("DATABASE_URL", "postgres://x")];
+        let c = Config::from_lookup(lookup(&base)).unwrap();
+        assert_eq!(c.inventory_limit, Some(DEFAULT_INVENTORY_LIMIT));
+        assert!(c.trusted_proxies.is_empty(), "nobody is trusted by default");
+        let set = Config::from_lookup(lookup(&[
+            ("DATABASE_URL", "postgres://x"),
+            ("TALDRO_INVENTORY_LIMIT", "0"),
+            ("TALDRO_TRUSTED_PROXIES", " 10.0.0.0/8, fc00::/7,192.0.2.1 "),
+        ]))
+        .unwrap();
+        assert_eq!(set.inventory_limit, None);
+        assert_eq!(set.trusted_proxies.len(), 3);
+        assert!(
+            Config::from_lookup(lookup(&[
+                ("DATABASE_URL", "postgres://x"),
+                ("TALDRO_TRUSTED_PROXIES", "10.0.0.0/33"),
+            ]))
+            .is_err()
         );
     }
 

@@ -91,11 +91,7 @@ async fn a_failed_send_still_answers_created_and_stores_nothing(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(rows, 0);
-    let metrics = app
-        .req("GET", "/metrics", None, None)
-        .await
-        .expect(StatusCode::OK)
-        .text();
+    let metrics = taldro::metrics::render(axum::extract::State(app.state.clone())).await;
     assert!(
         metrics.contains("taldro_mail_failures_total"),
         "the failure is counted: {metrics}"

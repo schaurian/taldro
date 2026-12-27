@@ -124,7 +124,8 @@ pub struct CsvBody(pub String);
               (status = 201, description = "The new inventory and what arrived in it", body = CsvImportReport),
               (status = 400, description = "bad_request: the request or its query could not be read", body = ErrorBody),
               (status = 401, description = "unauthorized", body = ErrorBody),
-              (status = 403, description = "forbidden: a read-only token, a demo, or more items than this server allows (details.reason)", body = ErrorBody),
+              (status = 403, description = "forbidden: a read-only token, a demo, more items than this server allows, or the caller already owns as many inventories as this server allows (details.reason)", body = ErrorBody),
+              (status = 408, description = "timeout: the upload did not finish within 120 seconds", body = ErrorBody),
               (status = 413, description = "payload_too_large: the body is over 8 MiB", body = ErrorBody),
               (status = 415, description = "unsupported_media_type: the body is not declared as CSV or text", body = ErrorBody),
               (status = 422, description = "validation_failed: the file is not UTF-8 CSV, not a Homebox export, its columns are wrong, or (not a dry run) a row has an error; details name `file`, `format`, `columns`, `name`, `currency` or `row N: <column>`", body = ErrorBody),
@@ -154,9 +155,38 @@ pub async fn import_csv(
         return Err(AppError::UnsupportedMediaType);
     }
 
+    // The inventory limit before anything is read, for a real import (a dry run makes nothing).
+    // Checked again under the user's row lock in the transaction below.
+    if !q.dry_run {
+        crate::inventories::model::check_inventory_limit(
+            &state.pool,
+            current.id,
+            state.config.inventory_limit,
+        )
+        .await?;
+    }
+
     // The body first, whole and under its ceiling, and only then the slot and the minute: a
-    // client trickling its upload must not hold the one import slot while it does.
-    let bytes = read_limited(body, MAX_CSV_BYTES).await?;
+    // client trickling its upload must not hold the one import slot while it does. It is read
+    // under the archive import's upload gate and its deadline (security review 2026-12-25):
+    // without them, any number of trickling uploads each held up to 8 MiB of memory for as long
+    // as the route's own deadline.
+    let _upload = state.import_uploads.take().await?;
+    let bytes = match tokio::time::timeout(
+        state.config.import_upload_deadline,
+        read_limited(body, MAX_CSV_BYTES),
+    )
+    .await
+    {
+        Ok(read) => read?,
+        Err(_) => {
+            tracing::info!(
+                deadline_secs = state.config.import_upload_deadline.as_secs(),
+                "a CSV upload did not finish inside its deadline"
+            );
+            return Err(AppError::Timeout);
+        }
+    };
 
     // A real import takes the slot and the minute, as the archive import does. A dry run writes
     // nothing and costs no minute, but reading and planning 8 MiB of table is real memory and
@@ -209,6 +239,8 @@ pub async fn import_csv(
     // The archive import's limit, on what this import would write: rows plus the places they make.
     let writes = u32::try_from(plan.doc.items.len()).unwrap_or(u32::MAX);
     item_limit::check_items(writes, state.config.import_item_limit)?;
+    // And on the tags it would write, as the archive import bounds them.
+    item_limit::check_strings(&plan.doc, state.config.import_item_limit)?;
 
     let errors_total = plan.errors.len();
     let mut report = CsvImportReport {
@@ -259,6 +291,12 @@ pub async fn import_csv(
 
     let order = replay::order(&plan.doc).map_err(|e| build::relabel(e, &plan.lines))?;
     let mut tx = state.pool.begin().await?;
+    crate::inventories::model::lock_inventory_limit(
+        &mut tx,
+        current.id,
+        state.config.inventory_limit,
+    )
+    .await?;
     let built = replay::inventory_and_items(&mut tx, current.id, &plan.doc, &order)
         .await
         .map_err(|e| build::relabel(e, &plan.lines))?;

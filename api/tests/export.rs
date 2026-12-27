@@ -646,19 +646,22 @@ async fn the_export_past_the_concurrency_cap_is_a_503_that_spends_no_cooldown(po
 
     let app = App::new(pool.clone());
     let s = bootstrap(&app).await;
-    let start = |inv: uuid::Uuid| {
+    let start = |token: String, inv: uuid::Uuid| {
         let req = Request::get(format!("/api/v1/inventories/{inv}/export"))
-            .header("authorization", format!("Bearer {}", s.token))
+            .header("authorization", format!("Bearer {token}"))
             .body(Body::empty())
             .unwrap();
         app.router.clone().oneshot(req)
     };
     let mut running = Vec::new();
+    // One account each: an account runs one export at a time (security review 2026-12-25), so
+    // filling the server takes as many accounts as it has slots.
     for n in 0..export::SLOTS {
-        let inv = create_inventory(&app, &s, &format!("Shelf {n}")).await;
-        let id = create_item(&app, &s, inv, json!({ "name": "Heavy" })).await;
+        let u = fresh_user(&app, &s).await;
+        let inv = create_inventory(&app, &u, &format!("Shelf {n}")).await;
+        let id = create_item(&app, &u, inv, json!({ "name": "Heavy" })).await;
         big_photo(&pool, id, BIG).await;
-        let res = start(inv).await.unwrap();
+        let res = start(u.token.clone(), inv).await.unwrap();
         assert_eq!(res.status(), StatusCode::OK);
         running.push(res);
     }

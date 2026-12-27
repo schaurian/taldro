@@ -117,6 +117,9 @@ services:
       TALDRO_BACKUP_DIR: ${TALDRO_BACKUP_DIR-/var/lib/taldro/backups}
       TALDRO_BACKUP_INTERVAL: ${TALDRO_BACKUP_INTERVAL:-24h}
       TALDRO_BACKUP_KEEP: ${TALDRO_BACKUP_KEEP:-3}
+      # Whose X-Forwarded-For the per-address limits believe: Docker's own networks, where the UI
+      # and Caddy run. A client reaching the published port directly is keyed on its own address.
+      TALDRO_TRUSTED_PROXIES: ${TALDRO_TRUSTED_PROXIES:-172.16.0.0/12}
     volumes:
       # A named volume by default. To keep the copies off this disk, bind-mount another one -- a
       # USB disk, a NAS share, an rclone mount -- with TALDRO_BACKUP_VOLUME=/path/on/the/host.

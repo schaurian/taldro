@@ -18,7 +18,7 @@ use crate::inventories::import::document::{
 use crate::inventories::import::sheet::columns::{CsvRowError, CsvTarget, Draft};
 use crate::inventories::model::Numbering;
 use crate::items::{numbers, purchase, queries, tags};
-use crate::validate::Validator;
+use crate::validate::{Validator, fold_key};
 
 /// What the report shows of one row that will be imported.
 #[derive(Debug, Clone, serde::Serialize, utoipa::ToSchema)]
@@ -73,7 +73,9 @@ pub fn plan(drafts: Vec<Draft>, s: &Settings<'_>) -> Plan {
     let rows = drafts.len();
     let mut errors: Vec<CsvRowError> = Vec::new();
     let mut valid: Vec<Valid> = Vec::new();
-    // One namespace for numbers and tags, as in `item_tags`: the string to the row holding it.
+    // One namespace for numbers and tags, as in `item_tags`: the string's key (`fold_key`, the
+    // in-process twin of `taldro_tag_key`) to the row holding it, so `BOX` after `box` is the
+    // row error the dry run shows and not a 422 from inside the transaction.
     let mut claimed: HashMap<String, u64> = HashMap::new();
     let mut refs: HashMap<String, u64> = HashMap::new();
 
@@ -85,7 +87,7 @@ pub fn plan(drafts: Vec<Draft>, s: &Settings<'_>) -> Plan {
             // Cross-row rules, against the rows already accepted, in file order.
             let mut clash = Vec::new();
             for string in v.number.iter().chain(&v.tags) {
-                if let Some(other) = claimed.get(string) {
+                if let Some(other) = claimed.get(&fold_key(string)) {
                     clash.push((
                         string.clone(),
                         format!("{string:?} is already used by row {other}"),
@@ -93,7 +95,7 @@ pub fn plan(drafts: Vec<Draft>, s: &Settings<'_>) -> Plan {
                 }
             }
             if let Some(n) = &v.number
-                && v.tags.contains(n)
+                && v.tags.iter().any(|t| fold_key(t) == fold_key(n))
             {
                 clash.push((
                     n.clone(),
@@ -120,7 +122,7 @@ pub fn plan(drafts: Vec<Draft>, s: &Settings<'_>) -> Plan {
             }
             if d.errors.is_empty() {
                 for string in v.number.iter().chain(&v.tags) {
-                    claimed.insert(string.clone(), v.line);
+                    claimed.insert(fold_key(string), v.line);
                 }
                 if let Some(r) = &v.import_ref {
                     refs.insert(r.clone(), v.line);
@@ -531,6 +533,20 @@ mod tests {
         assert_eq!(p.errors.len(), 1, "{:?}", p.errors);
         assert_eq!(p.errors[0].row, 3);
         assert_eq!(p.errors[0].column.as_deref(), Some("HB.asset_id"));
+        assert_eq!(p.items, 2);
+    }
+
+    /// The tag key across rows (security review 2026-12-25): the fullwidth spelling of a number an
+    /// earlier row holds is the same number, and a row error here, where the dry run can show it.
+    /// **MUST-RUN.** Mutation: `claimed.get(&fold_key(string))` -> `claimed.get(string)` -> the
+    /// third row is accepted and only fails inside the transaction.
+    #[test]
+    fn a_number_in_another_width_is_an_error_on_the_later_row() {
+        let p = plan_of(
+            "HB.name,HB.asset_id\nA,000-001\nB,000-002\nC,\u{FF10}\u{FF10}\u{FF10}-\u{FF10}\u{FF10}\u{FF11}\n",
+        );
+        assert_eq!(p.errors.len(), 1, "{:?}", p.errors);
+        assert_eq!(p.errors[0].row, 4);
         assert_eq!(p.items, 2);
     }
 

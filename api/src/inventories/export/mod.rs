@@ -3,10 +3,11 @@
 pub mod archive;
 pub mod model;
 
+use std::collections::HashSet;
 use std::future::Future;
 use std::io;
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
@@ -18,7 +19,7 @@ use futures_lite::StreamExt;
 use sqlx::PgPool;
 use tokio::io::AsyncWrite;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
-use tokio::time::Sleep;
+use tokio::time::{Instant, Sleep};
 use tokio_util::io::ReaderStream;
 use uuid::Uuid;
 
@@ -45,6 +46,39 @@ pub const PIPE_BYTES: usize = 64 * 1024;
 /// otherwise live: for ever.
 pub const STALL_LIMIT: Duration = Duration::from_secs(60);
 
+/// The slowest a reader may drain an export: at least [`MIN_WINDOW_BYTES`] in every
+/// [`THROUGHPUT_WINDOW`] in which the writer had to wait for it. [`STALL_LIMIT`] alone only fired
+/// on a reader that read nothing, so one that read 4 KiB every 20 s held a slot for ever, and
+/// three of them held every slot on the server (security review 2026-12-25). 256 KiB a minute is
+/// 4.4 KB/s -- slower than any network that is still delivering, and a trickle that is not.
+pub const THROUGHPUT_WINDOW: Duration = Duration::from_secs(60);
+pub const MIN_WINDOW_BYTES: u64 = 256 * 1024;
+
+/// The longest one export may stream, however fast its reader. Two hours: a 10 GB inventory of
+/// photographs at 1.4 MB/s. A reader that keeps just above the floor is still bounded here.
+pub const TOTAL_LIMIT: Duration = Duration::from_secs(2 * 60 * 60);
+
+/// The clocks one export runs against. [`Pace::DEFAULT`] is the route's; a test shortens one.
+#[derive(Clone, Copy, Debug)]
+pub struct Pace {
+    /// [`STALL_LIMIT`]: one write may make no progress for this long.
+    pub stall: Duration,
+    /// [`THROUGHPUT_WINDOW`] and [`MIN_WINDOW_BYTES`]; `min_bytes` 0 turns the floor off.
+    pub window: Duration,
+    pub min_bytes: u64,
+    /// [`TOTAL_LIMIT`].
+    pub total: Duration,
+}
+
+impl Pace {
+    pub const DEFAULT: Pace = Pace {
+        stall: STALL_LIMIT,
+        window: THROUGHPUT_WINDOW,
+        min_bytes: MIN_WINDOW_BYTES,
+        total: TOTAL_LIMIT,
+    };
+}
+
 /// How many exports this process streams at once. Three. Each holds at most one photograph and
 /// sqlx's copy of it -- 20 MiB at the default 10 MiB image limit -- plus one item page and the
 /// pipe, so three are 60-odd MiB of the half of the pod's 256 MiB that `capacity` leaves for
@@ -62,6 +96,9 @@ pub const SLOTS: usize = 3;
 #[derive(Clone, Debug)]
 pub struct Slots {
     permits: Arc<Semaphore>,
+    /// Who is exporting right now: one export per account at a time, so one account cannot hold
+    /// every slot (security review 2026-12-25).
+    users: Arc<Mutex<HashSet<Uuid>>>,
 }
 
 impl Default for Slots {
@@ -70,11 +107,50 @@ impl Default for Slots {
     }
 }
 
+/// One account's turn: while it is held, the same account is refused a second export.
+#[derive(Debug)]
+pub struct UserTurn {
+    users: Arc<Mutex<HashSet<Uuid>>>,
+    user_id: Uuid,
+}
+
+impl Drop for UserTurn {
+    fn drop(&mut self) {
+        self.users
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .remove(&self.user_id);
+    }
+}
+
 impl Slots {
     pub fn new() -> Slots {
         Slots {
             permits: Arc::new(Semaphore::new(SLOTS)),
+            users: Arc::default(),
         }
+    }
+
+    /// A slot for `user_id`, or `ExportBusy` when every slot is taken or this account already has
+    /// an export running. Both halves are released when the pair is dropped, which is when the
+    /// writer ends.
+    pub fn take_for(&self, user_id: Uuid) -> AppResult<(UserTurn, OwnedSemaphorePermit)> {
+        let fresh = self
+            .users
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .insert(user_id);
+        if !fresh {
+            tracing::info!("an export was refused: this account already has one running");
+            return Err(AppError::ExportBusy);
+        }
+        let turn = UserTurn {
+            users: self.users.clone(),
+            user_id,
+        };
+        // Dropping `turn` on refusal gives the account its turn back.
+        let permit = self.take()?;
+        Ok((turn, permit))
     }
 
     pub fn take(&self) -> AppResult<OwnedSemaphorePermit> {
@@ -104,12 +180,32 @@ impl Slots {
 ///
 /// `slot` is held by the writer, not by the body: a stalled reader keeps only the pipe and its
 /// socket once [`STALL_LIMIT`] has ended the writer, never a slot or a photograph.
-pub fn stream(
+pub fn stream<S: Send + 'static>(
     pool: PgPool,
     inventory_id: Uuid,
     head: model::ExportHead,
-    slot: OwnedSemaphorePermit,
+    slot: S,
     stall: Duration,
+) -> Body {
+    stream_paced(
+        pool,
+        inventory_id,
+        head,
+        slot,
+        Pace {
+            stall,
+            ..Pace::DEFAULT
+        },
+    )
+}
+
+/// [`stream`] with every clock of [`Pace`] chosen by the caller.
+pub fn stream_paced<S: Send + 'static>(
+    pool: PgPool,
+    inventory_id: Uuid,
+    head: model::ExportHead,
+    slot: S,
+    pace: Pace,
 ) -> Body {
     let (writer, reader) = tokio::io::duplex(PIPE_BYTES);
     // Spawned, not awaited: the response head goes out now, and the archive is produced behind it.
@@ -117,7 +213,17 @@ pub fn stream(
     // fails -- which ends this task and returns its pooled connection.
     let task = tokio::spawn(async move {
         let _slot = slot;
-        let written = archive::write(Stalled::new(writer, stall), pool, inventory_id, head).await;
+        let paced = Stalled::with_floor(writer, pace.stall, pace.window, pace.min_bytes);
+        let written =
+            match tokio::time::timeout(pace.total, archive::write(paced, pool, inventory_id, head))
+                .await
+            {
+                Ok(written) => written,
+                Err(_) => Err(anyhow::anyhow!(
+                    "the export took longer than {}s",
+                    pace.total.as_secs()
+                )),
+            };
         if let Err(e) = &written {
             tracing::warn!(error = format!("{e:#}"), %inventory_id, "the export stream ended early");
         }
@@ -137,20 +243,51 @@ pub fn stream(
 
 /// A writer whose every write must make progress within `limit`. The pipe is the only place the
 /// export waits on its client, so this is the one clock the stalled reader runs into.
+///
+/// And, with a floor, every [`THROUGHPUT_WINDOW`] in which the writer had to wait must have moved
+/// [`MIN_WINDOW_BYTES`]: the stall clock is disarmed by ANY progress, so a reader taking a few
+/// bytes at a time never ran into it.
 pub struct Stalled<W> {
     inner: W,
     limit: Duration,
     /// Armed by the first `Pending`, disarmed by any progress.
     deadline: Option<Pin<Box<Sleep>>>,
+    window: Duration,
+    min_bytes: u64,
+    window_start: Instant,
+    window_bytes: u64,
 }
 
 impl<W> Stalled<W> {
     pub fn new(inner: W, limit: Duration) -> Stalled<W> {
+        Stalled::with_floor(inner, limit, THROUGHPUT_WINDOW, 0)
+    }
+
+    /// [`Stalled::new`] plus a throughput floor: `min_bytes` in every `window` that had to wait.
+    pub fn with_floor(inner: W, limit: Duration, window: Duration, min_bytes: u64) -> Stalled<W> {
         Stalled {
             inner,
             limit,
             deadline: None,
+            window,
+            min_bytes,
+            window_start: Instant::now(),
+            window_bytes: 0,
         }
+    }
+
+    /// Judged only while the writer is waiting on the reader: a writer that is itself slow -- a
+    /// database page, a photograph being read -- is never the reader's fault.
+    fn below_floor(&mut self) -> bool {
+        if self.min_bytes == 0 || self.window_start.elapsed() < self.window {
+            return false;
+        }
+        if self.window_bytes < self.min_bytes {
+            return true;
+        }
+        self.window_start = Instant::now();
+        self.window_bytes = 0;
+        false
     }
 
     fn wait<T>(
@@ -161,6 +298,16 @@ impl<W> Stalled<W> {
         if polled.is_ready() {
             self.deadline = None;
             return polled;
+        }
+        if self.below_floor() {
+            return Poll::Ready(Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                format!(
+                    "the client read fewer than {} bytes in {}s",
+                    self.min_bytes,
+                    self.window.as_secs_f64()
+                ),
+            )));
         }
         let limit = self.limit;
         let deadline = self
@@ -183,6 +330,9 @@ impl<W: AsyncWrite + Unpin> AsyncWrite for Stalled<W> {
         buf: &[u8],
     ) -> Poll<io::Result<usize>> {
         let polled = Pin::new(&mut self.inner).poll_write(cx, buf);
+        if let Poll::Ready(Ok(n)) = polled {
+            self.window_bytes = self.window_bytes.saturating_add(n as u64);
+        }
         self.wait(cx, polled)
     }
 
@@ -262,7 +412,7 @@ pub async fn claim(
               (status = 401, description = "unauthorized", body = ErrorBody),
               (status = 404, description = "not_found: no such inventory, or the caller is not a member", body = ErrorBody),
               (status = 429, description = "rate_limited: one export per member per inventory per 60 seconds; details.retry_after_seconds says how long is left", body = ErrorBody),
-              (status = 503, description = "unavailable: details.reason export_busy, as many exports as this server runs at once are running; Retry-After says when to come back", body = ErrorBody,
+              (status = 503, description = "unavailable: details.reason export_busy, as many exports as this server runs at once are running, or this account already has one running; Retry-After says when to come back", body = ErrorBody,
                   headers(("Retry-After" = String, description = "Seconds to wait")))))]
 pub async fn export_inventory(
     State(state): State<AppState>,
@@ -274,7 +424,7 @@ pub async fn export_inventory(
     //
     // The slot before both: a caller refused because the server is busy must not have spent the
     // member's minute on it either.
-    let slot = state.export_slots.take()?;
+    let slot = state.export_slots.take_for(m.user.id)?;
     let head = model::head(&state.pool, m.inventory_id, m.user.id).await?;
     claim(&state.pool, m.inventory_id, m.user.id, COOLDOWN_SECONDS).await?;
     let file_name = model::file_name(&head.inventory.name, head.exported_at);
@@ -291,4 +441,90 @@ pub async fn export_inventory(
         body,
     )
         .into_response())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    /// The trickle reader of the security review: it reads a few bytes at a time, so the stall
+    /// clock is disarmed again and again and never fires. The floor has to end it.
+    /// **MUST-RUN.** Mutation: `below_floor` returns false -> the writer never fails and the
+    /// bound below trips.
+    #[tokio::test]
+    async fn a_reader_that_trickles_is_cut_off_by_the_throughput_floor() {
+        let (writer, mut reader) = tokio::io::duplex(64);
+        let mut paced = Stalled::with_floor(
+            writer,
+            Duration::from_secs(30),
+            Duration::from_millis(200),
+            64 * 1024,
+        );
+        let trickle = tokio::spawn(async move {
+            let mut buf = [0u8; 16];
+            loop {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+                if reader.read(&mut buf).await.unwrap_or(0) == 0 {
+                    break;
+                }
+            }
+        });
+        let started = std::time::Instant::now();
+        let failed = tokio::time::timeout(Duration::from_secs(10), async {
+            loop {
+                if let Err(e) = paced.write_all(&[7u8; 512]).await {
+                    return e;
+                }
+            }
+        })
+        .await
+        .expect("a trickling reader still held the export after 10 s");
+        assert_eq!(failed.kind(), io::ErrorKind::TimedOut, "{failed}");
+        assert!(started.elapsed() >= Duration::from_millis(200));
+        trickle.abort();
+    }
+
+    /// A reader that keeps up is never cut off, however long it reads.
+    #[tokio::test]
+    async fn a_reader_that_keeps_up_passes_the_floor() {
+        let (writer, mut reader) = tokio::io::duplex(64);
+        let mut paced = Stalled::with_floor(
+            writer,
+            Duration::from_secs(30),
+            Duration::from_millis(200),
+            1024,
+        );
+        let drain = tokio::spawn(async move {
+            let mut buf = vec![0u8; 4096];
+            while reader.read(&mut buf).await.unwrap_or(0) > 0 {}
+        });
+        let started = std::time::Instant::now();
+        while started.elapsed() < Duration::from_millis(400) {
+            paced.write_all(&[7u8; 4096]).await.expect("a fast reader");
+        }
+        drop(paced);
+        drain.await.unwrap();
+    }
+
+    /// One export per account: the second is refused while the first runs, and allowed again
+    /// once the first is dropped. **MUST-RUN.** Mutation: skip the `users` insert check in
+    /// `take_for` -> the second take succeeds.
+    #[test]
+    fn one_account_runs_one_export_at_a_time() {
+        let slots = Slots::new();
+        let me = Uuid::now_v7();
+        let first = slots.take_for(me).expect("the first export");
+        assert!(matches!(slots.take_for(me), Err(AppError::ExportBusy)));
+        let other = slots
+            .take_for(Uuid::now_v7())
+            .expect("another account is not blocked");
+        drop(first);
+        assert!(
+            slots.take_for(me).is_ok(),
+            "the turn comes back with the slot"
+        );
+        drop(other);
+        assert_eq!(slots.available(), SLOTS);
+    }
 }

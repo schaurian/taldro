@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use uuid::Uuid;
 
 use crate::error::{AppError, AppResult};
-use crate::validate::{Validator, bound_broken};
+use crate::validate::{Validator, bound_broken, fold_key, nfc};
 
 /// Spec section 9: a tag is 1 to 128 characters. `TAG_MIN` exists so `tags_schema` in
 /// `items::model` and this validator read the same number.
@@ -39,7 +39,10 @@ pub fn validate_tags(v: &mut Validator, tags: &[String]) -> Vec<String> {
         if !v.no_control(&format!("tags[{i}]"), &tag) {
             continue;
         }
-        if seen.insert(tag.clone()) {
+        // Stored composed, and one tag per key: `Box` and `BOX` in one list are one tag, the
+        // first spelling kept, exactly as an exact duplicate always was.
+        let tag = nfc(&tag);
+        if seen.insert(fold_key(&tag)) {
             out.push(tag);
         }
     }
@@ -81,7 +84,8 @@ pub(crate) async fn holders(
         Holder,
         r#"select t.tag, t.item_id, t.kind, coalesce(i.deleted_at is not null, false) as "trashed!"
            from item_tags t left join items i on i.id = t.item_id and i.inventory_id = t.inventory_id
-           where t.inventory_id = $1 and t.tag = any($2)
+           where t.inventory_id = $1
+             and t.tag_key = any(select taldro_tag_key(x) from unnest($2::text[]) as x)
            order by t.tag"#,
         inventory_id,
         tags
@@ -158,6 +162,13 @@ pub async fn clear_tags(tx: &mut PgTransaction<'_>, item_id: Uuid) -> AppResult<
 /// Invariant: at most one holder per `(inventory_id, tag)` at every instant. The primary key of
 /// `item_tags` states it in the schema; this function decides *which* holder that is.
 ///
+/// "The same string" is judged on its key, `taldro_tag_key` (migration 0034: NFKC, then full case
+/// folding), not on the exact text: `BOX`, `box` and the fullwidth `ｂｏｘ` are one tag here, so a
+/// look-alike cannot be claimed beside the one it imitates (security review 2026-12-25). The key
+/// is computed by the database on both sides of the comparison, so the two can never disagree.
+/// Rows written before the key existed were given theirs by the migration and keep their own
+/// spelling; two of them that collide stay as they are, and only a new claim is judged.
+///
 /// A string held by a LIVE item of the inventory is `TagTaken`, naming that item. A string held
 /// by a TRASHED item is yielded: the trashed holder's row goes in the same transaction, the string
 /// is bound to `item_id`, and the trashed item stays in the trash, restorable, without it. That is
@@ -206,7 +217,8 @@ pub async fn claim(
         sqlx::query!(
             r#"delete from item_tags t using items i
            where i.id = t.item_id and i.inventory_id = t.inventory_id
-             and t.inventory_id = $1 and t.tag = any($2) and t.item_id <> $3
+             and t.inventory_id = $1 and t.item_id <> $3
+             and t.tag_key = any(select taldro_tag_key(x) from unnest($2::text[]) as x)
              and i.deleted_at is not null"#,
             inventory_id,
             tags,
@@ -217,7 +229,8 @@ pub async fn claim(
     }
     if reuse_numbers {
         sqlx::query!(
-            "delete from item_tags where inventory_id = $1 and tag = any($2) and item_id is null",
+            "delete from item_tags where inventory_id = $1 and item_id is null
+               and tag_key = any(select taldro_tag_key(x) from unnest($2::text[]) as x)",
             inventory_id,
             tags
         )

@@ -141,6 +141,47 @@ pub async fn summaries(
 ///
 /// `memberships` is keyed on `(inventory_id, user_id)`, so narrowing by id yields at most one row;
 /// the empty result — not `RowNotFound` — is what becomes the 404.
+/// How many inventories `user_id` owns, against `limit`: `InventoryLimit` when one more would be
+/// over it. Read without a lock -- the early answer an import gives before its body is read.
+pub async fn check_inventory_limit(
+    exec: impl PgExecutor<'_>,
+    user_id: Uuid,
+    limit: Option<u32>,
+) -> AppResult<()> {
+    let Some(limit) = limit else {
+        return Ok(());
+    };
+    let owned = sqlx::query_scalar!(
+        r#"select count(*) as "n!" from memberships where user_id = $1 and role = 'owner'"#,
+        user_id
+    )
+    .fetch_one(exec)
+    .await?;
+    if owned >= i64::from(limit) {
+        return Err(AppError::InventoryLimit { limit });
+    }
+    Ok(())
+}
+
+/// [`check_inventory_limit`] under the user's row lock, inside the transaction that is about to
+/// make the inventory: two creates (or a create and an import) racing each other wait for one
+/// another here, so the second one counts the first. `POST /inventories` and an import call it;
+/// the demo's template and a registration's first inventory do not, and are not counted against
+/// anybody's choice -- they are one inventory each.
+pub async fn lock_inventory_limit(
+    tx: &mut sqlx::PgTransaction<'_>,
+    user_id: Uuid,
+    limit: Option<u32>,
+) -> AppResult<()> {
+    if limit.is_none() {
+        return Ok(());
+    }
+    sqlx::query!("select id from users where id = $1 for update", user_id)
+        .fetch_optional(&mut **tx)
+        .await?;
+    check_inventory_limit(&mut **tx, user_id, limit).await
+}
+
 /// A new inventory with its owner, inside someone else's transaction.
 ///
 /// Three callers need exactly this pair of inserts -- `POST /inventories`, the free inventory a

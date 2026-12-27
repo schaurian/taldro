@@ -49,7 +49,9 @@ async function expectLocked(get: () => HTMLElement) {
     true,
   )
   await userEvent.hover(control.closest('[data-demo-lock]') as HTMLElement)
-  expect(await screen.findByText(NOT_IN_DEMO)).toBeInTheDocument()
+  // All, not one: the previous lock's tooltip can still be in the DOM, closing, when this one
+  // opens -- two copies of the sentence, one of them on its way out.
+  expect((await screen.findAllByText(NOT_IN_DEMO)).length).toBeGreaterThan(0)
   await userEvent.click(control)
 }
 
