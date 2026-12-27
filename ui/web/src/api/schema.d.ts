@@ -1740,8 +1740,10 @@ export interface components {
             /** Format: int64 */
             row: number;
         };
-        /** @description One problem with one row: the file's line number (the header is line 1), the column it is in
-         *     when it is in one, and the sentence. */
+        /**
+         * @description One problem with one row: the file's line number (the header is line 1), the column it is in
+         *     when it is in one, and the sentence.
+         */
         CsvRowError: {
             column?: string | null;
             message: string;
@@ -4335,10 +4337,12 @@ export interface operations {
                 name?: string;
                 /** @description Three capital letters: the currency of every price in a file without a currency column. */
                 currency?: string;
-                /** @description Generic only: one target per column, comma-separated, in column order (`name`, `location`,
+                /**
+                 * @description Generic only: one target per column, comma-separated, in column order (`name`, `location`,
                  *     `description`, `notes`, `quantity`, `number`, `tags`, `labels`, `price`, `currency`,
                  *     `purchased_on`, `shop`, `warranty_until`, `property`, `flag`, `import_ref`, `parent_ref`,
-                 *     `ignore`). Absent: guessed from the headers. */
+                 *     `ignore`). Absent: guessed from the headers.
+                 */
                 columns?: string;
                 /** @description Import the rows that are valid and skip the rest. Default: any row error refuses the file. */
                 skip_invalid?: boolean;
