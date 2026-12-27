@@ -1,9 +1,11 @@
-import { screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HttpResponse, http } from 'msw'
 import { describe, expect, it } from 'vitest'
 
+import { dayLabel } from '@/reminders/copy'
 import { RemindersSection, suggestedDue } from '@/reminders/RemindersSection'
+import { formatDay } from '@/routes/receipts/warranty'
 
 import { maintenanceTask, reminderSettings, TASK_ID } from '../../test/fixtures'
 import { base } from '../../test/handlers'
@@ -97,5 +99,76 @@ describe('RemindersSection', () => {
     expect(await screen.findByTestId('warranty-reminder')).toHaveTextContent(
       /You will be reminded on .*30 days before the warranty ends/,
     )
+  })
+
+  /**
+   * Mutation: drop the `nextDue` recompute in `changeInterval` -> "every 3 months" still saves
+   * the default six months out (2027-06-25), the staging defect.
+   */
+  it('moves the new task\'s next due date with the interval until it is set by hand', async () => {
+    let sent: unknown = null
+    server.use(
+      http.post(`${base}/inventories/:inv/items/:id/maintenance`, async ({ request }) => {
+        sent = await request.json()
+        return HttpResponse.json(maintenanceTask(), { status: 201 })
+      }),
+    )
+    const user = userEvent.setup()
+    await renderWithRouter(
+      <RemindersSection inv={INV} id={ID} warrantyUntil={null} canWrite today={TODAY} />,
+    )
+    await user.click(await screen.findByRole('button', { name: 'Add maintenance' }))
+    const due = screen.getByLabelText('Next due')
+    await user.type(screen.getByLabelText('Task'), 'Descale')
+    await user.clear(screen.getByLabelText('Every'))
+    await user.type(screen.getByLabelText('Every'), '3')
+    expect(due).toHaveValue('2027-03-25')
+    await user.selectOptions(screen.getByLabelText('Unit'), 'week')
+    expect(due).toHaveValue('2027-01-15')
+    await user.click(screen.getByRole('button', { name: 'Save task' }))
+    await waitFor(() => expect(sent).not.toBeNull())
+    expect(sent).toEqual({ title: 'Descale', every: 3, unit: 'week', next_due: '2027-01-15' })
+  })
+
+  /** Mutation: never set `dueSetByHand` -> changing the interval overwrites the typed date. */
+  it('keeps a next due date the user set by hand, on a new task and on an edit', async () => {
+    withTasks()
+    const user = userEvent.setup()
+    await renderWithRouter(
+      <RemindersSection inv={INV} id={ID} warrantyUntil={null} canWrite today={TODAY} />,
+    )
+    await user.click(await screen.findByRole('button', { name: 'Add maintenance' }))
+    const form = screen.getByRole('form', { name: 'New maintenance task' })
+    const due = within(form).getByLabelText('Next due')
+    fireEvent.change(due, { target: { value: '2027-02-01' } })
+    await user.selectOptions(within(form).getByLabelText('Unit'), 'year')
+    expect(due).toHaveValue('2027-02-01')
+    await user.click(within(form).getByRole('button', { name: 'Cancel' }))
+
+    await user.click(screen.getByRole('button', { name: 'Edit Replace filter' }))
+    const edit = screen.getByRole('form', { name: 'Edit Replace filter' })
+    await user.selectOptions(within(edit).getByLabelText('Unit'), 'week')
+    expect(within(edit).getByLabelText('Next due')).toHaveValue('2027-06-25')
+  })
+
+  /**
+   * Mutation: restore `dayLabel`'s own `Intl.DateTimeFormat` -> the card reads "Jun 25, 2027"
+   * beside the Purchase section's "25 Jun 2027", and keeps a year the page drops.
+   */
+  it('prints dates the way the rest of the item page does', async () => {
+    // A date in the clock's own year: the shared formatter drops the year there and `Intl`
+    // never does, so the two differ in every locale.
+    const lastDone = `${new Date().getFullYear()}-06-15`
+    withTasks([maintenanceTask({ last_done: lastDone })])
+    await renderWithRouter(
+      <RemindersSection inv={INV} id={ID} warrantyUntil={null} canWrite today={TODAY} />,
+    )
+    expect(await screen.findByText('Replace filter')).toBeInTheDocument()
+    expect(dayLabel('2027-06-25')).toBe(formatDay('2027-06-25'))
+    expect(
+      screen.getByText(
+        `Every 6 months · Due ${formatDay('2027-06-25')} · last done ${formatDay(lastDone)}`,
+      ),
+    ).toBeInTheDocument()
   })
 })
